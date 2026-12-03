@@ -1,6 +1,7 @@
 package salve.car;
 
 import java.util.concurrent.CopyOnWriteArrayList;
+import salve.core.text.FastText;
 
 /**
  * Estado de la conversación por voz para la pantalla del coche («Te escucho…», «Pensando…»,
@@ -45,7 +46,7 @@ public final class CarVoiceStatus {
 
     static String shorten(String text) {
         if (text == null) return null;
-        String clean = text.replaceAll("\\s+", " ").trim();
+        String clean = FastText.collapseSpaces(text).trim();
         if (clean.isEmpty()) return null;
         if (clean.length() <= REPLY_MAX) return clean;
         int cut = clean.lastIndexOf(' ', REPLY_MAX - 1);

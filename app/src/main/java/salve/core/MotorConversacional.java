@@ -58,6 +58,7 @@ import salve.presentation.ui.GaleriaVisualActivity;
 import salve.services.SalveAccessibilityService;
 import salve.services.SistemaSensorial;
 import salve.services.VideoAnalysisManager;
+import salve.core.text.FastText;
 
 /**
  * MotorConversacional v6 — Con Escudos Anti-Bucle y Auto-Programación
@@ -554,8 +555,8 @@ public class MotorConversacional {
                 || AutonomousToolRuntime.handles(entrada) || taskControl != null || agentControl != null;
         final boolean privateBudgetTurn = !goalTurn && (forcePrivateBudget || isPrivateBudgetInput(entrada));
         if (!privateBudgetTurn) personalBudget.cancelPending();
-        String urgent = java.text.Normalizer.normalize(entrada.trim().toLowerCase(Locale.ROOT),
-                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replaceAll("\\s+", " ");
+        String urgent = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(entrada.trim().toLowerCase(Locale.ROOT),
+                java.text.Normalizer.Form.NFD)));
         if (urgent.equals("pausa tu autonomía") || urgent.equals("pausa tu autonomia")) {
             // The pause must not wait behind inference in this conversation executor.
             String response = goalAutonomy.respond(entrada);
@@ -2122,8 +2123,7 @@ public class MotorConversacional {
     }
 
     private static boolean pideFotoEnLaNube(String input) {
-        String t = java.text.Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim();
         return t.matches("(salve )?(analiza(la)?|mira(la)?|revisa(la)?|procesa(la)?|usa gemini|usa la nube)( la foto| esta foto| esa foto)?( en| con| para| desde)? ?(la nube|gemini|esta foto|la foto)?( por favor)?")
                 && t.matches(".*\\b(nube|gemini)\\b.*");
     }
@@ -3439,6 +3439,7 @@ public class MotorConversacional {
         cancelarPasoRutina();
         conversationExecutor.shutdownNow();
         cloudExecutor.shutdownNow();
+        lectura.close();
         speechRouteHandler.removeCallbacks(carFocusCheck);
         releaseCarSpeechFocus();
         salve.core.voice.NeuralVoice.removeChangeListener(neuralVoiceChanged);

@@ -14,6 +14,7 @@ import java.util.Set;
 import salve.core.mind.LessonBook;
 import salve.core.mind.SelfModel;
 import salve.core.mind.SkillLab;
+import salve.core.text.FastText;
 
 /**
  * Read-only bridge between layers that ALREADY exist in Salve:
@@ -160,8 +161,8 @@ public final class MemoryLayerBridge {
 
     private static boolean relevant(List<String> query, String raw) {
         if (query.isEmpty()) return true;
-        String value = Normalizer.normalize(raw == null ? "" : raw.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]+", " ");
+        String value = FastText.stripMarks(Normalizer.normalize(raw == null ? "" : raw.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ");
         for (String q : query) if (value.contains(q)) return true;
         return false;
     }

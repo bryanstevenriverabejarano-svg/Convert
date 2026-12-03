@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Su propio código, consultable desde dentro: un índice que se genera al compilar (assets/self/codigo.json)
@@ -284,6 +285,6 @@ public final class SelfCode {
     private static String cut(String s, int n) { return s.length() > n ? s.substring(0, n - 1) + "…" : s; }
 
     static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 }

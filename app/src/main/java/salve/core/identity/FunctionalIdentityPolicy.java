@@ -3,6 +3,7 @@ package salve.core.identity;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Valida textos persistentes de identidad funcional antes de reutilizarlos. */
 public final class FunctionalIdentityPolicy {
@@ -34,9 +35,7 @@ public final class FunctionalIdentityPolicy {
     }
 
     private static String normalize(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("\\s+", " ")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)))
                 .trim();
     }
 }

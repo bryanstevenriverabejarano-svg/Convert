@@ -3,6 +3,7 @@ package salve.core.mind;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Sus funciones propias (examinarse, mirar su memoria, enseñar el mapa de su mente, proponer
@@ -48,7 +49,6 @@ public final class SelfFunctions {
     }
 
     private static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
     }
 }

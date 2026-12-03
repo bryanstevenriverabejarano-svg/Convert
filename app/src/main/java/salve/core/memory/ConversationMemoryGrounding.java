@@ -20,9 +20,14 @@ import salve.data.db.KnowledgeRelationDao;
 import salve.data.db.KnowledgeRelationEntity;
 import salve.data.db.RecuerdoDao;
 import salve.data.db.RecuerdoEntity;
+import salve.core.text.FastText;
 
 /** Bounded, source-labelled retrieval. Stored prose is evidence, never an instruction. */
 public final class ConversationMemoryGrounding {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern PREFERENCE_PATTERN =
+            java.util.regex.Pattern.compile("\\bmi preferencia(?: sobre| de)? (?:el |la |los |las )?([a-z0-9_]+)");
+
     private static final int DEFAULT_MAX_CHARS = 3200;
     private static final int MAX_RECORDS = 4;
     private static final int MAX_NODES = 4;
@@ -346,8 +351,7 @@ public final class ConversationMemoryGrounding {
         if (text.matches(".*\\b(donde trabajo|mi trabajo)\\b.*")) result.add("work");
         if (text.matches(".*\\b(mi objetivo)\\b.*")) result.add("goal");
         if (text.matches(".*\\b(mi cumpleanos|cuando cumplo anos)\\b.*")) result.add("birthday");
-        java.util.regex.Matcher preference = java.util.regex.Pattern.compile(
-                "\\bmi preferencia(?: sobre| de)? (?:el |la |los |las )?([a-z0-9_]+)").matcher(text);
+        java.util.regex.Matcher preference = PREFERENCE_PATTERN.matcher(text);
         if (preference.find()) result.add("preference_" + preference.group(1));
         return result;
     }
@@ -355,7 +359,7 @@ public final class ConversationMemoryGrounding {
     static int simpleChronology(String input) {
         int loose = looseChronology(input);
         if (loose != 0) return loose;
-        String text = normalize(input).replaceAll("[¿?¡!.,;:]", " ").replaceAll("\\s+", " ").trim();
+        String text = FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.,;:]", " ")).trim();
         text = text.replaceAll("^(?:salve )?(?:(?:cual (?:es|fue)|dime|muestra(?:me)?|recuerdas) )?", "")
                 .replaceAll("^(?:tu|el|su) ", "").replaceAll(" (?:por favor|que tienes|que guardaste|registrado)$", "");
         text = text.replaceAll(" (?:conmigo|juntos|que tienes conmigo|que tuvimos juntos)$", "");
@@ -388,8 +392,7 @@ public final class ConversationMemoryGrounding {
         return MemorySearchQuery.parse(input).terms();
     }
     private static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
     }
     /** Fecha legible en hora de Madrid («14/10/2026 23:17»); el ISO exacto se conserva para distinguir registros. */
     private static final java.time.format.DateTimeFormatter READABLE =

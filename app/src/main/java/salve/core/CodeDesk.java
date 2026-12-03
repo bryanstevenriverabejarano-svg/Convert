@@ -55,6 +55,7 @@ import salve.presentation.ui.GaleriaVisualActivity;
 import salve.services.SalveAccessibilityService;
 import salve.services.SistemaSensorial;
 import salve.services.VideoAnalysisManager;
+import salve.core.text.FastText;
 
 /**
  * Escribir código cuando Bryan lo pide: autor y revisor, con el código anterior como contexto.
@@ -128,8 +129,7 @@ final class CodeDesk {
     }
 
     boolean referencesPreviousCode(String request) {
-        String text = java.text.Normalizer.normalize(request.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "");
+        String text = FastText.stripMarks(java.text.Normalizer.normalize(request.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD));
         return text.contains("anterior") || text.contains("esa funcion") || text.contains("ese codigo")
                 || text.contains("ese fragmento") || text.contains("lo que has escrito");
     }

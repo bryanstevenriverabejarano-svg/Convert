@@ -3,6 +3,7 @@ package salve.core.finance;
 import java.math.BigDecimal;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Small, deterministic Spanish budget dialogue. It never calls a model or persists a value.
@@ -10,6 +11,14 @@ import java.util.regex.Pattern;
  * Pending details are transient and never appear in conversation history or long-term memory.
  */
 public final class PersonalBudgetConversation {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern DELETION_PATTERN =
+            java.util.regex.Pattern.compile("^(?:borra|olvida|elimina) el gasto (?:de )?([a-z0-9 ]{1,60})$");
+    private static final java.util.regex.Pattern NET_PATTERN =
+            java.util.regex.Pattern.compile("\\bnet[oa]s?\\b");
+    private static final java.util.regex.Pattern EXPLICIT_CATEGORY_PATTERN =
+            java.util.regex.Pattern.compile("\\bcategoria (necesidad(?:es)?|ocio)\\b");
+
     private static final String AMOUNT = "([0-9]{1,13}(?:[.,][0-9]{1,2})?)(?![0-9.,])";
     private static final Pattern INCOME = Pattern.compile("^(?:mi (?:sueldo|salario|ingreso)(?: mensual)?(?: neto)? (?:es|son)|(?:ahora )?(?:cobro|gano|recibo))\\s+" + AMOUNT + "\\s*(.*)$");
     private static final Pattern EXPENSE = Pattern.compile("^(?:pago|gasto)\\s+" + AMOUNT + "\\s*(.*)$");
@@ -79,7 +88,7 @@ public final class PersonalBudgetConversation {
             return update(current, current.withoutIncome(), "He eliminado el ingreso guardado; conservé tus gastos.");
         if (text.matches("(?:borra|olvida|elimina) (?:todos )?mis gastos"))
             return update(current, current.withoutAllExpenses(), "He eliminado los gastos guardados. El presupuesto vuelve a estar incompleto.");
-        Matcher deletion = Pattern.compile("^(?:borra|olvida|elimina) el gasto (?:de )?([a-z0-9 ]{1,60})$").matcher(text);
+        Matcher deletion = DELETION_PATTERN.matcher(text);
         if (deletion.matches()) {
             PersonalBudget next = current.withoutExpense(deletion.group(1));
             return current.toJson().equals(next.toJson()) ? unchanged("No encontré ese gasto guardado.")
@@ -110,7 +119,7 @@ public final class PersonalBudgetConversation {
         if (OTHER_PERIOD.matcher(details).find()) return unchanged("No he guardado el ingreso. Indica el importe neto mensual; no convierto automáticamente importes anuales, semanales o puntuales.");
         String currency = currencyOrExisting(details, current);
         boolean monthly = MONTH.matcher(text).find();
-        boolean net = Pattern.compile("\\bnet[oa]s?\\b").matcher(text).find();
+        boolean net = NET_PATTERN.matcher(text).find();
         String rest = strippedDetails(details).replaceAll("\\bnet[oa]s?\\b", "").trim();
         if (currency == null || !monthly || !net) {
             if (!rest.isEmpty() && !rest.matches("(?:pesos|dolares)?")) return unchanged(HELP);
@@ -133,7 +142,7 @@ public final class PersonalBudgetConversation {
         boolean monthly = MONTH.matcher(details).find();
         String rest = strippedDetails(details);
         PersonalBudget.Category category = null;
-        Matcher explicitCategory = Pattern.compile("\\bcategoria (necesidad(?:es)?|ocio)\\b").matcher(rest);
+        Matcher explicitCategory = EXPLICIT_CATEGORY_PATTERN.matcher(rest);
         if (explicitCategory.find()) {
             category = explicitCategory.group(1).startsWith("necesidad") ? PersonalBudget.Category.NEED : PersonalBudget.Category.WANT;
             rest = explicitCategory.replaceAll("");
@@ -240,7 +249,7 @@ public final class PersonalBudgetConversation {
         return current.currency;
     }
     private static String strippedDetails(String details) {
-        return MONTH.matcher(CURRENCY.matcher(details).replaceAll(" ")).replaceAll(" ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(MONTH.matcher(CURRENCY.matcher(details).replaceAll(" ")).replaceAll(" ")).trim();
     }
     private static boolean isSummaryQuestion(String text) {
         return text.matches("[¿?]*(?:reparte mi dinero|distribuye mi dinero|como va mi presupuesto|cual es mi presupuesto|mi presupuesto|resume mi presupuesto|cuanto puedo (?:gastar|ahorrar)|cuanto me queda|como (?:reparto|distribuyo) mi (?:sueldo|salario))[¿?]*");

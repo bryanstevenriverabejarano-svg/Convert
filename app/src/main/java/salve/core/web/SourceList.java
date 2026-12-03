@@ -3,6 +3,7 @@ package salve.core.web;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * Las páginas que Salve leyó para responder, al final de su mensaje en el chat: así Bryan puede
@@ -23,7 +24,7 @@ public final class SourceList {
             String url = source[1].trim();
             if (!url.startsWith("https://") && !url.startsWith("http://")) continue;
             if (!seen.add(url) || seen.size() > MAX) continue;
-            String title = source[0] == null ? "" : source[0].replaceAll("\\s+", " ").trim();
+            String title = source[0] == null ? "" : FastText.collapseSpaces(source[0]).trim();
             if (title.length() > 80) title = title.substring(0, 79) + "…";
             out.append("\n• ").append(title.isEmpty() ? host(url) : title + " (" + host(url) + ")").append("\n  ").append(url);
         }

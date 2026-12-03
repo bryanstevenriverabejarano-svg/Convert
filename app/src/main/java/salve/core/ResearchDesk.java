@@ -55,6 +55,7 @@ import salve.presentation.ui.GaleriaVisualActivity;
 import salve.services.SalveAccessibilityService;
 import salve.services.SistemaSensorial;
 import salve.services.VideoAnalysisManager;
+import salve.core.text.FastText;
 
 /**
  * Su mesa de investigación: búsquedas públicas (herramienta web.search e investigación guiada), la ventana en directo de búsquedas y las fuentes del turno.
@@ -250,7 +251,7 @@ final class ResearchDesk {
             String text = page.text.length() > 700 ? page.text.substring(0, 700) + "…" : page.text;
             receipt.append("- ").append(page.title == null ? "" : page.title)
                     .append(" <").append(page.url).append(">: ")
-                    .append(text.replaceAll("\\s+", " ")).append('\n');
+                    .append(FastText.collapseSpaces(text)).append('\n');
         }
         if (batch.pages.isEmpty() && batch.diagnostic != null) receipt.append(batch.diagnostic);
         return new CognitiveTurn.Receipt(receipt.toString());

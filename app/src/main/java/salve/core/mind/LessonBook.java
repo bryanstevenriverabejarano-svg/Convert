@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Lo que aprende de sus errores, sin reentrenar el modelo: cada vez que Bryan la corrige («no te
@@ -139,12 +140,11 @@ public final class LessonBook {
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
     }
 
     private static String bounded(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Seguir el hilo: qué tarea está en marcha, qué opciones le ofreció Salve en su última pregunta y
@@ -62,8 +63,7 @@ public final class DialogueFocus {
 
     /** Arreglos de erratas de órdenes cortas que cambian el sentido («haslo» → «hazlo»). */
     static String normalize(String value) {
-        String t = Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ]", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
         return (" " + t + " ").replace(" haslo ", " hazlo ").replace(" hasla ", " hazla ").replace(" hasme ", " hazme ")
                 .replace(" has lo ", " hazlo ").replace(" ase lo ", " hazlo ").replace(" pla ", " plan ").replace(" apra ", " para ")
                 .replace(" gramtica ", " gramatica ").replace(" inici ", " inicio ").trim();
@@ -202,7 +202,7 @@ public final class DialogueFocus {
     }
 
     private static String bounded(String v, int max) {
-        String s = v.replaceAll("\\s+", " ").trim();
+        String s = FastText.collapseSpaces(v).trim();
         return s.length() <= max ? s : s.substring(0, max - 1) + "…";
     }
 }

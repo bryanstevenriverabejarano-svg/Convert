@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Historias interactivas: Salve inventa y narra, Bryan decide.
@@ -124,12 +125,11 @@ public final class StoryMode {
     }
 
     private static String bounded(String value, int max) {
-        String v = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        String v = value == null ? "" : FastText.collapseSpaces(value).trim();
         return v.length() <= max ? v : v.substring(0, max - 1) + "…";
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
     }
 }

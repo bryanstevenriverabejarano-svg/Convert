@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * La biblioteca de informes de Salve: cada PDF lleva al lado una ficha (.json) con título, tipo y un
@@ -156,14 +157,14 @@ public final class ReportLibrary {
 
     /** {@link #TAB_LIBRARY}, {@link #TAB_EXECUTION} o null si no es una orden de abrir. */
     public static String openRequest(String input) {
-        String s = normalize(input).replaceAll("[^a-z0-9 ]+", " ").replaceAll("\\s+", " ").trim();
+        String s = FastText.collapseSpaces(normalize(input).replaceAll("[^a-z0-9 ]+", " ")).trim();
         if (OPEN_LIBRARY.matcher(s).matches()) return TAB_LIBRARY;
         if (OPEN_JOURNAL.matcher(s).matches()) return TAB_EXECUTION;
         return null;
     }
 
     static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 
     static String cut(String s, int n) { return s.length() > n ? s.substring(0, n - 1) + "…" : s; }

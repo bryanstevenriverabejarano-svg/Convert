@@ -20,9 +20,18 @@ import java.util.regex.Pattern;
 import salve.core.ModelResult;
 import salve.core.NetworkResourcePolicy;
 import salve.core.WikipediaResearchClient;
+import salve.core.text.FastText;
 
 /** Bounded research with real source/provider adapters; citations are provenance, not factual proof. */
 public final class PublicResearchCoordinator {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern ASKS_PERMISSION_PATTERN =
+            java.util.regex.Pattern.compile("(?:te parece bien|me (?:das|confirmas|autorizas)|" + "(?:puedo|quieres que) (?:buscar|busque|investigar|investigue)|" + "(?:voy a|intentare|procedere a) (?:buscar|investigar|intentarlo)|necesito tu (?:permiso|confirmacion))");
+    private static final java.util.regex.Pattern CITATIONS_PATTERN =
+            java.util.regex.Pattern.compile("\\[(\\d{1,4})\\]");
+    private static final java.util.regex.Pattern URLS_PATTERN =
+            java.util.regex.Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE);
+
     public static final int MAX_SEARCHES = 3;
     public static final int MAX_MODEL_CALLS = 11;
     public enum Phase { QUERY, ANALYZE, PLAN, SYNTHESIZE }
@@ -263,11 +272,9 @@ public final class PublicResearchCoordinator {
         return data.toString();
     }
     static boolean isUnfinishedAnswer(String answer) {
-        String text = java.text.Normalizer.normalize(answer.toLowerCase(java.util.Locale.ROOT),
-                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        return java.util.regex.Pattern.compile("(?:te parece bien|me (?:das|confirmas|autorizas)|"
-                + "(?:puedo|quieres que) (?:buscar|busque|investigar|investigue)|"
-                + "(?:voy a|intentare|procedere a) (?:buscar|investigar|intentarlo)|necesito tu (?:permiso|confirmacion))")
+        String text = FastText.stripMarks(java.text.Normalizer.normalize(answer.toLowerCase(java.util.Locale.ROOT),
+                java.text.Normalizer.Form.NFD));
+        return ASKS_PERMISSION_PATTERN
                 .matcher(text).find();
     }
 
@@ -291,14 +298,14 @@ public final class PublicResearchCoordinator {
         throw new IllegalArgumentException();
     }
     static boolean citationsKnown(String answer, Run run) {
-        Matcher citations = Pattern.compile("\\[(\\d{1,4})\\]").matcher(answer);
+        Matcher citations = CITATIONS_PATTERN.matcher(answer);
         boolean any = false;
         while (citations.find()) {
             int id = Integer.parseInt(citations.group(1));
             if (!run.visibleSourceIds.contains(id)) return false;
             any = true;
         }
-        Matcher urls = Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE).matcher(answer);
+        Matcher urls = URLS_PATTERN.matcher(answer);
         while (urls.find()) {
             String url = urls.group().replaceFirst("[.,;:!?]+$", "");
             if (!run.sources.containsKey(url)) return false;

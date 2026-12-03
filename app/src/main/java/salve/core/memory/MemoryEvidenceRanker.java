@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /** Bounded multi-term evidence ranking, not a truth classifier or entity resolver. */
 public final class MemoryEvidenceRanker {
@@ -112,7 +113,6 @@ public final class MemoryEvidenceRanker {
         return score;
     }
     private static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
     }
 }

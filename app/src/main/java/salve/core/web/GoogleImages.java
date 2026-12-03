@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Google Imágenes mirado como lo miraría una persona: Salve abre la búsqueda en su ventana en
@@ -52,7 +53,7 @@ public final class GoogleImages {
 
     /** Búsqueda de imágenes con SafeSearch: «gorila» → «gorila dibujo». */
     public static String url(String subject) {
-        String clean = subject == null ? "" : subject.replaceAll("[\\r\\n\"«»<>]+", " ").replaceAll("\\s+", " ").trim();
+        String clean = subject == null ? "" : FastText.collapseSpaces(subject.replaceAll("[\\r\\n\"«»<>]+", " ")).trim();
         if (clean.isEmpty()) throw new IllegalArgumentException("¿Qué imágenes busco?");
         if (clean.length() > 80) clean = clean.substring(0, 80).trim();
         String q = clean.toLowerCase(Locale.ROOT).matches(".*\\b(dibujo|silueta|ilustraci[oó]n|drawing)\\b.*") ? clean : clean + " dibujo";
@@ -123,7 +124,7 @@ public final class GoogleImages {
                     JsonObject o = list.get(i).getAsJsonObject();
                     String href = text(o, "href");
                     if (!href.isEmpty() && !href.startsWith("https://")) href = "";
-                    spots.add(new Spot(i, text(o, "alt").replaceAll("\\s+", " ").trim(), href, decode(text(o, "data")),
+                    spots.add(new Spot(i, FastText.collapseSpaces(text(o, "alt")).trim(), href, decode(text(o, "data")),
                             number(o, "x"), number(o, "y"), number(o, "w"), number(o, "h")));
                 }
             }

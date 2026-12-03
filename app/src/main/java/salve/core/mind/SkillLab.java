@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Laboratorio de habilidades: la experiencia sólo se vuelve aprendizaje cuando se observa, se verifica
@@ -478,12 +479,11 @@ public final class SkillLab {
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
     }
 
     private static String bounded(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 }

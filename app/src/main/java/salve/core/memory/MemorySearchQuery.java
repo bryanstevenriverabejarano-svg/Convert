@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /** Bounded lexical expansion, not embeddings or inferred facts. Never accepts FTS syntax. */
 public final class MemorySearchQuery {
@@ -102,7 +103,6 @@ public final class MemorySearchQuery {
         return "\"" + word + "\"";
     }
     static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
     }
 }

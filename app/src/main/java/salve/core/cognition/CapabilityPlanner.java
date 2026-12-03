@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * Controller-owned capability discovery for the small model's bounded catalogue.
@@ -128,9 +129,7 @@ public final class CapabilityPlanner {
     }
 
     private static String normalize(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]+", " ")
-                .replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim();
     }
 
     private static boolean has(String text, String... terms) {

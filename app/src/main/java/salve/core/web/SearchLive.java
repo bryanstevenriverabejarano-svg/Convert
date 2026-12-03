@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import salve.core.text.FastText;
 
 /**
  * Puente entre lo que Salve hace y la mini ventana flotante «Salve en directo»: lo que piensa,
@@ -190,7 +191,7 @@ public final class SearchLive {
     public static void typing(String text) {
         Listener current = listener;
         if (current == null || text == null) return;
-        String clean = text.replaceAll("\\[\\[[^\\]]*\\]\\]", " ").replaceAll("\\s+", " ").trim();
+        String clean = FastText.collapseSpaces(text.replaceAll("\\[\\[[^\\]]*\\]\\]", " ")).trim();
         if (!clean.isEmpty()) MAIN.post(() -> current.onTyping(clean));
     }
 

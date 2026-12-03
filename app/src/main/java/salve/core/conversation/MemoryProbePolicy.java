@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * A model may refine a read-only memory query, but it cannot silently search
@@ -18,7 +19,7 @@ public final class MemoryProbePolicy {
     public static String scoped(String input, List<ChatMessage> history, String proposed) {
         String original = MemoryRecall.query(input, history);
         if (proposed == null || proposed.trim().isEmpty()) return original;
-        String query = proposed.trim().replaceAll("\\s+", " ");
+        String query = FastText.collapseSpaces(proposed.trim());
         if (query.length() < 3 || query.length() > 160
                 || proposed.indexOf('\n') >= 0 || proposed.indexOf('\r') >= 0
                 || query.contains("://") || query.contains("@")
@@ -59,8 +60,8 @@ public final class MemoryProbePolicy {
         return out;
     }
     private static String norm(String input) {
-        return Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+        return FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))
                 .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
     private static final Set<String> STOP = new HashSet<>(java.util.Arrays.asList(

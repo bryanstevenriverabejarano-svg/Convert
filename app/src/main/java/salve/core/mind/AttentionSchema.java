@@ -3,6 +3,7 @@ package salve.core.mind;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Esquema de atención (experimental, inspirado en la teoría del esquema atencional de Graziano):
@@ -35,7 +36,7 @@ public final class AttentionSchema {
 
     /** Cambia el foco (lo llama el código que ejecuta cada cosa, nunca el texto del modelo). */
     public synchronized void attend(String what, Source source, long now) {
-        String w = what == null ? "" : what.replaceAll("\\s+", " ").trim();
+        String w = what == null ? "" : FastText.collapseSpaces(what).trim();
         if (w.isEmpty() || source == null) return;
         if (w.length() > 90) w = w.substring(0, 89) + "…";
         if (current != null && current.what.equalsIgnoreCase(w) && current.source == source) return;
@@ -81,7 +82,7 @@ public final class AttentionSchema {
     /** Tema breve de un mensaje: las palabras con contenido, sin muletillas. */
     public static String topic(String input) {
         if (input == null) return "";
-        String t = input.toLowerCase(Locale.ROOT).replaceAll("[¿?¡!.,;:\"«»()]+", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(input.toLowerCase(Locale.ROOT).replaceAll("[¿?¡!.,;:\"«»()]+", " ")).trim();
         String[] words = t.split(" ");
         StringBuilder out = new StringBuilder();
         int n = 0;

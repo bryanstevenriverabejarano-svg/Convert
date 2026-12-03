@@ -2,6 +2,7 @@ package salve.core.salvente;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Los 14 rasgos de personalidad de un Salvente, normalizados en [0.0, 1.0]. Cada rasgo sabe
@@ -32,7 +33,7 @@ public enum SalventeTrait {
     /** Clave tolerante a mayúsculas y tildes («Empatía» → EMPATIA); null si no es un rasgo. */
     public static SalventeTrait fromKey(String raw) {
         if (raw == null) return null;
-        String key = Normalizer.normalize(raw.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String key = FastText.stripMarks(Normalizer.normalize(raw.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
         for (SalventeTrait trait : values()) if (trait.key.equals(key)) return trait;
         return null;
     }

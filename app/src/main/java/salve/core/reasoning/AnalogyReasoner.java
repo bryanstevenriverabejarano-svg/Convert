@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Razonamiento por analogía «A es a B como C es a ?».
@@ -31,8 +32,8 @@ public final class AnalogyReasoner {
 
     public static Question parse(String input) {
         if (input == null || input.length() > 220 || input.indexOf('\n') >= 0) return null;
-        String t = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replaceAll("[¿?¡!]+", " ").replaceAll("\\s+", " ").replaceFirst("[.…\\s]+$", "").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[¿?¡!]+", " ")).replaceFirst("[.…\\s]+$", "").trim();
         Matcher m = ANALOGY.matcher(t);
         if (!m.matches()) return null;
         String a = clean(m.group(1)), b = clean(m.group(2)), c = clean(m.group(3));

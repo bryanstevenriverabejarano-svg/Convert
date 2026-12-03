@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Dato estable del usuario con una clave que permite reemplazar contradicciones. */
 public final class MemoryProfileFact {
@@ -72,9 +73,7 @@ public final class MemoryProfileFact {
     }
 
     private static String normalize(String input) {
-        return Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[.!]+$", "")
-                .replaceAll("\\s+", " ");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[.!]+$", ""));
     }
 }

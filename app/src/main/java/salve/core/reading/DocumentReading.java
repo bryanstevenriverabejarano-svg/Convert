@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Leer de verdad un documento: no solo recitarlo, sino entenderlo. Su contexto es pequeño (unos
@@ -22,6 +23,10 @@ import java.util.Locale;
  * </ul>
  */
 public final class DocumentReading {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern REREAD_STORY_PATTERN =
+            java.util.regex.Pattern.compile("\\b(?:leeme|lee|cuentame|cuent[a-z]me|vuelve a leer|recuerdame|relee)\\b(?: otra vez| de nuevo)? (?:el|ese|aquel) cuento (?:de |del |sobre |que se llama )?(.{2,60})$");
+
     private DocumentReading() { }
 
     public enum Mode { STORY, LEARN, OPINION }
@@ -285,8 +290,7 @@ public final class DocumentReading {
     /** «Léeme el cuento de Caperucita», «cuéntame otra vez el cuento del dragón» → «caperucita»; null si no es eso. */
     public static String storyToRetell(String input) {
         String t = normalize(input);
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "\\b(?:leeme|lee|cuentame|cuent[a-z]me|vuelve a leer|recuerdame|relee)\\b(?: otra vez| de nuevo)? (?:el|ese|aquel) cuento (?:de |del |sobre |que se llama )?(.{2,60})$")
+        java.util.regex.Matcher m = REREAD_STORY_PATTERN
                 .matcher(t);
         return m.find() ? m.group(1).trim() : null;
     }
@@ -328,7 +332,6 @@ public final class DocumentReading {
     static String safe(String s) { return s == null ? "" : s.replaceAll("[\\r\\n«»]+", " ").trim(); }
 
     public static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:«»\"]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:«»\"]+", " ")).trim();
     }
 }

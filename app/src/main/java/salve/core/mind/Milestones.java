@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.function.LongSupplier;
+import salve.core.text.FastText;
 
 /**
  * Sus hitos: momentos que Bryan marca como importantes («guarda este dibujo, es el mejor que has
@@ -135,13 +136,12 @@ public final class Milestones {
     }
 
     private static String clip(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 
     static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:«»\"]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:«»\"]+", " ")).trim();
     }
 
     private void save() {

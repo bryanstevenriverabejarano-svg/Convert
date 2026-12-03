@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
+import salve.core.text.FastText;
 
 /**
  * Cuánto está cada persona en su vida: cuántas veces ha hablado con ella o de ella, y cuándo fue la
@@ -130,8 +131,7 @@ public final class PersonFamiliarity {
     }
 
     private static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
     }
 
     private void save() {

@@ -3,6 +3,7 @@ package salve.core.conversation;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Clasificador pragmático pequeño y determinista.
@@ -55,10 +56,8 @@ public final class ConversationRequestAnalyzer {
     private static String normalize(String input) {
         if (input == null) return "";
         String lower = input.trim().toLowerCase(Locale.ROOT);
-        return Normalizer.normalize(lower, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replace('¿', ' ')
-                .replaceAll("\\s+", " ")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(lower, Normalizer.Form.NFD))
+                .replace('¿', ' '))
                 .trim();
     }
 }

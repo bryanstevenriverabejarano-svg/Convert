@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** A current device observation, independent of the model and of any declared location. */
 public final class DeviceClockContext {
@@ -66,10 +67,8 @@ public final class DeviceClockContext {
 
     private static String normalize(String input) {
         if (input == null) return "";
-        return Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[¿?¡!.,]", " ")
-                .replaceAll("\\s+", " ").trim()
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[¿?¡!.,]", " ")).trim()
                 .replaceFirst("^por favor ", "")
                 .replaceFirst(" por favor$", "");
     }

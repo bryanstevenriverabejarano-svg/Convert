@@ -26,6 +26,7 @@ java -m jdk.compiler/com.sun.tools.javac.Main --release 11 -cp "$classpath" -d "
   app/src/main/java/salve/core/memory/MemoryVectorStore.java \
   app/src/main/java/salve/core/mind/EmbeddingCalibration.java \
   app/src/main/java/salve/core/cognition/ActionMeaning.java \
+  app/src/main/java/salve/core/text/FastText.java \
   scripts/embeddings/VerifyE5.java scripts/embeddings/VerifyActionMeaning.java
 java -Djava.library.path="$validation_dir/native" -cp "$validation_dir/classes:$classpath" VerifyE5 \
   "$model_dir/sentencepiece.bpe.model" docs/evidence/embeddings/tokenizer-golden.json \

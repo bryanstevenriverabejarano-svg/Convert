@@ -2,6 +2,7 @@ package salve.core.voice;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** Salve como asistente del móvil: qué lanzamientos abren la voz y cómo pedirlo con palabras. */
 public final class AssistantLaunch {
@@ -21,8 +22,8 @@ public final class AssistantLaunch {
     /** «Hazte mi asistente», «quiero que seas el asistente del móvil»… */
     public static boolean asksToBecomeAssistant(String input) {
         if (input == null || input.length() > 160) return false;
-        String t = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replaceAll("[¿?¡!.,]", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[¿?¡!.,]", " ")).trim();
         return t.matches("(?:salve )?(?:hazte|ponte como|configurate como|conviertete en|quiero que seas|puedes ser|se|como te pongo de|como te hago) "
                 + "(?:mi |el |la )?(?:asistente|asistenta)(?: digital| del (?:movil|telefono)| predeterminad[oa]| por defecto| de voz)*(?: del (?:movil|telefono))?");
     }

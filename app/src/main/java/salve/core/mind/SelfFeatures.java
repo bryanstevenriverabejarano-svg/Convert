@@ -3,6 +3,7 @@ package salve.core.mind;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Conocimiento de sus propias funciones: cuando la conversación toca una de ellas, Salve recibe
@@ -196,8 +197,7 @@ public final class SelfFeatures {
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^\\p{L}\\p{N} ]+", " ").replaceAll("\\s+", " ").trim()
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim()
                 .replaceFirst("^salve ", "");
     }
 }

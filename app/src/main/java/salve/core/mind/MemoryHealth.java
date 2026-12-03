@@ -3,6 +3,7 @@ package salve.core.mind;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * «¿Cómo está tu memoria?»: el estado real de su memoria en palabras normales. Cuántos recuerdos
@@ -15,8 +16,7 @@ public final class MemoryHealth {
     public enum Semantic { READY, DOWNLOADING, FAILED, LOADING }
 
     public static boolean isCommand(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim().replaceFirst("^salve ", "");
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim().replaceFirst("^salve ", "");
         return t.matches("(?:(?:como|que tal) (?:esta|va|anda|estan|van)? ?(?:tu|la) memoria(?: hoy| ahora)?|estado de tu memoria|(?:dime |muestrame )?el estado de tu memoria|"
                 + "tu memoria funciona(?: bien)?|funciona tu memoria|como estan tus recuerdos|revisa tu memoria|"
                 + "(?:tienes|funciona) (?:la )?(?:memoria|busqueda) por significado|estado de (?:tus|los) vectores)");

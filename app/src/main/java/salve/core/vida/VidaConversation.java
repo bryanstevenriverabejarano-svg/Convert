@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Diálogo determinista en español del módulo Vida. No llama al modelo ni guarda nada:
@@ -323,8 +324,8 @@ public final class VidaConversation {
     static String normalize(String input) {
         if (input == null) return "";
         String t = Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
-        t = t.replaceAll("\\p{M}+", ""); // sin tildes ni eñes: «añade» = «anade»
-        t = t.replaceFirst("^(?:salve[,:]?\\s+)", "").replaceAll("[¿?¡!.;]+$", "").replaceAll("^[¿¡]+", "").replaceAll("\\s+", " ").trim();
+        t = FastText.stripMarks(t); // sin tildes ni eñes: «añade» = «anade»
+        t = FastText.collapseSpaces(t.replaceFirst("^(?:salve[,:]?\\s+)", "").replaceAll("[¿?¡!.;]+$", "").replaceAll("^[¿¡]+", "")).trim();
         for (int i = 0; i < HOUR_WORDS.length; i++) t = t.replaceAll("\\b(a las?) " + HOUR_WORDS[i] + "\\b", "$1 " + (i + 1));
         return t;
     }

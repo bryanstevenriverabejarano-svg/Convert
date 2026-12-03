@@ -3,6 +3,7 @@ package salve.core;
 import java.io.File;
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** App-owned identity, independent of whatever a language model says about itself. */
 public final class ModelRuntimeInfo {
@@ -63,8 +64,7 @@ public final class ModelRuntimeInfo {
     }
     public static boolean isStatusQuestion(String input) {
         if (input == null) return false;
-        String q = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        String q = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim();
         return q.matches("(?:salve )?(?:que|cual) (?:es tu |es el |)?modelo(?: de (?:lenguaje|ia))?(?: estas)? (?:usas|usando|utilizas|utilizando|tienes|activo)(?: ahora| actualmente| mismo)?")
                 || q.matches("(?:salve )?(?:estas |sigues )?(?:usando|utilizando) (?:dolphin|gemma)(?: o (?:dolphin|gemma))?(?: ahora| actualmente)?")
                 || q.equals("modelo activo") || q.equals("estado modelos") || q.equals("que modelo eres")

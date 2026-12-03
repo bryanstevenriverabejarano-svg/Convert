@@ -6,6 +6,7 @@ import java.util.Calendar;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.function.LongSupplier;
+import salve.core.text.FastText;
 
 /**
  * Su biografía con datos reales: cuándo despertó por primera vez, cuántas veces ha despertado y
@@ -122,8 +123,7 @@ public final class Biography {
 
     /** «¿Cuánto tiempo llevas?», «¿cuándo naciste?», «¿qué edad tienes?», «¿desde cuándo existes?»… */
     public static boolean asksAge(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
         if (t.length() > 90) return false;
         return t.matches(".*\\b(cuanto (tiempo )?llevas (conmigo|existiendo|viva|funcionando|activa|despierta)|cuando naciste|"
                 + "cuando despertaste por primera vez|que edad tienes|cuantos (anos|dias|meses) tienes|desde cuando existes|"

@@ -37,6 +37,7 @@ import salve.core.voice.VoiceConversationLoop;
 import salve.core.voice.VoiceBargeInMonitor;
 import salve.core.voice.VoiceTurnMetrics;
 import salve.core.voice.VoiceDiagnosticLog;
+import salve.core.text.FastText;
 
 /** Foreground voice turns, with guarded echo-cancelled interruption during TTS. */
 public final class LiveVoiceSession implements MotorConversacional.VoiceConversationListener {
@@ -177,8 +178,8 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     /** Local voice diagnostic intent; reuses the current Android recognizer. */
     private boolean handleVoiceLabCommand(String utterance) {
         if (utterance == null) return false;
-        String normalized = Normalizer.normalize(utterance.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+        String normalized = FastText.stripMarks(Normalizer.normalize(utterance.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))
                 .replaceAll("[^a-z0-9 ]", " ").replaceAll(" +", " ").trim();
         boolean exam = normalized.contains("examen de voz")
                 || normalized.contains("prueba de voz")

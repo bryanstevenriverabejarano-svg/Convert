@@ -8,6 +8,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
+import salve.core.text.FastText;
 
 /**
  * Registro de lo que Salve hace de verdad: qué hizo, cómo lo hizo y con qué resultado.
@@ -146,7 +147,7 @@ public final class SelfActionLog {
     }
 
     private static String bounded(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 }

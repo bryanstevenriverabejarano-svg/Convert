@@ -14,6 +14,12 @@ import java.util.regex.Pattern;
  * se convierte en una acción por decisión de otro modelo.
  */
 public class IntentRecognizer {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern MEMORY_OF_PATTERN =
+            java.util.regex.Pattern.compile("recuerd[ao]\\s+de\\s+([\\wáéíóúñ]+)");
+    private static final java.util.regex.Pattern MEMORY_MOOD_PATTERN =
+            java.util.regex.Pattern.compile("recu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)");
+
 
     /**
      * Writing private memory is a side effect, not a topic of conversation.
@@ -99,7 +105,7 @@ public class IntentRecognizer {
         if (text.matches(".*\\b(recuerda|recordar|qu[eé] recuerdo|muestra recuerdo|mostrar recuerdo)\\b.*")) {
 
             Intent i = new Intent(IntentType.BUSCAR_RECUERDO_TEXT);
-            Matcher m = Pattern.compile("recuerd[ao]\\s+de\\s+([\\wáéíóúñ]+)").matcher(text);
+            Matcher m = MEMORY_OF_PATTERN.matcher(text);
             String clave;
             if (m.find()) {
                 clave = m.group(1);
@@ -117,7 +123,7 @@ public class IntentRecognizer {
         if (text.matches(".*\\brecu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)\\b.*")) {
 
             Intent i = new Intent(IntentType.BUSCAR_RECUERDO_EMO);
-            Matcher m = Pattern.compile("recu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)")
+            Matcher m = MEMORY_MOOD_PATTERN
                     .matcher(text);
             if (m.find()) {
                 i.slots.put("emocion", m.group(1));

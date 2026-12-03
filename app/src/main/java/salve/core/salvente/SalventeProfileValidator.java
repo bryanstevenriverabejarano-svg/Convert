@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Comprueba que una ficha es un Salvente válido antes de enseñarla y, otra vez, antes de guardarla:
@@ -91,7 +92,7 @@ public final class SalventeProfileValidator {
     public static String nameKey(String name) { return key(name); }
 
     static String key(String name) {
-        return Normalizer.normalize(name.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return FastText.stripMarks(Normalizer.normalize(name.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 
     private static boolean hasControl(String text) { return text != null && text.matches("(?s).*\\p{Cntrl}.*"); }

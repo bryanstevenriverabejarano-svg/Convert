@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.trace.ExecutionJournal;
+import salve.core.text.FastText;
 
 /**
  * Lo que Salve observa de sí misma fuera del examen, para que también evolucione con ello:
@@ -58,8 +59,7 @@ public final class EvolutionSignals {
 
     /** Firma estable de un error: tipo de tarea + causa sin números (horas, ids y tamaños cambian). */
     public static String signature(String type, String error) {
-        String clean = error == null ? "" : error.toLowerCase(Locale.ROOT).replaceAll("[0-9]+", "#")
-                .replaceAll("\\s+", " ").trim();
+        String clean = error == null ? "" : FastText.collapseSpaces(error.toLowerCase(Locale.ROOT).replaceAll("[0-9]+", "#")).trim();
         if (clean.length() > 90) clean = clean.substring(0, 90);
         return (type == null ? "" : type.trim()) + " | " + clean;
     }
@@ -162,7 +162,7 @@ public final class EvolutionSignals {
         if (note != null) {
             Matcher m = SECTION.matcher(note);
             while (m.find()) {
-                String value = m.group(2).trim().replaceAll("\\s+", " ");
+                String value = FastText.collapseSpaces(m.group(2).trim());
                 if (value.toLowerCase(Locale.ROOT).matches("[«\"']?ningun[oa]( visto)?[»\"'.]*.*") && value.length() < 40) value = "";
                 if (m.group(1).toUpperCase(Locale.ROOT).startsWith("POSIBLES")) { if (problems.isEmpty()) problems = value; }
                 else if (improvement.isEmpty()) improvement = value;

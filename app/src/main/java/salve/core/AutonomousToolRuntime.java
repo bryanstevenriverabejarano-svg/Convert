@@ -16,6 +16,7 @@ import salve.core.autonomy.BlindSkillTransferExperiment;
 import salve.core.agent.AgentRun;
 import salve.core.agent.AgentSkillGapDetector;
 import java.util.List;
+import salve.core.text.FastText;
 
 /** Application-scoped, local-only tool laboratory. It has no Android app-control or network tools. */
 public final class AutonomousToolRuntime {
@@ -60,9 +61,9 @@ public final class AutonomousToolRuntime {
     /** Exact owner-channel commands; never inferred from model or cloud text. */
     private static int cloudSkillCommand(String input) {
         if (input == null || input.length() > 100) return 0;
-        String value = java.text.Normalizer.normalize(
+        String value = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(
                 input.toLowerCase(java.util.Locale.ROOT).trim(),
-                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replaceAll("\\s+", " ");
+                java.text.Normalizer.Form.NFD)));
         if ("estado habilidades pcloud".equals(value)) return 1;
         if ("restaura habilidades pcloud".equals(value)) return 2;
         return 0;
@@ -110,8 +111,7 @@ public final class AutonomousToolRuntime {
     /** Exact commands from the user channel, not inferred from quoted documents or memory. */
     private static int learningCommand(String input) {
         if (input == null || input.length() > 160) return 0;
-        String text = java.text.Normalizer.normalize(input.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        String text = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(input.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD))).trim();
         switch (text) {
             case "estado aprendizaje experimental": return 1;
             case "activa aprendizaje experimental": return 2;

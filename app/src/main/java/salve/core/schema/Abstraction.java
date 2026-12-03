@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Cuándo y cómo razona con esquemas: la herramienta cognition.abstract se ofrece solo cuando el
@@ -11,6 +12,10 @@ import java.util.regex.Pattern;
  * («descompón el concepto de libertad», «¿qué conceptos has abstraído?») se responden sin modelo.
  */
 public final class Abstraction {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern CUT_PATTERN =
+            java.util.regex.Pattern.compile("(?iu)\\s*(?:[.;!?]+\\s+|,?\\s+y\\s+(?=¿|(?:por qu|qu[eé]\\s|c[oó]mo\\s|cu[aá]l|d[oó]nde|" + "explica|dime|cu[eé]ntame|tambi[eé]n|luego|despu[eé]s|ahora|descomp|abstrae|desmonta)))");
+
     private Abstraction() { }
 
     public static final String TOOL = "cognition.abstract";
@@ -39,9 +44,8 @@ public final class Abstraction {
      */
     public static String[] decomposeAndRest(String input) {
         if (input == null) return null;
-        String clean = input.replaceAll("[«»\"“”]", " ").replaceAll("\\s+", " ").trim();
-        Matcher cut = Pattern.compile("(?iu)\\s*(?:[.;!?]+\\s+|,?\\s+y\\s+(?=¿|(?:por qu|qu[eé]\\s|c[oó]mo\\s|cu[aá]l|d[oó]nde|"
-                + "explica|dime|cu[eé]ntame|tambi[eé]n|luego|despu[eé]s|ahora|descomp|abstrae|desmonta)))").matcher(clean);
+        String clean = FastText.collapseSpaces(input.replaceAll("[«»\"“”]", " ")).trim();
+        Matcher cut = CUT_PATTERN.matcher(clean);
         String first = clean, rest = "";
         if (cut.find() && cut.start() > 0) { first = clean.substring(0, cut.start()); rest = clean.substring(cut.end()).trim(); }
         String concept = decomposeRequest(first);

@@ -10,6 +10,18 @@ import salve.core.NetworkResourcePolicy;
 
 /** Public search URLs and bounded discovery. Search pages are not article evidence. */
 public final class SearchEngine {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern LEADING_ENGINE_PATTERN =
+            java.util.regex.Pattern.compile("^(?:busca(?:r|me)?\\s+|investiga\\s+)?(?:en|con|usando)\\s+(google|brave|bing|duckduckgo|wikipedia)\\b");
+    private static final java.util.regex.Pattern TRAILING_ENGINE_PATTERN =
+            java.util.regex.Pattern.compile("\\s+(?:en|con|usando)\\s+(google|brave|bing|duckduckgo|wikipedia)[.!? ]*$");
+    private static final java.util.regex.Pattern RSS_PATTERN =
+            java.util.regex.Pattern.compile("(?is)<link\\b[^>]*>([^<]{1,2048})</link>");
+    private static final java.util.regex.Pattern ANCHORS_PATTERN =
+            java.util.regex.Pattern.compile("(?is)<a\\b");
+    private static final java.util.regex.Pattern HREF_PATTERN =
+            java.util.regex.Pattern.compile("(?is)\\bhref\\s*=\\s*([\"'])(.*?)\\1");
+
     public static final String[] IDS = {"auto", "brave", "google", "bing", "duckduckgo", "wikipedia", "custom"};
     public static final String[] LABELS = {"Automático", "Brave Search API (tu clave)", "Google", "Bing", "DuckDuckGo", "Wikipedia", "Otro buscador"};
     public final String id, template;
@@ -45,9 +57,9 @@ public final class SearchEngine {
     }
     public static String explicitEngine(String question) {
         String text = question == null ? "" : question.toLowerCase(Locale.ROOT);
-        Matcher m = Pattern.compile("^(?:busca(?:r|me)?\\s+|investiga\\s+)?(?:en|con|usando)\\s+(google|brave|bing|duckduckgo|wikipedia)\\b").matcher(text);
+        Matcher m = LEADING_ENGINE_PATTERN.matcher(text);
         if (m.find()) return m.group(1);
-        m = Pattern.compile("\\s+(?:en|con|usando)\\s+(google|brave|bing|duckduckgo|wikipedia)[.!? ]*$").matcher(text);
+        m = TRAILING_ENGINE_PATTERN.matcher(text);
         return m.find() ? m.group(1) : null;
     }
     public static String cleanQuery(String question) {
@@ -67,11 +79,11 @@ public final class SearchEngine {
     }
     public static List<String> links(String html, String base, java.util.function.Predicate<String> candidate) {
         LinkedHashSet<String> result = new LinkedHashSet<>();
-        Matcher rss = Pattern.compile("(?is)<link\\b[^>]*>([^<]{1,2048})</link>").matcher(html);
+        Matcher rss = RSS_PATTERN.matcher(html);
         int inspected = 0;
         while (rss.find() && result.size() < 6 && inspected++ < 100) add(result, rss.group(1), base, candidate);
-        Matcher anchors = Pattern.compile("(?is)<a\\b").matcher(html);
-        Pattern href = Pattern.compile("(?is)\\bhref\\s*=\\s*([\"'])(.*?)\\1");
+        Matcher anchors = ANCHORS_PATTERN.matcher(html);
+        Pattern href = HREF_PATTERN;
         int cursor = 0; inspected = 0;
         while (result.size() < 6 && anchors.find(cursor) && inspected++ < 1000) {
             int from = anchors.end(), end = html.indexOf('>', from);

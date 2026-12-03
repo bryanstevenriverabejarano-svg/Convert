@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import salve.core.conversation.ChatMessage;
+import salve.core.text.FastText;
 
 /**
  * Bounded follow-ups to an explicit music request. Uses only recent user text plus
@@ -111,8 +112,7 @@ public final class MusicFollowupCommand {
     }
 
     private static String normalize(String raw) {
-        return Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
+        return FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
                 .replaceAll("[^a-z0-9]+", " ").trim().replaceAll(" +", " ");
     }
 }

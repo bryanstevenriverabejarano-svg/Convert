@@ -3,6 +3,7 @@ package salve.core;
 import android.content.Context;
 import android.util.Log;
 import salve.work.ModelDownloadWorker;
+import salve.core.text.FastText;
 
 /** Uses the same pinned, verified catalog and unique worker as the user interface. */
 public class BuscadorDescargadorModelos {
@@ -21,8 +22,7 @@ public class BuscadorDescargadorModelos {
 
     public static boolean esSolicitudExplicita(String input) {
         if (input == null) return false;
-        String value = java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").toLowerCase(java.util.Locale.ROOT).trim()
+        String value = FastText.stripMarks(java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD)).toLowerCase(java.util.Locale.ROOT).trim()
                 .replaceFirst("^salve[, ]+", "").replaceAll("^[¿¡]+|[.!?]+$", "").trim();
         return value.matches("(?:descarga|descargar) (?:lo que necesites|un llm|un modelo|el modelo|gemma 4|gemma 4 e2b)")
                 || value.equals("busca un nuevo cerebro");

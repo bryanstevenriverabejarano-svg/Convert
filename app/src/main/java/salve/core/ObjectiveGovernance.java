@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Constitucion ejecutable para la autonomia de Salve.
@@ -121,8 +122,7 @@ public final class ObjectiveGovernance {
 
     private static String normalize(String value) {
         String source = value == null ? "" : value;
-        return Normalizer.normalize(source, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
+        return FastText.stripMarks(Normalizer.normalize(source, Normalizer.Form.NFD))
                 .toLowerCase(Locale.ROOT);
     }
 

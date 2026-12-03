@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Observable, bounded evidence frame for a difficult conversational decision.
@@ -129,8 +130,7 @@ public final class SituationalDecisionFrame {
         return object.get(field).getAsString();
     }
     private static String normalize(String text) {
-        return Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
     }
     private static String excerpt(String text, int limit) {
         if (text.length() <= limit) return text;

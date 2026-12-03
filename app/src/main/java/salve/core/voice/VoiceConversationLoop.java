@@ -2,6 +2,7 @@ package salve.core.voice;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** Bounded foreground conversation turns. No microphone, audio, clock or model side effects. */
 public final class VoiceConversationLoop {
@@ -147,8 +148,7 @@ public final class VoiceConversationLoop {
         if (t.endsWith("…") || t.endsWith("...") || t.endsWith(",") || t.endsWith(":")
                 || t.endsWith(";") || t.endsWith("—") || t.endsWith("-")) return true;
         if (t.endsWith(".") || t.endsWith("?") || t.endsWith("!") || t.endsWith("؟")) return false;
-        String normalized = Normalizer.normalize(t.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿¡]", "").trim();
+        String normalized = FastText.stripMarks(Normalizer.normalize(t.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿¡]", "").trim();
         return normalized.matches("(?s).*(?:^|\\s)(?:y|o|pero|porque|aunque|que|como|cuando|si|"
                 + "para|por|con|sin|de|del|a|en|el|la|los|las|un|una|al|mi|tu|su|"
                 + "quiero|necesito)");
@@ -264,9 +264,8 @@ public final class VoiceConversationLoop {
 
     public static boolean isStopCommand(String text) {
         if (text == null) return false;
-        String clean = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]", "")
-                .trim().replaceAll("\\s+", " ");
+        String clean = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]", "")
+                .trim());
         // Despedidas dirigidas a ella («adiós, Salve»); «adiós» a secas puede ser parte de lo que cuenta.
         if (clean.matches("(?:adios|hasta luego|hasta manana|chao|chau|nos vemos|buenas noches|eso es todo|ya esta|para|basta)"
                 + "(?: ya)?(?: gracias)? salve(?: gracias)?")) return true;

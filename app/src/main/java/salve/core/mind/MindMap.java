@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Mapa de su mente con datos reales: su narrativa en el centro, sus creencias (con la confianza y
@@ -163,14 +164,20 @@ public final class MindMap {
             if (!onTopic && mem.intensity < 7 && !mem.tags.contains("escena")) continue;
             m.memory(mem); shownMemories.add(mem.id);
         }
+        // Cada nombre se compila una vez (no una vez por recuerdo y persona).
+        Map<Pattern, String> personPatterns = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, String> p : personByName.entrySet())
+            if (p.getKey().length() >= 3)
+                personPatterns.put(Pattern.compile("\\b" + Pattern.quote(p.getKey()) + "\\b"), p.getValue());
         for (Integer mid : shownMemories) {
             Memory mem = byId.get(mid);
             boolean linked = false;
             for (String tag : mem.tags) if (topicIds.contains(norm(tag))) {
                 m.edge("tema:" + norm(tag).replace(' ', '_'), "m:" + mid, "incluye"); linked = true;
             }
-            for (Map.Entry<String, String> p : personByName.entrySet())
-                if (p.getKey().length() >= 3 && Pattern.compile("\\b" + Pattern.quote(p.getKey()) + "\\b").matcher(norm(mem.text)).find()) {
+            String memText = norm(mem.text);
+            for (Map.Entry<Pattern, String> p : personPatterns.entrySet())
+                if (p.getKey().matcher(memText).find()) {
                     m.edge(p.getValue(), "m:" + mid, "aparece en"); linked = true;
                 }
             if (!linked && !m.hasEdgeTo("m:" + mid)) m.edge("yo", "m:" + mid, "recuerda");
@@ -321,13 +328,12 @@ public final class MindMap {
     }
 
     static String shorten(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 
     static String norm(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ:_ ]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ:_ ]", " ")).trim();
     }
 
     /** Página autónoma (sin internet) que dibuja el mapa y deja tocar cada nodo. */

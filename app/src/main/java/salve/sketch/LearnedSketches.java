@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Lo que Salve ha aprendido a dibujar: de una foto ("esto es un mueble"), de un dibujo hecho con el
@@ -189,7 +190,7 @@ public final class LearnedSketches {
     }
 
     static String displayName(String spoken) {
-        String n = spoken == null ? "" : spoken.trim().replaceAll("[.,;:!?¡¿\"«»]+", " ").replaceAll("\\s+", " ").trim();
+        String n = spoken == null ? "" : FastText.collapseSpaces(spoken.trim().replaceAll("[.,;:!?¡¿\"«»]+", " ")).trim();
         if (n.length() > 48) n = n.substring(0, 48).trim();
         return n.toLowerCase(Locale.ROOT);
     }

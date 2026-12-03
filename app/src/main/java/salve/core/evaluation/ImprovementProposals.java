@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import salve.core.mind.LessonBook;
+import salve.core.text.FastText;
 
 /**
  * Sustituye a la auto-mejora antigua (que nunca llegó a funcionar en el móvil). Salve no se
@@ -21,8 +22,7 @@ public final class ImprovementProposals {
 
     /** «Evoluciona», «prográmate», «auto prográmate», «propuestas de mejora», «qué deberías mejorar»… */
     public static boolean isCommand(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim().replaceFirst("^salve ", "");
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim().replaceFirst("^salve ", "");
         return t.matches("(?:auto ?)?programate|evoluciona(?: y crea| tu codigo)?|mejorate|automejorate|auto ?mejora|"
                 + "(?:dame |hazme |tus |escribe )?(?:las |unas )?propuestas de mejora|que (?:deberias|debes|tienes que) mejorar|"
                 + "escribe un nuevo modulo|como puedo mejorarte|que te falla")
@@ -154,7 +154,7 @@ public final class ImprovementProposals {
     private static String str(JsonObject o, String k) { return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : ""; }
 
     static String shorten(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 }

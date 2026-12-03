@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Lo que Salve entiende de un objeto antes de dibujarlo: qué es, sus partes con su forma y posición,
@@ -93,12 +94,12 @@ public final class VisualConcept {
                 String key = f.group(1).toLowerCase(Locale.ROOT), value = f.group(2).trim();
                 inParts = key.equals("partes");
                 if (key.startsWith("ingl") || key.equals("english")) {
-                    String e = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z '\\-]", " ").replaceAll("\\s+", " ").trim();
+                    String e = FastText.collapseSpaces(value.toLowerCase(Locale.ROOT).replaceAll("[^a-z '\\-]", " ")).trim();
                     if (ENGLISH.matcher(e).matches()) english = e;
                 } else if (key.equals("tipo")) kind = value;
                 else if (key.equals("pose")) pose = value;
                 else if (key.equals("nombre")) {
-                    String n = value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L} ]", " ").replaceAll("\\s+", " ").trim();
+                    String n = FastText.collapseSpaces(value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L} ]", " ")).trim();
                     if (n.length() >= 2 && n.length() <= 40 && n.split(" ").length <= 5) name = n;
                 }
                 continue;
@@ -140,7 +141,7 @@ public final class VisualConcept {
     }
 
     public static String clip(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1).trim() + "…";
     }
 }

@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import salve.core.text.FastText;
 
 /**
  * Elige, entre las apps instaladas, la que el usuario nombró de viva voz («abre la cámara»,
@@ -49,7 +50,7 @@ public final class AppNameMatcher {
     /** Minúsculas sin tildes ni signos; «App de Cámara» → «app de camara». */
     public static String normalize(String text) {
         if (text == null) return "";
-        String plain = Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String plain = FastText.stripMarks(Normalizer.normalize(text, Normalizer.Form.NFD));
         return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 
