@@ -107,7 +107,6 @@ public final class DeviceActionIntent {
     }
 
     private static String normalize(String raw) {
-        if (raw == null) return "";
-        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(raw, REGEX_1);
     }
 }

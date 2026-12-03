@@ -161,7 +161,6 @@ public final class SessionIdentity {
     }
 
     static String normalize(String value) {
-        if (value == null) return "";
-        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_1);
     }
 }

@@ -141,7 +141,6 @@ public final class ReplyStyle {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" "))
-                .trim();
+        return FastText.foldWords(value, REGEX_3);
     }
 }

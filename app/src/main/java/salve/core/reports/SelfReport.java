@@ -42,6 +42,6 @@ public final class SelfReport {
     }
 
     static String normalize(String s) {
-        return FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
+        return FastText.fold(s);
     }
 }

@@ -152,7 +152,7 @@ public final class Milestones {
     }
 
     static String normalize(String s) {
-        return FastText.collapseSpaces(REGEX_9.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(s, REGEX_9);
     }
 
     private void save() {

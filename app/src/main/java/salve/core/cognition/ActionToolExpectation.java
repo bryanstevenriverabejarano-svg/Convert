@@ -172,6 +172,6 @@ public final class ActionToolExpectation {
     }
 
     private static String normalize(String input) {
-        return FastText.collapseSpaces(REGEX_13.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(input, REGEX_13);
     }
 }

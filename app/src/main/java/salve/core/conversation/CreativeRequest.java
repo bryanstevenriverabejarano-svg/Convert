@@ -217,6 +217,6 @@ public final class CreativeRequest {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(REGEX_6.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_6);
     }
 }

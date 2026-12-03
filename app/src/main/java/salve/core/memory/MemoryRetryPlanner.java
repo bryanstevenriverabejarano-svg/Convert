@@ -48,6 +48,6 @@ public final class MemoryRetryPlanner {
     }
 
     private static String normalized(String s) {
-        return FastText.stripMarks(Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
+        return FastText.fold(s);
     }
 }

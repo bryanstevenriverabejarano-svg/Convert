@@ -348,6 +348,6 @@ public final class DocumentReading {
     static String safe(String s) { return s == null ? "" : REGEX_13.matcher(s).replaceAll(" ").trim(); }
 
     public static String normalize(String s) {
-        return FastText.collapseSpaces(REGEX_14.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(s, REGEX_14);
     }
 }

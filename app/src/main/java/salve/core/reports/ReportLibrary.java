@@ -169,7 +169,7 @@ public final class ReportLibrary {
     }
 
     static String normalize(String s) {
-        return FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
+        return FastText.fold(s);
     }
 
     static String cut(String s, int n) { return s.length() > n ? s.substring(0, n - 1) + "…" : s; }

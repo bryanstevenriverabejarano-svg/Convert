@@ -1,0 +1,167 @@
+package salve.core;
+
+import android.content.Context;
+
+/**
+ * Órdenes de voz, oídos, música y cambio de modelo (qué modelo uso, mi voz, escuchar audio).
+ * Sacado de MotorConversacional para aligerarlo; usa la clase original a través de {@code m}.
+ */
+final class VoiceCommandsDesk {
+    private final MotorConversacional m;
+
+    VoiceCommandsDesk(MotorConversacional m) { this.m = m; }
+
+    /**
+     * «Descarga Gemma 4 E4B» / «usa el modelo Gemma 4 E2B» / «usa el modelo rápido»: cambio explícito de
+     * modelo local. Se guarda (activateDownloadedModel) y sigue al volver a abrir la app hasta que Bryan
+     * pida otro; elegir E2B a mano además apaga la mejora automática a E4B.
+     */
+    String cambioDeModelo(String input) {
+        salve.core.voice.ModelSwitchCommand.Target target = salve.core.voice.ModelSwitchCommand.parse(input);
+        if (target == null) return null;
+        String wanted = target == salve.core.voice.ModelSwitchCommand.Target.E2B
+                ? LocalModelPolicy.UNCENSORED_E2B : LocalModelPolicy.UNCENSORED;
+        String active = LocalModelPolicy.idForPath(SalveLLM.getInstance(m.context).activeModelPath());
+        if (wanted.equals(active))
+            return "Ya estoy usando " + wanted + ". Me quedo con él hasta que me pidas otro.";
+        return cambioASinCensura(wanted);
+    }
+    /**
+     * «Dale play», «pausa la música», «siguiente», «¿qué suena?», «léeme mis listas»: la música de otra
+     * app (Spotify). Ver qué suena exige «Acceso a notificaciones»; conduciendo nunca abre ajustes.
+     */
+    String controlMusica(String input) {
+        salve.core.voice.MusicControlCommand.Action action = salve.core.voice.MusicControlCommand.parse(input);
+        if (action == null) return null;
+        boolean driving;
+        try { driving = salve.core.driving.DrivingModeManager.get(m.context).isActive(); }
+        catch (RuntimeException unavailable) { driving = false; }
+        switch (action) {
+            case PLAY:
+                return salve.devices.MusicController.play(m.context) ? "Le doy al play." : "No encontré qué música reanudar.";
+            case PAUSE:
+                return salve.devices.MusicController.pause(m.context) ? "En pausa." : "No encontré música sonando.";
+            case NEXT:
+                return salve.devices.MusicController.next(m.context) ? "Siguiente." : "No encontré música sonando.";
+            case PREVIOUS:
+                return salve.devices.MusicController.previous(m.context) ? "La anterior." : "No encontré música sonando.";
+            case NOW_PLAYING: {
+                String now = salve.devices.MusicController.hasAccess(m.context) ? salve.devices.MusicController.nowPlaying(m.context) : null;
+                if (now != null) return "Suena " + now + ".";
+                // Ninguna app dice qué suena (radio, la tele, un bar…): si Salve puede oír, escucha.
+                if (m.llm != null && m.llm.supportsAudio()) return escuchar(salve.core.voice.ListenCommand.forSongNobodyReports());
+                if (!salve.devices.MusicController.hasAccess(m.context)) return musicAccessHint(driving, "decirte qué suena");
+                return "Ahora mismo no suena nada que pueda leer.";
+            }
+            case LIST_PLAYLISTS:
+                return "Spotify no deja que otras apps lean tus listas desde el móvil, así que todavía no puedo leértelas. "
+                        + "Sí puedo ponerlas: dime «pon mi lista» y su nombre, o «pon mis me gusta». "
+                        + "Para leértelas habría que conectar tu cuenta de Spotify; pídemelo cuando estés parado.";
+            case GRANT_ACCESS:
+                return musicAccessHint(driving, "ver y controlar la música");
+            default:
+                return null;
+        }
+    }
+    /**
+     * Graba unos segundos y se los da al modelo para que los oiga. Espera a que Salve termine de hablar
+     * para no oírse a sí misma; el audio solo vive en memoria.
+     */
+    String escuchar(salve.core.voice.ListenCommand listen) {
+        if (m.llm == null || !m.llm.supportsAudio())
+            return "Para oír necesito uno de los Gemma 4 sin censura con su archivo de visión y audio: dime «usa el modelo sin censura».";
+        if (androidx.core.content.ContextCompat.checkSelfPermission(m.context, android.Manifest.permission.RECORD_AUDIO)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return "Necesito permiso de micrófono para escuchar. Dámelo en los ajustes de la app.";
+        new Thread(() -> {
+            try {
+                Thread.sleep(700);
+                for (int i = 0; i < 60; i++) { // hasta 6 s mientras termina «Te escucho…»
+                    boolean speaking;
+                    try { speaking = m.tts != null && m.tts.isSpeaking(); } catch (RuntimeException e) { speaking = false; }
+                    if (!speaking) break;
+                    Thread.sleep(100);
+                }
+            } catch (InterruptedException stop) { return; }
+            if (m.closed) return;
+            byte[] wav;
+            try { wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> m.closed); }
+            catch (SecurityException | IllegalStateException | IllegalArgumentException mic) {
+                m.hablar("No pude usar el micrófono: " + mic.getMessage() + ".");
+                return;
+            }
+            ModelResult heard = m.llm.generateAudioResult(listen.question, wav, () -> m.closed);
+            if (!m.closed) m.hablar(heard.isSuccess() ? heard.getText() : heard.getError());
+        }, "salve-oidos").start();
+        return "Te escucho " + listen.seconds + " segundos…";
+    }
+
+    String tonoOido() {
+        String tone = m.pendingTone;
+        m.pendingTone = null;
+        return tone == null ? "" : "CÓMO LO HA DICHO BRYAN (lo has oído en su voz, no lo ha escrito): " + tone
+                + ". Tenlo en cuenta con naturalidad; no lo menciones salvo que venga a cuento.\n";
+    }
+
+    String cambioModoOidos(salve.core.voice.EarMode.Command command) {
+        boolean on = command == salve.core.voice.EarMode.Command.ON;
+        m.context.getSharedPreferences("salve_prefs", Context.MODE_PRIVATE).edit().putBoolean(MotorConversacional.EAR_MODE_KEY, on).apply();
+        if (!on) return "Vale, vuelvo a usar el dictado del móvil para entenderte.";
+        if (m.llm == null || !m.llm.supportsAudio())
+            return "Lo activo, pero para oírte de verdad necesito uno de los Gemma 4 sin censura con su archivo de visión y oídos "
+                    + "descargado. Mientras tanto sigo con el dictado.";
+        return "Hecho: en la conversación por voz te oigo con mis propios oídos, también tu tono. Cada respuesta tarda "
+                + "un poco más. Para volver al dictado: «desactiva el modo oídos».";
+    }
+    /** «Usa tu voz nueva» / «usa la voz de Android». La elección se guarda. */
+    String cambioDeVoz(salve.core.voice.VoiceEngineCommand.Target target) {
+        if (target == salve.core.voice.VoiceEngineCommand.Target.ANDROID) {
+            salve.core.voice.NeuralVoice.setEnabled(m.context, false);
+            return "Vuelvo a la voz de Android. Para recuperar la nueva, dime «usa tu voz nueva».";
+        }
+        if (!salve.core.voice.NeuralVoice.packaged(m.context))
+            return "Esta versión de la app no trae mi voz nueva; instala la última versión de Salve.";
+        m.neuralVoiceBroken = false;
+        salve.core.voice.NeuralVoice.setEnabled(m.context, true);
+        if (!salve.core.voice.NeuralVoice.ready(m.context)) {
+            salve.work.ModelDownloadWorker.enqueueOptional(m.context, salve.core.voice.NeuralVoice.ID);
+            return "Descargo mi voz nueva (77 MB) en cuanto haya Wi-Fi. Cuando termine, hablo con ella sin que hagas nada.";
+        }
+        return "Desde ahora hablo con mi voz nueva. Si la prefieres de antes, dime «usa la voz de Android».";
+    }
+
+    String musicAccessHint(boolean driving, String what) {
+        if (salve.devices.MusicController.hasAccess(m.context)) return "Ya tengo acceso a la música.";
+        if (driving) return "Para " + what + " necesito «Acceso a notificaciones». Cuando estés parado, dime "
+                + "«dale acceso a la música» y te abro el ajuste.";
+        return salve.devices.MusicController.openAccessSettings(m.context)
+                ? "Te abro el ajuste: activa Salve en «Acceso a notificaciones». Solo lo uso para ver y controlar la música; "
+                        + "no leo tus mensajes."
+                : "No pude abrir el ajuste. Ve a Ajustes → Notificaciones → Acceso a notificaciones y activa Salve.";
+    }
+    /**
+     * Gemma 4 E2B o E4B sin censura (GGUF, motor llama.cpp; por la gráfica si puede). Si ya está
+     * descargado se carga «sí o sí»: varios intentos dejando que Android libere memoria; si aun así no
+     * entra, se queda el modelo anterior. Si no, se descarga con Wi-Fi (archivo fijado y verificado por
+     * SHA-256) y se activa. La elección se guarda y sigue al volver a abrir la app.
+     */
+    String cambioASinCensura(String id) {
+        boolean small = LocalModelPolicy.UNCENSORED_E2B.equals(id);
+        String other = small ? "«usa el modelo Gemma 4 E4B»" : "«usa el modelo Gemma 4 E2B»";
+        java.io.File model = new java.io.File(ModelStore.dir(m.context), LocalModelPolicy.uncensoredFile(id));
+        if (!model.isFile()) {
+            salve.work.ModelDownloadWorker.enqueueOptional(m.context, id);
+            return "Descargo " + id + " (" + (small ? "3,5" : "5,3") + " GB) en cuanto haya Wi-Fi, compruebo que es el archivo exacto y lo activo; "
+                    + "verás el progreso en la notificación. Para cambiar al otro: " + other + ".";
+        }
+        new Thread(() -> {
+            ModelResult result = ModelActivationRetry.run(
+                    () -> SalveLLM.getInstance(m.context).activateDownloadedModel(model.getAbsolutePath(), false, () -> false),
+                    () -> m.closed);
+            m.hablar(result.isSuccess()
+                    ? "Ya uso " + id + ". Me quedo con él aunque cierres la app; para cambiar al otro: " + other + "."
+                    : "No pude cargar " + id + " (" + result.getError() + "). Sigo con el modelo anterior.");
+        }, "salve-model-switch").start();
+        return "Cargando " + id + "… la primera vez tarda más porque prepara la gráfica.";
+    }
+}

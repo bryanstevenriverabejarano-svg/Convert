@@ -125,7 +125,7 @@ public final class SalventeMind {
     }
 
     private static String norm(String value) {
-        return FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_2);
     }
 
     private static String cut(String value, int max) {

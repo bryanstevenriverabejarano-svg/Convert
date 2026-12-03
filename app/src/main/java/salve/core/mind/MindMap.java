@@ -336,7 +336,7 @@ public final class MindMap {
     }
 
     static String norm(String s) {
-        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(s, REGEX_1);
     }
 
     /** Página autónoma (sin internet) que dibuja el mapa y deja tocar cada nodo. */

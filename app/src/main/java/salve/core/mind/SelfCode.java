@@ -288,6 +288,6 @@ public final class SelfCode {
     private static String cut(String s, int n) { return s.length() > n ? s.substring(0, n - 1) + "…" : s; }
 
     static String normalize(String s) {
-        return FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
+        return FastText.fold(s);
     }
 }

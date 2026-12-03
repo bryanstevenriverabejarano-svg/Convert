@@ -47,7 +47,7 @@ public final class WakeWord {
     }
 
     private static String plain(String input) {
-        return input == null ? "" : FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(input, REGEX_2);
     }
 
     /** «Escúchame siempre», «activa la palabra Salve», «quiero llamarte por tu nombre». */

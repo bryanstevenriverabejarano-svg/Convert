@@ -66,8 +66,6 @@ public final class ReasoningPlanner {
     }
 
     private static String normalize(String input) {
-        if (input == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)))
-                .trim();
+        return FastText.foldWords(input);
     }
 }
