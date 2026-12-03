@@ -8,6 +8,9 @@ import salve.core.agent.AgentRuntime;
 
 /** Content stays in Room; WorkManager only receives an opaque id or an event poll marker. */
 public final class AgentWorker extends Worker {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9-]{36}");
+
     public AgentWorker(@NonNull Context context, @NonNull WorkerParameters params) { super(context, params); }
     @NonNull @Override public Result doWork() {
         try {
@@ -20,7 +23,7 @@ public final class AgentWorker extends Worker {
                 if (battery != null && battery.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0) runtime.signal("CHARGING");
                 return Result.success();
             }
-            if (id == null || !id.matches("[a-f0-9-]{36}")) return Result.failure();
+            if (id == null || !REGEX_1.matcher(id).matches()) return Result.failure();
             return runtime.run(id, this::isStopped) ? Result.success() : Result.retry();
         } catch (RuntimeException unavailable) { return Result.retry(); }
     }

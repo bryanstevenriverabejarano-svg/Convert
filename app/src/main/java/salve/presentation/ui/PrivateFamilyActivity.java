@@ -44,6 +44,9 @@ import salve.core.privatefamily.NodeProfile;
  * y sin comprobaciones en segundo plano: los nodos se ven en la constelación.
  */
 public final class PrivateFamilyActivity extends AppCompatActivity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{32,256}");
+
     private static final int BG = 0xFF02060C, CYAN = 0xFF22D3EE, INK = 0xFFE6FBFF, MUTED = 0xFF7DA9B8;
     private final ExecutorService tasks = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -211,7 +214,7 @@ public final class PrivateFamilyActivity extends AppCompatActivity {
     }
 
     private void publish(ComputeNode node, String token, JsonObject fix, AlertDialog dialog) {
-        if (!token.matches("[A-Za-z0-9_-]{32,256}")) { message("Escribe el token de ubicación; es distinto del token de consulta."); return; }
+        if (!REGEX_1.matcher(token).matches()) { message("Escribe el token de ubicación; es distinto del token de consulta."); return; }
         ComputeNodeStore registry = new ComputeNodeStore(this); long revision = registry.revision();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         tasks.execute(() -> {

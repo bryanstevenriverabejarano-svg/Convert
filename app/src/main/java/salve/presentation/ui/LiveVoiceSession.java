@@ -41,6 +41,10 @@ import salve.core.text.FastText;
 
 /** Foreground voice turns, with guarded echo-cancelled interruption during TTS. */
 public final class LiveVoiceSession implements MotorConversacional.VoiceConversationListener {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(" +");
+
     private final AppCompatActivity activity;
     private final SalveStageController stage;
     private final View controls;
@@ -178,9 +182,8 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     /** Local voice diagnostic intent; reuses the current Android recognizer. */
     private boolean handleVoiceLabCommand(String utterance) {
         if (utterance == null) return false;
-        String normalized = FastText.stripMarks(Normalizer.normalize(utterance.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD))
-                .replaceAll("[^a-z0-9 ]", " ").replaceAll(" +", " ").trim();
+        String normalized = REGEX_2.matcher(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(utterance.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))).replaceAll(" ")).replaceAll(" ").trim();
         boolean exam = normalized.contains("examen de voz")
                 || normalized.contains("prueba de voz")
                 || normalized.contains("voicelab") || normalized.contains("voice lab");

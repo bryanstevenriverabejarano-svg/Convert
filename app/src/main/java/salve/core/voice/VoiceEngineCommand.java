@@ -10,6 +10,13 @@ import salve.core.text.FastText;
  * Android», «vuelve a tu voz de antes» → la de siempre. Lógica pura para pruebas JVM.
  */
 public final class VoiceEngineCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(?:salve |oye salve )");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:puedes |podrias )");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("\\b(?:tu|una|la|el|mi|esa|esta)\\b ?");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(" (?:por favor|porfa)$");
+
     public enum Target { NEURAL, ANDROID }
 
     private static final Pattern VERB = Pattern.compile(
@@ -34,9 +41,6 @@ public final class VoiceEngineCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
-                .replaceFirst("^(?:salve |oye salve )", "").replaceFirst("^(?:puedes |podrias )", "")
-                .replaceAll("\\b(?:tu|una|la|el|mi|esa|esta)\\b ?", ""))
-                .replaceFirst(" (?:por favor|porfa)$", "").trim();
+        return REGEX_5.matcher(FastText.collapseSpaces(REGEX_4.matcher(REGEX_3.matcher(REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("")).replaceAll(""))).replaceFirst("").trim();
     }
 }

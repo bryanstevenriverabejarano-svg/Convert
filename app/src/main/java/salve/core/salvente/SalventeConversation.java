@@ -11,6 +11,9 @@ import java.util.List;
  * Sin modelo no hay respuesta: no se inventa una frase de plantilla que parezca pensamiento.
  */
 public final class SalventeConversation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?i)\\bsalve\\b");
+
     public interface Memories {
         List<SalventeMind.Memory> recent(int max);
         void remember(String text);
@@ -50,7 +53,7 @@ public final class SalventeConversation {
         if (SalventeMind.identityDrift(reply) || reply.isEmpty()) {
             corrected = true;   // una sola corrección: se recuerda explícitamente quién es
             reply = SalventeMind.clean(model.generate(SalventeMind.prompt(profile, recalled, history, speaker, said, true)), profile, speaker);
-            if (SalventeMind.identityDrift(reply)) reply = reply.replaceAll("(?i)\\bsalve\\b", profile.name);
+            if (SalventeMind.identityDrift(reply)) reply = REGEX_1.matcher(reply).replaceAll(profile.name);
         }
         if (reply.isEmpty()) throw new IllegalStateException("El modelo no respondió nada útil.");
         synchronized (this) {

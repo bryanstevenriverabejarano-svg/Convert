@@ -18,6 +18,12 @@ import salve.core.text.FastText;
  * El texto del modelo sólo se acepta con este formato y longitudes acotadas; nunca se ejecuta.
  */
 public final class VisualConcept {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\r\\n\"«»]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z '\\-]");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^\\p{L} ]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+
     public static final class Part {
         public final String name, shape;
         /** Dónde va dentro del objeto ({x1,y1,x2,y2} en fracciones), si su modelo lo dijo; si no, null. */
@@ -53,8 +59,8 @@ public final class VisualConcept {
 
     /** Instrucción para el modelo: un ejemplo completo (un modelo pequeño copia mejor que interpreta). */
     public static String prompt(String subject, String wish) {
-        String what = clip(subject == null ? "" : subject.replaceAll("[\\r\\n\"«»]+", " "), 60);
-        String w = wish == null || wish.trim().isEmpty() ? "" : " (" + clip(wish.replaceAll("[\\r\\n\"«»]+", " "), 80) + ")";
+        String what = clip(subject == null ? "" : REGEX_1.matcher(subject).replaceAll(" "), 60);
+        String w = wish == null || wish.trim().isEmpty() ? "" : " (" + clip(REGEX_1.matcher(wish).replaceAll(" "), 80) + ")";
         return "Eres Salve. Antes de dibujar algo, piensas cómo es de verdad. Describe cómo se ve «" + what + "» para "
                 + "dibujarlo con líneas. Responde SOLO con este formato, sin nada más:\n"
                 + "NOMBRE: el objeto bien escrito en español\nINGLES: nombre en inglés\nTIPO: qué es\nPARTES:\n"
@@ -94,12 +100,12 @@ public final class VisualConcept {
                 String key = f.group(1).toLowerCase(Locale.ROOT), value = f.group(2).trim();
                 inParts = key.equals("partes");
                 if (key.startsWith("ingl") || key.equals("english")) {
-                    String e = FastText.collapseSpaces(value.toLowerCase(Locale.ROOT).replaceAll("[^a-z '\\-]", " ")).trim();
+                    String e = FastText.collapseSpaces(REGEX_2.matcher(value.toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
                     if (ENGLISH.matcher(e).matches()) english = e;
                 } else if (key.equals("tipo")) kind = value;
                 else if (key.equals("pose")) pose = value;
                 else if (key.equals("nombre")) {
-                    String n = FastText.collapseSpaces(value.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L} ]", " ")).trim();
+                    String n = FastText.collapseSpaces(REGEX_3.matcher(value.toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
                     if (n.length() >= 2 && n.length() <= 40 && n.split(" ").length <= 5) name = n;
                 }
                 continue;
@@ -141,7 +147,7 @@ public final class VisualConcept {
     }
 
     public static String clip(String s, int max) {
-        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
+        String t = s == null ? "" : FastText.collapseSpaces(REGEX_4.matcher(s).replaceAll(" ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1).trim() + "…";
     }
 }

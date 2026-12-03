@@ -17,6 +17,9 @@ import salve.core.text.FastText;
  * recuerdos con esa persona salen antes cuando dos se parecen igual a la pregunta.
  */
 public final class PersonFamiliarity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L}0-9]+");
+
     static final class Entry {
         String name;
         long mentions;
@@ -57,7 +60,7 @@ public final class PersonFamiliarity {
      */
     public synchronized int sawIn(String text, Collection<String> knownNames) {
         if (text == null || knownNames == null) return 0;
-        String t = " " + normalize(text).replaceAll("[^\\p{L}0-9]+", " ") + " ";
+        String t = " " + REGEX_1.matcher(normalize(text)).replaceAll(" ") + " ";
         int n = 0;
         for (String name : knownNames) {
             String k = key(name);

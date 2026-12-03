@@ -9,6 +9,10 @@ import salve.core.text.FastText;
 
 /** A user declaration, never geolocation or a long-term residence/profile fact. */
 final class SessionLocation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{L}\\p{N} ,'-]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.!]+$");
+
     static final long TTL_MILLIS = 2 * 60 * 60 * 1000L;
     private static final Pattern DECLARATION = Pattern.compile(
             "^(?:(?:no,|correcci[oó]n,?|en realidad,?)\\s+)?(?:ahora\\s+)?"
@@ -40,7 +44,7 @@ final class SessionLocation {
         Matcher match = DECLARATION.matcher(firstSentence);
         if (!match.matches()) return null;
         String place = match.group(1).trim();
-        if (place.isEmpty() || place.length() > 120 || !place.matches("[\\p{L}\\p{N} ,'-]+")) return null;
+        if (place.isEmpty() || place.length() > 120 || !REGEX_1.matcher(place).matches()) return null;
         String normalized = normalize(place);
         if (NON_LOCATION.matcher(normalized).matches()
                 || normalized.matches(".*\\b(?:porque|pero|aunque|si|cuando|que|donde|cuanto|como|"
@@ -58,7 +62,7 @@ final class SessionLocation {
     }
 
     boolean isDeniedBy(String input) {
-        String declaration = normalize(input).replaceAll("[.!]+$", "").trim();
+        String declaration = REGEX_2.matcher(normalize(input)).replaceAll("").trim();
         String oldPlace = normalize(place);
         return declaration.equals("no estoy en " + oldPlace)
                 || declaration.equals("ya no estoy en " + oldPlace)

@@ -20,12 +20,15 @@ import java.util.Locale;
  * valida, nunca se ejecuta.
  */
 public final class PartsProgram {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\r\\n\"«»]+");
+
     public static final int MAX_PARTS = 24, MAX_POINTS = 200;
 
     private PartsProgram() { }
 
     public static String prompt(String subject, VisualConcept concept, String wish) {
-        String what = VisualConcept.clip(subject == null ? "" : subject.replaceAll("[\\r\\n\"«»]+", " "), 60);
+        String what = VisualConcept.clip(subject == null ? "" : REGEX_1.matcher(subject).replaceAll(" "), 60);
         StringBuilder b = new StringBuilder("Eres Salve y dibujas con líneas de luz. Dibuja «").append(what)
                 .append("» reconocible, de perfil o en su pose típica, como un dibujo de líneas limpio.\n");
         if (concept != null && concept.isUsable()) b.append(concept.forShapes());

@@ -15,6 +15,12 @@ import salve.core.autonomy.ToolRegistry;
  * the selected call to the already-existing Android executor.
  */
 public final class CognitiveToolCatalog {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s).*(sincroniz|p ?cloud|la nube|sube mis recuerdos|restaura mi memoria).*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?s).*(pantalla|teclado|pulsa|toca |escribe ).*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?s).*(publica|despliega).*(web|pagina|página).*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?s).*(avatar|vestuario|ropa|vestido|pijama|armario).*");
+
     public interface Dispatch {
         CognitiveTurn.Receipt execute(String name, JsonObject validatedArguments);
     }
@@ -67,7 +73,7 @@ public final class CognitiveToolCatalog {
                 dispatch, "motivos");
         // Private cloud synchronization requires both private-session access and
         // explicit intent in the current user turn, not the model's curiosity.
-        if (verifiedCreator && request.matches("(?s).*(sincroniz|p ?cloud|la nube|sube mis recuerdos|restaura mi memoria).*"))
+        if (verifiedCreator && REGEX_1.matcher(request).matches())
             add(tools, "cloud.sync",
                 "{}: sincronizas tú misma con pCloud (traes recuerdos, fotos, dibujos y tu mente; subes lo nuevo)",
                 dispatch);
@@ -179,17 +185,17 @@ public final class CognitiveToolCatalog {
         // A WhatsApp draft must NOT additionally offer arbitrary screen touches or
         // text injection. Those are separate high-risk, user-reviewed actions.
         if (!whatsappDraft && !deviceAction && accessibilityReady
-                && request.matches("(?s).*(pantalla|teclado|pulsa|toca |escribe ).*")) {
+                && REGEX_2.matcher(request).matches()) {
             add(tools, "TAP", "{x:entero,y:entero}: propone toque; requiere revisión",
                     dispatch, "x", "y");
             add(tools, "ESCRIBIR",
                     "{texto:string}: propone escritura; requiere revisión", dispatch, "texto");
         }
-        if (request.matches("(?s).*(publica|despliega).*(web|pagina|página).*"))
+        if (REGEX_3.matcher(request).matches())
             add(tools, "DEPLOY_WEB",
                     "{codigo:string}: propone publicación; requiere confirmar acción",
                     dispatch, "codigo");
-        if (request.matches("(?s).*(avatar|vestuario|ropa|vestido|pijama|armario).*")) {
+        if (REGEX_4.matcher(request).matches()) {
             add(tools, "AVATAR_LIST", "{}: lista diseños locales", dispatch);
             // A design may be selected by name OR by an existing id.
             // AvatarDesignRequest.parse performs the strict alternative-key check.

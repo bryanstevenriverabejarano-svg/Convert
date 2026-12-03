@@ -23,6 +23,14 @@ import salve.core.text.FastText;
  * medir. Cada objeto queda como un vector espacial [centro x, centro y, ancho, alto] entre 0 y 1.</p>
  */
 public final class SceneGraph {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]+");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(" \\d+$");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N} ]+");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("^(un|una|unos|unas|el|la|los|las) ");
+
     public static final int MAX_OBJECTS = 12;
     private static final int MAX_RELATIONS_PER_OBJECT = 3;
 
@@ -227,7 +235,7 @@ public final class SceneGraph {
     /** «¿Qué objetos hay?», «analiza la escena», «¿dónde está cada cosa?», «mira la foto con calma»… */
     public static boolean isCommand(String input) {
         if (isDrawRequest(input)) return false; // «dibuja la escena de la foto» es dibujar, no describir
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim().replaceFirst("^salve ", "");
+        String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("");
         return t.matches(".*\\b(que objetos hay|que cosas hay|analiza la escena|analiza los objetos|donde esta cada cosa|"
                 + "como esta colocad[oa]|mira la foto con calma|que hay en la foto y donde|separa los objetos|"
                 + "abstrae la (foto|imagen|escena)|grafo de la escena|escena de la foto)\\b.*");
@@ -242,13 +250,13 @@ public final class SceneGraph {
      * dibujo con plano (cada cosa en su sitio), no calcar la foto.
      */
     public static boolean isDrawRequest(String input) {
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         return t.length() < 140 && DRAW_SCENE.matcher(t).find();
     }
 
     /** Palabras de la petición que pueden nombrar el sitio o las cosas («escritorio», «salón»), sin las de pedir. */
     public static List<String> requestWords(String input) {
-        String t = FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]+", " ");
+        String t = REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ");
         List<String> out = new ArrayList<>();
         for (String w : t.split("\\s+"))
             if (w.length() >= 4 && !w.matches("dibuja\\w*|pinta\\w*|recrea\\w*|escena|memoria|foto|imagen|esta|como|cada|cosa|"
@@ -276,7 +284,7 @@ public final class SceneGraph {
     public List<String> names() {
         List<String> out = new ArrayList<>();
         for (Item i : items) {
-            String base = i.name.replaceAll(" \\d+$", "");
+            String base = REGEX_4.matcher(i.name).replaceAll("");
             if (!out.contains(base)) out.add(base);
         }
         return out;
@@ -365,8 +373,7 @@ public final class SceneGraph {
 
     static String cleanName(String raw) {
         String t = raw == null ? "" : Normalizer.normalize(raw.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
-        t = FastText.collapseSpaces(t.replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim()
-                .replaceFirst("^(un|una|unos|unas|el|la|los|las) ", "");
+        t = REGEX_6.matcher(FastText.collapseSpaces(REGEX_5.matcher(t).replaceAll(" ")).trim()).replaceFirst("");
         return t.length() > 30 ? t.substring(0, 30).trim() : t;
     }
 }

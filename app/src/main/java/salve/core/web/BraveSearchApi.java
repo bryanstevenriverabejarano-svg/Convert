@@ -19,6 +19,9 @@ import salve.core.NetworkResourcePolicy;
  * La consulta no lleva contexto privado; la clave nunca aparece en diagnósticos.
  */
 public final class BraveSearchApi {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{20,128}");
+
     public static final String ENDPOINT = "https://api.search.brave.com/res/v1/web/search";
     public static final String KEY_HEADER = "X-Subscription-Token";
     public static final int MAX_LINKS = 6;
@@ -37,7 +40,7 @@ public final class BraveSearchApi {
     }
 
     public static boolean validKey(String key) {
-        return key != null && key.matches("[A-Za-z0-9_-]{20,128}");
+        return key != null && REGEX_1.matcher(key).matches();
     }
 
     /** URLs públicas de web.results, en orden y sin duplicados. JSON inesperado = lista vacía. */

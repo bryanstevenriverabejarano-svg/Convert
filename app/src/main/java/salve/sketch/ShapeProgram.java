@@ -13,6 +13,10 @@ import java.util.regex.Pattern;
  * se ejecuta: sólo se aceptan líneas con esta gramática y números acotados.
  */
 public final class ShapeProgram {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\r\\n\"«»]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\d.*");
+
     public static final int MAX_SHAPES = 40;
     private static final Pattern LINE = Pattern.compile(
             "^\\s*[-*•]?\\s*(rect|rectangulo|circle|circulo|ellipse|elipse|line|linea|poly|poligono|path|camino|arc|arco|curve|curva|blob|mancha)\\b\\s*[:(]?\\s*([-0-9.,\\s]+)\\)?\\s*$");
@@ -36,7 +40,7 @@ public final class ShapeProgram {
     }
 
     private static String basePrompt(String subject) {
-        String what = subject == null ? "" : subject.replaceAll("[\\r\\n\"«»]+", " ").trim();
+        String what = subject == null ? "" : REGEX_1.matcher(subject).replaceAll(" ").trim();
         if (what.length() > 60) what = what.substring(0, 60);
         return "Eres Salve y dibujas con formas geométricas. Lienzo de 100x100: x crece a la derecha, y crece hacia abajo.\n"
                 + "Escribe SOLO las formas, una por línea, sin explicaciones ni texto extra. Formas permitidas:\n"
@@ -94,7 +98,7 @@ public final class ShapeProgram {
             if (line.isEmpty() || line.startsWith("```") || line.startsWith("ahora") || line.startsWith("ejemplo")) continue;
             if (shapes >= MAX_SHAPES) break;
             Matcher m = LINE.matcher(line);
-            if (!m.matches()) { if (line.matches(".*\\d.*")) rejected++; continue; }
+            if (!m.matches()) { if (REGEX_2.matcher(line).matches()) rejected++; continue; }
             float[] v = numbers(m.group(2));
             float[] stroke = shape(m.group(1), v);
             if (stroke == null) { rejected++; continue; }

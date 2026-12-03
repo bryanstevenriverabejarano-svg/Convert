@@ -12,6 +12,10 @@ import salve.core.compute.ComputeNode;
  * nodo y el certificado + clave de cliente del móvil para el TLS mutuo. Sin Android.
  */
 public final class NodeProfile {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{Cntrl}]{1,60}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{32,256}");
+
     private static final int MAX = 8192, MAX_DER = 4096;
 
     public final String name, local, remote, token;
@@ -34,9 +38,9 @@ public final class NodeProfile {
         if (!"nodo".equals(text(json, "salve")) || !json.has("v") || json.get("v").getAsInt() != 2)
             throw new IllegalArgumentException("Perfil de otra versión: vuelve a generarlo con salve_private_network.py");
         String name = text(json, "n").trim();
-        if (!name.matches("[^\\p{Cntrl}]{1,60}")) throw new IllegalArgumentException("Nombre de nodo no válido");
+        if (!REGEX_1.matcher(name).matches()) throw new IllegalArgumentException("Nombre de nodo no válido");
         String token = text(json, "t");
-        if (!token.matches("[A-Za-z0-9_-]{32,256}")) throw new IllegalArgumentException("Token del perfil no válido");
+        if (!REGEX_2.matcher(token).matches()) throw new IllegalArgumentException("Token del perfil no válido");
         String local = ComputeNode.endpoint(text(json, "u"));
         String remote = json.has("r") && !json.get("r").isJsonNull() ? ComputeNode.endpoint(text(json, "r")) : "";
         if (remote.equalsIgnoreCase(local)) remote = "";

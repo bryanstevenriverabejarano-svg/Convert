@@ -61,6 +61,9 @@ import salve.services.VideoAnalysisManager;
  * Sacado de MotorConversacional para aligerarlo; usa el motor a través de {@code m}.
  */
 final class DrawingStudio {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(" \\d+$");
+
     private final MotorConversacional motor;
 
     DrawingStudio(MotorConversacional motor) { this.motor = motor; }
@@ -1495,7 +1498,7 @@ final class DrawingStudio {
         List<int[]> boxes = new ArrayList<>();
         List<String> learned = new ArrayList<>(), searched = new ArrayList<>(), missing = new ArrayList<>();
         for (salve.core.visual.SceneGraph.Item item : scene.prominent(salve.sketch.SketchScene.MAX_MOTIFS)) {
-            String name = item.name.replaceAll(" \\d+$", "");
+            String name = REGEX_1.matcher(item.name).replaceAll("");
             salve.sketch.SketchLibrary.Motif motif = library.find(name);
             if (motif != null) learned.add(name);
             else {

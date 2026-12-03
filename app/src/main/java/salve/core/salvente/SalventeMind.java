@@ -20,6 +20,10 @@ import salve.core.text.FastText;
  * dispara acciones; es solo texto.
  */
 public final class SalventeMind {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s)<\\|[^|>]{1,40}\\|>");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N} ]+");
+
     public static final int RECENT = 6, RELATED = 4, MAX_TURNS = 8, MAX_REPLY = 1200;
 
     public static final class Memory {
@@ -90,7 +94,7 @@ public final class SalventeMind {
         int other = indexOfTurn(text, p.name);
         if (other > 0 && (cut < 0 || other < cut)) cut = other;
         if (cut >= 0) text = text.substring(0, cut);
-        text = text.replaceAll("(?s)<\\|[^|>]{1,40}\\|>", "").trim();
+        text = REGEX_1.matcher(text).replaceAll("").trim();
         return cut(text, MAX_REPLY);
     }
 
@@ -121,8 +125,7 @@ public final class SalventeMind {
     }
 
     private static String norm(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     private static String cut(String value, int max) {

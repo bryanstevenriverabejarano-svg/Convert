@@ -10,6 +10,11 @@ import salve.core.NetworkResourcePolicy;
 
 /** Public search URLs and bounded discovery. Search pages are not article evidence. */
 public final class SearchEngine {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?i)^(?:busca(?:r|me)?|investiga)\\s+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?i)^(?:en|con|usando)\\s+(?:google|brave|bing|duckduckgo|wikipedia)\\s+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?i)\\s+(?:en|con|usando)\\s+(?:google|brave|bing|duckduckgo|wikipedia)[.!? ]*$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern LEADING_ENGINE_PATTERN =
             java.util.regex.Pattern.compile("^(?:busca(?:r|me)?\\s+|investiga\\s+)?(?:en|con|usando)\\s+(google|brave|bing|duckduckgo|wikipedia)\\b");
@@ -63,9 +68,7 @@ public final class SearchEngine {
         return m.find() ? m.group(1) : null;
     }
     public static String cleanQuery(String question) {
-        return question.replaceFirst("(?i)^(?:busca(?:r|me)?|investiga)\\s+", "")
-                .replaceFirst("(?i)^(?:en|con|usando)\\s+(?:google|brave|bing|duckduckgo|wikipedia)\\s+", "")
-                .replaceFirst("(?i)\\s+(?:en|con|usando)\\s+(?:google|brave|bing|duckduckgo|wikipedia)[.!? ]*$", "").trim();
+        return REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(question).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
     }
     public static boolean interactionRequired(String url, String html) {
         String text = html.toLowerCase(Locale.ROOT);

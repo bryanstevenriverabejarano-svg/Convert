@@ -13,6 +13,9 @@ import salve.core.text.FastText;
  * identificativos. Las búsquedas que Bryan pide expresamente siguen siendo decisión suya.
  */
 public final class NetworkPrivacy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}@.+ -]+");
+
     private static final String PERSONAL = "(?:mi|mis|tu|tus|su|sus|nuestro|nuestra|nuestros|nuestras|de bryan|del creador)";
     private static final Pattern PERSONAL_SUBJECT = Pattern.compile(".*\\b" + PERSONAL + " (?:propio |propia )?"
             + "(?:herman[oa]s?|madre|padre|mama|papa|hij[oa]s?|parej[ao]|novi[oa]|espos[oa]|marido|mujer|abuel[oa]s?|ti[oa]s?|prim[oa]s?|"
@@ -42,6 +45,6 @@ public final class NetworkPrivacy {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}\\p{N}@.+ -]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

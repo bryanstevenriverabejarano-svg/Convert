@@ -54,6 +54,9 @@ import salve.core.vida.VidaService;
  * resumen al terminar. Los datos son los del módulo Vida (mismo archivo, misma copia en pCloud).
  */
 public final class GymActivity extends Activity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("0+$");
+
     private static final int BG = Color.BLACK, CARD = Color.rgb(8, 14, 28), ROW_ALT = Color.rgb(14, 24, 46),
             BLUE = Color.rgb(33, 150, 243), MUTED = Color.rgb(143, 163, 199), DONE = Color.rgb(27, 94, 32);
     private static final int[] RESTS = {0, 60, 90, 120, 150, 180, 240};
@@ -815,7 +818,7 @@ public final class GymActivity extends Activity {
     }
     private static String restLabel(int s) { return "⏱ Descanso: " + (s == 0 ? "apagado" : (s / 60) + " min " + (s % 60) + " s"); }
     private static String duration(long s) { return s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60); }
-    private static String kg(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.format(Locale.ROOT, "%.2f", v).replaceAll("0+$", "").replace('.', ','); }
+    private static String kg(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : REGEX_1.matcher(String.format(Locale.ROOT, "%.2f", v)).replaceAll("").replace('.', ','); }
     private static String pretty(String iso) {
         try { return LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("d MMM yyyy", new Locale("es"))); }
         catch (RuntimeException e) { return iso; }

@@ -8,6 +8,19 @@ import salve.core.text.FastText;
 
 /** Interpreta únicamente solicitudes de olvido de categorías de perfil conocidas. */
 public final class MemoryForgetRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^olvida\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(todo|todos|toda la memoria)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(mi nombre|como me llamo|nombre)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(donde vivo|mi residencia|mi direccion|residencia)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(de donde soy|mi origen|origen)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(donde trabajo|mi trabajo|trabajo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(mi objetivo|objetivo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile(".*\\b(mi cumpleanos|cumpleanos)\\b.*");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("el|la|los|las|un|una|unos|unas");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("[^a-z0-9_]");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile("[.!?]+$");
+
     private static final Pattern PREFERENCE = Pattern.compile(
             "^(?:olvida|borra|elimina)\\s+(?:mi |la )?preferencia(?: sobre| de)?\\s+(.+)$");
 
@@ -29,7 +42,7 @@ public final class MemoryForgetRequest {
 
     public static boolean looksLikeForgetCommand(String input) {
         String normalized = normalize(input);
-        if (normalized.matches("^olvida\\b.*")) return true;
+        if (REGEX_1.matcher(normalized).matches()) return true;
         return normalized.matches("^(borra|elimina)\\b.*\\b(mi nombre|nombre|donde vivo|residencia|direccion|"
                 + "mi origen|origen|mi trabajo|trabajo|mi objetivo|objetivo|cumpleanos|preferencia|"
                 + "memoria|recuerdo|todo|aquello)\\b.*");
@@ -37,26 +50,26 @@ public final class MemoryForgetRequest {
 
     public static MemoryForgetRequest parse(String input) {
         String normalized = normalize(input);
-        if (!looksLikeForgetCommand(normalized) || normalized.matches(".*\\b(todo|todos|toda la memoria)\\b.*")) {
+        if (!looksLikeForgetCommand(normalized) || REGEX_2.matcher(normalized).matches()) {
             return null;
         }
 
-        if (normalized.matches(".*\\b(mi nombre|como me llamo|nombre)\\b.*")) {
+        if (REGEX_3.matcher(normalized).matches()) {
             return new MemoryForgetRequest("name", "tu nombre");
         }
-        if (normalized.matches(".*\\b(donde vivo|mi residencia|mi direccion|residencia)\\b.*")) {
+        if (REGEX_4.matcher(normalized).matches()) {
             return new MemoryForgetRequest("residence", "tu residencia");
         }
-        if (normalized.matches(".*\\b(de donde soy|mi origen|origen)\\b.*")) {
+        if (REGEX_5.matcher(normalized).matches()) {
             return new MemoryForgetRequest("origin", "tu lugar de origen");
         }
-        if (normalized.matches(".*\\b(donde trabajo|mi trabajo|trabajo)\\b.*")) {
+        if (REGEX_6.matcher(normalized).matches()) {
             return new MemoryForgetRequest("work", "tu trabajo");
         }
-        if (normalized.matches(".*\\b(mi objetivo|objetivo)\\b.*")) {
+        if (REGEX_7.matcher(normalized).matches()) {
             return new MemoryForgetRequest("goal", "tu objetivo");
         }
-        if (normalized.matches(".*\\b(mi cumpleanos|cumpleanos)\\b.*")) {
+        if (REGEX_8.matcher(normalized).matches()) {
             return new MemoryForgetRequest("birthday", "tu cumpleaños");
         }
 
@@ -72,8 +85,8 @@ public final class MemoryForgetRequest {
 
     private static String firstMeaningfulWord(String value) {
         for (String word : value.split("\\s+")) {
-            if (!word.matches("el|la|los|las|un|una|unos|unas")) {
-                return word.replaceAll("[^a-z0-9_]", "");
+            if (!REGEX_9.matcher(word).matches()) {
+                return REGEX_10.matcher(word).replaceAll("");
             }
         }
         return "";
@@ -81,7 +94,6 @@ public final class MemoryForgetRequest {
 
     private static String normalize(String input) {
         if (input == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[.!?]+$", ""));
+        return FastText.collapseSpaces(REGEX_11.matcher(FastText.stripMarks(Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(""));
     }
 }

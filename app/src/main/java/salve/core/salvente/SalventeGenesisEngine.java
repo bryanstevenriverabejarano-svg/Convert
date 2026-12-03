@@ -32,6 +32,9 @@ import salve.core.text.FastText;
  * El motor solo propone: no guarda nada. Guardar exige la aprobación explícita de Bryan.
  */
 public final class SalventeGenesisEngine {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\p{Cntrl}+");
+
     public interface Generator { String generate(String prompt) throws Exception; }
 
     public static final class Request {
@@ -305,7 +308,7 @@ public final class SalventeGenesisEngine {
 
     static String clean(String value, int max) {
         if (value == null) return "";
-        String v = FastText.collapseSpaces(value.replaceAll("\\p{Cntrl}+", " ")).trim();
+        String v = FastText.collapseSpaces(REGEX_1.matcher(value).replaceAll(" ")).trim();
         return v.length() > max ? v.substring(0, max).trim() : v;
     }
 

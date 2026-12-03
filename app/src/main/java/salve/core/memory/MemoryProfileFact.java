@@ -8,6 +8,12 @@ import salve.core.text.FastText;
 
 /** Dato estable del usuario con una clave que permite reemplazar contradicciones. */
 public final class MemoryProfileFact {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:(?:correccion|en realidad)[,:]?\\s+|no,\\s+)?(?:ahora\\s+)?");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("el|la|los|las|un|una|unos|unas");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9_]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[.!]+$");
+
     private static final Pattern FIXED_FACT = Pattern.compile(
             "^(mi nombre es|me llamo|vivo en|soy de|trabajo en|mi objetivo es|mi cumpleanos es)\\s+(.+)$");
     private static final Pattern PREFERENCE = Pattern.compile(
@@ -35,8 +41,7 @@ public final class MemoryProfileFact {
 
     public static MemoryProfileFact parse(String input) {
         if (input == null || input.trim().isEmpty() || input.trim().endsWith("?")) return null;
-        String normalized = normalize(input).replaceFirst(
-                "^(?:(?:correccion|en realidad)[,:]?\\s+|no,\\s+)?(?:ahora\\s+)?", "");
+        String normalized = REGEX_1.matcher(normalize(input)).replaceFirst("");
 
         Matcher fixed = FIXED_FACT.matcher(normalized);
         if (fixed.matches()) {
@@ -65,15 +70,14 @@ public final class MemoryProfileFact {
 
     private static String firstMeaningfulWord(String value) {
         for (String word : value.split("\\s+")) {
-            if (!word.matches("el|la|los|las|un|una|unos|unas")) {
-                return word.replaceAll("[^a-z0-9_]", "");
+            if (!REGEX_2.matcher(word).matches()) {
+                return REGEX_3.matcher(word).replaceAll("");
             }
         }
         return "";
     }
 
     private static String normalize(String input) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[.!]+$", ""));
+        return FastText.collapseSpaces(REGEX_4.matcher(FastText.stripMarks(Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(""));
     }
 }

@@ -12,6 +12,10 @@ import salve.core.text.FastText;
  * siguiente; el texto del modelo nunca abre nada.
  */
 public final class SelfFeatures {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N} ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^salve ");
+
     public enum Feature { NODES, WEB_SEARCH, PHONE_ACTIONS, PRIVACY_CHECK, SALVENTES, CONTINUITY, ORIGIN, LEARNING, BACKGROUND, OVERVIEW, REASONING, SELF_CODE }
 
     /** Una oferta caduca si no se responde pronto: un «sí» mucho después no la acepta. */
@@ -197,7 +201,6 @@ public final class SelfFeatures {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim()
-                .replaceFirst("^salve ", "");
+        return REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("");
     }
 }

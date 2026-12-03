@@ -14,6 +14,9 @@ import java.util.List;
  * activos, la revisión del domingo y los avisos del horario. Lógica pura y probada.
  */
 public final class VidaCoach {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+
     private VidaCoach() {}
 
     /** Máximo de proyectos activos a la vez: para abrir otro hay que cerrar o pausar uno. */
@@ -421,7 +424,7 @@ public final class VidaCoach {
     }
 
     private static boolean overlapWords(String a, String b) {
-        String na = VidaConversation.normalize(a), nb = VidaConversation.normalize(b).replaceAll("[^a-z0-9 ]", " ");
+        String na = VidaConversation.normalize(a), nb = REGEX_1.matcher(VidaConversation.normalize(b)).replaceAll(" ");
         for (String w : nb.split("\\s+")) if (w.length() > 4 && na.contains(w)) return true;
         return false;
     }

@@ -20,6 +20,15 @@ import salve.core.text.FastText;
  * Sin Android: el servicio {@code SistemaSensorial} entrega los valores; aquí solo se interpretan.
  */
 public final class DeviceSenses {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(?:que sensores|cuantos sensores|lista de sensores|tus sensores)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(?:bateria|cargando|enchufad[oa])\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(?:almacenamiento|espacio|ram|wifi|conexion|internet|datos|cobertura|red|volumen|brillo|calentando|caliente)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(?:moviendo|quieto|movimiento|caminando|pasos|giroscopio|acelerometro)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(?:brujula|rumbo|norte|apunt\\w+|postura|boca|vertical|horizontal|apaisado)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(?:luz|oscuro|oscuras|iluminacion|altitud|altura|presion|barometro|humedad|temperatura|magnetico|magnetometro)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     public static final String TOOL = "device.sense";
 
     public enum Group {
@@ -108,12 +117,12 @@ public final class DeviceSenses {
 
     static Group groupFor(String input) {
         String s = normalize(input);
-        if (s.matches(".*\\b(?:que sensores|cuantos sensores|lista de sensores|tus sensores)\\b.*")) return Group.INVENTARIO;
-        boolean energy = s.matches(".*\\b(?:bateria|cargando|enchufad[oa])\\b.*");
-        boolean system = s.matches(".*\\b(?:almacenamiento|espacio|ram|wifi|conexion|internet|datos|cobertura|red|volumen|brillo|calentando|caliente)\\b.*");
-        boolean motion = s.matches(".*\\b(?:moviendo|quieto|movimiento|caminando|pasos|giroscopio|acelerometro)\\b.*");
-        boolean pose = s.matches(".*\\b(?:brujula|rumbo|norte|apunt\\w+|postura|boca|vertical|horizontal|apaisado)\\b.*");
-        boolean world = s.matches(".*\\b(?:luz|oscuro|oscuras|iluminacion|altitud|altura|presion|barometro|humedad|temperatura|magnetico|magnetometro)\\b.*");
+        if (REGEX_1.matcher(s).matches()) return Group.INVENTARIO;
+        boolean energy = REGEX_2.matcher(s).matches();
+        boolean system = REGEX_3.matcher(s).matches();
+        boolean motion = REGEX_4.matcher(s).matches();
+        boolean pose = REGEX_5.matcher(s).matches();
+        boolean world = REGEX_6.matcher(s).matches();
         int hits = (energy ? 1 : 0) + (system ? 1 : 0) + (motion ? 1 : 0) + (pose ? 1 : 0) + (world ? 1 : 0);
         if (hits != 1) return Group.TODO;
         return energy ? Group.ENERGIA : system ? Group.SISTEMA : motion ? Group.MOVIMIENTO : pose ? Group.ORIENTACION : Group.ENTORNO;
@@ -280,7 +289,7 @@ public final class DeviceSenses {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
-                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_7.matcher(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
     }
 }

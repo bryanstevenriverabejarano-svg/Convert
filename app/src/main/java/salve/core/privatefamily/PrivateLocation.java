@@ -4,6 +4,9 @@ import com.google.gson.JsonObject;
 
 /** A single owner-approved fix, never a location history. Time is UTC epoch seconds. */
 public final class PrivateLocation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s).*[\\p{Cntrl}].*");
+
     public static final long GPS_TTL = 900;
     public final double latitude, longitude, accuracy;
     public final String city, zone, source;
@@ -16,7 +19,7 @@ public final class PrivateLocation {
         this.latitude = latitude; this.longitude = longitude; this.city = city; this.zone = zone;
         this.source = source; this.capturedAt = capturedAt; this.accuracy = accuracy;
     }
-    private static boolean label(String value) { return value != null && value.length() <= 100 && !value.matches("(?s).*[\\p{Cntrl}].*"); }
+    private static boolean label(String value) { return value != null && value.length() <= 100 && !REGEX_1.matcher(value).matches(); }
     public boolean fresh(long now) { return capturedAt <= now + 60 && (!source.equals("gps") || now - capturedAt <= GPS_TTL); }
     public JsonObject json() {
         JsonObject result = new JsonObject(); result.addProperty("latitude", latitude); result.addProperty("longitude", longitude);

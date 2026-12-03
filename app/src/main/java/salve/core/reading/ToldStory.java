@@ -13,6 +13,15 @@ import salve.core.text.FastText;
  * guardado» sin haberlo hecho. Aquí se reconoce la petición y se encuentra el cuento que contó.
  */
 public final class ToldStory {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.!]+$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:si |vale |venga |dale |ok |pues )*(?:cuentamelo|cuentalo|dale|sigue|continua|venga|hazlo|adelante|si)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("\\[\\[salve_draw:[^\\]]*\\]\\]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[ \\t]+");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(" *\\n *");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("\\n{3,}");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("[,;:]+$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern SENTENCE_PATTERN =
             java.util.regex.Pattern.compile("[^.!?…]+[.!?…]+");
@@ -35,7 +44,7 @@ public final class ToldStory {
 
     /** null si no pide guardar un cuento; "" si lo pide sin título; si no, el título que le dio. */
     public static String saveRequest(String input) {
-        String t = DocumentReading.normalize(input == null ? "" : input).replaceAll("[.!]+$", "").trim();
+        String t = REGEX_1.matcher(DocumentReading.normalize(input == null ? "" : input)).replaceAll("").trim();
         Matcher m = SAVE.matcher(t);
         if (!m.matches()) return null;
         if (m.group(1) == null) return "";
@@ -70,7 +79,7 @@ public final class ToldStory {
         String t = DocumentReading.normalize(input == null ? "" : input);
         if (NOT_A_STORY.matcher(t).find()) return false;
         if (STORY_WORD.matcher(t).find()) return true;
-        if (!t.matches("(?:si |vale |venga |dale |ok |pues )*(?:cuentamelo|cuentalo|dale|sigue|continua|venga|hazlo|adelante|si)\\b.*")) return false;
+        if (!REGEX_2.matcher(t).matches()) return false;
         String before = previousUser(history, input);
         String b = DocumentReading.normalize(before);
         return STORY_WORD.matcher(b).find() && !NOT_A_STORY.matcher(b).find();
@@ -110,8 +119,7 @@ public final class ToldStory {
     /** Sin las marcas de dibujo (se vuelven a dibujar al leerlo) y sin espacios de sobra. */
     public static String clean(String text) {
         if (text == null) return "";
-        return text.replaceAll("\\[\\[salve_draw:[^\\]]*\\]\\]", "").replaceAll("[ \\t]+", " ")
-                .replaceAll(" *\\n *", "\n").replaceAll("\\n{3,}", "\n\n").trim();
+        return REGEX_6.matcher(REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(text).replaceAll("")).replaceAll(" ")).replaceAll("\n")).replaceAll("\n\n").trim();
     }
 
     /** Título por las primeras palabras, si Bryan no le dio ninguno. */
@@ -120,7 +128,7 @@ public final class ToldStory {
         String[] w = first.split("\\s+");
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < Math.min(6, w.length); i++) b.append(i == 0 ? "" : " ").append(w[i]);
-        return b.length() == 0 ? "Mi cuento" : capital(b.toString().replaceAll("[,;:]+$", ""));
+        return b.length() == 0 ? "Mi cuento" : capital(REGEX_7.matcher(b.toString()).replaceAll(""));
     }
 
     /** Resumen corto para la estantería: las dos primeras frases. */

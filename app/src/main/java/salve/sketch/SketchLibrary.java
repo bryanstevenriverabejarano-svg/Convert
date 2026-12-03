@@ -18,6 +18,11 @@ import salve.core.text.FastText;
  * scripts/build_sketch_library.py). Cada motivo son líneas en un lienzo de 0..1000.
  */
 public final class SketchLibrary {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[a-z0-9]{2,32}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]+");
+
     public enum Place { SKY, GROUND, ANY }
 
     public static final class Motif {
@@ -53,7 +58,7 @@ public final class SketchLibrary {
             this.name = clip(name, 40); this.description = clip(description, 140); this.from = from; this.to = to;
         }
         private static String clip(String s, int max) {
-            String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
+            String t = s == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(s).replaceAll(" ")).trim();
             return t.length() <= max ? t : t.substring(0, max - 1).trim() + "…";
         }
     }
@@ -93,7 +98,7 @@ public final class SketchLibrary {
 
     static Motif parseMotif(JsonObject m, String defaultSource) {
         String id = m.get("id").getAsString();
-        if (!id.matches("[a-z0-9]{2,32}")) throw new IllegalArgumentException("Identificador de motivo inválido");
+        if (!REGEX_2.matcher(id).matches()) throw new IllegalArgumentException("Identificador de motivo inválido");
         List<String> words = new ArrayList<>();
         for (JsonElement w : m.getAsJsonArray("words")) {
             String n = normalize(w.getAsString());
@@ -193,6 +198,6 @@ public final class SketchLibrary {
     public static String normalize(String value) {
         if (value == null) return "";
         String n = FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD));
-        return FastText.collapseSpaces(n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9ñ ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_3.matcher(n.toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
     }
 }

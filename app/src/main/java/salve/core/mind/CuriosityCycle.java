@@ -20,6 +20,15 @@ import salve.core.text.FastText;
  * salen a internet.</p>
  */
 public final class CuriosityCycle {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!«»\"(),.;:]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^https?://");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^www\\.");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[/_.\\-]+");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("^(que|cual|cuales|cuando|donde|quien|quienes|como|cuanto|cuantos|cuantas|por que) .*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(tu|tus|te|ti|contigo|eres|estas|sientes|piensas|recuerdas|yo|me|mi|mis|conmigo|soy|estoy)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N} ]+");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern HOST_PATTERN =
             java.util.regex.Pattern.compile("^https?://([^/?#]+)");
@@ -57,7 +66,7 @@ public final class CuriosityCycle {
      * es el siguiente paso lógico…» y el buscador devolvió un foro chino de AutoCAD.
      */
     public static String query(String question) {
-        String q = question == null ? "" : FastText.collapseSpaces(question.replaceAll("[¿?¡!«»\"(),.;:]", " ")).trim();
+        String q = question == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(question).replaceAll(" ")).trim();
         StringBuilder out = new StringBuilder();
         int n = 0;
         for (String w : q.split(" ")) {
@@ -165,7 +174,7 @@ public final class CuriosityCycle {
     /** Referencia compacta (≤64) a la URL exacta: «web:» + dominio y ruta, con huella si no cabe. */
     public static String sourceRef(String url) {
         if (url == null || url.isEmpty()) return "web:desconocida";
-        String bare = url.replaceFirst("^https?://", "").replaceFirst("^www\\.", "");
+        String bare = REGEX_3.matcher(REGEX_2.matcher(url).replaceFirst("")).replaceFirst("");
         if (bare.length() <= 60) return "web:" + bare;
         String hash = Integer.toHexString(url.hashCode());
         return "web:" + bare.substring(0, 59 - hash.length()) + "#" + hash;
@@ -190,7 +199,7 @@ public final class CuriosityCycle {
     public static String hostOf(String url) {
         if (url == null) return null;
         java.util.regex.Matcher m = HOST_PATTERN.matcher(url);
-        return m.find() ? m.group(1).replaceFirst("^www\\.", "") : null;
+        return m.find() ? REGEX_3.matcher(m.group(1)).replaceFirst("") : null;
     }
 
     public static MindPatch patch(SelfModel.Question question, String summary, String host, boolean thread) {
@@ -226,7 +235,7 @@ public final class CuriosityCycle {
             String decoded;
             try { decoded = java.net.URLDecoder.decode(link.replace("+", " "), "UTF-8"); }
             catch (java.io.UnsupportedEncodingException | IllegalArgumentException bad) { decoded = link; }
-            String path = normalize(decoded.replaceAll("[/_.\\-]+", " "));
+            String path = normalize(REGEX_4.matcher(decoded).replaceAll(" "));
             int score = 0;
             for (String w : words) if (path.contains(w.substring(0, 5))) score++;
             if (score > bestScore) { bestScore = score; best = link; }
@@ -248,12 +257,12 @@ public final class CuriosityCycle {
     public static boolean isWorldQuestion(String input) {
         String t = normalize(input);
         if (t.split(" ").length < 3) return false;
-        boolean question = input.trim().endsWith("?") || t.matches("^(que|cual|cuales|cuando|donde|quien|quienes|como|cuanto|cuantos|cuantas|por que) .*");
+        boolean question = input.trim().endsWith("?") || REGEX_5.matcher(t).matches();
         if (!question) return false;
-        return !t.matches(".*\\b(tu|tus|te|ti|contigo|eres|estas|sientes|piensas|recuerdas|yo|me|mi|mis|conmigo|soy|estoy)\\b.*");
+        return !REGEX_6.matcher(t).matches();
     }
 
     private static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_7.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

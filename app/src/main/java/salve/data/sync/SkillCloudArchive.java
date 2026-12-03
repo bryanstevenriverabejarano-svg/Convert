@@ -16,6 +16,10 @@ import salve.core.autonomy.InductiveSkillLab;
  * payload; it is NOT a signature or proof of the cloud account's integrity.
  */
 public final class SkillCloudArchive {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9]{64}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("/Salve/autonomy/verified/(tools|inductive)-[1-9][0-9]{0,15}-[a-f0-9]{64}\\.json");
+
     public static final String ROOT = "/Salve/autonomy/verified";
     public static final String TOOLS = "tools", INDUCTIVE = "inductive";
     public static final int MAX_ARCHIVE_BYTES = 1024 * 1024;
@@ -102,7 +106,7 @@ public final class SkillCloudArchive {
             String payload = json.get("payload").getAsString();
             String digest = json.get("sha256").getAsString();
             long createdAt = json.get("created_at").getAsLong();
-            if (createdAt <= 0 || !digest.matches("[a-f0-9]{64}")
+            if (createdAt <= 0 || !REGEX_1.matcher(digest).matches()
                     || !MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
                         sha256(payload).getBytes(StandardCharsets.US_ASCII)))
                 throw new IllegalArgumentException("Huella de la copia incorrecta");
@@ -177,7 +181,6 @@ public final class SkillCloudArchive {
 
     /** Strict known filename, no arbitrary remote paths, folders or executable extensions. */
     public static boolean recognizedPath(String path) {
-        return path != null && path.matches(
-                "/Salve/autonomy/verified/(tools|inductive)-[1-9][0-9]{0,15}-[a-f0-9]{64}\\.json");
+        return path != null && REGEX_2.matcher(path).matches();
     }
 }

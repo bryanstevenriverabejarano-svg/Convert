@@ -30,6 +30,12 @@ import salve.core.text.FastText;
  * como «lo que Bryan te explicó», con las cadenas deducidas señaladas como tales.</p>
  */
 public final class CausalMemory {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:y |pues |bueno,? |es que |mira,? |ademas,? |salve,? )+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\"«»“”.,:;!¡]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:el|la|los|las|un|una|unos|unas|que|yo|me|se) ");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[¿?¡!.]+");
+
     static final float STATED_STRENGTH = 0.8f;
     private static final int MAX_CONCEPT_WORDS = 8, MAX_CONCEPT_CHARS = 70;
 
@@ -82,7 +88,7 @@ public final class CausalMemory {
         if (input == null || input.length() > 600) return out;
         for (String raw : input.split("(?<=[.;!?\\n])")) {
             if (raw.contains("?") || raw.contains("¿")) continue;
-            String s = normalize(raw).replaceFirst("^(?:y |pues |bueno,? |es que |mira,? |ademas,? |salve,? )+", "").trim();
+            String s = REGEX_1.matcher(normalize(raw)).replaceFirst("").trim();
             if (s.isEmpty() || QUESTION_START.matcher(s).find()) continue;
             Relation denied = denial(s);
             if (denied != null) {
@@ -124,8 +130,8 @@ public final class CausalMemory {
 
     /** «el café que tomo por la tarde» → «cafe que tomo por la tarde»; null si es vacío o demasiado largo. */
     static String concept(String text) {
-        String c = FastText.collapseSpaces(text.trim().replaceAll("[\"«»“”.,:;!¡]+", " ")).trim();
-        c = c.replaceFirst("^(?:el|la|los|las|un|una|unos|unas|que|yo|me|se) ", "").trim();
+        String c = FastText.collapseSpaces(REGEX_2.matcher(text.trim()).replaceAll(" ")).trim();
+        c = REGEX_3.matcher(c).replaceFirst("").trim();
         if (c.isEmpty() || EMPTY.contains(c) || c.length() > MAX_CONCEPT_CHARS || c.split(" ").length > MAX_CONCEPT_WORDS) return null;
         if (c.length() < 3) return null;
         return c;
@@ -184,7 +190,7 @@ public final class CausalMemory {
      */
     public synchronized String command(String input, boolean listing) {
         if (input == null || input.length() > 300) return null;
-        String t = FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.]+", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_4.matcher(normalize(input)).replaceAll(" ")).trim();
         if (listing && WHAT_LEARNED.matcher(t).matches()) return describe();
         Matcher forget = FORGET.matcher(t);
         if (!forget.matches()) return null;
@@ -242,7 +248,7 @@ public final class CausalMemory {
     /** Contexto causal para la pregunta de Bryan; vacío si no pregunta por causas o no sabe nada. */
     public synchronized String promptBlock(String input) {
         if (input == null || input.length() > 300) return "";
-        String q = FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.]+", " ")).trim();
+        String q = FastText.collapseSpaces(REGEX_4.matcher(normalize(input)).replaceAll(" ")).trim();
         List<String> lines = new ArrayList<>();
         Matcher why = WHY.matcher(q);
         Matcher whatIf = WHAT_IF.matcher(q);

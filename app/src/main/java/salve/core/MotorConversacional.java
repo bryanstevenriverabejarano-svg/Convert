@@ -67,6 +67,15 @@ import salve.core.text.FastText;
  * Asimilación de la Red y Escudos de seguridad para evitar degradación.
  */
 public class MotorConversacional {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:juega|ponte a jugar|vete a jugar)(?: un rato| un poco)?(?: tu sola| sola| por tu cuenta)?");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(salve )?(analiza(la)?|mira(la)?|revisa(la)?|procesa(la)?|usa gemini|usa la nube)( la foto| esta foto| esa foto)?( en| con| para| desde)? ?(la nube|gemini|esta foto|la foto)?( por favor)?");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(nube|gemini)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("[^a-záéíóúñ]");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("[.,!?¿¡\"]");
+
 
     static final String TAG = "Salve/MotorConv";
 
@@ -776,8 +785,7 @@ public class MotorConversacional {
         }
         String identityResponse = mesaIdentidad.comandoIdentidad(entrada);
         if (identityResponse != null) { hablar(identityResponse); return; }
-        if (salve.core.memory.TypoTolerantText.normalize(entrada).replaceFirst("^salve ", "")
-                .matches("(?:juega|ponte a jugar|vete a jugar)(?: un rato| un poco)?(?: tu sola| sola| por tu cuenta)?")) {
+        if (REGEX_2.matcher(REGEX_1.matcher(salve.core.memory.TypoTolerantText.normalize(entrada)).replaceFirst("")).matches()) {
             salve.work.PlayWorker.enqueueNow(context);
             hablar("¡Voy! Me invento unos retos y los resuelvo. Luego pregúntame «¿a qué has jugado?».");
             return;
@@ -2123,9 +2131,9 @@ public class MotorConversacional {
     }
 
     private static boolean pideFotoEnLaNube(String input) {
-        String t = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim();
-        return t.matches("(salve )?(analiza(la)?|mira(la)?|revisa(la)?|procesa(la)?|usa gemini|usa la nube)( la foto| esta foto| esa foto)?( en| con| para| desde)? ?(la nube|gemini|esta foto|la foto)?( por favor)?")
-                && t.matches(".*\\b(nube|gemini)\\b.*");
+        String t = FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(java.text.Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return REGEX_4.matcher(t).matches()
+                && REGEX_5.matcher(t).matches();
     }
 
     /**
@@ -2317,7 +2325,7 @@ public class MotorConversacional {
 
     private boolean esBucleRepetitivo(String texto) {
         if (texto == null || texto.length() < 100) return false;
-        String[] palabras = texto.toLowerCase().replaceAll("[^a-záéíóúñ]", " ").split("\\s+");
+        String[] palabras = REGEX_6.matcher(texto.toLowerCase()).replaceAll(" ").split("\\s+");
         if (palabras.length > 30) {
             Set<String> unicas = new HashSet<>(Arrays.asList(palabras));
             if (unicas.size() < palabras.length * 0.35) return true;
@@ -2823,7 +2831,7 @@ public class MotorConversacional {
 
     /** «Empecemos de nuevo»: limpia el historial reciente (no la memoria) si arrastra respuestas raras. */
     private static boolean pideEmpezarDeNuevo(String entrada) {
-        String t = salve.core.memory.TypoTolerantText.normalize(entrada).replaceFirst("^salve ", "");
+        String t = REGEX_1.matcher(salve.core.memory.TypoTolerantText.normalize(entrada)).replaceFirst("");
         return t.matches("(?:empecemos|empezamos|empieza|vamos a empezar) de (?:nuevo|cero)|"
                 + "(?:borra|limpia|olvida) (?:la |esta )?conversacion(?: reciente| de hoy)?|nueva conversacion");
     }
@@ -3511,7 +3519,7 @@ public class MotorConversacional {
 
 
     private String extraerConcepto(String frase) {
-        return frase.toLowerCase().replaceAll("[.,!?¿¡\"]", "").trim();
+        return REGEX_7.matcher(frase.toLowerCase()).replaceAll("").trim();
     }
 
     public void reiniciarContextoLLM() {

@@ -21,6 +21,10 @@ import salve.core.text.FastText;
  * Datos, no órdenes de terceros: sólo las escriben las correcciones de Bryan y su autocrítica.
  */
 public final class LessonBook {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+
     public static final class Lesson {
         public long at, lastAt;
         public int times = 1;
@@ -140,11 +144,11 @@ public final class LessonBook {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     private static String bounded(String s, int max) {
-        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
+        String t = s == null ? "" : FastText.collapseSpaces(REGEX_2.matcher(s).replaceAll(" ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 

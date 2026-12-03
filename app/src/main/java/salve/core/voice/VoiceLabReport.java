@@ -16,6 +16,9 @@ import java.util.Locale;
  * cloud upload or background service. Never record secrets or prompts here.
  */
 public final class VoiceLabReport {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-zA-Z0-9_.,:;= /-]");
+
     private static final int MAX_EVENTS = 500;
     private final List<Event> events = new ArrayList<>();
     private long start;
@@ -54,7 +57,7 @@ public final class VoiceLabReport {
 
     private static String safe(String text, int max) {
         if (text == null) return "-";
-        String cleaned = text.replaceAll("[^a-zA-Z0-9_.,:;= /-]", "?");
+        String cleaned = REGEX_1.matcher(text).replaceAll("?");
         return cleaned.substring(0, Math.min(max, cleaned.length()));
     }
 

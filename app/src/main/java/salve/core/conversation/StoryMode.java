@@ -19,6 +19,10 @@ import salve.core.text.FastText;
  * iniciativa del narrador.</p>
  */
 public final class StoryMode {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(entiendo|ya veo|vale|de acuerdo|perfecto)");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]");
+
     /** Una historia sin tocar durante este tiempo deja de estar activa (se puede continuar). */
     public static final long IDLE_MS = 12L * 60 * 60 * 1000;
     static final int MAX_BEATS = 8;
@@ -114,7 +118,7 @@ public final class StoryMode {
         Set<String> common = new HashSet<>(first);
         common.retainAll(said);
         boolean echo = common.size() * 10 >= first.size() * 7 && first.size() <= Math.max(said.size() + 3, 4);
-        boolean filler = normalize(parts[0]).matches("(entiendo|ya veo|vale|de acuerdo|perfecto)");
+        boolean filler = REGEX_1.matcher(normalize(parts[0])).matches();
         return (echo || filler) && parts[1].trim().length() >= 12 ? parts[1].trim() : reply;
     }
 
@@ -130,6 +134,6 @@ public final class StoryMode {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

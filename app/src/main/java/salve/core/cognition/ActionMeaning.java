@@ -29,6 +29,11 @@ import salve.core.text.FastText;
  * el modelo de embeddings y su calibración se inyectan, y la CI la mide con el E5 real.</p>
  */
 public final class ActionMeaning {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?i)^(?:(?:oye|hola|hey|vale)[,\\s]+)?salve[,.:;!\\s]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?i)[,\\s]+salve[.!?¡¿\\s]*$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     /*
      * Umbrales en unidades de la calibración de ESTE modelo (0 = media de frases sin relación,
      * 1 = media de paráfrasis), sin recortar. Medidos con el E5 real en la CI
@@ -305,8 +310,7 @@ public final class ActionMeaning {
     /** El texto que se vectoriza: sin su nombre al principio o al final («buenas noches, Salve»). */
     public static String queryText(String input) {
         if (input == null) return "";
-        return input.trim().replaceFirst("(?i)^(?:(?:oye|hola|hey|vale)[,\\s]+)?salve[,.:;!\\s]+", "")
-                .replaceFirst("(?i)[,\\s]+salve[.!?¡¿\\s]*$", "").trim();
+        return REGEX_2.matcher(REGEX_1.matcher(input.trim()).replaceFirst("")).replaceFirst("").trim();
     }
 
     public static Scores measure(float[] query, Index index) {
@@ -358,7 +362,7 @@ public final class ActionMeaning {
     }
 
     static String normalize(String raw) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     static double cosine(float[] a, float[] b) {

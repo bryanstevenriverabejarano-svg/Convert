@@ -24,6 +24,9 @@ import salve.core.text.FastText;
 
 /** Bounded research with real source/provider adapters; citations are provenance, not factual proof. */
 public final class PublicResearchCoordinator {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.,;:!?]+$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern ASKS_PERMISSION_PATTERN =
             java.util.regex.Pattern.compile("(?:te parece bien|me (?:das|confirmas|autorizas)|" + "(?:puedo|quieres que) (?:buscar|busque|investigar|investigue)|" + "(?:voy a|intentare|procedere a) (?:buscar|investigar|intentarlo)|necesito tu (?:permiso|confirmacion))");
@@ -307,7 +310,7 @@ public final class PublicResearchCoordinator {
         }
         Matcher urls = URLS_PATTERN.matcher(answer);
         while (urls.find()) {
-            String url = urls.group().replaceFirst("[.,;:!?]+$", "");
+            String url = REGEX_1.matcher(urls.group()).replaceFirst("");
             if (!run.sources.containsKey(url)) return false;
         }
         return any;

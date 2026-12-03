@@ -8,6 +8,11 @@ import java.util.regex.Pattern;
  * «mírate el dibujo». Y la lectura de lo que ve cuando mira su dibujo con visión.
  */
 public final class SketchTalk {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\r\\n\"«»]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[«»\"]");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(dibujo|silueta|ilustracion|icono|line|drawing|silhouette|clip|vector|caricatura|cartoon).*");
+
     public enum Kind { NONE, WHY, CRITIQUE, LOOK }
 
     private SketchTalk() { }
@@ -55,7 +60,7 @@ public final class SketchTalk {
 
     /** Pregunta para su modelo con visión, sobre la imagen de su propio dibujo. */
     public static String lookPrompt(String subject) {
-        String what = VisualConcept.clip(subject == null ? "" : subject.replaceAll("[\\r\\n\"«»]+", " "), 60);
+        String what = VisualConcept.clip(subject == null ? "" : REGEX_1.matcher(subject).replaceAll(" "), 60);
         return "Es un dibujo de líneas que acabas de hacer tú. Míralo sin saber qué querías dibujar y responde SOLO con dos líneas:\n"
                 + "VEO: qué parece, en pocas palabras\n"
                 + "PARECE_OBJETIVO: si, un poco o no (¿se reconoce como «" + what + "»?)\n";
@@ -92,7 +97,7 @@ public final class SketchTalk {
     public static Look parseLook(String text) {
         if (text == null) return new Look(Verdict.UNKNOWN, "");
         Matcher s = SEEN.matcher(text);
-        String seen = s.find() ? VisualConcept.clip(s.group(1).replaceAll("[«»\"]", ""), 120) : "";
+        String seen = s.find() ? VisualConcept.clip(REGEX_2.matcher(s.group(1)).replaceAll(""), 120) : "";
         Matcher v = VERDICT.matcher(text);
         Verdict verdict = Verdict.UNKNOWN;
         if (v.find()) {
@@ -119,7 +124,7 @@ public final class SketchTalk {
 
     /** Pregunta para su visión sobre una miniatura de la búsqueda de imágenes. */
     public static String thumbnailPrompt(String subject) {
-        String what = VisualConcept.clip(subject == null ? "" : subject.replaceAll("[\\r\\n\"«»]+", " "), 60);
+        String what = VisualConcept.clip(subject == null ? "" : REGEX_1.matcher(subject).replaceAll(" "), 60);
         return "Es una miniatura de una búsqueda de imágenes. Mírala y responde SOLO con tres líneas:\n"
                 + "VEO: qué muestra, en pocas palabras\n"
                 + "ES_OBJETIVO: si o no (¿muestra «" + what + "» entero y claro?)\n"
@@ -139,7 +144,7 @@ public final class SketchTalk {
     public static Thumbnail parseThumbnail(String text) {
         if (text == null) return new Thumbnail(Verdict.UNKNOWN, "", false);
         Matcher s = SEEN.matcher(text);
-        String seen = s.find() ? VisualConcept.clip(s.group(1).replaceAll("[«»\"]", ""), 120) : "";
+        String seen = s.find() ? VisualConcept.clip(REGEX_2.matcher(s.group(1)).replaceAll(""), 120) : "";
         Verdict verdict = Verdict.UNKNOWN;
         Matcher t = TARGET.matcher(text);
         if (t.find()) {
@@ -150,7 +155,7 @@ public final class SketchTalk {
         }
         Matcher k = TYPE.matcher(text);
         String kind = k.find() ? SketchLibrary.normalize(k.group(1)) : "";
-        boolean drawing = kind.matches("^(dibujo|silueta|ilustracion|icono|line|drawing|silhouette|clip|vector|caricatura|cartoon).*");
+        boolean drawing = REGEX_3.matcher(kind).matches();
         return new Thumbnail(verdict, seen, drawing);
     }
 
@@ -158,7 +163,7 @@ public final class SketchTalk {
 
     /** Pregunta para su visión: dónde está el objeto, para recortarlo antes de calcarlo. */
     public static String locatePrompt(String subject) {
-        String what = VisualConcept.clip(subject == null ? "" : subject.replaceAll("[\\r\\n\"«»]+", " "), 60);
+        String what = VisualConcept.clip(subject == null ? "" : REGEX_1.matcher(subject).replaceAll(" "), 60);
         return "Mira la foto. ¿Dónde está «" + what + "»? Responde SOLO con una línea:\n"
                 + "CAJA: izquierda arriba derecha abajo (porcentajes de 0 a 100 del ancho y del alto)\n"
                 + "Si no aparece, responde: CAJA: no";

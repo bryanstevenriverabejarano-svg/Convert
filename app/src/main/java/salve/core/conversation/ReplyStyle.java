@@ -15,6 +15,11 @@ import salve.core.text.FastText;
  * respuesta vacía; una pregunta concreta de seguimiento se conserva.
  */
 public final class ReplyStyle {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\s+([,.])");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\s{2,}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[¿?¡!.,;:…]");
+
     private static final Pattern SENTENCE = Pattern.compile(".+?(?:[.!?…]+(?=\\s|$)|$)\\s*", Pattern.DOTALL);
     private static final Pattern FILLER_OPENING = Pattern.compile(
             "^(entiendo tu pregunta|entiendo perfectamente|buena pregunta|que buena pregunta|"
@@ -52,7 +57,7 @@ public final class ReplyStyle {
      */
     public static String clean(String reply, java.util.List<String> previousReplies) {
         if (reply == null) return null;
-        String labelFree = LABEL.matcher(reply).replaceAll(" ").replaceAll("\\s+([,.])", "$1").replaceAll("\\s{2,}", " ");
+        String labelFree = REGEX_2.matcher(REGEX_1.matcher(LABEL.matcher(reply).replaceAll(" ")).replaceAll("$1")).replaceAll(" ");
         if (labelFree.trim().length() >= 12) reply = labelFree;
         String trimmed = reply.trim();
         if (trimmed.isEmpty()) return reply;
@@ -136,8 +141,7 @@ public final class ReplyStyle {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[¿?¡!.,;:…]", " "))
+        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" "))
                 .trim();
     }
 }

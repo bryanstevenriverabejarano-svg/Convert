@@ -16,6 +16,13 @@ import salve.core.text.FastText;
  * lo guardado, sin que el modelo invente ni conteste «como modelo de lenguaje…».</p>
  */
 public final class FamilyFacts {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("como|igual|asi|parecido");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.]+$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^Mi ");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?i)\\s+(y|e|pero|que)$");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("[^\\p{L}0-9 ]+");
+
     private static final String RELATIONS =
             "madre|mama|padre|papa|hermana|hermano|hijo|hija|esposa|esposo|mujer|marido|novia|novio|pareja|"
                     + "abuela|abuelo|tia|tio|prima|primo|sobrina|sobrino|suegra|suegro|cunada|cunado";
@@ -52,7 +59,7 @@ public final class FamilyFacts {
             if (words.length == 2 && !Character.isUpperCase(words[1].charAt(0))) original = words[0];
             String name = capitalize(original);
             String first = normalize(name.split(" ")[0]);
-            if (!first.matches("como|igual|asi|parecido")) out.add(new Member(called.group(1), stopAtConnector(name)));
+            if (!REGEX_1.matcher(first).matches()) out.add(new Member(called.group(1), stopAtConnector(name)));
         }
         Matcher is = IS_NAME.matcher(stripAccents(input));
         while (is.find()) out.add(new Member(is.group(1).toLowerCase(Locale.ROOT), stopAtConnector(is.group(2))));
@@ -72,7 +79,7 @@ public final class FamilyFacts {
         List<String> facts = new ArrayList<>();
         for (String s : stored) {
             String n = normalize(s);
-            if (wanted == null || n.startsWith("mi " + wanted + " ")) facts.add(s.replaceAll("[.]+$", "").replaceFirst("^Mi ", "tu "));
+            if (wanted == null || n.startsWith("mi " + wanted + " ")) facts.add(REGEX_3.matcher(REGEX_2.matcher(s).replaceAll("")).replaceFirst("tu "));
         }
         if (facts.isEmpty()) {
             return wanted == null
@@ -84,7 +91,7 @@ public final class FamilyFacts {
     }
 
     private static String stopAtConnector(String name) {
-        return name.replaceAll("(?i)\\s+(y|e|pero|que)$", "").trim();
+        return REGEX_4.matcher(name).replaceAll("").trim();
     }
 
     private static String display(String relation) {
@@ -130,8 +137,7 @@ public final class FamilyFacts {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[^\\p{L}0-9 ]+", " "))
+        return FastText.collapseSpaces(REGEX_5.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" "))
                 .trim();
     }
 }

@@ -6,6 +6,11 @@ import salve.core.text.FastText;
 
 /** Bounded foreground conversation turns. No microphone, audio, clock or model side effects. */
 public final class VoiceConversationLoop {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿¡]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[¿?¡!.,;:]");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?:salve )?(?:deja de escuchar(?:me)?|ya no te necesito|puedes dejar de escuchar(?:me)?)");
+
     public static final long SESSION_LIMIT_MS = 10 * 60 * 1000L;
     // The recognizer normally reports speech end earlier; this bounds a stalled/long capture.
     public static final long CAPTURE_TIMEOUT_MS = 60 * 1000L;
@@ -148,7 +153,7 @@ public final class VoiceConversationLoop {
         if (t.endsWith("…") || t.endsWith("...") || t.endsWith(",") || t.endsWith(":")
                 || t.endsWith(";") || t.endsWith("—") || t.endsWith("-")) return true;
         if (t.endsWith(".") || t.endsWith("?") || t.endsWith("!") || t.endsWith("؟")) return false;
-        String normalized = FastText.stripMarks(Normalizer.normalize(t.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿¡]", "").trim();
+        String normalized = REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(t.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll("").trim();
         return normalized.matches("(?s).*(?:^|\\s)(?:y|o|pero|porque|aunque|que|como|cuando|si|"
                 + "para|por|con|sin|de|del|a|en|el|la|los|las|un|una|al|mi|tu|su|"
                 + "quiero|necesito)");
@@ -264,12 +269,12 @@ public final class VoiceConversationLoop {
 
     public static boolean isStopCommand(String text) {
         if (text == null) return false;
-        String clean = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]", "")
+        String clean = FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll("")
                 .trim());
         // Despedidas dirigidas a ella («adiós, Salve»); «adiós» a secas puede ser parte de lo que cuenta.
         if (clean.matches("(?:adios|hasta luego|hasta manana|chao|chau|nos vemos|buenas noches|eso es todo|ya esta|para|basta)"
                 + "(?: ya)?(?: gracias)? salve(?: gracias)?")) return true;
-        if (clean.matches("(?:salve )?(?:deja de escuchar(?:me)?|ya no te necesito|puedes dejar de escuchar(?:me)?)")) return true;
+        if (REGEX_3.matcher(clean).matches()) return true;
         return clean.equals("termina modo voz") || clean.equals("termina el modo voz")
                 || clean.equals("termina el modo de voz") || clean.equals("salir del modo voz")
                 || clean.equals("salir del modo de voz") || clean.equals("cierra el modo voz")

@@ -13,6 +13,9 @@ import java.util.regex.Pattern;
  * y cada dibujo se va trazando mientras ella sigue escribiendo la siguiente.
  */
 public final class StoryIllustrator {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s)\\s*\\n\\s*\\n.*");
+
     public static final int MAX_DRAWINGS = 4;
     private static final Pattern PARAGRAPH = Pattern.compile("\\n\\s*\\n");
     private static final Pattern SENTENCE_END = Pattern.compile("[.!?…](?=\\s|$)");
@@ -28,7 +31,7 @@ public final class StoryIllustrator {
         if (completedOnly && !units.isEmpty()) {
             int[] last = units.get(units.size() - 1);
             // La última unidad sólo cuenta si después ya empezó otra (párrafo cerrado).
-            if (!text.substring(last[1]).matches("(?s)\\s*\\n\\s*\\n.*")) units.remove(units.size() - 1);
+            if (!REGEX_1.matcher(text.substring(last[1])).matches()) units.remove(units.size() - 1);
         }
         Set<String> used = new HashSet<>();
         StringBuilder out = new StringBuilder();

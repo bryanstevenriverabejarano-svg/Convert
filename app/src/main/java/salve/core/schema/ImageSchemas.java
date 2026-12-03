@@ -19,6 +19,9 @@ import salve.core.text.FastText;
  * aquí, siempre las mismas y comprobables.</p>
  */
 public final class ImageSchemas {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:«»\"()]+");
+
     private ImageSchemas() { }
 
     public enum Schema {
@@ -157,6 +160,6 @@ public final class ImageSchemas {
     }
 
     static String normalize(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:«»\"()]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

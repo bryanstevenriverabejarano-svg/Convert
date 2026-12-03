@@ -21,6 +21,11 @@ import salve.core.text.FastText;
  * o consentimiento, no lo resuelve sola: se lo deja a Bryan en la ventana.</p>
  */
 public final class GoogleImages {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\r\\n\"«»<>]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(dibujo|silueta|ilustraci[oó]n|drawing)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?s)^data:image/(jpeg|png|webp);base64,.+");
+
     private GoogleImages() { }
 
     /** Miniatura que Salve ve en la página. */
@@ -53,10 +58,10 @@ public final class GoogleImages {
 
     /** Búsqueda de imágenes con SafeSearch: «gorila» → «gorila dibujo». */
     public static String url(String subject) {
-        String clean = subject == null ? "" : FastText.collapseSpaces(subject.replaceAll("[\\r\\n\"«»<>]+", " ")).trim();
+        String clean = subject == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(subject).replaceAll(" ")).trim();
         if (clean.isEmpty()) throw new IllegalArgumentException("¿Qué imágenes busco?");
         if (clean.length() > 80) clean = clean.substring(0, 80).trim();
-        String q = clean.toLowerCase(Locale.ROOT).matches(".*\\b(dibujo|silueta|ilustraci[oó]n|drawing)\\b.*") ? clean : clean + " dibujo";
+        String q = REGEX_2.matcher(clean.toLowerCase(Locale.ROOT)).matches() ? clean : clean + " dibujo";
         try { return "https://www.google.com/search?udm=2&safe=active&hl=es&q=" + URLEncoder.encode(q, "UTF-8"); }
         catch (java.io.UnsupportedEncodingException impossible) { throw new IllegalStateException(impossible); }
     }
@@ -136,7 +141,7 @@ public final class GoogleImages {
 
     /** data:image/jpeg;base64,… → bytes (o null si no es una imagen incrustada válida). */
     static byte[] decode(String dataUri) {
-        if (dataUri == null || !dataUri.matches("(?s)^data:image/(jpeg|png|webp);base64,.+")) return null;
+        if (dataUri == null || !REGEX_3.matcher(dataUri).matches()) return null;
         try {
             byte[] bytes = Base64.getMimeDecoder().decode(dataUri.substring(dataUri.indexOf(',') + 1).getBytes(StandardCharsets.US_ASCII));
             return bytes.length < 200 || bytes.length > MAX_THUMB_BYTES ? null : bytes; // < 200 B: marcador vacío

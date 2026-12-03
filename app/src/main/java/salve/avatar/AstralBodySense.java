@@ -11,6 +11,9 @@ import salve.core.text.FastText;
  * No afirma sensaciones humanas: describe lo que su cuerpo digital hace y puede hacer.
  */
 public final class AstralBodySense {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     private AstralBodySense() { }
 
     /**
@@ -109,7 +112,7 @@ public final class AstralBodySense {
 
     private static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
-                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
     }
 }

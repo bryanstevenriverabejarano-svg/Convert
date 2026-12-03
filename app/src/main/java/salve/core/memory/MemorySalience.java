@@ -13,6 +13,9 @@ import salve.core.text.FastText;
  * antiguo. No decide qué es verdad ni sustituye al parecido con la pregunta: solo desempata.
  */
 public final class MemorySalience {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L}0-9]+");
+
     private MemorySalience() { }
 
     public enum When { ANY, RECENT, OLD }
@@ -41,7 +44,7 @@ public final class MemorySalience {
         double emotional = Math.max(0, Math.min(10, intensity)) / 10.0;
         double person = 0;
         if (people != null && !people.isEmpty() && text != null) {
-            String t = " " + normalize(text).replaceAll("[^\\p{L}0-9]+", " ") + " ";
+            String t = " " + REGEX_1.matcher(normalize(text)).replaceAll(" ") + " ";
             for (Map.Entry<String, Double> p : people.entrySet()) {
                 if (p.getKey().length() < 3 || p.getValue() == null) continue;
                 if (t.contains(" " + p.getKey() + " ")) person = Math.max(person, p.getValue());

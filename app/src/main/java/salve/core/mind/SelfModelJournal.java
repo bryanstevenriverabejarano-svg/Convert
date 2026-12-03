@@ -25,6 +25,10 @@ import salve.core.text.FastText;
  * </ul>
  */
 public final class SelfModelJournal {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[1-9][0-9]{0,9}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^\\p{L}0-9 ]+");
+
     public interface Store {
         /** null indica que no existe; datos ilegibles deben lanzar excepción. */
         String read() throws Exception;
@@ -281,7 +285,7 @@ public final class SelfModelJournal {
             for (String source : referencedSources(candidate)) {
                 if (source == null || !source.startsWith("recuerdos:")) continue;
                 String id = source.substring("recuerdos:".length());
-                if (!id.matches("[1-9][0-9]{0,9}") || !existingIds.contains(Integer.parseInt(id)))
+                if (!REGEX_1.matcher(id).matches() || !existingIds.contains(Integer.parseInt(id)))
                     return false;
             }
             return true;
@@ -646,7 +650,7 @@ public final class SelfModelJournal {
     }
 
     static String normalize(String value) {
-        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}0-9 ]+", " ")).trim();
+        return value == null ? "" : FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     private static String age(long millis) {

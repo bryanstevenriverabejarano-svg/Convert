@@ -13,6 +13,9 @@ import java.util.function.LongSupplier;
  * de predicción reales, no de una lista fija de temas.</p>
  */
 public final class PredictionLoop {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^[\"«]+|[\"»]+$");
+
     /** Predicciones más antiguas no se comparan: la conversación ya cambió de contexto. */
     public static final long MAX_AGE = 2L * 60 * 60 * 1000;
     /** Escala genérica si no hay calibración del modelo: (1 - cos) / 0,3. */
@@ -65,7 +68,7 @@ public final class PredictionLoop {
         } catch (Exception failure) {
             return null;
         }
-        prediction = prediction.replaceAll("^[\"«]+|[\"»]+$", "").trim();
+        prediction = REGEX_1.matcher(prediction).replaceAll("").trim();
         int newline = prediction.indexOf('\n');
         if (newline > 0) prediction = prediction.substring(0, newline).trim();
         if (prediction.isEmpty() || prediction.length() > 300) return null;

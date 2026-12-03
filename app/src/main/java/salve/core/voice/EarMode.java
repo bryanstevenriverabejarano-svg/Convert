@@ -11,6 +11,15 @@ import salve.core.text.FastText;
  * y nota el tono. Aquí está la orden para activarlo y cómo leer lo que devuelve el modelo (puro).
  */
 public final class EarMode {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^[*_\\-• ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^[*_ ]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^[«\"“]+|[»\"”]+$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[.«»\"]");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("^(?:salve |oye salve )");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(" (?:por favor|porfa)$");
+
     public enum Command { ON, OFF }
 
     /** Lo que el modelo oyó: las palabras (para las órdenes y la conversación) y el tono. */
@@ -45,21 +54,20 @@ public final class EarMode {
         if (output == null) return new Heard("", "");
         String text = null, tone = "";
         for (String line : output.split("\\r?\\n")) {
-            String l = line.trim().replaceFirst("^[*_\\-• ]+", "");
+            String l = REGEX_1.matcher(line.trim()).replaceFirst("");
             String upper = l.toUpperCase(Locale.ROOT);
-            if (upper.startsWith("TEXTO:")) text = l.substring(6).replaceFirst("^[*_ ]+", "").trim();
-            else if (upper.startsWith("TONO:")) tone = l.substring(5).replaceFirst("^[*_ ]+", "").trim();
+            if (upper.startsWith("TEXTO:")) text = REGEX_2.matcher(l.substring(6)).replaceFirst("").trim();
+            else if (upper.startsWith("TONO:")) tone = REGEX_2.matcher(l.substring(5)).replaceFirst("").trim();
         }
         if (text == null) text = output.trim();
-        text = text.replaceAll("^[«\"“]+|[»\"”]+$", "").trim();
+        text = REGEX_3.matcher(text).replaceAll("").trim();
         if (text.length() > 600) text = text.substring(0, 600);
         if (tone.length() > 60) tone = tone.substring(0, 60);
-        return new Heard(text, tone.replaceAll("[.«»\"]", "").trim());
+        return new Heard(text, REGEX_4.matcher(tone).replaceAll("").trim());
     }
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
-                .replaceFirst("^(?:salve |oye salve )", "").replaceFirst(" (?:por favor|porfa)$", "").trim();
+        return REGEX_7.matcher(REGEX_6.matcher(FastText.collapseSpaces(REGEX_5.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("").trim();
     }
 }

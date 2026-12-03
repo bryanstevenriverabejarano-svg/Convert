@@ -35,6 +35,12 @@ import salve.core.text.FastText;
  * Es metacognición funcional y medible, no conciencia; no reentrena el modelo.
  */
 public final class SkillLab {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(parece|eso parece) (un|una) .*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(no se parece|no parece|esta feo|esta fea|que feo|que fea|mal hecho|horrible)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+
 
     // ───────────── habilidades que conoce ─────────────
 
@@ -367,7 +373,7 @@ public final class SkillLab {
     public static Feedback feedback(String input) {
         if (LessonBook.isCorrection(input)) return Feedback.CORRECTION;
         String t = normalize(input);
-        if (t.matches("^(parece|eso parece) (un|una) .*") || t.matches(".*\\b(no se parece|no parece|esta feo|esta fea|que feo|que fea|mal hecho|horrible)\\b.*"))
+        if (REGEX_1.matcher(t).matches() || REGEX_2.matcher(t).matches())
             return Feedback.CORRECTION;
         return PRAISE.matcher(t).find() ? Feedback.PRAISE : Feedback.NONE;
     }
@@ -479,11 +485,11 @@ public final class SkillLab {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     private static String bounded(String s, int max) {
-        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
+        String t = s == null ? "" : FastText.collapseSpaces(REGEX_4.matcher(s).replaceAll(" ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 }

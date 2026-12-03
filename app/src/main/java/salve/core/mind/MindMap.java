@@ -24,6 +24,9 @@ import salve.core.text.FastText;
  * <p>Java puro: recibe los datos ya leídos y devuelve JSON y una página que se abre sin conexión.</p>
  */
 public final class MindMap {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9ñ:_ ]");
+
     /** Un recuerdo tal como lo guarda la base de datos. */
     public static final class Memory {
         public final int id; public final String text; public final List<String> tags; public final long at; public final int intensity;
@@ -333,7 +336,7 @@ public final class MindMap {
     }
 
     static String norm(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ:_ ]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     /** Página autónoma (sin internet) que dibuja el mapa y deja tocar cada nodo. */

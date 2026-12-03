@@ -12,6 +12,9 @@ import java.util.Locale;
  * las correcciones juntas; se queda la versión con menos fallos.
  */
 public final class ReplyReviewer {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s).*\\b(en ingles|en inglés|in english|traduce al ingles|traduce al inglés)\\b.*");
+
     private ReplyReviewer() { }
 
     /** Lo que encontró en un borrador. */
@@ -84,6 +87,6 @@ public final class ReplyReviewer {
         if (input == null) return false;
         String t = input.toLowerCase(Locale.ROOT);
         return LanguageGuard.isMostlyEnglish(input)
-                || t.matches("(?s).*\\b(en ingles|en inglés|in english|traduce al ingles|traduce al inglés)\\b.*");
+                || REGEX_1.matcher(t).matches();
     }
 }

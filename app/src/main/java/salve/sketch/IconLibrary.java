@@ -19,6 +19,9 @@ import java.util.Set;
  * calcar una foto. Se buscan por el nombre en inglés que da su concepto («INGLES: church»).
  */
 public final class IconLibrary {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\d.*");
+
     public static final class Icon {
         public final String name, category;
         public final List<String> tags;
@@ -105,7 +108,7 @@ public final class IconLibrary {
             boolean phraseTag = icon.tags.contains(phrase);
             if (inName == 0 && !phraseTag) continue;
             if (phraseTag) score += 2;
-            if (icon.name.matches(".*\\d.*")) score -= .5f;           // «-2», «-3»: variantes
+            if (REGEX_1.matcher(icon.name).matches()) score -= .5f;           // «-2», «-3»: variantes
             score -= .25f * Math.max(0, segments.size() - q.size());  // nombres más específicos, menos
             if (score > bestScore) { bestScore = score; best = icon; }
         }

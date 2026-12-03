@@ -11,6 +11,13 @@ import salve.core.cognition.CognitivePrompt;
 
 /** HTTPS con TLS mutuo hacia los nodos propios (CA propia), sin proxy ni redirecciones; JSON acotado y cancelable. */
 public final class ComputeHttpTransport implements ComputeRouter.Transport {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{2,63}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[a-z]{1,20}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^\\p{Cntrl}]{1,80}");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[a-f0-9]{16}|none");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("Nodo no disponible \\([0-9]{3}\\)");
+
     /** Nodos sin perfil (registrados antes del TLS mutuo): HTTPS con las CA del sistema, como siempre. */
     private static final OkHttpClient LEGACY = new OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
@@ -144,7 +151,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
     static int transferSeconds(long bytes) { return (int) Math.min(900, 60 + bytes / (256 * 1024)); }
 
     private static String vaultName(String name) {
-        if (name == null || !name.matches("[a-z0-9][a-z0-9-]{2,63}")) throw new IllegalArgumentException("Nombre de copia no válido");
+        if (name == null || !REGEX_1.matcher(name).matches()) throw new IllegalArgumentException("Nombre de copia no válido");
         return name;
     }
 
@@ -172,13 +179,13 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
             if (json.has("roles") && json.get("roles").isJsonArray()) {
                 java.util.List<String> roles = new java.util.ArrayList<>();
                 for (JsonElement r : json.getAsJsonArray("roles"))
-                    if (r.isJsonPrimitive() && r.getAsString().matches("[a-z]{1,20}") && roles.size() < 8) roles.add(r.getAsString());
+                    if (r.isJsonPrimitive() && REGEX_2.matcher(r.getAsString()).matches() && roles.size() < 8) roles.add(r.getAsString());
                 health.roles = java.util.Collections.unmodifiableList(roles);
             }
             if (json.has("gpu") && json.get("gpu").isJsonObject()) {
                 JsonObject gpu = json.getAsJsonObject("gpu");
                 String name = gpu.has("name") ? gpu.get("name").getAsString() : "";
-                if (!name.matches("[^\\p{Cntrl}]{1,80}")) return;
+                if (!REGEX_3.matcher(name).matches()) return;
                 double used = gpu.has("vram_used_gb") ? gpu.get("vram_used_gb").getAsDouble() : Double.NaN;
                 double total = gpu.has("vram_total_gb") ? gpu.get("vram_total_gb").getAsDouble() : Double.NaN;
                 int load = gpu.has("load_pct") ? gpu.get("load_pct").getAsInt() : -1;
@@ -256,7 +263,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
                             BooleanSupplier stopped, String knownLocation) throws IOException {
         Request.Builder request = new Request.Builder().url(base + path)
                 .header("Authorization", "Bearer " + node.token).header("Accept", "application/json");
-        if (knownLocation != null && knownLocation.matches("[a-f0-9]{16}|none")) request.header("X-Salve-Location-Version", knownLocation);
+        if (knownLocation != null && REGEX_4.matcher(knownLocation).matches()) request.header("X-Salve-Location-Version", knownLocation);
         if (payload != null) request.post(RequestBody.create(payload.toString(), MediaType.get("application/json; charset=utf-8")));
         byte[] raw = call(client, request.build(), "json", payload == null ? 4096 : 262144, seconds, stopped);
         try { return JsonParser.parseString(new String(raw, StandardCharsets.UTF_8)).getAsJsonObject(); }
@@ -312,7 +319,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
         if (cause instanceof java.net.SocketTimeoutException || cause instanceof java.io.InterruptedIOException)
             return new IOException("Tiempo de nodo agotado");
         if (cause instanceof IOException && cause.getMessage() != null
-                && cause.getMessage().matches("Nodo no disponible \\([0-9]{3}\\)")) return (IOException) cause;
+                && REGEX_5.matcher(cause.getMessage()).matches()) return (IOException) cause;
         return new IOException("La petición al nodo falló");
     }
 }

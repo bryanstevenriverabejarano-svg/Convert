@@ -18,6 +18,10 @@ import java.util.function.Consumer;
 
 /** Bounded, declarative recipes. A recipe never loads or executes generated program code. */
 public final class VirtualToolRecipe {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,63}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+");
+
     public static final int MAX_STEPS = 8;
     private static final int MAX_JSON_CHARS = 24_000;
     private final List<String> steps;
@@ -30,7 +34,7 @@ public final class VirtualToolRecipe {
         if (name == null) throw new IllegalArgumentException("Falta el nombre de la rutina.");
         String value = Normalizer.normalize(name.trim(), Normalizer.Form.NFC)
                 .toLowerCase(Locale.ROOT);
-        if (!value.matches("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]{0,63}")) {
+        if (!REGEX_1.matcher(value).matches()) {
             throw new IllegalArgumentException("El nombre debe tener entre 1 y 64 letras, números o espacios.");
         }
         return value;
@@ -74,7 +78,7 @@ public final class VirtualToolRecipe {
         String tool = fields.get("tool");
         String packageName = fields.get("paquete");
         if (packageName == null || packageName.length() > 255
-                || !packageName.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")) {
+                || !REGEX_2.matcher(packageName).matches()) {
             throw new IllegalArgumentException("Cada paso necesita el identificador completo de la aplicación en paquete.");
         }
         if ("ABRIR_APP".equals(tool)) {

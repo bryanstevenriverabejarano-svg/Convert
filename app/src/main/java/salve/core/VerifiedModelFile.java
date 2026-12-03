@@ -21,6 +21,9 @@ import okhttp3.ResponseBody;
 
 /** Resumable, bounded file transfer. A model becomes visible only after size and SHA-256 match. */
 public final class VerifiedModelFile {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-fA-F0-9]{64}");
+
     private static final long SPACE_MARGIN = 256L * 1024 * 1024;
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private final OkHttpClient client;
@@ -45,7 +48,7 @@ public final class VerifiedModelFile {
 
     public File download(String url, File target, long size, String sha256,
                          Progress progress, BooleanSupplier cancelled) throws IOException {
-        if (size <= 0 || sha256 == null || !sha256.matches("[a-fA-F0-9]{64}")) {
+        if (size <= 0 || sha256 == null || !REGEX_1.matcher(sha256).matches()) {
             throw new IOException("El catálogo debe indicar tamaño y SHA-256 del modelo");
         }
         validateUrl(url);

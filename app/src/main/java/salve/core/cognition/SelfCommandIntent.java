@@ -20,6 +20,9 @@ import salve.core.text.FastText;
  * explains it in its own words. Functions with an effect are a handoff.
  */
 public final class SelfCommandIntent {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     public static final String TOOL = "self.command";
 
     public enum Command {
@@ -159,6 +162,6 @@ public final class SelfCommandIntent {
     }
 
     static String normalize(String raw) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

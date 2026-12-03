@@ -11,6 +11,16 @@ import java.util.regex.Pattern;
  * llamar siempre pasa por una confirmación en pantalla con el nombre y el número.</p>
  */
 public final class AppActionCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?iu)^salve[,:]?\\s+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^[¿¡]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[.!?¿¡ ]+$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[^0-9]");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?iu)^(?:el|la|los|las)\\s+(?=\\S)");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(?iu)(?:(?:mi|tu|la|algo de|un poco de)\\s+)?(?:m[uú]sica|musiquita|algo|canciones|temas)");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("(?iu)(?:(?:la|las|los|el|mis)\\s+)?(?:compra|tareas|pendientes|deberes|cosas|invitados|contactos|regalos)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("(?iu).*\\b(?:y|luego|despu[eé]s|que|para)\\b.*");
+
     /** PLAYLIST: una lista de Spotify; LIKED: «Tus me gusta»; MUSIC_SEARCH: abrir la búsqueda de Spotify. */
     public enum Type { NAVIGATE, MUSIC, PLAYLIST, LIKED, MUSIC_SEARCH, CALL, OPEN_APP }
 
@@ -62,8 +72,7 @@ public final class AppActionCommand {
 
     public static AppActionCommand parse(String input) {
         if (input == null || input.length() > 300 || input.indexOf('\n') >= 0) return null;
-        String text = AppAliases.normalize(input).trim().replaceFirst("(?iu)^salve[,:]?\\s+", "")
-                .replaceFirst("^[¿¡]+", "").replaceFirst("[.!?¿¡ ]+$", "").trim();
+        String text = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(AppAliases.normalize(input).trim()).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
         if (text.isEmpty()) return null;
         AppActionCommand found = match(Type.NAVIGATE, NAVIGATE, text);
         if (found == null) found = match(Type.NAVIGATE, NAVIGATE_MAPS, text);
@@ -82,14 +91,13 @@ public final class AppActionCommand {
     /** «pon reggaetón», «pon música relajante»: un género, que va a Spotify (no a YouTube). */
     public static boolean isGenreRequest(String input) {
         if (input == null) return false;
-        String text = AppAliases.normalize(input).trim().replaceFirst("(?iu)^salve[,:]?\\s+", "")
-                .replaceFirst("^[¿¡]+", "").replaceFirst("[.!?¿¡ ]+$", "").trim();
+        String text = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(AppAliases.normalize(input).trim()).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
         return MUSIC_GENRE.matcher(text).matches();
     }
 
     /** Número marcable tal cual (sin letras); los nombres se buscan en los contactos. */
     public static boolean isPhoneNumber(String target) {
-        return target != null && NUMBER.matcher(target.trim()).matches() && target.replaceAll("[^0-9]", "").length() >= 3;
+        return target != null && NUMBER.matcher(target.trim()).matches() && REGEX_4.matcher(target).replaceAll("").length() >= 3;
     }
 
     /** Texto para {@code DISPLAY_NAME LIKE ? ESCAPE '\'}: los comodines del usuario son literales. */
@@ -101,17 +109,16 @@ public final class AppActionCommand {
     private static AppActionCommand match(Type type, Pattern pattern, String text) {
         Matcher m = pattern.matcher(text);
         if (!m.matches()) return null;
-        String target = m.group(1).trim().replaceFirst("(?iu)^(?:el|la|los|las)\\s+(?=\\S)", type == Type.MUSIC ? "" : "$0");
+        String target = REGEX_5.matcher(m.group(1).trim()).replaceFirst(type == Type.MUSIC ? "" : "$0");
         if (target.isEmpty() || target.length() > (type == Type.CALL ? 60 : 160)) return null;
         // «pon música en Spotify»: no hay nada que buscar; se pone su música (Tus me gusta), no una canción llamada «música».
-        if (type == Type.MUSIC && target.matches("(?iu)(?:(?:mi|tu|la|algo de|un poco de)\\s+)?(?:m[uú]sica|musiquita|algo|canciones|temas)")
+        if (type == Type.MUSIC && REGEX_6.matcher(target).matches()
                 && SPOTIFY_NAMED.matcher(text).find())
             return new AppActionCommand(Type.LIKED, "Tus me gusta");
         // «pon la lista de la compra / de tareas» no es música.
-        if (type == Type.PLAYLIST && target.matches(
-                "(?iu)(?:(?:la|las|los|el|mis)\\s+)?(?:compra|tareas|pendientes|deberes|cosas|invitados|contactos|regalos)\\b.*")) return null;
+        if (type == Type.PLAYLIST && REGEX_7.matcher(target).matches()) return null;
         if (type == Type.OPEN_APP && (target.length() > 40 || target.split("\\s+").length > 4
-                || target.matches("(?iu).*\\b(?:y|luego|despu[eé]s|que|para)\\b.*"))) return null;
+                || REGEX_8.matcher(target).matches())) return null;
         return new AppActionCommand(type, target);
     }
 }

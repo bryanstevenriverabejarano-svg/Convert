@@ -15,6 +15,11 @@ import salve.core.text.FastText;
  * fillers such as "¿te acuerdas de lo que hablamos de...?".
  */
 public final class MemoryRetryPlanner {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(?:mi ubicacion actual|mi posicion actual|donde estoy|gps)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(?:borra|olvida|elimina|desactiva)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+
     private MemoryRetryPlanner() { }
 
     public static String secondQuery(String originalInput, String firstQuery,
@@ -28,13 +33,13 @@ public final class MemoryRetryPlanner {
                 || ConversationMemoryGrounding.chronologyDirection(firstQuery) != 0)
             return null;
         String intent = normalized(originalInput);
-        if (intent.matches(".*\\b(?:mi ubicacion actual|mi posicion actual|donde estoy|gps)\\b.*")
-                || intent.matches(".*\\b(?:borra|olvida|elimina|desactiva)\\b.*"))
+        if (REGEX_1.matcher(intent).matches()
+                || REGEX_2.matcher(intent).matches())
             return null; // Commands and live sensor states are never memory recovery.
         List<String> terms = MemorySearchQuery.parse(firstQuery).terms();
         if (terms.size() < 2 || terms.size() > MemorySearchQuery.MAX_TERMS) return null;
         String subject = String.join(" ", terms);
-        String previous = FastText.collapseSpaces(normalized(firstQuery).replaceAll("[^a-z0-9 ]", " ")).trim();
+        String previous = FastText.collapseSpaces(REGEX_3.matcher(normalized(firstQuery)).replaceAll(" ")).trim();
         if (subject.equals(previous) || subject.isEmpty()) return null;
         // Never include an assistant-generated hypothesis, another person's profile,
         // a raw URL or an entire transcript in the follow-up query.

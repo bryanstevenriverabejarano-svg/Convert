@@ -12,6 +12,13 @@ import salve.core.text.FastText;
  * confundirlo con una pregunta («¿qué tal funciona gemma 4 e2b?»). Lógica pura para pruebas JVM.
  */
 public final class ModelSwitchCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(" dos$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("^(?:puedes |podrias )");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(" (?:por favor|porfa|ahora|ya)$");
+
     /**
      * Solo hay dos modelos para elegir, los dos sin censura (GGUF): E2B (pequeño y rápido) y E4B (más
      * listo). «Gemma 4 E2B», «el modelo rápido» → E2B; «Gemma 4 E4B», «el grande», «sin censura» o
@@ -46,7 +53,7 @@ public final class ModelSwitchCommand {
         boolean uncensored = QWEN.matcher(text).find() || UNCENSORED.matcher(text).find();
         if (LIGHT.matcher(text).find()) return Target.E2B;
         if (LARGE.matcher(text).find()) return Target.E4B;
-        String compact = text.replace("cuatro", "4").replace(" dos ", " 2 ").replaceAll(" dos$", " 2")
+        String compact = REGEX_1.matcher(text.replace("cuatro", "4").replace(" dos ", " 2 ")).replaceAll(" 2")
                 .replace(" de ", " ").replace(" ", "");
         // «gemma 4 e4b» compacta a «gemma4e4b»; «gemma 42b» a «gemma42b» (E2B).
         boolean e4 = NAME_E4B.matcher(compact).find(), e2 = NAME_E2B.matcher(compact).find();
@@ -72,8 +79,6 @@ public final class ModelSwitchCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
-                .replaceFirst("^salve ", "").replaceFirst("^(?:puedes |podrias )", "")
-                .replaceFirst(" (?:por favor|porfa|ahora|ya)$", "").trim();
+        return REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
     }
 }

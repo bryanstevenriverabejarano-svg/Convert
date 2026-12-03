@@ -37,8 +37,45 @@ public final class GrafoRecuerdos {
     /** Visual persistence exports the recorded graph without an extra generative-model call. */
     public static void generarVisual(Context ctx) { generar(ctx, false); }
 
+    /**
+     * Un único trabajador de baja prioridad para el grafo. Antes cada mensaje abría un hilo nuevo
+     * que releía 200 eventos, reescribía y subía tres archivos y además pedía un resumen al modelo
+     * local, que comparte el candado de inferencia con la respuesta a Bryan.
+     */
+    private static final java.util.concurrent.ExecutorService WORKER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "salve-grafo");
+                t.setDaemon(true);
+                t.setPriority(Thread.MIN_PRIORITY);
+                return t;
+            });
+    /** Peticiones que llegan mientras otra espera en cola se funden en esa misma generación. */
+    private static final java.util.concurrent.atomic.AtomicBoolean QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicBoolean SUMMARY_WANTED = new java.util.concurrent.atomic.AtomicBoolean();
+    /** El resumen narrativo con el modelo, como mucho una vez por este intervalo. */
+    static final long SUMMARY_INTERVAL_MS = 60L * 60_000L;
+    private static volatile long lastSummaryAt;
+
     private static void generar(Context ctx, boolean summarize) {
-        new Thread(() -> {
+        if (summarize) SUMMARY_WANTED.set(true);
+        if (!QUEUED.compareAndSet(false, true)) return; // ya hay una generación pendiente que lo incluirá
+        Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        try {
+            WORKER.execute(() -> {
+                QUEUED.set(false);
+                boolean wantSummary = SUMMARY_WANTED.getAndSet(false);
+                long now = System.currentTimeMillis();
+                boolean doSummary = wantSummary && now - lastSummaryAt >= SUMMARY_INTERVAL_MS;
+                if (doSummary) lastSummaryAt = now;
+                generarAhora(app, doSummary);
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            QUEUED.set(false);
+        }
+    }
+
+    private static void generarAhora(Context ctx, boolean summarize) {
+        {
             try {
                 // 1) Tomamos últimos 200 eventos encolados (o ya enviados) para armar un grafo simple
                 MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
@@ -133,7 +170,7 @@ public final class GrafoRecuerdos {
             } catch (Exception e) {
                 Log.e(TAG, "generar error", e);
             }
-        }).start();
+        }
     }
 
     /** Export the actual identity edges, including corrections, instead of inferring them from event text. */

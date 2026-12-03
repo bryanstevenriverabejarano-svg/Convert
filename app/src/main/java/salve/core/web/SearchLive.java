@@ -16,6 +16,9 @@ import salve.core.text.FastText;
  * memoria libre: en ese caso la búsqueda sigue, pero sin ventana.</p>
  */
 public final class SearchLive {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\[\\[[^\\]]*\\]\\]");
+
     public interface Listener {
         void onSearch(String query);
         void onReading(String url, String title);
@@ -191,7 +194,7 @@ public final class SearchLive {
     public static void typing(String text) {
         Listener current = listener;
         if (current == null || text == null) return;
-        String clean = FastText.collapseSpaces(text.replaceAll("\\[\\[[^\\]]*\\]\\]", " ")).trim();
+        String clean = FastText.collapseSpaces(REGEX_1.matcher(text).replaceAll(" ")).trim();
         if (!clean.isEmpty()) MAIN.post(() -> current.onTyping(clean));
     }
 

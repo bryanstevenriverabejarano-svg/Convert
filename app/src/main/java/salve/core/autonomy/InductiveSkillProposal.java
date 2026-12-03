@@ -13,6 +13,9 @@ import java.util.function.BooleanSupplier;
  * benchmark pipeline. No LLM-selected permissions or model-generated labels.
  */
 public final class InductiveSkillProposal {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\p{M}+");
+
     public enum Kind {
         SORT_UNIQUE_ODDS, SORT_UNIQUE_EVENS,
         SUM_ABSOLUTE_VALUES, COUNT_DISTINCT_EVENS, ROTATE_LEFT, ADJACENT_DELTA
@@ -31,8 +34,8 @@ public final class InductiveSkillProposal {
 
     public static Kind recognize(String need) {
         if (need == null) return null;
-        String folded = java.text.Normalizer.normalize(need.toLowerCase(java.util.Locale.ROOT),
-                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").trim();
+        String folded = REGEX_1.matcher(java.text.Normalizer.normalize(need.toLowerCase(java.util.Locale.ROOT),
+                java.text.Normalizer.Form.NFD)).replaceAll("").trim();
         if (folded.equals("ordenar impares sin repetir")
                 || folded.equals("ordena impares sin repetir")
                 || folded.equals("ordena los numeros impares sin repetir"))

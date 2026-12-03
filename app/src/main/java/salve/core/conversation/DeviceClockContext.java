@@ -13,6 +13,11 @@ import salve.core.text.FastText;
 
 /** A current device observation, independent of the model and of any declared location. */
 public final class DeviceClockContext {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^por favor ");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(" por favor$");
+
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
     private static final Pattern TIME_QUESTION = Pattern.compile(
@@ -67,9 +72,6 @@ public final class DeviceClockContext {
 
     private static String normalize(String input) {
         if (input == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[¿?¡!.,]", " ")).trim()
-                .replaceFirst("^por favor ", "")
-                .replaceFirst(" por favor$", "");
+        return REGEX_3.matcher(REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("");
     }
 }

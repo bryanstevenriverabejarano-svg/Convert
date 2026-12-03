@@ -16,6 +16,12 @@ import salve.core.text.FastText;
  * parece lo suficiente, devuelve -1 y Salve no abre nada por su cuenta.</p>
  */
 public final class AppNameMatcher {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(?:la |el |mi |tu )");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:app|aplicacion)(?: de| del)?(?: la| el)? ");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(" (?:app|aplicacion)$");
+
     /** Nombres hablados en español → palabras que aparecen en etiquetas o paquetes habituales. */
     private static final Map<String, String[]> ALIASES = new HashMap<>();
     static {
@@ -51,15 +57,15 @@ public final class AppNameMatcher {
     public static String normalize(String text) {
         if (text == null) return "";
         String plain = FastText.stripMarks(Normalizer.normalize(text, Normalizer.Form.NFD));
-        return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+        return REGEX_1.matcher(plain.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
     }
 
     /** Quita relleno hablado: «la app de la cámara» → «camara». */
     public static String spokenName(String spoken) {
         String name = normalize(spoken);
-        name = name.replaceFirst("^(?:la |el |mi |tu )", "");
-        name = name.replaceFirst("^(?:app|aplicacion)(?: de| del)?(?: la| el)? ", "");
-        name = name.replaceFirst(" (?:app|aplicacion)$", "");
+        name = REGEX_2.matcher(name).replaceFirst("");
+        name = REGEX_3.matcher(name).replaceFirst("");
+        name = REGEX_4.matcher(name).replaceFirst("");
         return name.trim();
     }
 

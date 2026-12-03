@@ -15,6 +15,9 @@ import salve.core.text.FastText;
  * distancia acotada por longitud; las palabras cortas solo admiten una tecla vecina.</p>
  */
 public final class TypoTolerantText {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:()\"«»]");
+
     private static final Set<String> VOCABULARY = new HashSet<>(Arrays.asList(
             "primer", "primero", "primera", "recuerdo", "recuerdos", "memoria", "memorias", "antiguo", "antigua",
             "ultimo", "ultima", "reciente", "recupera", "restaura", "sincroniza", "cual", "dime", "tu", "tus",
@@ -27,8 +30,8 @@ public final class TypoTolerantText {
         if (value == null) return "";
         // La ñ es una tecla propia: se conserva para medir erratas de teclado.
         String text = Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFC).replace('ñ', '\u0001');
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text, Normalizer.Form.NFD))
-                .replace('\u0001', 'ñ').replaceAll("[¿?¡!.,;:()\"«»]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(text, Normalizer.Form.NFD))
+                .replace('\u0001', 'ñ')).replaceAll(" ")).trim();
     }
 
     /** Texto normalizado con cada palabra sustituida por la del vocabulario si es una errata clara. */

@@ -7,6 +7,9 @@ import salve.core.text.FastText;
 
 /** Valida textos persistentes de identidad funcional antes de reutilizarlos. */
 public final class FunctionalIdentityPolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{Cntrl}&&[^\\n\\t]]");
+
     private static final int MAX_LENGTH = 600;
     private static final Pattern FALSE_CONSCIOUSNESS = Pattern.compile(
             ".*\\b(soy consciente|tengo consciencia|tengo conciencia|estoy viva|estoy vivo|"
@@ -31,7 +34,7 @@ public final class FunctionalIdentityPolicy {
     }
 
     private static String clean(String value) {
-        return value.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", " ").trim();
+        return REGEX_1.matcher(value).replaceAll(" ").trim();
     }
 
     private static String normalize(String value) {

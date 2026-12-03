@@ -11,6 +11,9 @@ import salve.core.text.FastText;
  * Unsupported statements still require a local clarification, never LLM fallback.
  */
 public final class FinanceConversationPolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?<=\\p{L})[/\\\\]+(?=\\p{L})");
+
     private static final String AMOUNT = "(?:\\b[0-9]|cero\\b|cien\\b|ciento\\b|doscientos\\b|"
             + "trescientos\\b|cuatrocientos\\b|quinientos\\b|seiscientos\\b|setecientos\\b|"
             + "ochocientos\\b|novecientos\\b|mil\\b)";
@@ -105,7 +108,6 @@ public final class FinanceConversationPolicy {
 
     public static String normalize(String input) {
         if (input == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("(?<=\\p{L})[/\\\\]+(?=\\p{L})", "")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll("")).trim();
     }
 }

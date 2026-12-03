@@ -26,6 +26,9 @@ import okhttp3.Response;
 
 /** pCloud-backed remote store. Upload success is acknowledged only after a remote checksum matches. */
 public final class PCloudProvider implements CloudProvider {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.pcloud\\.com");
+
     private final Context context;
     private final OkHttpClient client;
 
@@ -231,7 +234,7 @@ public final class PCloudProvider implements CloudProvider {
             if (hosts == null || hosts.size() == 0) return null;
             String host = hosts.get(0).getAsString().toLowerCase(Locale.ROOT);
             String path = link.get("path").getAsString();
-            if (!host.matches("[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.pcloud\\.com")
+            if (!REGEX_1.matcher(host).matches()
                     || !path.startsWith("/") || path.startsWith("//") || path.contains("\\")) return null;
             HttpUrl url = HttpUrl.get("https://" + host + path);
             return host.equals(url.host()) && url.port() == 443 ? url : null;

@@ -18,6 +18,14 @@ import salve.core.text.FastText;
  * conversación: entre parte y parte, un mensaje de Bryan se atiende primero.
  */
 final class ReadingDesk {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\s*\\n\\s*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(^-|-$)");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?i)\\.(pdf|txt|md)$");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("\\s*\\(\\d+\\)$");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("[_]+");
+
     private final MotorConversacional m;
     private final ExecutorService reader = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "salve-lectura");
@@ -85,7 +93,7 @@ final class ReadingDesk {
                 ModelResult r = m.llm.generateResult(DocumentReading.notesPrompt(mode, title, i + 1, plan.chunks.size(), plan.chunks.get(i)),
                         SalveLLM.Role.CONVERSACIONAL);
                 if (r.isSuccess() && r.getText() != null && !r.getText().trim().isEmpty()) {
-                    String n = r.getText().trim().replaceAll("\\s*\\n\\s*", " · ");
+                    String n = REGEX_1.matcher(r.getText().trim()).replaceAll(" · ");
                     notes.add(n.length() > DocumentReading.NOTE_CHARS ? n.substring(0, DocumentReading.NOTE_CHARS - 1) + "…" : n);
                 } else notes.add("(no pude tomar notas de esta parte)");
             }
@@ -228,7 +236,7 @@ final class ReadingDesk {
         try {
             File dir = new File(m.context.getFilesDir(), "library");
             if (!dir.isDirectory() && !dir.mkdirs()) return null;
-            String slug = FastText.stripMarks(java.text.Normalizer.normalize(title.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+            String slug = REGEX_3.matcher(REGEX_2.matcher(FastText.stripMarks(java.text.Normalizer.normalize(title.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD))).replaceAll("-")).replaceAll("");
             if (slug.length() > 40) slug = slug.substring(0, 40);
             File f = new File(dir, (slug.isEmpty() ? "cuento" : slug) + "-" + System.currentTimeMillis() + ".txt");
             java.nio.file.Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
@@ -247,8 +255,7 @@ final class ReadingDesk {
 
     /** «El_dragon-final.pdf» → «El dragon final». */
     static String cleanTitle(String name) {
-        String t = name == null ? "" : FastText.collapseSpaces(name.replaceAll("(?i)\\.(pdf|txt|md)$", "").replaceAll("\\s*\\(\\d+\\)$", "")
-                .replaceAll("[_]+", " ")).trim();
+        String t = name == null ? "" : FastText.collapseSpaces(REGEX_6.matcher(REGEX_5.matcher(REGEX_4.matcher(name).replaceAll("")).replaceAll("")).replaceAll(" ")).trim();
         return t.isEmpty() ? "el documento" : t;
     }
 }

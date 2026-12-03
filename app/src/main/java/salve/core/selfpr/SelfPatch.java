@@ -25,6 +25,11 @@ import salve.core.text.FastText;
  * y fusiona solo si pasa la compilación completa. Puro Java, sin Android, para poder probarlo en la JVM.
  */
 public final class SelfPatch {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\.(java|kt)$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9ñ ?]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("//[^\\n]*|/\\*[\\s\\S]*?\\*/|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'");
+
     private SelfPatch() { }
 
     // Sin límite de tamaño (decisión de Bryan, 2026-11-12): un cambio puede ser tan grande como haga falta.
@@ -254,7 +259,7 @@ public final class SelfPatch {
         p.addProperty("proposalId", UUID.randomUUID().toString());
         p.addProperty("targetPath", path);
         String name = path.substring(path.lastIndexOf('/') + 1);
-        p.addProperty("targetClass", name.replaceFirst("\\.(java|kt)$", ""));
+        p.addProperty("targetClass", REGEX_1.matcher(name).replaceFirst(""));
         p.addProperty("issueSummary", issueSummary);
         p.addProperty("patch", patch);
         p.addProperty("sourceRevision", revision);
@@ -301,7 +306,7 @@ public final class SelfPatch {
 
     static String normalize(String s) {
         String n = FastText.stripMarks(Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFD));
-        return FastText.collapseSpaces(n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9ñ ?]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_2.matcher(n.toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
     }
 
     static String clip(String s, int max) {
@@ -339,6 +344,6 @@ public final class SelfPatch {
     }
 
     private static String stripLiterals(String s) {
-        return s.replaceAll("//[^\\n]*|/\\*[\\s\\S]*?\\*/|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'", "");
+        return REGEX_3.matcher(s).replaceAll("");
     }
 }

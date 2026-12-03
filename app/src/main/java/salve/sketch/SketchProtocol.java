@@ -12,6 +12,11 @@ import java.util.regex.Pattern;
  * convierte en un lienzo animado. Una marca nunca ejecuta nada: sólo nombra motivos del repertorio.
  */
 public final class SketchProtocol {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[ \\t]+\\n");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\n{3,}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(" {2,}");
+
     public static final int MAX_PER_MESSAGE = 6;
     /** Cualquier intento de marca (incluso mal formado) se retira de voz e historial. */
     private static final Pattern ANY = Pattern.compile("(?i)\\[{1,2}\\s*salve[_\\s-]*draw\\b[^\\]\\n]{0,160}\\]{0,2}");
@@ -92,7 +97,7 @@ public final class SketchProtocol {
 
     /** Quita espacios y líneas vacías que dejan las marcas retiradas. */
     static String tidy(String text) {
-        return text.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").replaceAll(" {2,}", " ").trim();
+        return REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(text).replaceAll("\n")).replaceAll("\n\n")).replaceAll(" ").trim();
     }
 
     /** Partes de un texto de chat: texto o clave de dibujo, en orden. */

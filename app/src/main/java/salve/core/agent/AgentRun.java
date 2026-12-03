@@ -6,6 +6,10 @@ import java.util.List;
 
 /** Versioned execution journal: decisions and observations, never private reasoning traces. */
 public final class AgentRun {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-zA-Z0-9-]{1,60}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[a-f0-9]{64}");
+
     public int version = 1;
     public String id, goal, owner = "", status = "QUEUED", bridge = "", error = "", answer = "", feedback = "";
     public String experience = "";
@@ -61,7 +65,7 @@ public final class AgentRun {
                         && run.verificationEvidenceIds.size() != 2)
                 || (!run.goalVerification.equals("VERIFIED") && !run.verificationEvidenceIds.isEmpty())
                 || run.verificationEvidence.length() > 60
-                || !run.verificationEvidence.isEmpty() && !run.verificationEvidence.matches("[a-zA-Z0-9-]{1,60}")
+                || !run.verificationEvidence.isEmpty() && !REGEX_1.matcher(run.verificationEvidence).matches()
                 || (run.goalVerification.equals("VERIFIED") != !run.verificationEvidence.isEmpty())
                 || (run.verificationCriterion.equals("NONE") && !run.goalVerification.equals("UNKNOWN"))
                 || run.skippedRepeats < 0 || run.skippedRepeats > 32
@@ -75,7 +79,7 @@ public final class AgentRun {
             throw new IllegalArgumentException("Unsupported agent journal");
         java.util.Set<String> verifiedIds = new java.util.HashSet<>();
         for (String id : run.verificationEvidenceIds)
-            if (id == null || !id.matches("[a-zA-Z0-9-]{1,60}") || !verifiedIds.add(id)
+            if (id == null || !REGEX_1.matcher(id).matches() || !verifiedIds.add(id)
                     || !run.evidence.contains(id))
                 throw new IllegalArgumentException("Invalid independent evidence list");
         for (String item : run.outline) if (item == null || item.length() > 160) throw new IllegalArgumentException("Invalid outline");
@@ -90,7 +94,7 @@ public final class AgentRun {
                     || o.sources == null || o.sources.size() > 6 || o.links == null || o.links.size() > 12)
                 throw new IllegalArgumentException("Invalid observation");
             // Journals written before operational learning have no fingerprint.
-            if (o.fingerprint != null && !o.fingerprint.isEmpty() && !o.fingerprint.matches("[a-f0-9]{64}"))
+            if (o.fingerprint != null && !o.fingerprint.isEmpty() && !REGEX_2.matcher(o.fingerprint).matches())
                 throw new IllegalArgumentException("Invalid tool fingerprint");
             for (String url : o.sources) if (url == null || url.length() > 500) throw new IllegalArgumentException("Invalid source");
             for (String url : o.links) if (url == null || url.length() > 500) throw new IllegalArgumentException("Invalid link");

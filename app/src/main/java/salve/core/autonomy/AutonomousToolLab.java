@@ -15,6 +15,10 @@ import salve.core.autonomy.VerifiedStrategyPolicy;
 
 /** Bounded symbolic synthesis, exact feedback, regression checks and versioned tool promotion. */
 public final class AutonomousToolLab {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("0|[1-9][0-9]*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,96}");
+
     public interface StateStore {
         String read() throws Exception;
         void write(String json) throws Exception;
@@ -96,7 +100,7 @@ public final class AutonomousToolLab {
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
             throw new IllegalArgumentException("Contador no entero");
         String raw = value.getAsString();
-        if (raw.length() > 19 || !raw.matches("0|[1-9][0-9]*"))
+        if (raw.length() > 19 || !REGEX_1.matcher(raw).matches())
             throw new IllegalArgumentException("Contador no entero");
         long parsed = Long.parseLong(raw);
         if (parsed < minimum) throw new IllegalArgumentException("Contador fuera de rango");
@@ -128,7 +132,7 @@ public final class AutonomousToolLab {
                     || !challenge.has("schema") || !challenge.get("schema").toString().equals("1")
                     || !challenge.has("id") || !challenge.get("id").isJsonPrimitive()
                     || !challenge.get("id").getAsJsonPrimitive().isString()
-                    || !challenge.get("id").getAsString().matches("[A-Za-z0-9_-]{1,96}"))
+                    || !REGEX_2.matcher(challenge.get("id").getAsString()).matches())
                 throw new IllegalArgumentException("Reto inválido");
             String family = challenge.get("family").getAsString();
             List<String> available = ToolKernels.strategies(family);

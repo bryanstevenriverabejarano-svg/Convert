@@ -18,6 +18,13 @@ import java.util.Locale;
 
 /** Local command routing and strict data parsing, independent of Android and inference. */
 public final class AutonomousToolCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^[¿¡]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[?!.]+$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?s).*\\d.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("\\p{M}+");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("\\s+");
+
     public static final int MAX_INPUT_BYTES = 64 * 1024;
     public enum Action { STATUS, CATALOG, PAUSE, RESUME, ROLLBACK, SOLVE }
     public final Action action;
@@ -39,8 +46,7 @@ public final class AutonomousToolCommand {
         if (prefix.equals("resuelve reto") || prefix.startsWith("resuelve reto "))
             return new AutonomousToolCommand(Action.SOLVE, "");
         if (value.length() > 160) return null;
-        String command = normalized(value).replaceFirst("^[¿¡]+", "")
-                .replaceFirst("[?!.]+$", "").trim();
+        String command = REGEX_2.matcher(REGEX_1.matcher(normalized(value)).replaceFirst("")).replaceFirst("").trim();
         switch (command) {
             case "laboratorio autonomo":
             case "estado del laboratorio":
@@ -69,7 +75,7 @@ public final class AutonomousToolCommand {
     public static String offeredFamilyFor(String input) {
         if (input == null || input.length() > MAX_INPUT_BYTES) return "";
         String text = normalized(input);
-        if (!text.matches("(?s).*\\d.*")) return "";
+        if (!REGEX_3.matcher(text).matches()) return "";
         boolean route = text.contains("ruta mas corta") || text.contains("ruta minima")
                 || text.contains("camino mas corto") || text.contains("camino minimo")
                 || text.contains("shortest path");
@@ -129,7 +135,7 @@ public final class AutonomousToolCommand {
     }
 
     private static String normalized(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+        return REGEX_5.matcher(REGEX_4.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("")
+                .toLowerCase(Locale.ROOT).trim()).replaceAll(" ");
     }
 }

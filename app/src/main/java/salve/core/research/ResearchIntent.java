@@ -9,6 +9,12 @@ import salve.core.text.FastText;
 
 /** Observable research plan, not private model reasoning. Constructed before any network lookup. */
 public final class ResearchIntent {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?iu)\\s+(?:informaci[oó]n|informaxion|edad|gustos|preferencias|estudios|fotos|en|y|que|como|c[oó]mo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\s+\\S*$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[.,;:!?]+$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern HANDLE_PATTERN =
             java.util.regex.Pattern.compile("@[A-Za-z0-9_.]{2,40}");
@@ -85,7 +91,7 @@ public final class ResearchIntent {
         if (subject.isEmpty()) {
             // Only explicit person patterns. Do not guess capitalization or fix a person's spelling.
             Matcher named = NAMED_PATTERN.matcher(question);
-            if (named.find()) subject = named.group(1).replaceFirst("(?iu)\\s+(?:informaci[oó]n|informaxion|edad|gustos|preferencias|estudios|fotos|en|y|que|como|c[oó]mo)\\b.*", "").trim();
+            if (named.find()) subject = REGEX_1.matcher(named.group(1)).replaceFirst("").trim();
         }
         boolean person = !subject.isEmpty();
         List<String> goals = new ArrayList<>();
@@ -100,7 +106,7 @@ public final class ResearchIntent {
             // Conservative fallback: keep a bounded topic rather than leaking an entire conversational paragraph.
             query = query.split("[.!?;\\n]", 2)[0].trim();
             if (person) query = (instagram ? "site:instagram.com " : "") + "\"" + subject + "\"";
-            if (query.length() > 160) query = query.substring(0, 160).replaceFirst("\\s+\\S*$", "");
+            if (query.length() > 160) query = REGEX_2.matcher(query.substring(0, 160)).replaceFirst("");
             if (query.isEmpty()) query = clean.substring(0, Math.min(160, clean.length()));
             queries.add(query);
             if (person && goals.size() > 1) queries.add(query + " " + (text.contains("estudios") ? "estudios" : "biografía"));
@@ -120,14 +126,14 @@ public final class ResearchIntent {
                 .toLowerCase(Locale.ROOT)).trim();
     }
     static boolean containsSubject(String text, String subject) {
-        String candidate = normalized(text).replaceAll("[^\\p{L}\\p{N}]", "");
-        return candidate.contains(normalized(subject).replaceAll("[^\\p{L}\\p{N}]", ""));
+        String candidate = REGEX_3.matcher(normalized(text)).replaceAll("");
+        return candidate.contains(REGEX_3.matcher(normalized(subject)).replaceAll(""));
     }
     private static List<String> directUrls(String question) {
         List<String> urls = new ArrayList<>();
         Matcher matcher = HTTPS_URL_PATTERN.matcher(question);
         while (matcher.find() && urls.size() < 3) {
-            String url = matcher.group().replaceFirst("[.,;:!?]+$", "");
+            String url = REGEX_4.matcher(matcher.group()).replaceFirst("");
             if (NetworkResourcePolicy.validateKnowledgeUrl(url).allowed && !urls.contains(url)) urls.add(url);
         }
         return urls;

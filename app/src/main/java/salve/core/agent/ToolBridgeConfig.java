@@ -15,11 +15,15 @@ import salve.core.NetworkResourcePolicy;
 
 /** Explicit user configuration. Credentials are never placed in a plan, prompt or log. */
 public final class ToolBridgeConfig {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("/+$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{32,256}");
+
     private static final String PREFS = "salve_tool_bridge", ALIAS = "salve.tools.bridge.v1";
     public final String endpoint, token;
     private ToolBridgeConfig(String endpoint, String token) { this.endpoint = endpoint; this.token = token; }
     public static String endpoint(String input) {
-        String value = input == null ? "" : input.trim().replaceAll("/+$", "");
+        String value = input == null ? "" : REGEX_1.matcher(input.trim()).replaceAll("");
         if (value.length() > 500 || !NetworkResourcePolicy.validateKnowledgeUrl(value).allowed) throw new IllegalArgumentException("Usa una URL HTTPS pública.");
         URI uri = URI.create(value);
         if (uri.getQuery() != null || uri.getFragment() != null) throw new IllegalArgumentException("La URL no puede incluir credenciales ni parámetros.");
@@ -27,7 +31,7 @@ public final class ToolBridgeConfig {
     }
     public static void save(Context context, String endpoint, String token) {
         String target = endpoint(endpoint);
-        if (token == null || !token.matches("[A-Za-z0-9_-]{32,256}")) throw new IllegalArgumentException("El token debe tener entre 32 y 256 caracteres seguros.");
+        if (token == null || !REGEX_2.matcher(token).matches()) throw new IllegalArgumentException("El token debe tener entre 32 y 256 caracteres seguros.");
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
             String encrypted = Base64.encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);

@@ -13,6 +13,9 @@ import salve.core.text.FastText;
  * No text from a page, a tool result or the model grants new permissions.
  */
 public final class DeviceActionIntent {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9+]+");
+
     public enum Kind { OPEN_APP, NAVIGATE, PLAY_MUSIC, SEARCH_MUSIC, CALL }
     private DeviceActionIntent() { }
 
@@ -105,7 +108,6 @@ public final class DeviceActionIntent {
 
     private static String normalize(String raw) {
         if (raw == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[^a-z0-9+]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

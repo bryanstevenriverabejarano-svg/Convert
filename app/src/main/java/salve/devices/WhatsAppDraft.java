@@ -5,6 +5,11 @@ import java.net.URLEncoder;
 
 /** An explicit draft destination. It never resolves a contact or sends a message. */
 public final class WhatsAppDraft {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[ ()-]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\+[1-9][0-9]{6,14}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[ ()./-]");
+
     private final String phone;
     private final String message;
 
@@ -14,8 +19,8 @@ public final class WhatsAppDraft {
     }
 
     public static WhatsAppDraft create(String phoneInput, String message) {
-        String phone = phoneInput == null ? "" : phoneInput.trim().replaceAll("[ ()-]", "");
-        if (!phone.matches("\\+[1-9][0-9]{6,14}")) {
+        String phone = phoneInput == null ? "" : REGEX_1.matcher(phoneInput.trim()).replaceAll("");
+        if (!REGEX_2.matcher(phone).matches()) {
             throw new IllegalArgumentException("Escribe el número internacional con + y código de país, sin extensiones.");
         }
         if (message == null || message.trim().isEmpty()) {
@@ -33,9 +38,9 @@ public final class WhatsAppDraft {
      */
     public static String internationalOrNull(String number) {
         if (number == null) return null;
-        String clean = number.trim().replaceAll("[ ()./-]", "");
+        String clean = REGEX_3.matcher(number.trim()).replaceAll("");
         if (clean.startsWith("00")) clean = "+" + clean.substring(2);
-        return clean.matches("\\+[1-9][0-9]{6,14}") ? clean : null;
+        return REGEX_2.matcher(clean).matches() ? clean : null;
     }
 
     public String getPhone() { return phone; }

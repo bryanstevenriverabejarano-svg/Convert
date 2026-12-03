@@ -12,6 +12,11 @@ import salve.core.text.FastText;
 
 /** Reconoce cuándo Bryan pide un dibujo ("dibújame un árbol y la luna", "dibújate", "¿qué sabes dibujar?"). */
 public final class SketchRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\?+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.,;:!?¡¿]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(mejoralo|mejorala|mejorarlo|mejorarla|perfeccionalo|mejor)( por favor| porfa| plis)?$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern CLAUSE_BREAK_PATTERN =
             java.util.regex.Pattern.compile("\\b(con|pero|que|en|de forma|de otra|mas|y busca|busca)\\b");
@@ -239,7 +244,7 @@ public final class SketchRequest {
      */
     public static FollowUp followUp(String input) {
         String t = SketchLibrary.normalize(input);
-        if (input != null && input.trim().matches("\\?+")) return FollowUp.SHOW;
+        if (input != null && REGEX_1.matcher(input.trim()).matches()) return FollowUp.SHOW;
         if (t.isEmpty() || t.length() > 160) return FollowUp.NONE;
         if (MORE.matcher(t).find()) return FollowUp.IMPROVE;
         if (SHOW.matcher(t).find()) return FollowUp.SHOW;
@@ -306,14 +311,14 @@ public final class SketchRequest {
     public static String cleanName(String name) {
         if (name == null) return "";
         String n = name.trim().toLowerCase(java.util.Locale.ROOT);
-        String cleaned = FastText.collapseSpaces(TRAILING_ASK.matcher(n).replaceAll("").replaceAll("[.,;:!?¡¿]+", " ")).trim();
+        String cleaned = FastText.collapseSpaces(REGEX_2.matcher(TRAILING_ASK.matcher(n).replaceAll("")).replaceAll(" ")).trim();
         return cleaned.length() < 2 ? n : cleaned;
     }
 
     /** ¿El nombre traía una petición de mejora («… mejóralo»)? */
     public static boolean asksToImprove(String name) {
         return name != null && TRAILING_ASK.matcher(name.trim().toLowerCase(java.util.Locale.ROOT)).find()
-                && SketchLibrary.normalize(name).matches(".*\\b(mejoralo|mejorala|mejorarlo|mejorarla|perfeccionalo|mejor)( por favor| porfa| plis)?$");
+                && REGEX_3.matcher(SketchLibrary.normalize(name)).matches();
     }
 
     /** Hasta cuatro palabras con contenido (sin artículos ni muletillas). */

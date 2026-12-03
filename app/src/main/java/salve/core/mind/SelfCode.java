@@ -22,6 +22,9 @@ import salve.core.text.FastText;
  * También sabe qué imágenes tiene de sí misma: sus cuerpos del Vestuario.
  */
 public final class SelfCode {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("([a-z])([A-Z])");
+
     public static final String TOOL = "self.code";
     public static final String ASSET = "self/codigo.json";
 
@@ -280,7 +283,7 @@ public final class SelfCode {
         return w.length() >= 6 ? w.substring(0, 5) : w;
     }
 
-    private static String splitCamel(String s) { return s.replaceAll("([a-z])([A-Z])", "$1 $2"); }
+    private static String splitCamel(String s) { return REGEX_1.matcher(s).replaceAll("$1 $2"); }
 
     private static String cut(String s, int n) { return s.length() > n ? s.substring(0, n - 1) + "…" : s; }
 

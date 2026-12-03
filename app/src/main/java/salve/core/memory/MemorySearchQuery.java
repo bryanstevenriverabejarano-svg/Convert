@@ -12,6 +12,9 @@ import salve.core.text.FastText;
 
 /** Bounded lexical expansion, not embeddings or inferred facts. Never accepts FTS syntax. */
 public final class MemorySearchQuery {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{L}0-9]+");
+
     public static final int MAX_TERMS = 4;
     private static final Set<String> NOISE = new LinkedHashSet<>(Arrays.asList(
             "cual", "cuales", "recuerda", "recuerdo", "recuerdos", "recuerdas", "memoria", "memorias",
@@ -99,7 +102,7 @@ public final class MemorySearchQuery {
         return String.join(" OR ", quoted);
     }
     private static String quote(String word) {
-        if (!word.matches("[\\p{L}0-9]+")) throw new IllegalArgumentException("Invalid search token");
+        if (!REGEX_1.matcher(word).matches()) throw new IllegalArgumentException("Invalid search token");
         return "\"" + word + "\"";
     }
     static String normalize(String value) {

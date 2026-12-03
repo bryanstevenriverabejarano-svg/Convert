@@ -19,6 +19,9 @@ import salve.core.text.FastText;
  * Sólo lo escribe el código que ejecuta la acción; el modelo no puede añadir entradas.</p>
  */
 public final class SelfActionLog {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+
     public enum Kind {
         DRAW("dibujar"), LEARN_PHOTO("aprender de una foto"), LEARN_HAND("aprender de un dibujo a mano"),
         WEB_REFERENCE("buscar referencias de imágenes"), COMPOSE("componer con formas"),
@@ -147,7 +150,7 @@ public final class SelfActionLog {
     }
 
     private static String bounded(String s, int max) {
-        String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
+        String t = s == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(s).replaceAll(" ")).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 }

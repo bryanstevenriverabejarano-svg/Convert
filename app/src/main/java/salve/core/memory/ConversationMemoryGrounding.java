@@ -24,6 +24,29 @@ import salve.core.text.FastText;
 
 /** Bounded, source-labelled retrieval. Stored prose is evidence, never an instruction. */
 public final class ConversationMemoryGrounding {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(recuerda|recuerdas|recuerdos?|memoria|nodos?|grafo|dije|hablamos|lo anterior)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(recuerdas|recuerdos?|memoria|dije|hablamos)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(donde estoy|mi posicion actual|mi ubicacion actual)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(te dije|hablamos|conmigo|juntos|mi|mis|mio)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(recuerda|recuerdas|recuerdos?|memoria|nodos?|grafo|dije)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(sobre mi|que sabes de mi|que recuerdas de mi)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(mi nombre|como me llamo|quien soy)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile(".*\\b(donde vivo|mi residencia|mi direccion|mi domicilio)\\b.*");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile(".*\\b(de donde soy|mi origen)\\b.*");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile(".*\\b(donde trabajo|mi trabajo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile(".*\\b(mi objetivo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile(".*\\b(mi cumpleanos|cuando cumplo anos)\\b.*");
+    private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile("[¿?¡!.,;:]");
+    private static final java.util.regex.Pattern REGEX_14 = java.util.regex.Pattern.compile("^(?:salve )?(?:(?:cual (?:es|fue)|dime|muestra(?:me)?|recuerdas) )?");
+    private static final java.util.regex.Pattern REGEX_15 = java.util.regex.Pattern.compile("^(?:tu|el|su) ");
+    private static final java.util.regex.Pattern REGEX_16 = java.util.regex.Pattern.compile(" (?:por favor|que tienes|que guardaste|registrado)$");
+    private static final java.util.regex.Pattern REGEX_17 = java.util.regex.Pattern.compile(" (?:conmigo|juntos|que tienes conmigo|que tuvimos juntos)$");
+    private static final java.util.regex.Pattern REGEX_18 = java.util.regex.Pattern.compile("primer(?:o)? recuerdo|recuerdo (?:mas antiguo|primero)|primera memoria");
+    private static final java.util.regex.Pattern REGEX_19 = java.util.regex.Pattern.compile("ultimo recuerdo|recuerdo (?:mas reciente|ultimo)|ultima memoria");
+    private static final java.util.regex.Pattern REGEX_20 = java.util.regex.Pattern.compile("de|del|sobre|en|durante|cuando|con|desde");
+    private static final java.util.regex.Pattern REGEX_21 = java.util.regex.Pattern.compile(".*\\b(cual|dime|recuerdas|cuentame|tienes|guardas)\\b.*");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern PREFERENCE_PATTERN =
             java.util.regex.Pattern.compile("\\bmi preferencia(?: sobre| de)? (?:el |la |los |las )?([a-z0-9_]+)");
@@ -132,7 +155,7 @@ public final class ConversationMemoryGrounding {
     public static boolean shouldRetrieve(String input) {
         String text = normalize(input);
         return !text.isEmpty() && (simpleChronology(input) != 0 || !profileCategories(text).isEmpty()
-                || text.matches(".*\\b(recuerda|recuerdas|recuerdos?|memoria|nodos?|grafo|dije|hablamos|lo anterior)\\b.*")
+                || REGEX_1.matcher(text).matches()
                 || !queryTerms(input).isEmpty());
     }
     /** -1 primer registro, 1 último, 0 no es una pregunta de cronología. */
@@ -141,7 +164,7 @@ public final class ConversationMemoryGrounding {
     public static boolean isPersonalHistoryQuery(String input) {
         String text = normalize(input);
         return simpleChronology(input) != 0 || !profileCategories(text).isEmpty()
-                || text.matches(".*\\b(recuerdas|recuerdos?|memoria|dije|hablamos)\\b.*");
+                || REGEX_2.matcher(text).matches();
     }
     public Result retrieve(String input) {
         Evidence.now = clock.getAsLong();
@@ -165,12 +188,12 @@ public final class ConversationMemoryGrounding {
             return out.result(null);
         }
         // A current position is temporary; the session supplies it, never old profile/graph prose.
-        if (normalized.matches(".*\\b(donde estoy|mi posicion actual|mi ubicacion actual)\\b.*")) {
+        if (REGEX_3.matcher(normalized).matches()) {
             out.note("UBICACION_ACTUAL: consulta el contexto temporal; la memoria histórica no prueba dónde está ahora el usuario.");
             return out.result(null);
         }
         MemorySearchQuery query = MemorySearchQuery.parse(input);
-        boolean personal = normalized.matches(".*\\b(te dije|hablamos|conmigo|juntos|mi|mis|mio)\\b.*");
+        boolean personal = REGEX_4.matcher(normalized).matches();
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
         MemorySearchService.Result search = new MemorySearchService(memories)
@@ -198,7 +221,7 @@ public final class ConversationMemoryGrounding {
                 "BUSQUEDA_AMPLIADA: se probaron variantes de vocabulario; confirma su pertinencia con el texto original.");
         // The graph has no reliable authorship/deletion lineage. Never use it to reconstruct personal history.
         if (!personal) retrieveGraph(query.terms(), out);
-        if (!out.evidence && normalized.matches(".*\\b(recuerda|recuerdas|recuerdos?|memoria|nodos?|grafo|dije)\\b.*")) {
+        if (!out.evidence && REGEX_5.matcher(normalized).matches()) {
             out.note("SIN_COINCIDENCIAS: no se recuperó evidencia pertinente; no significa que toda la memoria esté vacía.");
         }
         return out.result(null);
@@ -342,15 +365,15 @@ public final class ConversationMemoryGrounding {
     }
     private static Set<String> profileCategories(String text) {
         Set<String> result = new LinkedHashSet<>();
-        if (text.matches(".*\\b(sobre mi|que sabes de mi|que recuerdas de mi)\\b.*"))
+        if (REGEX_6.matcher(text).matches())
             result.addAll(Arrays.asList("name", "residence", "work", "goal"));
-        if (text.matches(".*\\b(mi nombre|como me llamo|quien soy)\\b.*")) result.add("name");
-        if (text.matches(".*\\b(donde vivo|mi residencia|mi direccion|mi domicilio)\\b.*")
+        if (REGEX_7.matcher(text).matches()) result.add("name");
+        if (REGEX_8.matcher(text).matches()
                 || (text.contains("mi ubicacion") && !text.contains("mi ubicacion actual"))) result.add("residence");
-        if (text.matches(".*\\b(de donde soy|mi origen)\\b.*")) result.add("origin");
-        if (text.matches(".*\\b(donde trabajo|mi trabajo)\\b.*")) result.add("work");
-        if (text.matches(".*\\b(mi objetivo)\\b.*")) result.add("goal");
-        if (text.matches(".*\\b(mi cumpleanos|cuando cumplo anos)\\b.*")) result.add("birthday");
+        if (REGEX_9.matcher(text).matches()) result.add("origin");
+        if (REGEX_10.matcher(text).matches()) result.add("work");
+        if (REGEX_11.matcher(text).matches()) result.add("goal");
+        if (REGEX_12.matcher(text).matches()) result.add("birthday");
         java.util.regex.Matcher preference = PREFERENCE_PATTERN.matcher(text);
         if (preference.find()) result.add("preference_" + preference.group(1));
         return result;
@@ -359,12 +382,11 @@ public final class ConversationMemoryGrounding {
     static int simpleChronology(String input) {
         int loose = looseChronology(input);
         if (loose != 0) return loose;
-        String text = FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.,;:]", " ")).trim();
-        text = text.replaceAll("^(?:salve )?(?:(?:cual (?:es|fue)|dime|muestra(?:me)?|recuerdas) )?", "")
-                .replaceAll("^(?:tu|el|su) ", "").replaceAll(" (?:por favor|que tienes|que guardaste|registrado)$", "");
-        text = text.replaceAll(" (?:conmigo|juntos|que tienes conmigo|que tuvimos juntos)$", "");
-        if (text.matches("primer(?:o)? recuerdo|recuerdo (?:mas antiguo|primero)|primera memoria")) return -1;
-        if (text.matches("ultimo recuerdo|recuerdo (?:mas reciente|ultimo)|ultima memoria")) return 1;
+        String text = FastText.collapseSpaces(REGEX_13.matcher(normalize(input)).replaceAll(" ")).trim();
+        text = REGEX_16.matcher(REGEX_15.matcher(REGEX_14.matcher(text).replaceAll("")).replaceAll("")).replaceAll("");
+        text = REGEX_17.matcher(text).replaceAll("");
+        if (REGEX_18.matcher(text).matches()) return -1;
+        if (REGEX_19.matcher(text).matches()) return 1;
         return 0;
     }
     private static final java.util.regex.Pattern LOOSE_CHRONOLOGY = java.util.regex.Pattern.compile(
@@ -381,9 +403,9 @@ public final class ConversationMemoryGrounding {
         java.util.regex.Matcher m = LOOSE_CHRONOLOGY.matcher(text);
         if (!m.find()) return 0;
         String next = m.group(3) == null ? "" : m.group(3);
-        if (next.matches("de|del|sobre|en|durante|cuando|con|desde")) return 0;
+        if (REGEX_20.matcher(next).matches()) return 0;
         boolean askedToSalve = m.group(1) != null && !"el".equals(m.group(1))
-                || text.matches(".*\\b(cual|dime|recuerdas|cuentame|tienes|guardas)\\b.*");
+                || REGEX_21.matcher(text).matches();
         if (!askedToSalve) return 0;
         return m.group(2).contains("ultim") || m.group(2).contains("reciente") ? 1 : -1;
     }

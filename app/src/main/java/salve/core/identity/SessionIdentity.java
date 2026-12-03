@@ -15,6 +15,9 @@ import salve.core.text.FastText;
  * una foto etiquetada son indicios, no pruebas.</p>
  */
 public final class SessionIdentity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L} ]+");
+
     public enum State { VERIFIED_CREATOR, PRESUMED_CREATOR, UNCERTAIN, FAMILY, GUEST }
     public enum Method { DISPOSITIVO, BIOMETRIA, DECLARACION, NINGUNO }
 
@@ -159,6 +162,6 @@ public final class SessionIdentity {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L} ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

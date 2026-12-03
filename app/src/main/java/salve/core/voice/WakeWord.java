@@ -13,6 +13,10 @@ import salve.core.text.FastText;
  * <p>Solo cuenta al principio de la frase: «Dios te salve» o «me salvé por poco» no la despiertan.</p>
  */
 public final class WakeWord {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:oye|hola|hey|ey|eh|vale|venga|buenas)\\s+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[¿?¡!.,]");
+
     private WakeWord() { }
 
     private static final Pattern CALL = Pattern.compile(
@@ -29,8 +33,8 @@ public final class WakeWord {
     public static Hit detect(String heard) {
         if (heard == null || heard.length() > 400) return null;
         String plain = FastText.stripMarks(Normalizer.normalize(heard.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
-        if (!heard.toLowerCase(Locale.ROOT).trim().replaceFirst("^(?:oye|hola|hey|ey|eh|vale|venga|buenas)\\s+", "").startsWith("salve")
-                && plain.trim().replaceFirst("^(?:oye|hola|hey|ey|eh|vale|venga|buenas)\\s+", "").startsWith("salve")) {
+        if (!REGEX_1.matcher(heard.toLowerCase(Locale.ROOT).trim()).replaceFirst("").startsWith("salve")
+                && REGEX_1.matcher(plain.trim()).replaceFirst("").startsWith("salve")) {
             return null; // «salvé» con tilde es otra palabra
         }
         Matcher m = CALL.matcher(FastText.collapseSpaces(plain.trim()));
@@ -43,7 +47,7 @@ public final class WakeWord {
     }
 
     private static String plain(String input) {
-        return input == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,]", " ")).trim();
+        return input == null ? "" : FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     /** «Escúchame siempre», «activa la palabra Salve», «quiero llamarte por tu nombre». */

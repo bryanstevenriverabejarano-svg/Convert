@@ -8,6 +8,10 @@ import salve.core.trace.ExecutionTrace;
 
 /** Grounded, read-only response sources. Never generates an event merely to answer a query. */
 public final class ReadOnlyEvidenceDesk {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("elapsed_ms=[0-9]+ event=[A-Z0-9_]{1,50} code=-?[0-9]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+
     private ReadOnlyEvidenceDesk() { }
 
     public static String render(Context context, String scope) {
@@ -70,7 +74,7 @@ public final class ReadOnlyEvidenceDesk {
             for (int i = task.events.size() - 1; i >= 0 && emitted < 4; i--) {
                 ExecutionJournal.Event event = task.events.get(i);
                 if (event == null || !"AUDIO".equals(event.kind) || event.text == null) continue;
-                if (!event.text.matches("elapsed_ms=[0-9]+ event=[A-Z0-9_]{1,50} code=-?[0-9]+")) continue;
+                if (!REGEX_1.matcher(event.text).matches()) continue;
                 out.append("  AUDIO: ").append(bounded(event.text, 110)).append('\n');
                 emitted++;
             }
@@ -90,7 +94,7 @@ public final class ReadOnlyEvidenceDesk {
     }
 
     private static String bounded(String raw, int limit) {
-        String s = raw == null ? "" : raw.replaceAll("[\\p{Cntrl}]+", " ").trim();
+        String s = raw == null ? "" : REGEX_2.matcher(raw).replaceAll(" ").trim();
         return s.length() <= limit ? s : s.substring(0, limit - 1) + "…";
     }
 }

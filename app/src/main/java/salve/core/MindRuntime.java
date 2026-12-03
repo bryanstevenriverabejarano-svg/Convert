@@ -39,6 +39,9 @@ import salve.core.text.FastText;
  * personales y nunca salen hacia un proveedor en la nube.</p>
  */
 public final class MindRuntime {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(a que has jugado|que has jugado|como vas (?:en|con) (?:tus )?(?:juegos|retos)|tus juegos|tu progreso jugando)\\b.*");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern MEMORY_SOURCE_PATTERN =
             java.util.regex.Pattern.compile("^recuerdos?:(\\d+)$");
@@ -514,7 +517,7 @@ public final class MindRuntime {
             List<RecuerdoEntity> rows = memories.perfiles();
             if (rows != null) for (RecuerdoEntity r : rows)
                 if (r.etiquetas != null && r.etiquetas.contains("profile:family_") && r.frase != null) out.add(r.frase.trim());
-        } catch (RuntimeException ignored) { }
+        } catch (RuntimeException ignored) { SafeLog.w("Salve/Mind", "No se pudieron leer los perfiles de familia", ignored); }
         return out;
     }
 
@@ -898,7 +901,8 @@ public final class MindRuntime {
     public void forgetMemoryVector(int id) {
         background.execute(() -> {
             try { if (vectors.remove(id)) vectors.save(vectorFile); }
-            catch (Exception ignored) { }
+            // Si falla, el vector de un recuerdo olvidado seguiría en disco: que quede constancia.
+            catch (Exception ignored) { SafeLog.w("Salve/Mind", "No se pudo borrar el vector del recuerdo " + id, ignored); }
         });
     }
 
@@ -1150,14 +1154,14 @@ public final class MindRuntime {
     /** «¿A qué has jugado?»: su progreso real en cada juego. */
     public String playAnswer(String input) {
         String t = salve.core.memory.TypoTolerantText.normalize(input);
-        if (!t.matches(".*\\b(a que has jugado|que has jugado|como vas (?:en|con) (?:tus )?(?:juegos|retos)|tus juegos|tu progreso jugando)\\b.*"))
+        if (!REGEX_1.matcher(t).matches())
             return null;
         salve.core.autonomy.PlayCycle.State state = lastPlay;
         if (state == null) {
             File file = new File(new File(app.getNoBackupFilesDir(), "mind"), "play.json");
             try { if (file.isFile()) state = new com.google.gson.Gson().fromJson(new String(java.nio.file.Files.readAllBytes(file.toPath()),
                     java.nio.charset.StandardCharsets.UTF_8), salve.core.autonomy.PlayCycle.State.class); }
-            catch (Exception ignored) { }
+            catch (Exception ignored) { SafeLog.w("Salve/Mind", "No se pudo leer play.json", ignored); }
         }
         if (state == null || state.totalRounds == 0)
             return "Todavía no he jugado. Cuando estoy sola me invento retos (rutas, la mochila, horarios, dependencias) y los resuelvo; "
@@ -1228,7 +1232,7 @@ public final class MindRuntime {
         try {
             RecuerdoEntity last = memories.ultimoRecuerdo();
             if (last != null) latest = last.timestamp;
-        } catch (RuntimeException ignored) { }
+        } catch (RuntimeException ignored) { SafeLog.w("Salve/Mind", "No se pudo leer el último recuerdo", ignored); }
         latest = Math.max(latest, actions.latestAt());
         ReflectionCycle cycle = new ReflectionCycle(journal, local(SalveLLM.Role.REFLEXION));
         String reflection = "Sin reflexión pendiente.";
@@ -1282,7 +1286,7 @@ public final class MindRuntime {
         try {
             List<RecuerdoEntity> rows = memories.recientes(max);
             if (rows != null) for (RecuerdoEntity r : rows) addEpisode(out, r);
-        } catch (RuntimeException ignored) { }
+        } catch (RuntimeException ignored) { SafeLog.w("Salve/Mind", "No se pudieron leer los episodios recientes", ignored); }
         return out;
     }
 

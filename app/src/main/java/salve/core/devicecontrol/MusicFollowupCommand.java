@@ -13,6 +13,11 @@ import salve.core.text.FastText;
  * model output or an old memory as authorization to control another app.
  */
 public final class MusicFollowupCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9]+(?: [a-z0-9]+){0,7}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(" +");
+
     public enum Kind { TRACK, FAVORITES }
 
     public final Kind kind;
@@ -106,13 +111,12 @@ public final class MusicFollowupCommand {
     private static boolean isSongCandidate(String candidate) {
         if (candidate == null || candidate.trim().isEmpty() || candidate.length() > 80) return false;
         String n = normalize(candidate);
-        return n.matches("[a-z0-9]+(?: [a-z0-9]+){0,7}")
+        return REGEX_1.matcher(n).matches()
                 && !RESERVED.matcher(n).matches()
                 && AppActionCommand.parse(candidate) == null;
     }
 
     private static String normalize(String raw) {
-        return FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[^a-z0-9]+", " ").trim().replaceAll(" +", " ");
+        return REGEX_3.matcher(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ").trim()).replaceAll(" ");
     }
 }

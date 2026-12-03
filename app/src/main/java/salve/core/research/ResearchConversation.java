@@ -10,6 +10,30 @@ import salve.core.text.FastText;
 
 /** Read-only research requests and their short-lived conversational continuity. */
 public final class ResearchConversation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:en (?:internet|la web|wikipedia)|por internet)\\s*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(?:sobre|acerca de)\\s+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("\\s+(?:en internet|en la web|por favor)$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[.,;!?]+$");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(?:mi|mis|tu|tus|nuestro|nuestra|nuestros|nuestras|conmigo|contigo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("^salve,? ");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("^(?:sabes |me dices |dime )");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("^(?:que|cuales son las) (?:noticias|ultimas noticias).*");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("^(?:que|cuales son las) ");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("^(?:hoy|manana|ahora|esta semana)\\s*");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile("^(?:en|por)\\s+");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile(".*\\bmanana\\b.*");
+    private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile(".*\\besta semana\\b.*");
+    private static final java.util.regex.Pattern REGEX_14 = java.util.regex.Pattern.compile("\\b(?:hoy|manana|ahora|esta semana)\\b");
+    private static final java.util.regex.Pattern REGEX_15 = java.util.regex.Pattern.compile("^[,.;:]+\\s*");
+    private static final java.util.regex.Pattern REGEX_16 = java.util.regex.Pattern.compile("\\s*[,.;:]+$");
+    private static final java.util.regex.Pattern REGEX_17 = java.util.regex.Pattern.compile("^(?:que (?:es|significa)|quien es|(?:el )?significado de)\\s+");
+    private static final java.util.regex.Pattern REGEX_18 = java.util.regex.Pattern.compile("^(?:el |la )?(?:nombre|palabra|termino)\\s+");
+    private static final java.util.regex.Pattern REGEX_19 = java.util.regex.Pattern.compile("\\b(?:tu|su) nombre(?:\\s+salve)?\\b");
+    private static final java.util.regex.Pattern REGEX_20 = java.util.regex.Pattern.compile("^(?:que|como|cual|quien|por que)\\b.*");
+    private static final java.util.regex.Pattern REGEX_21 = java.util.regex.Pattern.compile("[¿?¡!]");
+    private static final java.util.regex.Pattern REGEX_22 = java.util.regex.Pattern.compile("[.,;]+$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern URL_PATTERN =
             java.util.regex.Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE);
@@ -87,13 +111,11 @@ public final class ResearchConversation {
         String topic;
         if (request.matches()) topic = request.group(1);
         else return null;
-        topic = topic.replaceFirst("^(?:en (?:internet|la web|wikipedia)|por internet)\\s*", "")
-                .replaceFirst("^(?:sobre|acerca de)\\s+", "")
-                .replaceFirst("\\s+(?:en internet|en la web|por favor)$", "").trim();
+        topic = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(topic).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
         // URLs have case-sensitive paths; do not send the normalized spelling to the reader.
         Matcher url = URL_PATTERN.matcher(input);
         if (url.find()) {
-            String originalUrl = url.group().replaceFirst("[.,;!?]+$", "");
+            String originalUrl = REGEX_4.matcher(url.group()).replaceFirst("");
             // Preserve the actual objectives alongside links; a URL alone loses "compare age/studies".
             if (normalize(originalUrl).equals(topic)) return limit(originalUrl, 2048);
             return limit(input.trim(), 2048);
@@ -131,18 +153,17 @@ public final class ResearchConversation {
     public static String currentInfoTopic(String input) {
         String normalized = normalize(input);
         // Lo personal («¿cuándo es el cumpleaños de mi madre?») está en su memoria, no en internet.
-        if (CHANGING_FACT.matcher(normalized).matches() && !normalized.matches(".*\\b(?:mi|mis|tu|tus|nuestro|nuestra|nuestros|nuestras|conmigo|contigo)\\b.*")) {
-            String topic = normalized.replaceFirst("^salve,? ", "").replaceFirst("^(?:sabes |me dices |dime )", "").trim();
+        if (CHANGING_FACT.matcher(normalized).matches() && !REGEX_5.matcher(normalized).matches()) {
+            String topic = REGEX_7.matcher(REGEX_6.matcher(normalized).replaceFirst("")).replaceFirst("").trim();
             return topic.length() < 8 ? null : limit(topic, 200);
         }
         Matcher m = CURRENT.matcher(normalized);
         if (!m.matches()) return null;
-        String t = normalize(input).replaceFirst("^salve,? ", "").replaceFirst("^(?:sabes |me dices |dime )", "");
-        if (t.matches("^(?:que|cuales son las) (?:noticias|ultimas noticias).*")) return limit(t.replaceFirst("^(?:que|cuales son las) ", ""), 200);
-        String where = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : "").trim()
-                .replaceFirst("^(?:hoy|manana|ahora|esta semana)\\s*", "").replaceFirst("^(?:en|por)\\s+", "").trim();
-        String when = t.matches(".*\\bmanana\\b.*") ? "mañana" : t.matches(".*\\besta semana\\b.*") ? "esta semana" : "hoy";
-        where = FastText.collapseSpaces(where.replaceAll("\\b(?:hoy|manana|ahora|esta semana)\\b", "")).trim();
+        String t = REGEX_7.matcher(REGEX_6.matcher(normalize(input)).replaceFirst("")).replaceFirst("");
+        if (REGEX_8.matcher(t).matches()) return limit(REGEX_9.matcher(t).replaceFirst(""), 200);
+        String where = REGEX_11.matcher(REGEX_10.matcher((m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : "").trim()).replaceFirst("")).replaceFirst("").trim();
+        String when = REGEX_12.matcher(t).matches() ? "mañana" : REGEX_13.matcher(t).matches() ? "esta semana" : "hoy";
+        where = FastText.collapseSpaces(REGEX_14.matcher(where).replaceAll("")).trim();
         return limit("tiempo " + when + (where.isEmpty() ? " Vitoria-Gasteiz" : " " + where), 200);
     }
 
@@ -155,18 +176,17 @@ public final class ResearchConversation {
         if (query == null) return "";
         String q = query.trim(), before;
         do { before = q; q = FastText.collapseSpaces(FILLERS.matcher(q).replaceAll(" ")).trim(); } while (!q.equals(before));
-        return q.replaceFirst("^[,.;:]+\\s*", "").replaceFirst("\\s*[,.;:]+$", "").trim();
+        return REGEX_16.matcher(REGEX_15.matcher(q).replaceFirst("")).replaceFirst("").trim();
     }
 
     public static String lookupQuery(String question) {
         if (question.contains("://")) return limit(question, 2048);
-        String query = resolveName(stripFillers(salve.core.web.SearchEngine.cleanQuery(question))).replaceFirst("^(?:que (?:es|significa)|quien es|(?:el )?significado de)\\s+", "")
-                .replaceFirst("^(?:el |la )?(?:nombre|palabra|termino)\\s+", "");
+        String query = REGEX_18.matcher(REGEX_17.matcher(resolveName(stripFillers(salve.core.web.SearchEngine.cleanQuery(question)))).replaceFirst("")).replaceFirst("");
         return limit(query.trim(), 256);
     }
 
     private static String resolveName(String text) {
-        return text.replaceAll("\\b(?:tu|su) nombre(?:\\s+salve)?\\b", "Salve");
+        return REGEX_19.matcher(text).replaceAll("Salve");
     }
 
     private static boolean isReference(String text) {
@@ -186,15 +206,14 @@ public final class ResearchConversation {
             String topic = requestTopic(previous);
             // Resolve only the nearest meaningful user topic, never an assistant suggestion.
             if (topic != null && !isReference(topic)) return resolveName(topic);
-            if (previous.matches("^(?:que|como|cual|quien|por que)\\b.*")) return resolveName(previous);
+            if (REGEX_20.matcher(previous).matches()) return resolveName(previous);
             return "";
         }
         return "";
     }
 
     private static String normalize(String text) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT)
-                .replaceAll("[¿?¡!]", " ").replaceFirst("[.,;]+$", "")).trim();
+        return FastText.collapseSpaces(REGEX_22.matcher(REGEX_21.matcher(FastText.stripMarks(Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT)).replaceAll(" ")).replaceFirst("")).trim();
     }
 
     private static String limit(String text, int max) {

@@ -6,6 +6,10 @@ import salve.core.text.FastText;
 
 /** Órdenes explícitas de Bryan sobre el estado interno. Coincidencia exacta, no palabras sueltas. */
 public final class MindCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^\\s*salve\\s+");
+
     public enum Action { DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
         RESTORE_NARRATIVE, SELF_DISCOVER_NOW, IDENTITY_AUTONOMY_ON, IDENTITY_AUTONOMY_OFF, WHAT_I_DID }
 
@@ -50,9 +54,7 @@ public final class MindCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[¿?¡!.,;:]+", " ")
-                .replaceAll("^\\s*salve\\s+", " "))
+        return FastText.collapseSpaces(REGEX_2.matcher(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).replaceAll(" "))
                 .trim();
     }
 }

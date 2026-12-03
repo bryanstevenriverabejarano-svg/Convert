@@ -8,13 +8,16 @@ import java.util.List;
 
 /** JSON contract for generateContent, independent of Android and network transport. */
 public final class GeminiProtocol {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}");
+
     public static final String DEFAULT_MODEL = "gemini-2.5-flash";
     private GeminiProtocol() {}
 
     public static String modelName(String value) {
         String model = value == null ? "" : value.trim();
         if (model.isEmpty()) return DEFAULT_MODEL;
-        if (!model.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}")) {
+        if (!REGEX_1.matcher(model).matches()) {
             throw new IllegalArgumentException("Usa el identificador del modelo, sin URL ni prefijo models/.");
         }
         return model;

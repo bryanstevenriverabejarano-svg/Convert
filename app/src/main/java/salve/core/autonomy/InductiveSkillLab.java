@@ -22,6 +22,9 @@ import java.util.function.BooleanSupplier;
  * over the held-out cases. The caller must keep holdouts independently authored.
  */
 public final class InductiveSkillLab {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z][a-z0-9_]{2,39}");
+
     public interface Store {
         String read() throws Exception;
         void write(String json) throws Exception;
@@ -79,7 +82,7 @@ public final class InductiveSkillLab {
         return n;
     }
     private static String validateName(String name) {
-        if (name == null || !name.matches("[a-z][a-z0-9_]{2,39}"))
+        if (name == null || !REGEX_1.matcher(name).matches())
             throw new IllegalArgumentException("Nombre inválido: 3-40 letras ASCII, números o _");
         return name;
     }

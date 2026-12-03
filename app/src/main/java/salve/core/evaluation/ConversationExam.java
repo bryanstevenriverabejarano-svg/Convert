@@ -23,6 +23,11 @@ import salve.core.text.FastText;
  * una versión con la anterior. No mide si «es consciente»; mide fallos concretos que ya han pasado.
  */
 public final class ConversationExam {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.:]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[¿?¡!,;«»()]");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern SENTENCE_PATTERN =
             java.util.regex.Pattern.compile("[^.!?…]+[.!?…]*");
@@ -68,14 +73,14 @@ public final class ConversationExam {
 
     /** «Hazte el examen», «examen de conversación»… (frase exacta, no palabras sueltas). */
     public static boolean isCommand(String input) {
-        String t = FastText.collapseSpaces(normalize(input).replaceAll("[.:]", " ")).trim().replaceFirst("^salve ", "");
+        String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(normalize(input)).replaceAll(" ")).trim()).replaceFirst("");
         return t.matches("(?:hazte|haz|hacer|empieza|pasa|pasame|ponte a hacer) (?:el|un|tu) examen(?: de conversacion)?"
                 + "|examen de conversacion|examinate de conversacion|examiname");
     }
 
     /** «Respuestas del examen», «¿qué contestaste en el examen?», «enséñame tus fallos del examen». */
     public static boolean isAnswersCommand(String input) {
-        String t = FastText.collapseSpaces(normalize(input).replaceAll("[.:]", " ")).trim().replaceFirst("^salve ", "");
+        String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(normalize(input)).replaceAll(" ")).trim()).replaceFirst("");
         return t.matches("(?:(?:muestrame|ensename|dime|ver|pasame|quiero ver) )?(?:las |tus )?(?:respuestas|fallos|errores) del (?:ultimo )?examen"
                 + "|que (?:contestaste|respondiste|dijiste) en (?:el|tu) examen|en que fallaste en (?:el|tu) examen");
     }
@@ -315,6 +320,6 @@ public final class ConversationExam {
     private static int count(Pattern p, String t) { Matcher m = p.matcher(t); int n = 0; while (m.find()) n++; return n; }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!,;«»()]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

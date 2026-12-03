@@ -82,6 +82,18 @@ import salve.presentation.viewmodel.ModelDownloadViewModel;
 import salve.core.text.FastText;
 
 public class MainActivity extends AppCompatActivity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9ñü\\s]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\bgestionas?\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*/");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("[ \\t\\x0B\\f\\r]+");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("([!?¡¿,.])\\1{2,}");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("\\b(\\p{L}{2,30})\\b(?:\\s+\\1\\b){3,}");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("(\\b\\p{L}{2,30}\\b\\s+\\b\\p{L}{2,30}\\b)(?:\\s+\\1){2,}");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("(\\b\\p{L}{2,30}\\b\\s+\\b\\p{L}{2,30}\\b\\s+\\b\\p{L}{2,30}\\b)(?:\\s+\\1){2,}");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern PCLOUD_ACTIVE_PATTERN =
             java.util.regex.Pattern.compile("(?<!\\p{L})activo");
@@ -93,7 +105,7 @@ public class MainActivity extends AppCompatActivity {
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() != RESULT_OK || result.getData() == null || this.motorConversacional == null) return;
                 String id = result.getData().getStringExtra(AgentPlansActivity.EXTRA_PLAN_ID);
-                if (id == null || !id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")) return;
+                if (id == null || !REGEX_1.matcher(id).matches()) return;
                 this.stageController.showChat(false);
                 procesarMensajeUsuario("resultado plan " + id, false);
             });
@@ -600,7 +612,6 @@ public class MainActivity extends AppCompatActivity {
                                         guardarEventoNube("sleep_cycle_start", "Confirmación visual aceptada", null);
                                         memoria.cicloDeSueno();
                                         GrafoRecuerdos.generar(this);
-                                        CloudSyncManager.uploadGrafoBundle(this);
                                     } else {
                                         String resp = "No te reconozco. No puedo dormir aún.";
                                         motorConversacional.hablar(sanitizeForSpeech(resp));
@@ -804,10 +815,8 @@ public class MainActivity extends AppCompatActivity {
         motorConversacional.procesarEntrada(limpio, porVoz);
         guardarEventoNube(porVoz ? "voice_message" : "user_message", limpio, null);
         inputChat.setText("");
-        new Thread(() -> {
-            GrafoRecuerdos.generar(getApplicationContext());
-            CloudSyncManager.uploadGrafoBundle(getApplicationContext());
-        }).start();
+        // Genera y sube el grafo en su propio trabajador (agrupa peticiones seguidas).
+        GrafoRecuerdos.generar(getApplicationContext());
     }
 
     // ============================================================
@@ -984,7 +993,6 @@ public class MainActivity extends AppCompatActivity {
             stageController.showChat(true);
 
             GrafoRecuerdos.generar(getApplicationContext());
-            CloudSyncManager.uploadGrafoBundle(getApplicationContext());
         });
 
         // Reflexiones disponibles desde el menú de Salve.
@@ -1034,10 +1042,8 @@ public class MainActivity extends AppCompatActivity {
                         Toast.makeText(this, "PDF creado: " + pdf.getAbsolutePath(), Toast.LENGTH_LONG).show();
                         compartirPdf(pdf);
 
-                        new Thread(() -> {
-                            GrafoRecuerdos.generar(getApplicationContext());
-                            CloudSyncManager.uploadGrafoBundle(getApplicationContext());
-                        }).start();
+                        // Genera y sube el grafo en su propio trabajador (agrupa peticiones seguidas).
+                        GrafoRecuerdos.generar(getApplicationContext());
                     } catch (Exception e) {
                         Toast.makeText(this, "Error creando PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
                         Log.e("Salve/PDF", "Error", e);
@@ -1167,10 +1173,9 @@ public class MainActivity extends AppCompatActivity {
     // ============================================================
     private static String normalizeQ(String s) {
         if (s == null) return "";
-        String n = Normalizer.normalize(s, Normalizer.Form.NFD)
-                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        String n = REGEX_2.matcher(Normalizer.normalize(s, Normalizer.Form.NFD)).replaceAll("");
         n = n.toLowerCase(Locale.ROOT);
-        n = n.replaceAll("[^a-z0-9ñü\\s]", " ");
+        n = REGEX_3.matcher(n).replaceAll(" ");
         n = FastText.collapseSpaces(n).trim();
         return n;
     }
@@ -1188,7 +1193,7 @@ public class MainActivity extends AppCompatActivity {
                 q.startsWith("que gestionas") ||
                         q.contains(" que gestionas") ||
                         (q.contains("gestionas") && q.contains("que")) ||
-                        q.matches(".*\\bgestionas?\\b.*");
+                        REGEX_4.matcher(q).matches();
 
         boolean preguntaLema =
                 q.startsWith("cual es nuestro lema") ||
@@ -1202,7 +1207,6 @@ public class MainActivity extends AppCompatActivity {
             motorConversacional.hablar(sanitizeForSpeech(resp));
             guardarEventoNube("respuesta_modulo_temporal", resp, null);
             GrafoRecuerdos.generar(getApplicationContext());
-            CloudSyncManager.uploadGrafoBundle(getApplicationContext());
             return true;
         }
 
@@ -1211,7 +1215,6 @@ public class MainActivity extends AppCompatActivity {
             motorConversacional.hablar(sanitizeForSpeech(resp));
             guardarEventoNube("respuesta_modulo_temporal", resp, null);
             GrafoRecuerdos.generar(getApplicationContext());
-            CloudSyncManager.uploadGrafoBundle(getApplicationContext());
             return true;
         }
 
@@ -1254,7 +1257,6 @@ public class MainActivity extends AppCompatActivity {
             compartirPdf(pdf);
 
             GrafoRecuerdos.generar(getApplicationContext());
-            CloudSyncManager.uploadGrafoBundle(getApplicationContext());
         } catch (Exception e) {
             Toast.makeText(this, "Error creando PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -1344,7 +1346,6 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this, "Imagen recibida (OCR próximamente)", Toast.LENGTH_SHORT).show();
 
                 GrafoRecuerdos.generar(this);
-                CloudSyncManager.uploadGrafoBundle(this);
 
             } else {
                 String name = uri.toString().toLowerCase();
@@ -1459,7 +1460,7 @@ public class MainActivity extends AppCompatActivity {
             if (c != null && c.moveToFirst()) { String n = c.getString(0); if (n != null && !n.trim().isEmpty()) return n.trim(); }
         } catch (Exception ignored) { }
         String last = uri.getLastPathSegment();
-        return last == null ? "documento" : last.replaceAll(".*/", "");
+        return last == null ? "documento" : REGEX_5.matcher(last).replaceAll("");
     }
 
     private String leerTextoPlano(Uri uri) {
@@ -1482,7 +1483,7 @@ public class MainActivity extends AppCompatActivity {
                     ? textoLargo.substring(0, 2000)
                     : (textoLargo == null ? "" : textoLargo);
             guardarEventoNube("document_ingested:" + tipo, resumen, null);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo registrar el aprendizaje", ignored); }
 
         try {
             File dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
@@ -1491,7 +1492,7 @@ public class MainActivity extends AppCompatActivity {
             try (FileOutputStream fos = new FileOutputStream(out)) {
                 fos.write((textoLargo == null ? "" : textoLargo).getBytes(StandardCharsets.UTF_8));
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo guardar la copia del texto", ignored); }
     }
 
     // ========= SANEADOR ANTIBUCLE Y TTS =========
@@ -1501,13 +1502,13 @@ public class MainActivity extends AppCompatActivity {
         String s = text.trim();
 
         // Colapsar espacios
-        s = s.replaceAll("[ \\t\\x0B\\f\\r]+", " ");
+        s = REGEX_6.matcher(s).replaceAll(" ");
 
         // Eliminar repeticiones de la MISMA palabra 4+ veces seguidas
         s = mitigateLLMLoops(s);
 
         // Limitar signos repetidos
-        s = s.replaceAll("([!?¡¿,.])\\1{2,}", "$1$1");
+        s = REGEX_7.matcher(s).replaceAll("$1$1");
 
         // Si quedó demasiado corto o vacío, ponemos un fallback legible
         if (s.length() < 2) s = "He tenido un bucle al generar la respuesta. Lo reformulo.";
@@ -1517,11 +1518,11 @@ public class MainActivity extends AppCompatActivity {
     /** Mitiga bucles tipo token repetido (palabra o secuencia corta). */
     private String mitigateLLMLoops(String s) {
         // 1) Palabra repetida 4+ veces
-        s = s.replaceAll("\\b(\\p{L}{2,30})\\b(?:\\s+\\1\\b){3,}", "$1 $1 $1");
+        s = REGEX_8.matcher(s).replaceAll("$1 $1 $1");
 
         // 2) Secuencias de 2-3 palabras repetidas 3+ veces
-        s = s.replaceAll("(\\b\\p{L}{2,30}\\b\\s+\\b\\p{L}{2,30}\\b)(?:\\s+\\1){2,}", "$1 $1");
-        s = s.replaceAll("(\\b\\p{L}{2,30}\\b\\s+\\b\\p{L}{2,30}\\b\\s+\\b\\p{L}{2,30}\\b)(?:\\s+\\1){2,}", "$1");
+        s = REGEX_9.matcher(s).replaceAll("$1 $1");
+        s = REGEX_10.matcher(s).replaceAll("$1");
 
         // 3) Si una misma palabra aparece > 8 veces en total, recorta a 6
         String[] tokens = s.split("\\s+");
@@ -1550,7 +1551,7 @@ public class MainActivity extends AppCompatActivity {
             h.postDelayed(() -> {
                 try {
                     motorConversacional.hablar(trozo);
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo decir un fragmento", ignored); }
             }, acumulado);
 
             long estimado = Math.max(1200, (long)(trozo.length() * 45));
@@ -1603,11 +1604,10 @@ public class MainActivity extends AppCompatActivity {
 
         guardarEventoNube("reflexion_mostrada", texto, null);
         if (Math.random() > 0.5) {
-            try { motorConversacional.hablar(sanitizeForSpeech(texto)); } catch (Exception ignored) {}
+            try { motorConversacional.hablar(sanitizeForSpeech(texto)); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo hablar", ignored); }
         }
 
         GrafoRecuerdos.generar(this);
-        CloudSyncManager.uploadGrafoBundle(this);
     }
 
     // ============================================================

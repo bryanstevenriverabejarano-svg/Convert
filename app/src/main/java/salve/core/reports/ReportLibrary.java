@@ -19,6 +19,11 @@ import salve.core.text.FastText;
  * ficha siguen apareciendo, con la fecha sacada de su nombre. Solo java.io: se prueba en la JVM.
  */
 public final class ReportLibrary {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^Categoría:\\s*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\.pdf$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     public enum Category {
         CODE("Mi código"), RESEARCH("Investigación"), SLEEP("Sueño"), CHAT("Pedido en el chat"),
         JOURNAL("Registro"), OTHER("Otros");
@@ -55,7 +60,7 @@ public final class ReportLibrary {
         String title;
         Category category;
         if (first.startsWith("INFORME AUTÓNOMO DE SALVE")) {
-            String cat = second.replaceFirst("^Categoría:\\s*", "");
+            String cat = REGEX_1.matcher(second).replaceFirst("");
             String n = normalize(cat);
             category = n.contains("investig") ? Category.RESEARCH : n.contains("sueno") ? Category.SLEEP : Category.OTHER;
             title = cat.isEmpty() ? "Informe autónomo" : cat;
@@ -88,7 +93,7 @@ public final class ReportLibrary {
     }
 
     public static File metaFile(File pdf) {
-        return new File(pdf.getParentFile(), pdf.getName().replaceFirst("\\.pdf$", ".json"));
+        return new File(pdf.getParentFile(), REGEX_2.matcher(pdf.getName()).replaceFirst(".json"));
     }
 
     /** Guarda la ficha al lado del PDF. Si falla, el PDF sigue en la biblioteca con un título genérico. */
@@ -101,7 +106,7 @@ public final class ReportLibrary {
             o.addProperty("created", entry.createdAt);
             if (!entry.improvement.isEmpty()) o.addProperty("improvement", entry.improvement);
             Files.write(metaFile(entry.pdf).toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Informes", "No se guardaron los datos del informe", ignored); }
     }
 
     public static Entry read(File pdf) {
@@ -157,7 +162,7 @@ public final class ReportLibrary {
 
     /** {@link #TAB_LIBRARY}, {@link #TAB_EXECUTION} o null si no es una orden de abrir. */
     public static String openRequest(String input) {
-        String s = FastText.collapseSpaces(normalize(input).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        String s = FastText.collapseSpaces(REGEX_3.matcher(normalize(input)).replaceAll(" ")).trim();
         if (OPEN_LIBRARY.matcher(s).matches()) return TAB_LIBRARY;
         if (OPEN_JOURNAL.matcher(s).matches()) return TAB_EXECUTION;
         return null;

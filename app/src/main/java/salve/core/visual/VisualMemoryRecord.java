@@ -9,6 +9,11 @@ import salve.core.text.FastText;
 
 /** A photo and its provenance. Only the user's explicit form can set identity fields. */
 public final class VisualMemoryRecord {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L} ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:soy )?yo(?: mism[oa])?(?: (?:tu |el |su )?creador)?");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");
+
     public final String id;
     public final long createdAt;
     public final long revision;
@@ -67,8 +72,8 @@ public final class VisualMemoryRecord {
      * Es una declaración del usuario, no un reconocimiento facial.
      */
     public boolean showsInterlocutor() {
-        String relation = FastText.collapseSpaces(normalize(relationship).replaceAll("[^\\p{L} ]+", " ")).trim();
-        return relation.matches("(?:soy )?yo(?: mism[oa])?(?: (?:tu |el |su )?creador)?") || relation.contains("tu creador");
+        String relation = FastText.collapseSpaces(REGEX_1.matcher(normalize(relationship)).replaceAll(" ")).trim();
+        return REGEX_2.matcher(relation).matches() || relation.contains("tu creador");
     }
 
     public String promptContext() { return promptContext(true); }
@@ -89,7 +94,7 @@ public final class VisualMemoryRecord {
     }
 
     public static boolean validId(String id) {
-        return id != null && id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");
+        return id != null && REGEX_3.matcher(id).matches();
     }
 
     /** No fuzzy identity matching: equal labels are an explicit user choice. */

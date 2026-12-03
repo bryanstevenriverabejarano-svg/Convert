@@ -18,11 +18,15 @@ import salve.core.text.FastText;
  * corregido— y lo convierte en propuestas concretas, con ejemplos, para arreglarlas en el proyecto.
  */
 public final class ImprovementProposals {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^salve ");
+
     private ImprovementProposals() { }
 
     /** «Evoluciona», «prográmate», «auto prográmate», «propuestas de mejora», «qué deberías mejorar»… */
     public static boolean isCommand(String input) {
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim().replaceFirst("^salve ", "");
+        String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("");
         return t.matches("(?:auto ?)?programate|evoluciona(?: y crea| tu codigo)?|mejorate|automejorate|auto ?mejora|"
                 + "(?:dame |hazme |tus |escribe )?(?:las |unas )?propuestas de mejora|que (?:deberias|debes|tienes que) mejorar|"
                 + "escribe un nuevo modulo|como puedo mejorarte|que te falla")

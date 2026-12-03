@@ -25,6 +25,9 @@ import salve.core.visual.VisualMemoryStore;
  * successful pCloud uploads are marked synchronized, not deleted.
  */
 public final class CloudSyncManager {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9-]{1,60}\\.txt");
+
     private static final String TAG = "CloudSync";
     private static final String PRIVACY_PREFS = "salve_privacy";
     private static final String CLOUD_SYNC_ENABLED = "cloud_sync_enabled";
@@ -236,7 +239,7 @@ public final class CloudSyncManager {
         File dir = new File(ctx.getFilesDir(), "library");
         int moved = 0;
         for (String name : names) {
-            if (!name.matches("[a-z0-9-]{1,60}\\.txt")) continue; // solo nombres que pone ella: nada de rutas
+            if (!REGEX_1.matcher(name).matches()) continue; // solo nombres que pone ella: nada de rutas
             File local = new File(dir, name);
             String remote = ROOT + "/library/" + name;
             try {
@@ -261,7 +264,7 @@ public final class CloudSyncManager {
     public static void enqueue(Context ctx, String jsonPayload) {
         if (!isEnabled(ctx) || jsonPayload == null || jsonPayload.trim().isEmpty()) return;
         Context app = ctx.getApplicationContext();
-        new Thread(() -> {
+        executeOn(EVENT_WRITER, () -> {
             try {
                 SyncEventDao dao = MemoriaDatabase.getInstance(app).syncEventDao();
                 SyncEventEntity e = new SyncEventEntity();
@@ -273,7 +276,7 @@ public final class CloudSyncManager {
             } catch (Exception ex) {
                 Log.e(TAG, "enqueue error", ex);
             }
-        }).start();
+        });
     }
 
     public static void enqueueStandard(Context ctx, String type, String content, Integer emotion) {
@@ -418,7 +421,7 @@ public final class CloudSyncManager {
                                     java.util.function.Consumer<String> progress) {
         if (!isPCloudConfigured(ctx)) return "pCloud no está conectada en esta instalación.";
         if (!isEnabled(ctx)) return "La sincronización con pCloud está en pausa.";
-        try { indexLocalJournal(ctx); } catch (RuntimeException ignored) { }
+        try { indexLocalJournal(ctx); } catch (RuntimeException ignored) { salve.core.SafeLog.w(TAG, "No se pudo indexar el diario local", ignored); }
         int restored = 0;
         RestoreBatch batch = null;
         for (int round = 0; round < 80; round++) {
@@ -430,7 +433,7 @@ public final class CloudSyncManager {
         }
         boolean mind = restoreMind(ctx);
         // Reinicia el trabajo en segundo plano sin el retraso acumulado de reintentos antiguos.
-        try { SyncWorker.restartNow(ctx.getApplicationContext()); } catch (RuntimeException ignored) { }
+        try { SyncWorker.restartNow(ctx.getApplicationContext()); } catch (RuntimeException ignored) { salve.core.SafeLog.w(TAG, "No se pudo reiniciar la sincronización", ignored); }
         String status = memoryStatus(ctx) + (mind ? " También he recuperado mi mente (lo que pensaba, creía y había aprendido)." : "");
         return (restored > 0 ? "He traído " + restored + " recuerdos nuevos de pCloud. "
                 : batch != null && !batch.retry ? "No había recuerdos nuevos que traer de pCloud. " : "")
@@ -692,10 +695,31 @@ public final class CloudSyncManager {
     }
 
     private static void uploadAsync(PCloudProvider provider, File file, String remotePath) {
-        new Thread(() -> {
+        executeOn(UPLOADER, () -> {
             boolean ok = provider.uploadFile(remotePath, file);
             Log.d(TAG, "pCloud " + remotePath + ": " + (ok ? "VERIFIED" : "FAIL"));
-        }).start();
+        });
+    }
+
+    /**
+     * Antes cada evento y cada archivo abrían su propio hilo: los eventos podían guardarse
+     * desordenados y una versión vieja de un archivo podía terminar de subirse después de la nueva.
+     * Ahora hay una cola para eventos y otra para subidas, ambas en orden.
+     */
+    private static final java.util.concurrent.ExecutorService EVENT_WRITER = serialDaemon("salve-cloud-eventos");
+    private static final java.util.concurrent.ExecutorService UPLOADER = serialDaemon("salve-cloud-subidas");
+
+    private static java.util.concurrent.ExecutorService serialDaemon(String name) {
+        return java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, name);
+            t.setDaemon(true);
+            return t;
+        });
+    }
+
+    private static void executeOn(java.util.concurrent.ExecutorService queue, Runnable task) {
+        try { queue.execute(task); }
+        catch (java.util.concurrent.RejectedExecutionException closed) { new Thread(task, "salve-cloud").start(); }
     }
 
     private static File firstExisting(File a, File b) {

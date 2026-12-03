@@ -14,6 +14,16 @@ import salve.core.text.FastText;
  * Only bounded categorical metadata may reach persistent sleep reports.
  */
 public final class SleepImprovementCycle {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?:tus? )?(?:mejoras|progreso|informe|resumen|registro) nocturn[oa]s?");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(?:mi|mis|yo) (?:sueno|descanso)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(?:yo|mi) (?:duermo|dormi|dormia)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(?:dorm\\w*|durm\\w*|sueno\\w*|nocturn\\w*|noche|anoche|descans\\w*|reposo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(?:aprend\\w*|mejor\\w*|progres\\w*|avanc\\w*|practic\\w*|revis\\w*|consolid\\w*|estudi\\w*|investig\\w*|pens\\w*|hic\\w*|hech\\w*|hiz\\w*|logr\\w*|trabaj\\w*|resultad\\w*|informe\\w*|resumen\\w*|registr\\w*|balance\\w*|descubr\\w*|son\\w*)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("^(?:que|en que|como|cuanto|cual|has|hazme|dime|cuentame|muestrame|ensename|muestame|quiero saber|quiero ver|quiero conocer|puedes contarme|puedes decirme|me puedes contar|me puedes decir|explicame|tus|tu|el|un|una)\\b.*");
+
     public static final long MAX_EXAM_AGE_MS = 14L * 24 * 60 * 60_000L;
     private SleepImprovementCycle() { }
 
@@ -100,21 +110,19 @@ public final class SleepImprovementCycle {
      * Match related verbs + sleep context, not a memorized full sentence.
      */
     public static boolean asksStatus(String input) {
-        String s = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD))
-                .replaceAll("[^a-z0-9 ]+", " ")).trim()
-                .replaceFirst("^salve ", "");
+        String s = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("");
         if (s.length() > 240 || s.isEmpty() || s.startsWith("no ")
                 || s.startsWith("imagina ") || s.startsWith("inventa ")
                 || s.startsWith("escribe ") || s.startsWith("crea ")) return false;
-        if (s.matches("(?:tus? )?(?:mejoras|progreso|informe|resumen|registro) nocturn[oa]s?"))
+        if (REGEX_3.matcher(s).matches())
             return true;
         // Prevent redirecting advice about the user's own sleep to Salve's logs.
-        if (s.matches(".*\\b(?:mi|mis|yo) (?:sueno|descanso)\\b.*")
-                || s.matches(".*\\b(?:yo|mi) (?:duermo|dormi|dormia)\\b.*")) return false;
-        boolean night = s.matches(".*\\b(?:dorm\\w*|durm\\w*|sueno\\w*|nocturn\\w*|noche|anoche|descans\\w*|reposo)\\b.*");
-        boolean review = s.matches(".*\\b(?:aprend\\w*|mejor\\w*|progres\\w*|avanc\\w*|practic\\w*|revis\\w*|consolid\\w*|estudi\\w*|investig\\w*|pens\\w*|hic\\w*|hech\\w*|hiz\\w*|logr\\w*|trabaj\\w*|resultad\\w*|informe\\w*|resumen\\w*|registr\\w*|balance\\w*|descubr\\w*|son\\w*)\\b.*");
-        boolean asking = s.matches("^(?:que|en que|como|cuanto|cual|has|hazme|dime|cuentame|muestrame|ensename|muestame|quiero saber|quiero ver|quiero conocer|puedes contarme|puedes decirme|me puedes contar|me puedes decir|explicame|tus|tu|el|un|una)\\b.*");
+        if (REGEX_4.matcher(s).matches()
+                || REGEX_5.matcher(s).matches()) return false;
+        boolean night = REGEX_6.matcher(s).matches();
+        boolean review = REGEX_7.matcher(s).matches();
+        boolean asking = REGEX_8.matcher(s).matches();
         return night && review && asking;
     }
 

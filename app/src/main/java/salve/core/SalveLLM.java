@@ -467,7 +467,7 @@ public class SalveLLM {
                 && getPendingFallbackFrom() != null) {
             if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
             if (Thread.currentThread().isInterrupted()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
-            try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); } catch (Exception ignored) { }
+            try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); } catch (Exception ignored) { SafeLog.w(TAG, "No se pudo encolar la descarga de respaldo", ignored); }
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
                     "Preparando el respaldo local. " + getStatusDescription(), 0L);
         }

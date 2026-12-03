@@ -62,6 +62,9 @@ import salve.core.text.FastText;
  * Sacado de MotorConversacional para aligerarlo; usa el motor a través de {@code m}.
  */
 final class ResearchDesk {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^salve ");
+
     private final MotorConversacional m;
 
     ResearchDesk(MotorConversacional m) { this.m = m; }
@@ -277,7 +280,7 @@ final class ResearchDesk {
     }
 
     static boolean pideInvestigarPorSuCuenta(String entrada) {
-        String t = salve.core.memory.TypoTolerantText.normalize(entrada).replaceFirst("^salve ", "");
+        String t = REGEX_1.matcher(salve.core.memory.TypoTolerantText.normalize(entrada)).replaceFirst("");
         return t.matches("(?:investiga|explora|aprende algo) (?:por tu cuenta|tu sola|sola)(?: ahora)?|"
                 + "(?:sigue|investiga) (?:una de )?tus (?:propias )?preguntas");
     }

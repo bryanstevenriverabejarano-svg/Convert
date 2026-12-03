@@ -46,6 +46,9 @@ import salve.core.vida.VidaService;
  * mismo registro local de Vida (con copia en pCloud si está conectada) y el chat lo ve igual.
  */
 public final class VidaActivity extends Activity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\d{1,2}[:.]\\d{2}");
+
     private static final String[] TABS = {"Hoy", "Horario", "Proyectos", "Hábitos", "Gym", "Comidas", "Sueño", "Evolución"};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -1171,7 +1174,7 @@ public final class VidaActivity extends Activity {
                     String hm = time.getText().toString().trim();
                     int mins;
                     try { mins = Integer.parseInt(minutes.getText().toString().trim()); } catch (NumberFormatException e) { mins = 60; }
-                    if (t.isEmpty() || !hm.matches("\\d{1,2}[:.]\\d{2}")) { Toast.makeText(this, "Pon un título y una hora como 19:00.", Toast.LENGTH_LONG).show(); return; }
+                    if (t.isEmpty() || !REGEX_1.matcher(hm).matches()) { Toast.makeText(this, "Pon un título y una hora como 19:00.", Toast.LENGTH_LONG).show(); return; }
                     String[] p = hm.split("[:.]");
                     String clean = String.format(Locale.ROOT, "%02d:%02d", Integer.parseInt(p[0]) % 24, Math.min(59, Integer.parseInt(p[1])));
                     java.util.Set<Integer> chosen = new java.util.TreeSet<>();

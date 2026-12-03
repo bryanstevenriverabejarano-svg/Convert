@@ -14,6 +14,9 @@ import salve.core.trace.ExecutionTrace;
  * Journal I/O is serial and off the audio/UI threads. No audio, text or prompts are received.
  */
 public final class VoiceDiagnosticLog {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-zA-Z0-9_= \\-]+");
+
     public enum Event {
         SESSION_STARTED, SESSION_ENDED, LISTEN_STARTED, REPLY_READY, REPLY_WITHOUT_AUDIO,
         INTERRUPT_MANUAL, INTERRUPT_AUTOMATIC, AUDIO_FOCUS_CHANGE, LOOP_STOP,
@@ -67,7 +70,7 @@ public final class VoiceDiagnosticLog {
     /** Accepts only the existing fixed-schema, machine-generated VoiceTurnMetrics line. */
     public synchronized void metrics(String line) {
         if (!recording || closed || line == null || !line.startsWith("voice_turn token=")
-                || !line.matches("[a-zA-Z0-9_= \\-]+") || line.length() > 600) return;
+                || !REGEX_1.matcher(line).matches() || line.length() > 600) return;
         io.execute(() -> {
             if (taskId != null) journal.append(taskId, "MÉTRICAS DE VOZ", line);
         });

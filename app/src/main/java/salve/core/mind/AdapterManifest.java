@@ -17,6 +17,9 @@ import java.util.Locale;
  * archivo base y el SHA-256 del adaptador para no aplicar uno corrupto o de otro modelo.</p>
  */
 public final class AdapterManifest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[0-9a-f]{64}");
+
     public final String base;
     public final float scale;
     public final String sha256;
@@ -30,7 +33,7 @@ public final class AdapterManifest {
         JsonObject o = MindJson.firstObject(json, 4096);
         String base = MindJson.text(o, "base", 255, true);
         String sha = MindJson.text(o, "sha256", 64, true).toLowerCase(Locale.ROOT);
-        if (!sha.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("sha256 inválido.");
+        if (!REGEX_1.matcher(sha).matches()) throw new IllegalArgumentException("sha256 inválido.");
         double scale = MindJson.number(o, "scale", 1.0, 0.0, 2.0);
         return new AdapterManifest(base, (float) scale, sha, MindJson.text(o, "trainedOn", 40, false));
     }

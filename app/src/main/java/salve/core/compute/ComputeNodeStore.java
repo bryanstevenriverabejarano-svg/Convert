@@ -14,6 +14,9 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** One encrypted registry, excluded from backup; only settings UI writes it. */
 public final class ComputeNodeStore {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{Cntrl}]{1,40}");
+
     private static final String PREFS = "salve_compute_nodes", ALIAS = "salve.compute.nodes.v1";
     private final SharedPreferences prefs;
     public ComputeNodeStore(Context context) { prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
@@ -78,7 +81,7 @@ public final class ComputeNodeStore {
 
     public void setLocationLabel(String id, String label) {
         String value = label == null ? "" : label.trim();
-        if (!value.isEmpty() && !value.matches("[^\\p{Cntrl}]{1,40}")) throw new IllegalArgumentException("Hasta 40 caracteres, sin saltos de línea");
+        if (!value.isEmpty() && !REGEX_1.matcher(value).matches()) throw new IllegalArgumentException("Hasta 40 caracteres, sin saltos de línea");
         if (value.isEmpty()) prefs.edit().remove("label_" + id).apply();
         else prefs.edit().putString("label_" + id, value).apply();
     }

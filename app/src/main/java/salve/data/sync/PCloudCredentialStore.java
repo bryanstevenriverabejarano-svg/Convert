@@ -14,6 +14,10 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** Stores the pCloud OAuth bearer token encrypted with an Android Keystore key. */
 public final class PCloudCredentialStore {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^https?://");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("/+$");
+
     private static final String PREFS = "salve_pcloud_oauth";
     private static final String ALIAS = "salve.pcloud.oauth.v1";
     private static final String TOKEN = "token";
@@ -67,8 +71,7 @@ public final class PCloudCredentialStore {
 
     static String normalizeHost(String host) {
         if (host == null || host.trim().isEmpty()) return "api.pcloud.com";
-        String value = host.trim().toLowerCase(java.util.Locale.ROOT)
-                .replaceFirst("^https?://", "").replaceAll("/+$", "");
+        String value = REGEX_2.matcher(REGEX_1.matcher(host.trim().toLowerCase(java.util.Locale.ROOT)).replaceFirst("")).replaceAll("");
         if (!"api.pcloud.com".equals(value) && !"eapi.pcloud.com".equals(value)) {
             throw new IllegalArgumentException("Host pCloud no permitido");
         }

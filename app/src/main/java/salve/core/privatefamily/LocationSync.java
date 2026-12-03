@@ -11,6 +11,9 @@ import java.util.Map;
  * Sin Android, para poder probarlo.
  */
 public final class LocationSync {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9]{16}|none");
+
     private LocationSync() { }
 
     /** Versión que el móvil conoce de ese nodo (o null si nunca ha recibido nada). */
@@ -26,7 +29,7 @@ public final class LocationSync {
                 || !response.has("available") || !response.get("available").getAsBoolean())
             throw new IllegalArgumentException("Estado de nodo inválido");
         String version = response.has("location_version") ? response.get("location_version").getAsString() : null;
-        if (version != null && !version.matches("[a-f0-9]{16}|none")) throw new IllegalArgumentException("Versión inválida");
+        if (version != null && !REGEX_1.matcher(version).matches()) throw new IllegalArgumentException("Versión inválida");
         if (response.has("unchanged") && response.get("unchanged").getAsBoolean()) {
             if (version == null || !version.equals(versions.get(nodeId))) throw new IllegalArgumentException("«Sin cambios» sin versión conocida");
             return false;

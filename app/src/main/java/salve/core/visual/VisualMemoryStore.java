@@ -12,6 +12,12 @@ import java.util.List;
 
 /** Private, bounded archive. Files are never chosen from model-generated paths. */
 public final class VisualMemoryStore {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(foto|imagen|fotografia|selfie)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(ultima foto|ultima imagen|ultima fotografia)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\bultima (foto|imagen|fotografia)[?!. ]*$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(recuerdas? (mi|la|esa) (foto|imagen|fotografia)|esa foto|esa imagen|mi foto)[?!. ]*$");
+
     public static final int MAX_IMAGE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_RECORDS = 200;
     private static final long MAX_ARCHIVE_BYTES = 100L * 1024 * 1024;
@@ -116,7 +122,7 @@ public final class VisualMemoryStore {
     /** Only explicit, unambiguous recall selects pixels; other questions use retrieved summaries. */
     public VisualMemoryRecord recall(String query) {
         String text = VisualMemoryRecord.normalize(query);
-        if (!text.matches(".*\\b(foto|imagen|fotografia|selfie)\\b.*")) return null;
+        if (!REGEX_1.matcher(text).matches()) return null;
         List<VisualMemoryRecord> records = list();
         if (records.isEmpty()) return null;
         List<VisualMemoryRecord> matches = new ArrayList<>();
@@ -126,12 +132,12 @@ public final class VisualMemoryStore {
                     "(?<![\\p{L}\\p{N}])" + java.util.regex.Pattern.quote(name) + "(?![\\p{L}\\p{N}])").matcher(text).find()))
                 matches.add(record);
         }
-        boolean latest = text.matches(".*\\b(ultima foto|ultima imagen|ultima fotografia)\\b.*");
+        boolean latest = REGEX_2.matcher(text).matches();
         if (latest && !matches.isEmpty()) return matches.get(0);
-        if (latest && text.matches(".*\\bultima (foto|imagen|fotografia)[?!. ]*$")) return records.get(0);
+        if (latest && REGEX_3.matcher(text).matches()) return records.get(0);
         if (matches.size() == 1) return matches.get(0);
         if (matches.isEmpty() && records.size() == 1
-                && text.matches(".*\\b(recuerdas? (mi|la|esa) (foto|imagen|fotografia)|esa foto|esa imagen|mi foto)[?!. ]*$")) return records.get(0);
+                && REGEX_4.matcher(text).matches()) return records.get(0);
         return null;
     }
 

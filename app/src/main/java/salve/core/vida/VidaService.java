@@ -20,6 +20,10 @@ import java.util.Set;
  * se sube el registro; si la nube no responde, nada se sube y se reintenta en el siguiente turno.
  */
 public final class VidaService {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?:borra|olvida|elimina) (?:todos )?mis datos de vida");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:recupera|restaura|descarga|sincroniza)(?: mis datos de| mi registro de| el modulo)? vida(?: de la nube| desde la nube)?");
+
 
     /** Copia remota. Implementación en {@code CloudSyncManager} (pCloud). */
     public interface Cloud {
@@ -58,7 +62,7 @@ public final class VidaService {
             VidaLog log;
             try { log = load(); }
             catch (IOException unreadable) {
-                if (VidaConversation.normalize(input).matches("(?:borra|olvida|elimina) (?:todos )?mis datos de vida")) {
+                if (REGEX_1.matcher(VidaConversation.normalize(input)).matches()) {
                     try { store.clear(); cached = new VidaLog(); push(cached); return "He borrado tus datos de Vida de este móvil y de la nube."; }
                     catch (IOException failed) { return "No pude borrar los datos de Vida. No se ha eliminado nada."; }
                 }
@@ -150,8 +154,7 @@ public final class VidaService {
     // ---------------------------------------------------------------- nube
 
     private static boolean isCloudCommand(String input) {
-        return VidaConversation.normalize(input).matches(
-                "(?:recupera|restaura|descarga|sincroniza)(?: mis datos de| mi registro de| el modulo)? vida(?: de la nube| desde la nube)?");
+        return REGEX_2.matcher(VidaConversation.normalize(input)).matches();
     }
 
     private String recoverFromCloud() {

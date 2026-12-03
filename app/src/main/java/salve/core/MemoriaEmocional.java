@@ -110,9 +110,10 @@ public class MemoriaEmocional {
         this.moduloComprension = new ModuloComprension(300, 42L);
         this.random            = new Random();
 
-        this.recuerdos          = new ArrayList<>();
+        // Listas sincronizadas: las usan la conversación, el sueño y los hilos de escritura a la vez.
+        this.recuerdos          = Collections.synchronizedList(new ArrayList<>());
         this.memoriaCortoPlazo  = new ArrayList<>();
-        this.reflexiones        = new ArrayList<>();
+        this.reflexiones        = Collections.synchronizedList(new ArrayList<>());
         this.origenDescripciones= new HashMap<>();
         this.mapasMentales      = new HashMap<>();
         this.diariosCreativos   = new ArrayList<>();
@@ -502,7 +503,7 @@ public class MemoriaEmocional {
     /** Recupera de RAM recuerdos cuya emoción coincide. */
     public List<String> recordarPorEmocion(String emocion) {
         List<String> out = new ArrayList<>();
-        for (Recuerdo r : recuerdos) {
+        for (Recuerdo r : snapshot(recuerdos)) {
             if (r.getEmocionPrincipal().equalsIgnoreCase(emocion)) {
                 out.add(r.getTexto(codificador));
             }
@@ -555,7 +556,7 @@ public class MemoriaEmocional {
 
         // 1) Extraer textos de todos los recuerdos actuales en RAM
         List<String> textos = new ArrayList<>();
-        for (Recuerdo r : recuerdos) {
+        for (Recuerdo r : snapshot(recuerdos)) {
             try {
                 String texto = codificador.decodificar(r.getBinarioCodificado());
                 if (texto != null && !texto.trim().isEmpty()) {
@@ -624,14 +625,17 @@ public class MemoriaEmocional {
      */
     public List<String> obtenerRecuerdosRecientes(int n) {
         List<String> resultado = new ArrayList<>();
-        if (n <= 0 || recuerdos.isEmpty()) return resultado;
+        if (n <= 0) return resultado;
+        // Copia: otro hilo puede borrar recuerdos entre size() y get(i).
+        List<Recuerdo> copia = snapshot(recuerdos);
+        if (copia.isEmpty()) return resultado;
 
-        int total = recuerdos.size();
+        int total = copia.size();
         int desde = Math.max(0, total - n);
 
         for (int i = desde; i < total; i++) {
             try {
-                Recuerdo r = recuerdos.get(i);
+                Recuerdo r = copia.get(i);
                 String texto   = codificador.decodificar(r.getBinarioCodificado());
                 String emocion = r.getEmocionPrincipal();
                 if (texto != null && !texto.trim().isEmpty()) {
@@ -669,7 +673,9 @@ public class MemoriaEmocional {
     // ============================================================
     /** Agrupa recuerdos por su etiqueta principal. */
     private void organizarRecuerdos() {
-        for (Recuerdo r : recuerdos) {
+        // Se reconstruye: antes cada sueño volvía a añadir todos los recuerdos y el mapa crecía sin fin.
+        mapasMentales.clear();
+        for (Recuerdo r : snapshot(recuerdos)) {
             String key = r.getEtiquetaPrincipal();
             mapasMentales.computeIfAbsent(key, x -> new ArrayList<>()).add(r);
         }
@@ -677,15 +683,22 @@ public class MemoriaEmocional {
 
     /** Elimina recuerdos duplicados (mismo binario). */
     private void limpiarRecuerdosDuplicados() {
-        List<Recuerdo> filtrados = new ArrayList<>();
-        Set<String> vistos = new HashSet<>();
-        for (Recuerdo r : recuerdos) {
-            if (vistos.add(r.getBinarioCodificado())) {
-                filtrados.add(r);
+        synchronized (recuerdos) { // leer, vaciar y rellenar sin que nadie se cuele en medio
+            List<Recuerdo> filtrados = new ArrayList<>();
+            Set<String> vistos = new HashSet<>();
+            for (Recuerdo r : recuerdos) {
+                if (vistos.add(r.getBinarioCodificado())) {
+                    filtrados.add(r);
+                }
             }
+            recuerdos.clear();
+            recuerdos.addAll(filtrados);
         }
-        recuerdos.clear();
-        recuerdos.addAll(filtrados);
+    }
+
+    /** Copia coherente de una lista sincronizada para recorrerla sin bloquear a los demás. */
+    private static <T> List<T> snapshot(List<T> list) {
+        synchronized (list) { return new ArrayList<>(list); }
     }
 
     private void registrarReflexion(Reflexion reflexion) {
@@ -693,9 +706,11 @@ public class MemoriaEmocional {
             Log.w(TAG, "Se intentó registrar una reflexión nula");
             return;
         }
-        reflexiones.add(reflexion);
-        if (reflexiones.size() > 240) {
-            reflexiones.remove(0);
+        synchronized (reflexiones) {
+            reflexiones.add(reflexion);
+            if (reflexiones.size() > 240) {
+                reflexiones.remove(0);
+            }
         }
     }
 
@@ -776,7 +791,7 @@ public class MemoriaEmocional {
     private void insertarReflexionesDB() {
         List<Reflexion> pendientes = new ArrayList<>();
         // Copia: registrarReflexion puede añadir mientras tanto.
-        List<Reflexion> actuales = new ArrayList<>(reflexiones);
+        List<Reflexion> actuales = snapshot(reflexiones);
         Set<Reflexion> enVentana = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         enVentana.addAll(actuales);
         synchronized (reflexionesPersistidas) {
@@ -819,7 +834,7 @@ public class MemoriaEmocional {
         }
         Reflexion best     = null;
         double    bestScore= Double.NEGATIVE_INFINITY;
-        for (Reflexion r : reflexiones) {
+        for (Reflexion r : snapshot(reflexiones)) {
             double score = r.getCerteza();
             if (score > bestScore) {
                 bestScore  = score;
@@ -842,7 +857,7 @@ public class MemoriaEmocional {
      */
     public List<String> obtenerTodasLasReflexiones() {
         List<String> out = new ArrayList<>();
-        for (Reflexion r : reflexiones) {
+        for (Reflexion r : snapshot(reflexiones)) {
             out.add(r.resumen());
         }
         return out;
