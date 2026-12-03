@@ -4,7 +4,6 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import salve.core.text.FastText;
 
 /** A small visual vocabulary, never executable tools, persisted emotions or claims of consciousness. */
 public final class AvatarMotionProtocol {
@@ -180,7 +179,7 @@ public final class AvatarMotionProtocol {
     }
     private static String normalize(String value) {
         if (value == null || value.length() > 2000) return "";
-        return FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
                 .trim().toLowerCase(Locale.ROOT).replaceAll("[.!¡]+$", "").trim();
     }
 }

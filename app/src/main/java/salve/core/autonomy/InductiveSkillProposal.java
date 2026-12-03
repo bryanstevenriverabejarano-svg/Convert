@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.Random;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
-import salve.core.text.FastText;
 
 /**
  * Narrow need -> example generation -> train-only synthesis -> independent
@@ -32,8 +31,8 @@ public final class InductiveSkillProposal {
 
     public static Kind recognize(String need) {
         if (need == null) return null;
-        String folded = FastText.stripMarks(java.text.Normalizer.normalize(need.toLowerCase(java.util.Locale.ROOT),
-                java.text.Normalizer.Form.NFD)).trim();
+        String folded = java.text.Normalizer.normalize(need.toLowerCase(java.util.Locale.ROOT),
+                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").trim();
         if (folded.equals("ordenar impares sin repetir")
                 || folded.equals("ordena impares sin repetir")
                 || folded.equals("ordena los numeros impares sin repetir"))
