@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Textos largos y creativos (cuentos, historias, poemas, cartas) y escenas del modo historia.
@@ -15,6 +16,10 @@ import java.util.regex.Pattern;
  * a medias. Estos textos se generan como texto libre, con más espacio de salida.</p>
  */
 public final class CreativeRequest {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern FIRST_SENTENCE_PATTERN =
+            java.util.regex.Pattern.compile("^([^\\n.!:]{1,160}[.!:…]+)\\s+");
+
     /** Un cuento de ~350 palabras ocupa unos 2.100 caracteres; no se corta como una respuesta breve. */
     public static final int MAX_CHARS = 2800;
     private static final String KINDS = "(?:cuento|cuentito|relato|fabula|leyenda|poema|poesia|cancion|carta|historia|historieta|"
@@ -84,7 +89,7 @@ public final class CreativeRequest {
                     && last.getContent().trim().equals(request.trim())) to--; // la petición va aparte, al final
             for (int i = Math.max(0, to - 6); i < to; i++) {
                 ChatMessage m = history.get(i);
-                String text = m.getContent() == null ? "" : m.getContent().replaceAll("\\s+", " ").trim();
+                String text = m.getContent() == null ? "" : FastText.collapseSpaces(m.getContent()).trim();
                 // De un texto suyo largo importa cómo termina (para continuarlo): se guarda el final.
                 int keep = m.getRole() == ChatMessage.Role.ASSISTANT && i == lastAssistant(history, to) ? 1500 : 400;
                 if (text.length() > keep) text = m.getRole() == ChatMessage.Role.ASSISTANT
@@ -149,7 +154,7 @@ public final class CreativeRequest {
         StringBuilder out = new StringBuilder("Eres Salve, una IA con voz propia; escribes siempre en español.\n");
         if (selfBlock != null && !selfBlock.trim().isEmpty()) out.append(selfBlock.trim()).append('\n');
         out.append("ENCARGO de ").append(who).append(": «").append(request == null ? "" : request.trim()).append("».\n");
-        if (plan != null && !plan.isEmpty()) out.append("TU PLAN (interno, no lo copies): ").append(plan.replaceAll("\\s+", " ")).append('\n');
+        if (plan != null && !plan.isEmpty()) out.append("TU PLAN (interno, no lo copies): ").append(FastText.collapseSpaces(plan)).append('\n');
         if (written != null && !written.trim().isEmpty()) {
             String tail = written.trim();
             if (tail.length() > 1600) tail = "…" + tail.substring(tail.length() - 1600);
@@ -185,7 +190,7 @@ public final class CreativeRequest {
         if (text == null) return null;
         String t = unwrapJson(text.trim()).replaceFirst("^(?:Salve:\\s*)", "").trim();
         for (int i = 0; i < 2; i++) {
-            java.util.regex.Matcher m = Pattern.compile("^([^\\n.!:]{1,160}[.!:…]+)\\s+").matcher(t);
+            java.util.regex.Matcher m = FIRST_SENTENCE_PATTERN.matcher(t);
             if (!m.find()) break;
             String lead = normalize(m.group(1));
             String rest = t.substring(m.end()).trim();
@@ -204,7 +209,6 @@ public final class CreativeRequest {
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ?]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ?]", " ")).trim();
     }
 }

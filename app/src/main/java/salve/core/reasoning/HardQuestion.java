@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * ¿Merece la pena que Salve «piense» antes de responder? El cómputo en tiempo de prueba (razonar
@@ -28,8 +29,7 @@ public final class HardQuestion {
 
     public static boolean needsThinking(String input) {
         if (input == null) return false;
-        String t = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
         if (t.length() < 12 || t.length() > 1500) return false;
         // Una cuenta directa la resuelve la calculadora exacta, no hace falta pensar.
         if (MathGrounding.requested(input) != null) return false;

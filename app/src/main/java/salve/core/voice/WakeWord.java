@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Detecta que Bryan llama a Salve por su nombre al empezar a hablar: «Salve», «oye Salve»,
@@ -27,23 +28,22 @@ public final class WakeWord {
     /** null si la frase no empieza llamándola. */
     public static Hit detect(String heard) {
         if (heard == null || heard.length() > 400) return null;
-        String plain = Normalizer.normalize(heard.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String plain = FastText.stripMarks(Normalizer.normalize(heard.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
         if (!heard.toLowerCase(Locale.ROOT).trim().replaceFirst("^(?:oye|hola|hey|ey|eh|vale|venga|buenas)\\s+", "").startsWith("salve")
                 && plain.trim().replaceFirst("^(?:oye|hola|hey|ey|eh|vale|venga|buenas)\\s+", "").startsWith("salve")) {
             return null; // «salvé» con tilde es otra palabra
         }
-        Matcher m = CALL.matcher(plain.trim().replaceAll("\\s+", " "));
+        Matcher m = CALL.matcher(FastText.collapseSpaces(plain.trim()));
         if (!m.matches()) return null;
         // Se devuelve el resto en su forma original (con tildes), recortando lo mismo que se reconoció.
-        String original = heard.trim().replaceAll("\\s+", " ");
+        String original = FastText.collapseSpaces(heard.trim());
         int cut = original.length() - m.group(1).length();
         String rest = cut >= 0 && cut <= original.length() ? original.substring(cut).trim() : m.group(1).trim();
         return new Hit(rest);
     }
 
     private static String plain(String input) {
-        return input == null ? "" : Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,]", " ").replaceAll("\\s+", " ").trim();
+        return input == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,]", " ")).trim();
     }
 
     /** «Escúchame siempre», «activa la palabra Salve», «quiero llamarte por tu nombre». */

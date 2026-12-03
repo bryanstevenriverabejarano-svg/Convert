@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Con quién habla Salve.
@@ -59,7 +60,7 @@ public final class Interlocutor {
     /** Extrae el nombre de «me llamo Bryan Steven y soy tu creador…» → «Bryan Steven». */
     public static String extractName(String statement) {
         if (statement == null) return null;
-        String text = statement.replaceAll("[.,;:!¡¿?\\n]", " ").replaceAll("\\s+", " ").trim();
+        String text = FastText.collapseSpaces(statement.replaceAll("[.,;:!¡¿?\\n]", " ")).trim();
         String raw;
         Matcher m = NAME.matcher(text.toLowerCase(Locale.ROOT));
         if (m.find()) raw = text.substring(m.start(1), m.end(1));
@@ -115,10 +116,8 @@ public final class Interlocutor {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[^\\p{L}0-9 ]+", " ")
-                .replaceAll("\\s+", " ")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[^\\p{L}0-9 ]+", " "))
                 .trim();
     }
 }

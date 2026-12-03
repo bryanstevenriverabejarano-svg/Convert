@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Ajustes del sistema que una app normal no puede cambiar (wifi, Bluetooth, datos, modo avión, no
@@ -105,6 +106,15 @@ public final class SystemSetting {
             {"(?:el )?(?:modo )?no molestar", Action.DND_ON, Action.DND_OFF},
             {"(?:el )?brillo automatico", Action.BRIGHTNESS_AUTO_ON, Action.BRIGHTNESS_AUTO_OFF},
     };
+    /** Patrones de SWITCHES compilados una vez: [i][0] = apagar, [i][1] = encender. */
+    private static final Pattern[][] SWITCH_PATTERNS = new Pattern[SWITCHES.length][];
+    static {
+        for (int i = 0; i < SWITCHES.length; i++) {
+            SWITCH_PATTERNS[i] = new Pattern[]{
+                    Pattern.compile("\\b" + OFF + " " + SWITCHES[i][0] + "\\b"),
+                    Pattern.compile("\\b" + ON + " " + SWITCHES[i][0] + "\\b")};
+        }
+    }
 
     /**
      * El ajuste pedido en este turno, o null si no pidió ninguno (o lo prohibió). Si no es la frase
@@ -122,9 +132,7 @@ public final class SystemSetting {
 
     static Command parseExact(String input) {
         if (input == null) return null;
-        String s = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replace("%", " por ciento").replaceAll("[^a-z0-9 ]+", " ")
-                .replaceAll("\\s+", " ").trim();
+        String s = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento").replaceAll("[^a-z0-9 ]+", " ")).trim();
         if (s.isEmpty() || s.length() > 200 || NEGATED.matcher(s).find()) return null;
         Matcher brightness = BRIGHTNESS.matcher(s);
         if (brightness.find()) {
@@ -132,10 +140,11 @@ public final class SystemSetting {
                     : brightness.group(2).equals("maximo") ? 100 : brightness.group(2).equals("minimo") ? 5 : 50;
             return percent > 100 ? null : new Command(Action.BRIGHTNESS_SET, percent);
         }
-        for (Object[] row : SWITCHES) {
+        for (int i = 0; i < SWITCHES.length; i++) {
+            Object[] row = SWITCHES[i];
             // Se mira antes «apaga»: «apaga… y enciende» no debe leerse como encender.
-            if (Pattern.compile("\\b" + OFF + " " + row[0] + "\\b").matcher(s).find()) return new Command((Action) row[2], 0);
-            if (Pattern.compile("\\b" + ON + " " + row[0] + "\\b").matcher(s).find()) return new Command((Action) row[1], 0);
+            if (SWITCH_PATTERNS[i][0].matcher(s).find()) return new Command((Action) row[2], 0);
+            if (SWITCH_PATTERNS[i][1].matcher(s).find()) return new Command((Action) row[1], 0);
         }
         return null;
     }

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import salve.core.conversation.ChatMessage;
 import salve.core.evaluation.SleepImprovementCycle;
+import salve.core.text.FastText;
 
 /**
  * Cheap, read-only retrieval hint. The LLM may choose a scope among authorized tools;
@@ -53,9 +54,7 @@ public final class ConversationEvidenceIntent {
     }
 
     public static String normalize(String input) {
-        return Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]+", " ")
-                .replaceAll("\\s+", " ").trim().replaceFirst("^salve ", "");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim().replaceFirst("^salve ", "");
     }
 
     private static boolean likelyQuestion(String s) {

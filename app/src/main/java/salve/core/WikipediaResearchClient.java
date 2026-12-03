@@ -28,9 +28,22 @@ import okhttp3.ResponseBody;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import salve.core.text.FastText;
 
 /** Real bounded HTTPS text reader. It does not render JavaScript or operate a browser DOM. */
 public class WikipediaResearchClient {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern HAS_URL_PATTERN =
+            java.util.regex.Pattern.compile("https?://", Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern TITLE_PATTERN =
+            java.util.regex.Pattern.compile("(?is)<title\\b[^>]*>(.*?)</title\\s*>");
+    private static final java.util.regex.Pattern MAIN_PATTERN =
+            java.util.regex.Pattern.compile("(?is)<(?:main|article)\\b[^>]*>(.*?)</(?:main|article)\\s*>");
+    private static final java.util.regex.Pattern ANCHORS_PATTERN =
+            java.util.regex.Pattern.compile("(?is)<a\\b");
+    private static final java.util.regex.Pattern HREF_PATTERN =
+            java.util.regex.Pattern.compile("(?is)\\bhref\\s*=\\s*([\"'])(.*?)\\1");
+
     public static final int MAX_PAGES = 3;
     public static final int MAX_EXTRACT_CHARS = 2_500;
     public static final int MAX_QUERY_CHARS = 2_048;
@@ -110,7 +123,7 @@ public class WikipediaResearchClient {
             if (question == null || question.trim().isEmpty() || question.length() > MAX_QUERY_CHARS)
                 return new ResearchBatch(Status.ERROR, pages, 1);
             List<String> urls = extractUrls(question);
-            if (urls.isEmpty() && Pattern.compile("https?://", Pattern.CASE_INSENSITIVE).matcher(question).find())
+            if (urls.isEmpty() && HAS_URL_PATTERN.matcher(question).find())
                 return new ResearchBatch(Status.ERROR, pages, 1);
             if (urls.isEmpty()) {
                 pages.addAll(searchWikipedia(question, stopped, deadline));
@@ -259,7 +272,7 @@ public class WikipediaResearchClient {
                 String raw = new String(bodyBytes, body.contentType() == null ? StandardCharsets.UTF_8
                         : body.contentType().charset(StandardCharsets.UTF_8));
                 check(stopped, deadline);
-                Matcher title = Pattern.compile("(?is)<title\\b[^>]*>(.*?)</title\\s*>").matcher(raw);
+                Matcher title = TITLE_PATTERN.matcher(raw);
                 String pageTitle = type.startsWith("text/html") && title.find()
                         ? extractText(title.group(1), "text/html") : "";
                 if (pageTitle.length() > 200) pageTitle = pageTitle.substring(0, 200);
@@ -296,14 +309,13 @@ public class WikipediaResearchClient {
     static String extractText(String raw, String contentType) {
         String text = raw;
         if (!contentType.toLowerCase(Locale.ROOT).startsWith("application/json")) {
-            Matcher main = Pattern.compile("(?is)<(?:main|article)\\b[^>]*>(.*?)</(?:main|article)\\s*>").matcher(text);
+            Matcher main = MAIN_PATTERN.matcher(text);
             if (main.find()) text = main.group(1);
             text = text.replaceAll("(?is)<(script|style|noscript)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)", " ")
                     .replaceAll("(?s)<!--.*?-->", " ").replaceAll("(?s)<[^>]+>", " ");
         }
-        text = text.replace("&nbsp;", " ").replace("&amp;", "&")
-                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
-                .replaceAll("\\s+", " ").trim();
+        text = FastText.collapseSpaces(text.replace("&nbsp;", " ").replace("&amp;", "&")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")).trim();
         return text.length() <= MAX_EXTRACT_CHARS ? text : text.substring(0, MAX_EXTRACT_CHARS);
     }
 
@@ -324,8 +336,8 @@ public class WikipediaResearchClient {
     /** Bounded public hyperlinks; callers still validate each destination when it is fetched. */
     public static List<String> extractLinks(String html, String base) {
         List<String> links = new ArrayList<>();
-        Matcher anchors = Pattern.compile("(?is)<a\\b").matcher(html);
-        Pattern href = Pattern.compile("(?is)\\bhref\\s*=\\s*([\"'])(.*?)\\1");
+        Matcher anchors = ANCHORS_PATTERN.matcher(html);
+        Pattern href = HREF_PATTERN;
         int cursor = 0, inspected = 0;
         while (cursor < html.length() && anchors.find(cursor) && links.size() < 12 && inspected++ < 128) {
             int from = anchors.end(), end = html.indexOf('>', from);

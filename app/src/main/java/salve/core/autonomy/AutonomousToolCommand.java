@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** Local command routing and strict data parsing, independent of Android and inference. */
 public final class AutonomousToolCommand {
@@ -129,7 +130,7 @@ public final class AutonomousToolCommand {
     }
 
     private static String normalized(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text, Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT).trim());
     }
 }

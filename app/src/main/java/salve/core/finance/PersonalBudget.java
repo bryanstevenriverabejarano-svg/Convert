@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /** An explicitly recorded monthly projection, never a bank balance or a transaction ledger. */
 public final class PersonalBudget {
@@ -282,7 +283,7 @@ public final class PersonalBudget {
         if (raw == null || raw.length() > 160) throw new IllegalArgumentException("Indica un nombre de gasto de hasta 80 caracteres.");
         for (int i = 0; i < raw.length(); i++) if (Character.isISOControl(raw.charAt(i)))
             throw new IllegalArgumentException("Nombre de gasto inválido.");
-        String name = Normalizer.normalize(raw, Normalizer.Form.NFKC).replaceAll("\\s+", " ").trim();
+        String name = FastText.collapseSpaces(Normalizer.normalize(raw, Normalizer.Form.NFKC)).trim();
         if (name.isEmpty() || name.length() > 80) throw new IllegalArgumentException("Indica un nombre de gasto de hasta 80 caracteres.");
         return name;
     }

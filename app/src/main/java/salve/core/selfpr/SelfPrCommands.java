@@ -2,6 +2,7 @@ package salve.core.selfpr;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** Cómo le pide Bryan que proponga código («abre un PR») o que cuente cómo van sus propuestas. */
 public final class SelfPrCommands {
@@ -22,8 +23,7 @@ public final class SelfPrCommands {
     }
 
     static String clean(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
         return t.replaceFirst("^salve ", "").replaceFirst("^(?:por favor|venga|oye) ", "").replaceFirst(" por favor$", "");
     }
 }

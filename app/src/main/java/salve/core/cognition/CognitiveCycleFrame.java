@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Public, bounded controller state shared by successive tool observations.
@@ -80,8 +81,8 @@ public final class CognitiveCycleFrame {
         }
     }
     private static String normalize(String raw) {
-        return Normalizer.normalize(raw == null ? "" : raw.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replace('¿', ' ').replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(raw == null ? "" : raw.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))
+                .replace('¿', ' ')).trim();
     }
 }

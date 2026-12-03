@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import salve.core.memory.MemoryQueryTerms;
+import salve.core.text.FastText;
 
 /** Finite operational evidence, never user facts, tool permissions or model-weight training. */
 public final class AgentExperience {
@@ -159,7 +160,7 @@ public final class AgentExperience {
     private static Set<String> terms(String goal) {
         Set<String> result = new HashSet<>();
         for (String term : MemoryQueryTerms.extract(goal, 32)) {
-            String folded = java.text.Normalizer.normalize(term, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+            String folded = FastText.stripMarks(java.text.Normalizer.normalize(term, java.text.Normalizer.Form.NFD));
             if (!GENERIC.contains(folded)) result.add(folded);
         }
         return result;

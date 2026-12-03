@@ -3,6 +3,7 @@ package salve.core.cognition;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Capability discovery for Android actions delegated to the existing adapters.
@@ -104,9 +105,7 @@ public final class DeviceActionIntent {
 
     private static String normalize(String raw) {
         if (raw == null) return "";
-        return Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[^a-z0-9+]+", " ")
-                .replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[^a-z0-9+]+", " ")).trim();
     }
 }

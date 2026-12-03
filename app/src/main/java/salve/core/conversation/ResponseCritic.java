@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Se lee antes de hablar: comprueba su borrador contra lo que Bryan acaba de pedir (según
@@ -86,7 +87,6 @@ public final class ResponseCritic {
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ,.!?¿¡:]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ,.!?¿¡:]", " ")).trim();
     }
 }

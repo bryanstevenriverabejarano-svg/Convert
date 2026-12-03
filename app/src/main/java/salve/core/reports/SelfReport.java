@@ -3,6 +3,7 @@ package salve.core.reports;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Herramienta de chat «report.save»: cuando Bryan le pide un informe en PDF, Salve guarda lo que ha
@@ -41,7 +42,6 @@ public final class SelfReport {
     }
 
     static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "");
+        return FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 }

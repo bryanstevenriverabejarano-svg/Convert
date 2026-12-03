@@ -7,6 +7,10 @@ import java.util.regex.Pattern;
  * papeles y le llama por el nombre de ella («Con gusto, Salve.»): Salve nunca se habla a sí misma.
  */
 public final class ReplyVoice {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern DRAW_TAG_PATTERN =
+            java.util.regex.Pattern.compile("\\[\\[salve_draw:([^\\]]*)\\]\\]");
+
     private ReplyVoice() { }
 
     /** «Con gusto, Salve.» · «Claro Salve,» · «Hola, Salve!» al empezar (tras saludo o asentimiento). */
@@ -32,7 +36,7 @@ public final class ReplyVoice {
     public static boolean sketchAbout(String tagged, String subject) {
         if (subject == null || subject.trim().isEmpty()) return true;
         String want = salve.sketch.SketchLibrary.normalize(subject).replaceAll("[^a-z0-9ñ]", "");
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[\\[salve_draw:([^\\]]*)\\]\\]").matcher(tagged);
+        java.util.regex.Matcher m = DRAW_TAG_PATTERN.matcher(tagged);
         boolean any = false;
         while (m.find()) {
             any = true;

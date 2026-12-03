@@ -3,6 +3,7 @@ package salve.core.voice;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * «Usa el modelo Gemma 4 E2B», «cámbiate a Gemma 4 E4B», «usa el modelo rápido / grande». El dictado
@@ -71,8 +72,7 @@ public final class ModelSwitchCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim()
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
                 .replaceFirst("^salve ", "").replaceFirst("^(?:puedes |podrias )", "")
                 .replaceFirst(" (?:por favor|porfa|ahora|ya)$", "").trim();
     }

@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Interpreta únicamente solicitudes de olvido de categorías de perfil conocidas. */
 public final class MemoryForgetRequest {
@@ -80,9 +81,7 @@ public final class MemoryForgetRequest {
 
     private static String normalize(String input) {
         if (input == null) return "";
-        return Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[.!?]+$", "")
-                .replaceAll("\\s+", " ");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[.!?]+$", ""));
     }
 }

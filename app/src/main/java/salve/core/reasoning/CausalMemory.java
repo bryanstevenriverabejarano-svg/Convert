@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.cognitive.ReasoningEngine;
+import salve.core.text.FastText;
 
 /**
  * Le da uso al {@link ReasoningEngine}, que existía pero nada alimentaba ni consultaba.
@@ -123,7 +124,7 @@ public final class CausalMemory {
 
     /** «el café que tomo por la tarde» → «cafe que tomo por la tarde»; null si es vacío o demasiado largo. */
     static String concept(String text) {
-        String c = text.trim().replaceAll("[\"«»“”.,:;!¡]+", " ").replaceAll("\\s+", " ").trim();
+        String c = FastText.collapseSpaces(text.trim().replaceAll("[\"«»“”.,:;!¡]+", " ")).trim();
         c = c.replaceFirst("^(?:el|la|los|las|un|una|unos|unas|que|yo|me|se) ", "").trim();
         if (c.isEmpty() || EMPTY.contains(c) || c.length() > MAX_CONCEPT_CHARS || c.split(" ").length > MAX_CONCEPT_WORDS) return null;
         if (c.length() < 3) return null;
@@ -183,7 +184,7 @@ public final class CausalMemory {
      */
     public synchronized String command(String input, boolean listing) {
         if (input == null || input.length() > 300) return null;
-        String t = normalize(input).replaceAll("[¿?¡!.]+", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.]+", " ")).trim();
         if (listing && WHAT_LEARNED.matcher(t).matches()) return describe();
         Matcher forget = FORGET.matcher(t);
         if (!forget.matches()) return null;
@@ -241,7 +242,7 @@ public final class CausalMemory {
     /** Contexto causal para la pregunta de Bryan; vacío si no pregunta por causas o no sabe nada. */
     public synchronized String promptBlock(String input) {
         if (input == null || input.length() > 300) return "";
-        String q = normalize(input).replaceAll("[¿?¡!.]+", " ").replaceAll("\\s+", " ").trim();
+        String q = FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.]+", " ")).trim();
         List<String> lines = new ArrayList<>();
         Matcher why = WHY.matcher(q);
         Matcher whatIf = WHAT_IF.matcher(q);
@@ -311,7 +312,7 @@ public final class CausalMemory {
     }
 
     static String normalize(String text) {
-        return Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "").trim();
+        return FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).trim();
     }
 
     // ── Persistencia (texto plano, sin dependencias) ────────────────────

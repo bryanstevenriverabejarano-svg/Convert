@@ -79,8 +79,13 @@ import salve.data.sync.PCloudOAuth;
 import salve.data.sync.SyncWorker;
 import salve.services.VideoAnalysisManager;
 import salve.presentation.viewmodel.ModelDownloadViewModel;
+import salve.core.text.FastText;
 
 public class MainActivity extends AppCompatActivity {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern PCLOUD_ACTIVE_PATTERN =
+            java.util.regex.Pattern.compile("(?<!\\p{L})activo");
+
 
     private final java.util.concurrent.ExecutorService inferenceChecks =
             java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -1166,7 +1171,7 @@ public class MainActivity extends AppCompatActivity {
                 .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
         n = n.toLowerCase(Locale.ROOT);
         n = n.replaceAll("[^a-z0-9ñü\\s]", " ");
-        n = n.replaceAll("\\s+", " ").trim();
+        n = FastText.collapseSpaces(n).trim();
         return n;
     }
 
@@ -2034,7 +2039,7 @@ public class MainActivity extends AppCompatActivity {
      * como mucho dos veces por instalación y nunca si Bryan pausó la sincronización.
      */
     private void conectarPCloudSola(String status) {
-        if (autoPCloudChecked || status == null || !java.util.regex.Pattern.compile("(?<!\\p{L})activo").matcher(status).find()) return;
+        if (autoPCloudChecked || status == null || !PCLOUD_ACTIVE_PATTERN.matcher(status).find()) return;
         autoPCloudChecked = true;
         try {
             if (CloudSyncManager.isPCloudConfigured(this) || CloudSyncManager.pausedByUser(this)) return;

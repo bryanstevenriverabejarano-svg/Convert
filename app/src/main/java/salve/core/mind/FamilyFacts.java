@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Personas de la familia que Bryan menciona («mi hermana se llama Ana»).
@@ -112,7 +113,7 @@ public final class FamilyFacts {
     private static String fold(String value) {
         StringBuilder out = new StringBuilder(value.length());
         for (char c : value.toCharArray()) {
-            String base = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+            String base = FastText.stripMarks(Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD));
             out.append(base.isEmpty() ? c : Character.toLowerCase(base.charAt(0)));
         }
         return out.toString();
@@ -121,7 +122,7 @@ public final class FamilyFacts {
     private static String stripAccents(String value) {
         StringBuilder out = new StringBuilder(value.length());
         for (char c : value.toCharArray()) {
-            String base = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+            String base = FastText.stripMarks(Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD));
             out.append(base.isEmpty() ? c : base.charAt(0));
         }
         return out.toString();
@@ -129,10 +130,8 @@ public final class FamilyFacts {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[^\\p{L}0-9 ]+", " ")
-                .replaceAll("\\s+", " ")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[^\\p{L}0-9 ]+", " "))
                 .trim();
     }
 }

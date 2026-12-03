@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.autonomy.AutonomousToolCommand;
+import salve.core.text.FastText;
 
 /** Conservative syntax detection, not an authorization mechanism. Accepted text is always inert. */
 final class CognitiveTextFallback {
@@ -76,7 +77,7 @@ final class CognitiveTextFallback {
             if (message.endsWith(".") || message.endsWith("?") || message.endsWith("!")) end = message.length() - 1;
             message = end > 0 ? message.substring(0, end + 1).trim() : message;
         }
-        return message.replaceAll("\\s+", " ").length() >= 20 ? message : null;
+        return FastText.collapseSpaces(message).length() >= 20 ? message : null;
     }
     static String unwrapFence(String text) {
         if (text.startsWith("```json\n") && text.endsWith("```")) return text.substring(8, text.length() - 3).trim();

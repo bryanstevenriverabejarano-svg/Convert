@@ -3,6 +3,7 @@ package salve.core.voice;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Órdenes para la música que ya suena en otra app (Spotify…): «dale play», «pausa la música»,
@@ -54,8 +55,7 @@ public final class MusicControlCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(salve.core.devicecontrol.AppAliases.normalize(value).toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim()
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(salve.core.devicecontrol.AppAliases.normalize(value).toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
                 .replaceFirst("^(?:salve |oye salve |oye )", "").replaceFirst("^(?:puedes |podrias )", "")
                 .replaceFirst(" (?:por favor|porfa|ya|ahora|salve)$", "").trim();
     }

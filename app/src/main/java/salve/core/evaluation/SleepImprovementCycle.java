@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import salve.core.mind.SkillLab;
 import salve.core.synergy.SynergyEvolution;
+import salve.core.text.FastText;
 
 /**
  * Read-only nightly audit. Uses the SAME examination evidence and strategy journal as
@@ -99,9 +100,9 @@ public final class SleepImprovementCycle {
      * Match related verbs + sleep context, not a memorized full sentence.
      */
     public static boolean asksStatus(String input) {
-        String s = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replaceAll("[^a-z0-9 ]+", " ").replaceAll("\\s+", " ").trim()
+        String s = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))
+                .replaceAll("[^a-z0-9 ]+", " ")).trim()
                 .replaceFirst("^salve ", "");
         if (s.length() > 240 || s.isEmpty() || s.startsWith("no ")
                 || s.startsWith("imagina ") || s.startsWith("inventa ")

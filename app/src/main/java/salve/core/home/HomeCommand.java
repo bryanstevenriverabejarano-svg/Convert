@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Órdenes de casa dichas por Bryan («enciende la luz del salón», «baja la persiana», «pon la
@@ -149,7 +150,7 @@ public final class HomeCommand {
     }
 
     static String norm(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replaceAll("[^\\p{L}\\p{N}%º°,. ]+", " ").replaceAll("(?<![0-9])[.,]|[.,](?![0-9])", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[^\\p{L}\\p{N}%º°,. ]+", " ").replaceAll("(?<![0-9])[.,]|[.,](?![0-9])", " ")).trim();
     }
 }

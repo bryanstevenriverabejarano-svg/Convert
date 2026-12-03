@@ -6,6 +6,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Los sentidos del teléfono como una sola percepción para Salve.
@@ -279,7 +280,7 @@ public final class DeviceSenses {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ")).trim();
     }
 }

@@ -7,6 +7,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Cálculo exacto en lenguaje natural: «cuánto es 17% de 2.340», «(3 + 4) por 12 entre 7»,
@@ -75,7 +76,7 @@ public final class ExactCalculator {
     // ── Palabras → símbolos ─────────────────────────────────────────────
 
     static String words(String text) {
-        String t = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String t = FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
         t = t.replace('×', '*').replace('·', '*').replace('÷', '/').replace('−', '-').replace('—', '-');
         t = t.replaceAll("(?<=[0-9])\\s*x\\s*(?=[0-9(])", "*");
         t = t.replaceAll("\\bpor ciento\\b", "%");

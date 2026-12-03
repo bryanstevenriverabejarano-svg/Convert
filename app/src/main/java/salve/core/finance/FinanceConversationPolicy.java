@@ -3,6 +3,7 @@ package salve.core.finance;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Routes personal budget data before general history, memory or remote inference.
@@ -104,9 +105,7 @@ public final class FinanceConversationPolicy {
 
     public static String normalize(String input) {
         if (input == null) return "";
-        return Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("(?<=\\p{L})[/\\\\]+(?=\\p{L})", "")
-                .replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("(?<=\\p{L})[/\\\\]+(?=\\p{L})", "")).trim();
     }
 }

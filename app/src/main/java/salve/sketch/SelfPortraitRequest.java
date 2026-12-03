@@ -3,6 +3,7 @@ package salve.sketch;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * ¿Le piden dibujarse a sí misma, a Bryan o a los dos? Entonces no busca «salve» en internet (salen
@@ -42,7 +43,6 @@ public final class SelfPortraitRequest {
     }
 
     static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ]+", " ").replaceAll("\\s+", " ");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]+", " "));
     }
 }

@@ -3,6 +3,7 @@ package salve.core.memory;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Bounded second-pass retrieval for an EXPLICIT recall, not unrestricted
@@ -33,8 +34,7 @@ public final class MemoryRetryPlanner {
         List<String> terms = MemorySearchQuery.parse(firstQuery).terms();
         if (terms.size() < 2 || terms.size() > MemorySearchQuery.MAX_TERMS) return null;
         String subject = String.join(" ", terms);
-        String previous = normalized(firstQuery).replaceAll("[^a-z0-9 ]", " ")
-                .replaceAll("\\s+", " ").trim();
+        String previous = FastText.collapseSpaces(normalized(firstQuery).replaceAll("[^a-z0-9 ]", " ")).trim();
         if (subject.equals(previous) || subject.isEmpty()) return null;
         // Never include an assistant-generated hypothesis, another person's profile,
         // a raw URL or an entire transcript in the follow-up query.
@@ -43,7 +43,6 @@ public final class MemoryRetryPlanner {
     }
 
     private static String normalized(String s) {
-        return Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "");
+        return FastText.stripMarks(Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 }

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Quita las muletillas que un modelo pequeño repite aunque el prompt las prohíba: aperturas
@@ -135,10 +136,8 @@ public final class ReplyStyle {
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("[¿?¡!.,;:…]", " ")
-                .replaceAll("\\s+", " ")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[¿?¡!.,;:…]", " "))
                 .trim();
     }
 }

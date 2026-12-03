@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.conversation.ChatMessage;
+import salve.core.text.FastText;
 
 /**
  * Los cuentos que cuenta ella misma en el chat. Antes, «guarda ese cuento en tu repertorio» no
@@ -12,6 +13,10 @@ import salve.core.conversation.ChatMessage;
  * guardado» sin haberlo hecho. Aquí se reconoce la petición y se encuentra el cuento que contó.
  */
 public final class ToldStory {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern SENTENCE_PATTERN =
+            java.util.regex.Pattern.compile("[^.!?…]+[.!?…]+");
+
     private ToldStory() { }
 
     /** Un cuento contado más corto que esto es una frase, no un cuento. */
@@ -99,7 +104,7 @@ public final class ToldStory {
     public static String titleFromRequest(String request) {
         if (request == null) return "";
         Matcher m = TOLD_TITLE.matcher(request.trim());
-        return m.find() ? capital(m.group(1).replaceAll("\\s+", " ").trim()) : "";
+        return m.find() ? capital(FastText.collapseSpaces(m.group(1)).trim()) : "";
     }
 
     /** Sin las marcas de dibujo (se vuelven a dibujar al leerlo) y sin espacios de sobra. */
@@ -120,7 +125,7 @@ public final class ToldStory {
 
     /** Resumen corto para la estantería: las dos primeras frases. */
     public static String summary(String text) {
-        Matcher m = Pattern.compile("[^.!?…]+[.!?…]+").matcher(clean(text).replace('\n', ' '));
+        Matcher m = SENTENCE_PATTERN.matcher(clean(text).replace('\n', ' '));
         StringBuilder b = new StringBuilder();
         for (int n = 0; n < 2 && m.find(); n++) b.append(n == 0 ? "" : " ").append(m.group().trim());
         String s = b.length() == 0 ? clean(text) : b.toString();

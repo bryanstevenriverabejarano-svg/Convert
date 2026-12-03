@@ -8,9 +8,14 @@ import java.util.Random;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Reconoce cuándo Bryan pide un dibujo ("dibújame un árbol y la luna", "dibújate", "¿qué sabes dibujar?"). */
 public final class SketchRequest {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern CLAUSE_BREAK_PATTERN =
+            java.util.regex.Pattern.compile("\\b(con|pero|que|en|de forma|de otra|mas|y busca|busca)\\b");
+
     /**
      * ADD: añadir partes a un dibujo («ponle una puerta a la iglesia»); WITH_PARTS: un objeto con las
      * partes que debe llevar, cada una en su sitio («una iglesia con su puerta y una cruz»).
@@ -286,7 +291,7 @@ public final class SketchRequest {
 
     /** Corta en lo que ya no es el objeto: «un gorila con más detalle» → «un gorila». */
     private static String cut(String after) {
-        Matcher m = Pattern.compile("\\b(con|pero|que|en|de forma|de otra|mas|y busca|busca)\\b").matcher(after);
+        Matcher m = CLAUSE_BREAK_PATTERN.matcher(after);
         return m.find() && m.start() > 2 ? after.substring(0, m.start()).trim() : after;
     }
 
@@ -301,7 +306,7 @@ public final class SketchRequest {
     public static String cleanName(String name) {
         if (name == null) return "";
         String n = name.trim().toLowerCase(java.util.Locale.ROOT);
-        String cleaned = TRAILING_ASK.matcher(n).replaceAll("").replaceAll("[.,;:!?¡¿]+", " ").replaceAll("\\s+", " ").trim();
+        String cleaned = FastText.collapseSpaces(TRAILING_ASK.matcher(n).replaceAll("").replaceAll("[.,;:!?¡¿]+", " ")).trim();
         return cleaned.length() < 2 ? n : cleaned;
     }
 

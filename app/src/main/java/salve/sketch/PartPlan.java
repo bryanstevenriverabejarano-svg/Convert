@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Pensar un dibujo por partes: un objeto principal y las partes que lleva, cada una en su sitio y a su
@@ -112,7 +113,7 @@ public final class PartPlan {
 
     /** El texto sin la caja (para guardar la forma limpia). */
     public static String withoutBox(String text) {
-        return text == null ? "" : BOX.matcher(text).replaceAll("").replaceAll("\\s+", " ").trim();
+        return text == null ? "" : FastText.collapseSpaces(BOX.matcher(text).replaceAll("")).trim();
     }
 
     /**

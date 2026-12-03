@@ -2,6 +2,7 @@ package salve.sketch;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Lo que Bryan dice junto a una foto (o sobre la foto que ya está en el chat):
@@ -58,7 +59,7 @@ public final class PhotoSketchRequest {
 
     private static String clean(String raw) {
         if (raw == null) return "";
-        String n = raw.trim().replaceAll("\\s+", " ").replaceAll("(?i)\\s+(dibuj|aprend|ap[eé]nd)\\p{L}*.*$", "").trim();
+        String n = FastText.collapseSpaces(raw.trim()).replaceAll("(?i)\\s+(dibuj|aprend|ap[eé]nd)\\p{L}*.*$", "").trim();
         String[] words = n.split(" ");
         if (words.length > 5) n = String.join(" ", java.util.Arrays.copyOf(words, 5));
         String lower = n.toLowerCase(java.util.Locale.ROOT);

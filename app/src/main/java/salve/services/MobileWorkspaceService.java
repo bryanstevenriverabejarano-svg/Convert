@@ -22,6 +22,7 @@ import salve.core.devicecontrol.BrowserRecovery;
 import salve.core.devicecontrol.MobileBrowserPolicy;
 import salve.core.web.WebSearchSettings;
 import salve.presentation.ui.DeviceControlActivity;
+import salve.core.text.FastText;
 
 /** Visible, explicitly started workspace. Web pages have no bridge to Android actions or memory. */
 public final class MobileWorkspaceService extends Service {
@@ -72,7 +73,7 @@ public final class MobileWorkspaceService extends Service {
             main.removeCallbacks(typer);
             if (!drafting && !typed.isEmpty()) { feed.addLast("✍ " + shortText(typed, 160)); while (feed.size() > 4) feed.removeFirst(); }
             drafting = true;
-            String tail = text.replaceAll("\\s+", " ").trim();
+            String tail = FastText.collapseSpaces(text).trim();
             typed = tail.length() > 220 ? "…" + tail.substring(tail.length() - 219) : tail; typedShown = typed.length();
             renderFeed();
         }
@@ -280,7 +281,7 @@ public final class MobileWorkspaceService extends Service {
         feedView.setText(out.length() == 0 ? "Esperando a que Salve haga algo…" : out.toString());
     }
     private static String shortText(String value, int max) {
-        String v = value == null ? "" : value.replaceAll("\\s+", " ").trim();
+        String v = value == null ? "" : FastText.collapseSpaces(value).trim();
         return v.length() <= max ? v : v.substring(0, max - 1) + "…";
     }
     private String engineName(String question) {

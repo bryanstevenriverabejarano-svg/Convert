@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * Idioma de la respuesta. Un modelo pequeño multilingüe puede «cambiar de carril» al inglés
@@ -37,8 +38,7 @@ public final class LanguageGuard {
 
     /** «Dímelo en español», «repítelo en español», «tradúcelo», «lo que dijiste en inglés…». */
     public static boolean asksForSpanish(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z ]", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z ]", " ")).trim();
         return t.matches(".*\\b(en espanol|en castellano|traducelo|traduce lo|traduceme|no hables en ingles|"
                 + "por que (me )?(hablas|escribes|respondes) en ingles|dijiste (antes )?en ingles)\\b.*");
     }

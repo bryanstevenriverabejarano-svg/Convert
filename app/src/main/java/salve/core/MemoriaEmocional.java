@@ -527,7 +527,7 @@ public class MemoriaEmocional {
         // reproducía ruido aleatorio en CognitiveCore: nada de eso producía conocimiento.
         salve.work.DreamWorker.enqueueNow(context);
 
-        new Thread(this::insertarReflexionesDB).start();
+        insertarReflexionesDB();
         CloudLogger.log("sleep_cycle_end", "Fin ciclo sueño | recuerdos=" + recuerdos.size()
                 + " | reflexiones=" + reflexiones.size());
     }
@@ -752,28 +752,55 @@ public class MemoriaEmocional {
         return entity;
     }
 
+    /**
+     * Reflexiones ya guardadas en Room (por identidad). Antes cada ciclo de sueño volvía a insertar
+     * las hasta 240 reflexiones en RAM —filas duplicadas en cada noche— y abría un hilo por fila.
+     */
+    private final Set<Reflexion> reflexionesPersistidas =
+            Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
     private void insertarReflexionDB(Reflexion r) {
-        new Thread(() -> {
-            try {
-                ReflexionEntity e = new ReflexionEntity();
-                e.tipo        = r.getTipo();
-                e.contenido   = r.getContenido();
-                e.profundidad = r.getProfundidad();
-                e.emocion     = r.getEmocion();
-                e.origen      = r.getOrigen();
-                e.certeza     = r.getCerteza();
-                e.estado      = r.getEstado();
-                e.timestamp   = System.currentTimeMillis();
-                reflexionDao.insertReflexion(e);
-            } catch (Exception ex) {
-                Log.e("Salve", "Error insertando reflexión", ex);
-            }
-        }).start();
+        ReflexionEntity e = new ReflexionEntity();
+        e.tipo        = r.getTipo();
+        e.contenido   = r.getContenido();
+        e.profundidad = r.getProfundidad();
+        e.emocion     = r.getEmocion();
+        e.origen      = r.getOrigen();
+        e.certeza     = r.getCerteza();
+        e.estado      = r.getEstado();
+        e.timestamp   = System.currentTimeMillis();
+        reflexionDao.insertReflexion(e);
     }
 
+    /** Guarda solo las reflexiones nuevas, en orden y en la cola única de escrituras de memoria. */
     private void insertarReflexionesDB() {
-        for (Reflexion r : reflexiones) {
-            insertarReflexionDB(r);
+        List<Reflexion> pendientes = new ArrayList<>();
+        // Copia: registrarReflexion puede añadir mientras tanto.
+        List<Reflexion> actuales = new ArrayList<>(reflexiones);
+        Set<Reflexion> enVentana = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        enVentana.addAll(actuales);
+        synchronized (reflexionesPersistidas) {
+            for (Reflexion r : actuales) {
+                if (r != null && reflexionesPersistidas.add(r)) pendientes.add(r);
+            }
+            // Las que salieron de la ventana de 240 ya no vuelven: no hace falta recordarlas.
+            reflexionesPersistidas.retainAll(enVentana);
+        }
+        if (pendientes.isEmpty()) return;
+        try {
+            memoryWriteExecutor.execute(() -> {
+                for (Reflexion r : pendientes) {
+                    try {
+                        insertarReflexionDB(r);
+                    } catch (Exception ex) {
+                        // Igual que antes: un fallo de una reflexión se registra y no bloquea la memoria.
+                        synchronized (reflexionesPersistidas) { reflexionesPersistidas.remove(r); }
+                        Log.e("Salve", "Error insertando reflexión", ex);
+                    }
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            synchronized (reflexionesPersistidas) { reflexionesPersistidas.removeAll(pendientes); }
         }
     }
 

@@ -6,9 +6,14 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.conversation.ChatMessage;
+import salve.core.text.FastText;
 
 /** Read-only research requests and their short-lived conversational continuity. */
 public final class ResearchConversation {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern URL_PATTERN =
+            java.util.regex.Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE);
+
     public enum Kind { SEARCH, REPLAY, CLARIFY, NONE }
     public static final class Route {
         public final Kind kind;
@@ -86,7 +91,7 @@ public final class ResearchConversation {
                 .replaceFirst("^(?:sobre|acerca de)\\s+", "")
                 .replaceFirst("\\s+(?:en internet|en la web|por favor)$", "").trim();
         // URLs have case-sensitive paths; do not send the normalized spelling to the reader.
-        Matcher url = Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE).matcher(input);
+        Matcher url = URL_PATTERN.matcher(input);
         if (url.find()) {
             String originalUrl = url.group().replaceFirst("[.,;!?]+$", "");
             // Preserve the actual objectives alongside links; a URL alone loses "compare age/studies".
@@ -137,7 +142,7 @@ public final class ResearchConversation {
         String where = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : "").trim()
                 .replaceFirst("^(?:hoy|manana|ahora|esta semana)\\s*", "").replaceFirst("^(?:en|por)\\s+", "").trim();
         String when = t.matches(".*\\bmanana\\b.*") ? "mañana" : t.matches(".*\\besta semana\\b.*") ? "esta semana" : "hoy";
-        where = where.replaceAll("\\b(?:hoy|manana|ahora|esta semana)\\b", "").replaceAll("\\s+", " ").trim();
+        where = FastText.collapseSpaces(where.replaceAll("\\b(?:hoy|manana|ahora|esta semana)\\b", "")).trim();
         return limit("tiempo " + when + (where.isEmpty() ? " Vitoria-Gasteiz" : " " + where), 200);
     }
 
@@ -149,7 +154,7 @@ public final class ResearchConversation {
     public static String stripFillers(String query) {
         if (query == null) return "";
         String q = query.trim(), before;
-        do { before = q; q = FILLERS.matcher(q).replaceAll(" ").replaceAll("\\s+", " ").trim(); } while (!q.equals(before));
+        do { before = q; q = FastText.collapseSpaces(FILLERS.matcher(q).replaceAll(" ")).trim(); } while (!q.equals(before));
         return q.replaceFirst("^[,.;:]+\\s*", "").replaceFirst("\\s*[,.;:]+$", "").trim();
     }
 
@@ -188,10 +193,8 @@ public final class ResearchConversation {
     }
 
     private static String normalize(String text) {
-        return Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT)
-                .replaceAll("[¿?¡!]", " ").replaceFirst("[.,;]+$", "")
-                .replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT)
+                .replaceAll("[¿?¡!]", " ").replaceFirst("[.,;]+$", "")).trim();
     }
 
     private static String limit(String text, int max) {

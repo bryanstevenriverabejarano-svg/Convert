@@ -8,6 +8,7 @@ import java.util.function.BooleanSupplier;
 import salve.core.ModelResult;
 import salve.core.WikipediaResearchClient;
 import static salve.core.research.PublicResearchCoordinator.*;
+import salve.core.text.FastText;
 
 /** Intent -> sequential page analysis -> comparison -> attributed answer. All work is bounded. */
 final class GuidedPublicResearch {
@@ -211,5 +212,5 @@ final class GuidedPublicResearch {
         if (Thread.currentThread().isInterrupted() || stopped != null && stopped.getAsBoolean()) throw new CancellationException();
     }
     private static String clip(String text, int max) { return text == null ? "" : text.substring(0, Math.max(0, Math.min(max, text.length()))); }
-    private static String whitespace(String text) { return text.replaceAll("\\s+", " ").trim(); }
+    private static String whitespace(String text) { return FastText.collapseSpaces(text).trim(); }
 }

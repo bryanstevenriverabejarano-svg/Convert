@@ -42,6 +42,7 @@ import salve.devices.PhoneActions;
 import salve.devices.WhatsAppDraft;
 import salve.services.SalveAccessibilityService;
 import salve.services.MobileWorkspaceService;
+import salve.core.text.FastText;
 
 /** Visible, user-operated access to Android actions and compatible nearby device services. */
 public final class DeviceControlActivity extends Activity {
@@ -404,8 +405,8 @@ public final class DeviceControlActivity extends Activity {
             // If the user says "mi madre", the address book may store "Mami".
             // Search common labels without allowing the LLM to guess a contact
             // or the app to send anything. Ambiguous matches still require a tap.
-            String family = java.text.Normalizer.normalize(name.toLowerCase(java.util.Locale.ROOT),
-                    java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").trim();
+            String family = FastText.stripMarks(java.text.Normalizer.normalize(name.toLowerCase(java.util.Locale.ROOT),
+                    java.text.Normalizer.Form.NFD)).trim();
             String[] alternatives = null;
             if (family.matches("(?:mi |la )?(?:madre|mama|mami)"))
                 alternatives = new String[] {"mami", "mama", "madre"};

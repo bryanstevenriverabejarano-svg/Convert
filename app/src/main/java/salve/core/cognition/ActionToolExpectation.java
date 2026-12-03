@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import salve.core.devicecontrol.SystemSetting;
 import salve.core.mind.SelfCode;
 import salve.core.reports.SelfReport;
+import salve.core.text.FastText;
 
 /**
  * A verified command must not silently become mere chat because a small LLM
@@ -156,8 +157,6 @@ public final class ActionToolExpectation {
     }
 
     private static String normalize(String input) {
-        return Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]+", " ")
-                .replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim();
     }
 }

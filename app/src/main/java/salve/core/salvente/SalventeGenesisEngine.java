@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import salve.core.text.FastText;
 
 /**
  * Propone la ficha de un Salvente a partir de un propósito escrito por Bryan.
@@ -304,12 +305,12 @@ public final class SalventeGenesisEngine {
 
     static String clean(String value, int max) {
         if (value == null) return "";
-        String v = value.replaceAll("\\p{Cntrl}+", " ").replaceAll("\\s+", " ").trim();
+        String v = FastText.collapseSpaces(value.replaceAll("\\p{Cntrl}+", " ")).trim();
         return v.length() > max ? v.substring(0, max).trim() : v;
     }
 
     private static String norm(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 
     private static long seed(String value) {

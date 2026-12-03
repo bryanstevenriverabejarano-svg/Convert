@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Explicit, bounded access to physical measurements; never an emotion inference. */
 public final class SensorCommand {
@@ -18,8 +19,8 @@ public final class SensorCommand {
 
     public static SensorCommand parse(String input) {
         if (input == null || input.length() > 200) return null;
-        String text = Normalizer.normalize(input.trim(), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        String text = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.trim(), Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT));
         // ASR may append declarative punctuation. Keep question marks intact so
         // asking about activation never authorizes a hardware session.
         text = text.replaceFirst("[.!]+$", "").trim();

@@ -2,6 +2,7 @@ package salve.core.web;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** Órdenes sobre la mini ventana donde Salve enseña lo que busca y lo que suena. */
 public final class LiveSearchCommand {
@@ -10,8 +11,7 @@ public final class LiveSearchCommand {
     private LiveSearchCommand() { }
 
     public static Action parse(String input) {
-        String t = input == null ? "" : Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]", " ").replaceAll("\\s+", " ").trim()
+        String t = input == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]", " ")).trim()
                 .replaceFirst("^salve ", "").replaceFirst(" por favor$", "");
         if (t.matches("(?:no (?:me )?(?:muestres|ensenes)|oculta(?:me)?|deja de (?:mostrar|ensenar)(?:me)?) (?:tus|las) busquedas"))
             return Action.HIDE;

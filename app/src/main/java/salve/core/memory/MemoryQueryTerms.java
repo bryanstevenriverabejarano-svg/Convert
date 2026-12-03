@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /** Extrae términos útiles para recuperación léxica sin salir del dispositivo. */
 public final class MemoryQueryTerms {
@@ -26,7 +27,7 @@ public final class MemoryQueryTerms {
         String lowercase = Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
         LinkedHashSet<String> unique = new LinkedHashSet<>();
         for (String token : lowercase.split("[^\\p{L}0-9]+")) {
-            String folded = Normalizer.normalize(token, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+            String folded = FastText.stripMarks(Normalizer.normalize(token, Normalizer.Form.NFD));
             if (token.length() < 3 || token.length() > 64 || STOP_WORDS.contains(folded)) continue;
             unique.add(token);
             if (unique.size() == maxTerms) break;

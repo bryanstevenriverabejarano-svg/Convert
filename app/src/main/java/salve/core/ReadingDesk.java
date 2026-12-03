@@ -9,6 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import salve.core.reading.DocumentReading;
 import salve.core.reading.StoryShelf;
+import salve.core.text.FastText;
 
 /**
  * Su mesa de lectura: lee un documento por partes, lo analiza y hace con él lo que pidió Bryan
@@ -54,6 +55,12 @@ final class ReadingDesk {
         try { reader.execute(() -> leerAhora(title, text, plan, mode, illustrate, opinion, save)); }
         catch (java.util.concurrent.RejectedExecutionException closed) { /* la app se cierra */ }
     }
+
+    /**
+     * Al cerrar la conversación: deja terminar la lectura en curso pero no acepta más y libera el
+     * hilo. Sin esto, cada pantalla recreada dejaba un hilo «salve-lectura» vivo para siempre.
+     */
+    void close() { reader.shutdown(); }
 
     /** «lo entenderé, lo ilustraré, te diré qué me parece y lo guardaré en mis cuentos.» */
     static String plannedWork(DocumentReading.Mode mode, boolean illustrate, boolean opinion, boolean save) {
@@ -221,8 +228,7 @@ final class ReadingDesk {
         try {
             File dir = new File(m.context.getFilesDir(), "library");
             if (!dir.isDirectory() && !dir.mkdirs()) return null;
-            String slug = java.text.Normalizer.normalize(title.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+            String slug = FastText.stripMarks(java.text.Normalizer.normalize(title.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
             if (slug.length() > 40) slug = slug.substring(0, 40);
             File f = new File(dir, (slug.isEmpty() ? "cuento" : slug) + "-" + System.currentTimeMillis() + ".txt");
             java.nio.file.Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
@@ -241,8 +247,8 @@ final class ReadingDesk {
 
     /** «El_dragon-final.pdf» → «El dragon final». */
     static String cleanTitle(String name) {
-        String t = name == null ? "" : name.replaceAll("(?i)\\.(pdf|txt|md)$", "").replaceAll("\\s*\\(\\d+\\)$", "")
-                .replaceAll("[_]+", " ").replaceAll("\\s+", " ").trim();
+        String t = name == null ? "" : FastText.collapseSpaces(name.replaceAll("(?i)\\.(pdf|txt|md)$", "").replaceAll("\\s*\\(\\d+\\)$", "")
+                .replaceAll("[_]+", " ")).trim();
         return t.isEmpty() ? "el documento" : t;
     }
 }

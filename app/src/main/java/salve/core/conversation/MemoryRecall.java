@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import salve.core.memory.MemoryQueryTerms;
+import salve.core.text.FastText;
 
 /**
  * Cuando Bryan le pregunta por un recuerdo («¿recuerdas que hablamos de este concepto?», «¿qué me
@@ -46,7 +47,7 @@ public final class MemoryRecall {
 
     /** «Pues búscalo» justo después de preguntarle por un recuerdo. */
     public static boolean searchesAgain(String input, List<ChatMessage> history) {
-        if (!SEARCH_AGAIN.matcher(normalize(input).replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim()).matches()) return false;
+        if (!SEARCH_AGAIN.matcher(FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.,;:]+", " ")).trim()).matches()) return false;
         ChatMessage last = lastUser(earlier(history, input), 0);
         return last != null && asks(last.getContent());
     }
@@ -141,7 +142,6 @@ public final class MemoryRecall {
     }
 
     static String normalize(String s) {
-        return Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
     }
 }

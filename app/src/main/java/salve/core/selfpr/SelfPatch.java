@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Salve escribe su propio parche: elige el trozo de código relacionado con un fallo de su examen,
@@ -299,12 +300,12 @@ public final class SelfPatch {
     }
 
     static String normalize(String s) {
-        String n = Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        return n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9ñ ?]+", " ").replaceAll("\\s+", " ").trim();
+        String n = FastText.stripMarks(Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFD));
+        return FastText.collapseSpaces(n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9ñ ?]+", " ")).trim();
     }
 
     static String clip(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+        String t = s == null ? "" : FastText.collapseSpaces(s).trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";
     }
 

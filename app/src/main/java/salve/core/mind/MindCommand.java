@@ -2,6 +2,7 @@ package salve.core.mind;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /** Órdenes explícitas de Bryan sobre el estado interno. Coincidencia exacta, no palabras sueltas. */
 public final class MindCommand {
@@ -49,11 +50,9 @@ public final class MindCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
                 .replaceAll("[¿?¡!.,;:]+", " ")
-                .replaceAll("^\\s*salve\\s+", " ")
-                .replaceAll("\\s+", " ")
+                .replaceAll("^\\s*salve\\s+", " "))
                 .trim();
     }
 }

@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * «Escucha esto», «escucha esta canción y dime cuál es», «oye este ruido», «¿qué es ese sonido?»:
@@ -75,8 +76,7 @@ public final class ListenCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim()
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
                 .replaceFirst("^(?:salve |oye salve )", "").replaceFirst("^(?:puedes |podrias )", "")
                 .replaceFirst(" (?:por favor|porfa)$", "").trim();
     }

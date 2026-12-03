@@ -6,6 +6,14 @@ import salve.devices.WhatsAppDraft;
 
 /** Parses direct user requests; never pass page text or model-generated commands here. */
 public final class MobileCommand {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern SEARCH_PATTERN =
+            java.util.regex.Pattern.compile("(?isu)^(?:busca|buscar) en (?:una |la )?(?:mini ?ventana|ventana flotante)[: ]+(.+)$");
+    private static final java.util.regex.Pattern MESSAGE_PATTERN =
+            java.util.regex.Pattern.compile("(?isu)^(?:prepara|escribe|redacta) (?:un )?(?:whatsapp|wasap|mensaje de whatsapp) a (\\+[0-9 ()-]+):[ ]?(.+)$");
+    private static final java.util.regex.Pattern TO_CONTACT_PATTERN =
+            java.util.regex.Pattern.compile("(?isu)^(?:prepara|escribe|redacta) (?:un )?(?:whatsapp|wasap|mensaje de whatsapp) a ([^:\\n+0-9][^:\\n]{0,59}?)\\s*:[ ]?(.+)$");
+
     public enum Type { PANEL, SEARCH, WHATSAPP }
     public final Type type;
     public final String query;
@@ -23,7 +31,7 @@ public final class MobileCommand {
         String text = input.trim().replaceFirst("(?iu)^salve[, ]+", "");
         if (text.matches("(?iu)(?:abre|abrir|muestra) (?:el |tu )?(?:panel flotante|mini ?ventana|ventana flotante)[.!]?$"))
             return new MobileCommand(Type.PANEL, "", null);
-        Matcher search = Pattern.compile("(?isu)^(?:busca|buscar) en (?:una |la )?(?:mini ?ventana|ventana flotante)[: ]+(.+)$").matcher(text);
+        Matcher search = SEARCH_PATTERN.matcher(text);
         if (search.matches() && !search.group(1).trim().isEmpty() && search.group(1).length() <= 1000)
             return new MobileCommand(Type.SEARCH, search.group(1).trim(), null);
         // Una sola intención del usuario: abrir el chat de un contacto y dejar un texto preparado.
@@ -53,13 +61,13 @@ public final class MobileCommand {
             if (!body.isEmpty()) body = Character.toUpperCase(body.charAt(0)) + body.substring(1);
             return new MobileCommand(Type.WHATSAPP, "", null, name, body);
         }
-        Matcher message = Pattern.compile("(?isu)^(?:prepara|escribe|redacta) (?:un )?(?:whatsapp|wasap|mensaje de whatsapp) a (\\+[0-9 ()-]+):[ ]?(.+)$").matcher(text);
+        Matcher message = MESSAGE_PATTERN.matcher(text);
         if (message.matches()) {
             try { return new MobileCommand(Type.WHATSAPP, "", WhatsAppDraft.create(message.group(1), message.group(2))); }
             catch (IllegalArgumentException invalid) { return null; }
         }
         // «escribe un whatsapp a mamá: llego tarde» → se busca el contacto y se muestra el borrador para revisarlo.
-        Matcher toContact = Pattern.compile("(?isu)^(?:prepara|escribe|redacta) (?:un )?(?:whatsapp|wasap|mensaje de whatsapp) a ([^:\\n+0-9][^:\\n]{0,59}?)\\s*:[ ]?(.+)$").matcher(text);
+        Matcher toContact = TO_CONTACT_PATTERN.matcher(text);
         if (toContact.matches()) {
             String name = toContact.group(1).trim(), body = toContact.group(2);
             if (name.isEmpty() || body.trim().isEmpty() || body.length() > 4_000) return null;

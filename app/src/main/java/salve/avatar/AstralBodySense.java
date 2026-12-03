@@ -3,6 +3,7 @@ package salve.avatar;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Propiocepción de Salve: convierte el estado de su cuerpo astral en una descripción breve para su
@@ -108,7 +109,7 @@ public final class AstralBodySense {
 
     private static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ")).trim();
     }
 }

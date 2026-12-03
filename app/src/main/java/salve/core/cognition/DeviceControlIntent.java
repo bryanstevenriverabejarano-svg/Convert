@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Mandos físicos del teléfono que Salve puede accionar: linterna, volumen y vibración.
@@ -57,9 +58,7 @@ public final class DeviceControlIntent {
 
     static Command parseExact(String input) {
         if (input == null) return null;
-        String s = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replace("%", " por ciento").replaceAll("[^a-z0-9 ]+", " ")
-                .replaceAll("\\s+", " ").trim();
+        String s = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento").replaceAll("[^a-z0-9 ]+", " ")).trim();
         if (s.isEmpty() || s.length() > 200 || NEGATED.matcher(s).find()) return null;
         if (TORCH_OFF.matcher(s).find()) return new Command(Action.TORCH_OFF, 0);
         if (TORCH_ON.matcher(s).find()) return new Command(Action.TORCH_ON, 0);

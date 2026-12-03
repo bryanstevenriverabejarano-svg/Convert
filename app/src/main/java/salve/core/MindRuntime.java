@@ -29,6 +29,7 @@ import salve.core.mind.SelfModelJournal;
 import salve.data.db.MemoriaDatabase;
 import salve.data.db.RecuerdoDao;
 import salve.data.db.RecuerdoEntity;
+import salve.core.text.FastText;
 
 /**
  * Punto único de la mente persistente de Salve en Android.
@@ -38,6 +39,10 @@ import salve.data.db.RecuerdoEntity;
  * personales y nunca salen hacia un proveedor en la nube.</p>
  */
 public final class MindRuntime {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern MEMORY_SOURCE_PATTERN =
+            java.util.regex.Pattern.compile("^recuerdos?:(\\d+)$");
+
     private static final String TAG = "Salve/Mind";
     private static volatile MindRuntime instance;
 
@@ -338,7 +343,7 @@ public final class MindRuntime {
         List<Integer> wanted = new ArrayList<>();
         for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
             if (b.sources != null) for (String src : b.sources) {
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^recuerdos?:(\\d+)$").matcher(src == null ? "" : src.trim());
+                java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(src == null ? "" : src.trim());
                 if (m.matches()) { int id = Integer.parseInt(m.group(1)); if (have.add(id)) wanted.add(id); }
             }
         if (!wanted.isEmpty()) rows.addAll(memories.porIds(wanted));
@@ -384,8 +389,8 @@ public final class MindRuntime {
             java.util.Map<String, Long> newest = new java.util.HashMap<>();
             for (salve.core.visual.VisualMemoryRecord v : store.list()) {
                 if (v == null || v.personName == null || v.personName.trim().isEmpty()) continue;
-                String first = java.text.Normalizer.normalize(v.personName.trim().split("\\s+")[0].toLowerCase(java.util.Locale.ROOT),
-                        java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+                String first = FastText.stripMarks(java.text.Normalizer.normalize(v.personName.trim().split("\\s+")[0].toLowerCase(java.util.Locale.ROOT),
+                        java.text.Normalizer.Form.NFD));
                 if (newest.containsKey(first) && newest.get(first) >= v.createdAt) continue;
                 String thumb = thumbnail(store.imageFile(v.id), 160);
                 if (thumb != null) { byPerson.put(first, thumb); newest.put(first, v.createdAt); }

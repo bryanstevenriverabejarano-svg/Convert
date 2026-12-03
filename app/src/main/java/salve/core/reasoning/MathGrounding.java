@@ -6,6 +6,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Las cuentas de la conversación se hacen con {@link ExactCalculator}, no con el modelo:
@@ -33,7 +34,7 @@ public final class MathGrounding {
     /** La cuenta que pide Bryan en este mensaje, ya calculada; null si no pide ninguna. */
     public static ExactCalculator.Result requested(String input) {
         if (input == null || input.length() > 200 || input.indexOf('\n') >= 0) return null;
-        String t = Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+        String t = FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
                 .replaceFirst("^[¿¡\\s]+", "").replaceFirst("[?!.\\s]+$", "").trim();
         Matcher cue = CUE.matcher(t);
         String expr = cue.matches() ? cue.group(1) : BARE.matcher(t).matches() ? t : null;

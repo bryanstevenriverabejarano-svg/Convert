@@ -4,6 +4,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Only explicit commands change the device or avatar; discussion about them remains conversation. */
 public final class AssistantControlCommand {
@@ -17,8 +18,7 @@ public final class AssistantControlCommand {
     public static AssistantControlCommand parse(String input) {
         if (input == null) return null;
         String original = input.trim().replaceFirst("(?iu)^salve[, ]+", "");
-        String normalized = Normalizer.normalize(original, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).replaceAll("[.!¡¿?]+$", "").trim();
+        String normalized = FastText.stripMarks(Normalizer.normalize(original, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT).replaceAll("[.!¡¿?]+$", "").trim();
         Type type;
         switch (normalized) {
             case "abre finanzas": case "abrir finanzas": case "finanzas de mi negocio": type = Type.FINANCES; break;

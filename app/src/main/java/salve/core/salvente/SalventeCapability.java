@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
+import salve.core.text.FastText;
 
 /**
  * Capacidades que puede tener un Salvente. Es una lista cerrada a propósito: un Salvente no
@@ -35,8 +36,7 @@ public enum SalventeCapability {
 
     public static SalventeCapability fromKey(String raw) {
         if (raw == null) return null;
-        String key = Normalizer.normalize(raw.trim().toUpperCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^A-Z]+", "_").replaceAll("^_|_$", "");
+        String key = FastText.stripMarks(Normalizer.normalize(raw.trim().toUpperCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^A-Z]+", "_").replaceAll("^_|_$", "");
         for (SalventeCapability capability : values()) if (capability.name().equals(key)) return capability;
         return null;
     }

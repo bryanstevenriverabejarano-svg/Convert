@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * Busca imágenes de referencia en Wikimedia Commons (libres, sin clave) para que Salve pueda
@@ -284,7 +285,7 @@ public final class ImageReferenceSearch {
 
     /** Principio de una respuesta vacía: dice si fue un error, un límite o de verdad nada. */
     static String snippet(String body) {
-        String t = body == null ? "" : body.replaceAll("\\s+", " ").trim();
+        String t = body == null ? "" : FastText.collapseSpaces(body).trim();
         if (t.isEmpty()) return " (respuesta vacía)";
         if (t.startsWith("{\"batchcomplete\"") && t.length() < 40) return "";
         return " (" + (t.length() > 90 ? t.substring(0, 90) + "…" : t) + ")";
@@ -502,8 +503,8 @@ public final class ImageReferenceSearch {
 
     static String withoutRequestWords(String term) {
         if (term == null) return "";
-        String t = REQUEST_WORDS.matcher(term).replaceAll(" ")
-                .replaceAll("(?i)^\\s*(a|an|the|of|de|del)\\s+", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(REQUEST_WORDS.matcher(term).replaceAll(" ")
+                .replaceAll("(?i)^\\s*(a|an|the|of|de|del)\\s+", " ")).trim();
         return t.isEmpty() ? term.trim() : t; // si no queda nada, mejor la palabra original que nada
     }
 

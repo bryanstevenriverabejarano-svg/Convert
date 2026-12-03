@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.function.LongSupplier;
 
 import salve.core.identity.FunctionalIdentityPolicy;
+import salve.core.text.FastText;
 
 /**
  * Guarda y modifica el {@link SelfModel} con reglas fijas.
@@ -645,8 +646,7 @@ public final class SelfModelJournal {
     }
 
     static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^\\p{L}0-9 ]+", " ").replaceAll("\\s+", " ").trim();
+        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}0-9 ]+", " ")).trim();
     }
 
     private static String age(long millis) {

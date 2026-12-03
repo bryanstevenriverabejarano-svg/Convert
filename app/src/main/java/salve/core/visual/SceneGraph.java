@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import salve.core.text.FastText;
 
 /**
  * Visión que abstrae: de una foto saca los objetos, dónde está cada uno y cómo se relacionan.
@@ -226,8 +227,7 @@ public final class SceneGraph {
     /** «¿Qué objetos hay?», «analiza la escena», «¿dónde está cada cosa?», «mira la foto con calma»… */
     public static boolean isCommand(String input) {
         if (isDrawRequest(input)) return false; // «dibuja la escena de la foto» es dibujar, no describir
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim().replaceFirst("^salve ", "");
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim().replaceFirst("^salve ", "");
         return t.matches(".*\\b(que objetos hay|que cosas hay|analiza la escena|analiza los objetos|donde esta cada cosa|"
                 + "como esta colocad[oa]|mira la foto con calma|que hay en la foto y donde|separa los objetos|"
                 + "abstrae la (foto|imagen|escena)|grafo de la escena|escena de la foto)\\b.*");
@@ -242,15 +242,13 @@ public final class SceneGraph {
      * dibujo con plano (cada cosa en su sitio), no calcar la foto.
      */
     public static boolean isDrawRequest(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:]+", " ").replaceAll("\\s+", " ").trim();
+        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
         return t.length() < 140 && DRAW_SCENE.matcher(t).find();
     }
 
     /** Palabras de la petición que pueden nombrar el sitio o las cosas («escritorio», «salón»), sin las de pedir. */
     public static List<String> requestWords(String input) {
-        String t = Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9ñ ]+", " ");
+        String t = FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]+", " ");
         List<String> out = new ArrayList<>();
         for (String w : t.split("\\s+"))
             if (w.length() >= 4 && !w.matches("dibuja\\w*|pinta\\w*|recrea\\w*|escena|memoria|foto|imagen|esta|como|cada|cosa|"
@@ -260,8 +258,8 @@ public final class SceneGraph {
 
     /** Cuánto encaja esta escena (y la descripción de su foto) con esas palabras. */
     public int matches(List<String> words, String photoAnalysis) {
-        String hay = Normalizer.normalize((String.join(" ", names()) + " " + (photoAnalysis == null ? "" : photoAnalysis)).toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String hay = FastText.stripMarks(Normalizer.normalize((String.join(" ", names()) + " " + (photoAnalysis == null ? "" : photoAnalysis)).toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD));
         int n = 0;
         for (String w : words) if (hay.contains(w)) n++;
         return n;
@@ -367,7 +365,7 @@ public final class SceneGraph {
 
     static String cleanName(String raw) {
         String t = raw == null ? "" : Normalizer.normalize(raw.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
-        t = t.replaceAll("[^\\p{L}\\p{N} ]+", " ").replaceAll("\\s+", " ").trim()
+        t = FastText.collapseSpaces(t.replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim()
                 .replaceFirst("^(un|una|unos|unas|el|la|los|las) ", "");
         return t.length() > 30 ? t.substring(0, 30).trim() : t;
     }

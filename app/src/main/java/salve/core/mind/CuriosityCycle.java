@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * Curiosidad propia: cuando Salve está sola, elige una de sus preguntas abiertas, la investiga
@@ -19,6 +20,10 @@ import java.util.Set;
  * salen a internet.</p>
  */
 public final class CuriosityCycle {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern HOST_PATTERN =
+            java.util.regex.Pattern.compile("^https?://([^/?#]+)");
+
     /** Tiempo mínimo entre dos investigaciones por su cuenta. */
     public static final long MIN_INTERVAL_MS = 3L * 60 * 60 * 1000;
     static final int MAX_SUMMARY = 220;
@@ -52,7 +57,7 @@ public final class CuriosityCycle {
      * es el siguiente paso lógico…» y el buscador devolvió un foro chino de AutoCAD.
      */
     public static String query(String question) {
-        String q = question == null ? "" : question.replaceAll("[¿?¡!«»\"(),.;:]", " ").replaceAll("\\s+", " ").trim();
+        String q = question == null ? "" : FastText.collapseSpaces(question.replaceAll("[¿?¡!«»\"(),.;:]", " ")).trim();
         StringBuilder out = new StringBuilder();
         int n = 0;
         for (String w : q.split(" ")) {
@@ -111,7 +116,7 @@ public final class CuriosityCycle {
             if (text == null) continue;
             if (!readable(text) || !relevant(text, keys)) continue;
             StringBuilder out = new StringBuilder();
-            for (String sentence : text.replaceAll("\\s+", " ").split("(?<=[.!?])\\s+")) {
+            for (String sentence : FastText.collapseSpaces(text).split("(?<=[.!?])\\s+")) {
                 String s = sentence.trim();
                 if (s.length() < 40 || s.length() > 300 || s.contains("cookies") || s.contains("©")) continue;
                 // A page may share two words without addressing the question.
@@ -184,7 +189,7 @@ public final class CuriosityCycle {
 
     public static String hostOf(String url) {
         if (url == null) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https?://([^/?#]+)").matcher(url);
+        java.util.regex.Matcher m = HOST_PATTERN.matcher(url);
         return m.find() ? m.group(1).replaceFirst("^www\\.", "") : null;
     }
 
@@ -249,7 +254,6 @@ public final class CuriosityCycle {
     }
 
     private static String normalize(String value) {
-        return Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^\\p{L}\\p{N} ]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim();
     }
 }

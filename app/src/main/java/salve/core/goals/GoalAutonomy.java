@@ -23,9 +23,14 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.identity.FunctionalIdentityPolicy;
+import salve.core.text.FastText;
 
 /** Bounded proposal preparation. This component cannot execute tools or alter its own identity. */
 public final class GoalAutonomy {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern SOURCE_FIELD_PATTERN =
+            java.util.regex.Pattern.compile("\\\"fuente\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+
     public interface Store {
         /** null means absent; empty or malformed data must not be treated as a fresh installation. */
         String read() throws Exception;
@@ -371,7 +376,7 @@ public final class GoalAutonomy {
     private static Set<String> memorySourceIds(String evidence) {
         Set<String> result = new HashSet<>();
         if (evidence == null || evidence.isEmpty()) return result;
-        Matcher matcher = Pattern.compile("\\\"fuente\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").matcher(evidence);
+        Matcher matcher = SOURCE_FIELD_PATTERN.matcher(evidence);
         while (matcher.find()) {
             String id = matcher.group(1);
             if (MEMORY_SOURCE.matcher(id).matches()) result.add(id);
@@ -428,8 +433,8 @@ public final class GoalAutonomy {
     }
     private static String normalize(String value) {
         if (value == null || value.length() > 2000) return "";
-        return Normalizer.normalize(value.trim(), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.trim(), Normalizer.Form.NFD))
+                .toLowerCase(Locale.ROOT));
     }
     /** Reserve malformed private command families too, before normal command length validation. */
     private static boolean reservedPrefix(String input) {

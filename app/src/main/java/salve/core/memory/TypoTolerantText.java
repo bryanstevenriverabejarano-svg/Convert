@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import salve.core.text.FastText;
 
 /**
  * Corrige erratas de teclado («rwcuperdo», «ñrimee recuerdi») solo para decidir la ruta de una
@@ -26,8 +27,8 @@ public final class TypoTolerantText {
         if (value == null) return "";
         // La ñ es una tecla propia: se conserva para medir erratas de teclado.
         String text = Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFC).replace('ñ', '\u0001');
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replace('\u0001', 'ñ').replaceAll("[¿?¡!.,;:()\"«»]", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text, Normalizer.Form.NFD))
+                .replace('\u0001', 'ñ').replaceAll("[¿?¡!.,;:()\"«»]", " ")).trim();
     }
 
     /** Texto normalizado con cada palabra sustituida por la del vocabulario si es una errata clara. */

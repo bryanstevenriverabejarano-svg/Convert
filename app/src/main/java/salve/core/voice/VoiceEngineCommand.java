@@ -3,6 +3,7 @@ package salve.core.voice;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * «Usa tu voz nueva», «pon una voz más femenina» → la voz neuronal de Salve; «usa la voz de
@@ -33,10 +34,9 @@ public final class VoiceEngineCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim()
+        return FastText.collapseSpaces(FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
                 .replaceFirst("^(?:salve |oye salve )", "").replaceFirst("^(?:puedes |podrias )", "")
-                .replaceAll("\\b(?:tu|una|la|el|mi|esa|esta)\\b ?", "").replaceAll("\\s+", " ")
+                .replaceAll("\\b(?:tu|una|la|el|mi|esa|esta)\\b ?", ""))
                 .replaceFirst(" (?:por favor|porfa)$", "").trim();
     }
 }

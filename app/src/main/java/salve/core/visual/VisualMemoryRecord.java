@@ -5,6 +5,7 @@ import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+import salve.core.text.FastText;
 
 /** A photo and its provenance. Only the user's explicit form can set identity fields. */
 public final class VisualMemoryRecord {
@@ -66,7 +67,7 @@ public final class VisualMemoryRecord {
      * Es una declaración del usuario, no un reconocimiento facial.
      */
     public boolean showsInterlocutor() {
-        String relation = normalize(relationship).replaceAll("[^\\p{L} ]+", " ").replaceAll("\\s+", " ").trim();
+        String relation = FastText.collapseSpaces(normalize(relationship).replaceAll("[^\\p{L} ]+", " ")).trim();
         return relation.matches("(?:soy )?yo(?: mism[oa])?(?: (?:tu |el |su )?creador)?") || relation.contains("tu creador");
     }
 
@@ -95,8 +96,7 @@ public final class VisualMemoryRecord {
     public static String personKey(String name) { return "persona_confirmada:" + normalize(name); }
 
     public static String normalize(String text) {
-        return Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT).trim());
     }
 
     private static String bounded(String value, int max) {

@@ -3,6 +3,7 @@ package salve.core.identity;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
+import salve.core.text.FastText;
 
 /**
  * Con quién cree Salve que está hablando en esta sesión y con qué certeza.
@@ -158,7 +159,6 @@ public final class SessionIdentity {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[^\\p{L} ]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^\\p{L} ]+", " ")).trim();
     }
 }

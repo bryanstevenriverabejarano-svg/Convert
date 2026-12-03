@@ -6,6 +6,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * «Pon música de Queen», «ponme Bohemian Rhapsody en YouTube», «busca tutoriales de Java en
@@ -13,6 +14,10 @@ import java.util.regex.Pattern;
  * con «pon una alarma» o «pon mi huella».
  */
 public final class MediaRequest {
+    // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
+    private static final java.util.regex.Pattern YOUTUBE_ID_PATTERN =
+            java.util.regex.Pattern.compile("[?&]v=([A-Za-z0-9_-]{11})");
+
     public final String query;
     /** true: reproducir el primer resultado; false: mostrar los resultados. */
     public final boolean autoplay;
@@ -67,7 +72,7 @@ public final class MediaRequest {
     /** Identificador de vídeo de un enlace /watch?v=… de YouTube, o null. */
     public static String videoId(String href) {
         if (href == null) return null;
-        Matcher m = Pattern.compile("[?&]v=([A-Za-z0-9_-]{11})").matcher(href);
+        Matcher m = YOUTUBE_ID_PATTERN.matcher(href);
         return m.find() ? m.group(1) : null;
     }
 
@@ -76,8 +81,7 @@ public final class MediaRequest {
     }
 
     private static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").replaceAll("[¿?¡!.,;:\"«»]", " ").replaceAll("\\s+", " ").trim()
+        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:\"«»]", " ")).trim()
                 .replaceFirst("^salve ", "").replaceFirst("^(?:puedes|podrias) ", "");
     }
 }

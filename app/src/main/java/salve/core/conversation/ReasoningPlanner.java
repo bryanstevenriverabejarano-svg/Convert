@@ -4,6 +4,7 @@ import salve.core.memory.ConversationMemoryGrounding;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /** Decide qué recursos necesita el turno sin invocar otro modelo. */
 public final class ReasoningPlanner {
@@ -66,9 +67,7 @@ public final class ReasoningPlanner {
 
     private static String normalize(String input) {
         if (input == null) return "";
-        return Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("\\s+", " ")
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)))
                 .trim();
     }
 }

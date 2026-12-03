@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import salve.core.text.FastText;
 
 /**
  * Cómo piensa un Salvente en cada turno, sin Android: construye su prompt con SU identidad y SUS
@@ -120,8 +121,8 @@ public final class SalventeMind {
     }
 
     private static String norm(String value) {
-        return Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .replaceAll("[^\\p{L}\\p{N} ]+", " ").replaceAll("\\s+", " ").trim();
+        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
+                .replaceAll("[^\\p{L}\\p{N} ]+", " ")).trim();
     }
 
     private static String cut(String value, int max) {

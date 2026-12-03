@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import salve.core.text.FastText;
 
 /**
  * Repertorio de motivos que Salve sabe trazar (assets/sketch/library.json, generado por
@@ -52,7 +53,7 @@ public final class SketchLibrary {
             this.name = clip(name, 40); this.description = clip(description, 140); this.from = from; this.to = to;
         }
         private static String clip(String s, int max) {
-            String t = s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").replaceAll("\\s+", " ").trim();
+            String t = s == null ? "" : FastText.collapseSpaces(s.replaceAll("[\\p{Cntrl}]+", " ")).trim();
             return t.length() <= max ? t : t.substring(0, max - 1).trim() + "…";
         }
     }
@@ -191,7 +192,7 @@ public final class SketchLibrary {
 
     public static String normalize(String value) {
         if (value == null) return "";
-        String n = Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        return n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9ñ ]+", " ").replaceAll("\\s+", " ").trim();
+        String n = FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD));
+        return FastText.collapseSpaces(n.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9ñ ]+", " ")).trim();
     }
 }
