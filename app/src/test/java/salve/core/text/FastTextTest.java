@@ -31,4 +31,17 @@ public class FastTextTest {
         assertThrows(NullPointerException.class, () -> FastText.collapseSpaces(null));
         assertThrows(NullPointerException.class, () -> FastText.stripMarks(null));
     }
+
+    @Test public void foldMatchesTheFormsItReplaced() {
+        java.util.regex.Pattern drop = java.util.regex.Pattern.compile("[^a-z0-9]+");
+        for (String s : SAMPLES) {
+            String folded = Normalizer.normalize(s.toLowerCase(java.util.Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+            assertEquals(s, folded, FastText.fold(s));
+            assertEquals(s, folded.replaceAll("\\s+", " ").trim(), FastText.foldWords(s));
+            assertEquals(s, drop.matcher(folded).replaceAll(" ").replaceAll("\\s+", " ").trim(), FastText.foldWords(s, drop));
+        }
+        assertEquals("", FastText.fold(null));
+        assertEquals("", FastText.foldWords(null));
+        assertEquals("", FastText.foldWords(null, drop));
+    }
 }

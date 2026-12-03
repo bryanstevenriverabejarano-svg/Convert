@@ -144,7 +144,7 @@ public final class LessonBook {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_1);
     }
 
     private static String bounded(String s, int max) {

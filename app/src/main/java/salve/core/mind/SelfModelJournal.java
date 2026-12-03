@@ -650,7 +650,7 @@ public final class SelfModelJournal {
     }
 
     static String normalize(String value) {
-        return value == null ? "" : FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_2);
     }
 
     private static String age(long millis) {

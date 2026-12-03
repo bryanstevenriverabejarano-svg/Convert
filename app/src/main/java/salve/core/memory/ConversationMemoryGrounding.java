@@ -414,7 +414,7 @@ public final class ConversationMemoryGrounding {
         return MemorySearchQuery.parse(input).terms();
     }
     private static String normalize(String value) {
-        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
+        return FastText.foldWords(value);
     }
     /** Fecha legible en hora de Madrid («14/10/2026 23:17»); el ISO exacto se conserva para distinguir registros. */
     private static final java.time.format.DateTimeFormatter READABLE =

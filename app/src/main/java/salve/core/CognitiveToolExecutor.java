@@ -145,7 +145,7 @@ final class CognitiveToolExecutor {
             }
             case "runtime.status": {
                 ModelResult last = m.lastConversationResult;
-                return new CognitiveTurn.Receipt(m.cognitiveState() + "\n" + m.getModelStatusDescription()
+                return new CognitiveTurn.Receipt(m.mesaMente.cognitiveState() + "\n" + m.getModelStatusDescription()
                         + (last == null ? "" : "\nÚltima inferencia: " + last.getStatus()
                         + "; latencia_ms=" + last.getLatencyMillis()));
             }
@@ -362,7 +362,7 @@ final class CognitiveToolExecutor {
                 salve.core.cognition.SelfCommandIntent.Command command =
                         salve.core.cognition.SelfCommandIntent.verified(input, CognitiveReply.string(args, "id"));
                 String words = salve.core.cognition.SelfCommandIntent.wordsFor(input, command);
-                String reply = m.runSelfCommand(command, words);
+                String reply = m.mesaMente.runSelfCommand(command, words);
                 salve.core.trace.ExecutionTrace.note("FUNCIÓN PROPIA ELEGIDA POR EL MODELO",
                         command.name() + (command.readOnly ? " (lectura: el modelo lo explica)" : " (acción: entrega)")
                                 + (words.equals(input) ? "" : "; entendida por significado como «" + words + "»"));
@@ -429,7 +429,7 @@ final class CognitiveToolExecutor {
                 switch (action) {
                     case "estado_memoria": m.hablar(m.mind().memoryHealth()); break;
                     case "examen": m.hablar(m.examen.run()); break;
-                    case "mapa_mente": m.hablar(m.abrirMapaMente()); break;
+                    case "mapa_mente": m.hablar(m.mesaMente.abrirMapaMente()); break;
                     default: m.hablar(m.examen.proposals());
                 }
                 return CognitiveTurn.Receipt.handoff();

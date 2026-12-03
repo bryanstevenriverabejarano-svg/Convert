@@ -145,6 +145,6 @@ public final class MemoryRecall {
     }
 
     static String normalize(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
+        return FastText.foldWords(s);
     }
 }

@@ -313,7 +313,7 @@ public final class SalventeGenesisEngine {
     }
 
     private static String norm(String value) {
-        return FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
+        return FastText.fold(value);
     }
 
     private static long seed(String value) {

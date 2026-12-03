@@ -1,5 +1,7 @@
 package salve.core.text;
 
+import java.text.Normalizer;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -25,5 +27,26 @@ public final class FastText {
     /** Igual que {@code s.replaceAll("\\p{M}+", "")} (y que {@code "\\p{M}"}): quita tildes tras NFD. */
     public static String stripMarks(String s) {
         return MARKS.matcher(s).replaceAll("");
+    }
+
+    /*
+     * Las tres formas de «normalizar» que más se repetían (más de 60 copias en distintas clases).
+     * Cada clase conserva su propio método normalize() —con su nombre y su juego de caracteres—,
+     * pero ahora delega aquí. null da "" en las tres.
+     */
+
+    /** Minúsculas y sin tildes: {@code stripMarks(NFD(s.toLowerCase(ROOT)))}. */
+    public static String fold(String s) {
+        return s == null ? "" : stripMarks(Normalizer.normalize(s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
+    }
+
+    /** {@link #fold} con los espacios juntados y recortados. */
+    public static String foldWords(String s) {
+        return collapseSpaces(fold(s)).trim();
+    }
+
+    /** {@link #fold}, cambia por un espacio lo que case con {@code drop}, junta espacios y recorta. */
+    public static String foldWords(String s, Pattern drop) {
+        return collapseSpaces(drop.matcher(fold(s)).replaceAll(" ")).trim();
     }
 }

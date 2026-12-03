@@ -160,6 +160,6 @@ public final class ImageSchemas {
     }
 
     static String normalize(String s) {
-        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(s, REGEX_1);
     }
 }

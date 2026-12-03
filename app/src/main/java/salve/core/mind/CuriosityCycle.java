@@ -263,6 +263,6 @@ public final class CuriosityCycle {
     }
 
     private static String normalize(String value) {
-        return FastText.collapseSpaces(REGEX_7.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_7);
     }
 }

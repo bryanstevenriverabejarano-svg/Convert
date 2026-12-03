@@ -82,6 +82,7 @@ import salve.presentation.viewmodel.ModelDownloadViewModel;
 import salve.core.text.FastText;
 
 public class MainActivity extends AppCompatActivity {
+    private final SettingsDialogs ajustesWeb = new SettingsDialogs(this);
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
@@ -262,113 +263,15 @@ public class MainActivity extends AppCompatActivity {
         return roots;
     }
 
-    private static long folderSize(File f) {
-        if (f == null || !f.exists()) return 0L;
-        if (f.isFile()) return f.length();
-        long total = 0L;
-        File[] list = f.listFiles();
-        if (list != null) for (File c : list) total += folderSize(c);
-        return total;
-    }
 
-    /** Devuelve true si en 'dir' existe al menos 1 .gguf (en la carpeta o subcarpetas). */
-    private static boolean containsGguf(File dir) {
-        if (dir == null || !dir.exists()) return false;
-        File[] list = dir.listFiles();
-        if (list == null) return false;
-        for (File f : list) {
-            if (f.isDirectory()) {
-                if (containsGguf(f)) return true;
-            } else if (f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf")) {
-                return true;
-            }
-        }
-        return false;
-    }
 
-    /** Formato GB amigable */
-    private static String humanGB(long bytes) {
-        double gb = bytes / 1024.0 / 1024.0 / 1024.0;
-        return String.format(Locale.US, "%.2f GB", gb);
-    }
-
-    /** Requiere mlc-chat-config.json para considerarlo modelo válido. */
-    private static boolean hasMlcConfig(File dir) {
-        if (dir == null || !dir.isDirectory()) return false;
-        File cfg = new File(dir, "mlc-chat-config.json");
-        return cfg.exists();
-    }
 
     // ================== ⬇️ Helpers de modelos (gguf o carpetas MLC) ⬇️ ==================
 
-    /** Devuelve true si esta carpeta parece ser un modelo MLC (Phi, Qwen, etc.). */
-    private static boolean looksLikeModelDir(File dir) {
-        if (dir == null || !dir.isDirectory()) return false;
-        String name = dir.getName().toLowerCase(Locale.ROOT);
 
-        // Nuestros modelos vienen como "...-MLC"
-        if (name.endsWith("-mlc") && hasMlcConfig(dir)) return true;
-
-        // Heurística extra por si cambia el nombre: carpeta NO vacía con algún bin/json/gguf dentro.
-        File[] children = dir.listFiles();
-        if (children == null || children.length == 0) return false;
-        for (File c : children) {
-            if (!c.isFile()) continue;
-            String n = c.getName().toLowerCase(Locale.ROOT);
-            if ((n.endsWith(".gguf") || n.endsWith(".bin") || n.endsWith(".json") || n.endsWith(".model"))
-                    && hasMlcConfig(dir)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Tamaño de un modelo (si es carpeta, suma recursivo; si es archivo, length). */
-    private static long modelSize(File f) {
-        if (f == null || !f.exists()) return 0L;
-        if (f.isFile()) return f.length();
-        return folderSize(f);
-    }
 
     // ================== ⬇️ Escaneo recursivo de modelos (todas las raíces) ⬇️ ==================
 
-    /**
-     * Recorre recursivamente 'dir' y añade todos los modelos encontrados:
-     * - Carpetas que parezcan modelos MLC (looksLikeModelDir)
-     * - Archivos .gguf, .litertlm, .task
-     * USA UN LÍMITE DE PROFUNDIDAD PARA EVITAR CRASHES
-     */
-    private static void scanGguf(File dir, List<File> out, int depth) {
-        if (dir == null || !dir.exists() || depth > 8) return;
-
-        if (dir.isDirectory()) {
-            // Si la carpeta ya parece un modelo MLC, la añadimos
-            if (looksLikeModelDir(dir)) {
-                out.add(dir);
-            }
-
-            File[] list = dir.listFiles();
-            if (list == null) return;
-            for (File f : list) {
-                if (f.isDirectory()) {
-                    // Evitar carpetas de sistema pesadas
-                    String n = f.getName().toLowerCase(Locale.ROOT);
-                    if (n.equals("android") || n.equals("data") || n.equals("obb")) continue;
-                    scanGguf(f, out, depth + 1);
-                } else {
-                    String name = f.getName().toLowerCase(Locale.ROOT);
-                    if (name.endsWith(".gguf") || name.endsWith(".litertlm") || name.endsWith(".task")) {
-                        out.add(f);
-                    }
-                }
-            }
-        } else {
-            String name = dir.getName().toLowerCase(Locale.ROOT);
-            if (name.endsWith(".gguf") || name.endsWith(".litertlm") || name.endsWith(".task")) {
-                out.add(dir);
-            }
-        }
-    }
 
     /** Busca modelos en todas las raíces conocidas, sin duplicar rutas. */
     private List<File> findAllGgufAllRoots() {
@@ -377,7 +280,7 @@ public class MainActivity extends AppCompatActivity {
         for (File root : getModelRoots()) {
             if (root == null || !root.exists()) continue;
             List<File> temp = new ArrayList<>();
-            scanGguf(root, temp, 0);
+            ModelFiles.scanGguf(root, temp, 0);
             for (File f : temp) {
                 String key = f.getAbsolutePath();
                 if (!seen.contains(key)) {
@@ -389,12 +292,6 @@ public class MainActivity extends AppCompatActivity {
         return out;
     }
 
-    /** Devuelve el tamaño total de todos los modelos de la lista. */
-    private static long totalSize(List<File> files) {
-        long t = 0L;
-        for (File f : files) t += modelSize(f);
-        return t;
-    }
 
     // ================== ⬆️ Escaneo recursivo de modelos (todas las raíces) ⬆️ ==================
 
@@ -441,7 +338,7 @@ public class MainActivity extends AppCompatActivity {
                     continue;
                 }
                 key = f.getName();
-            } else if (f.isDirectory() && hasMlcConfig(f)) {
+            } else if (f.isDirectory() && ModelFiles.hasMlcConfig(f)) {
                 key = f.getName();
             } else {
                 continue;
@@ -451,7 +348,7 @@ public class MainActivity extends AppCompatActivity {
                 found.put(key, f);
             } else {
                 File prev = found.get(key);
-                if (prev != null && modelSize(f) > modelSize(prev)) {
+                if (prev != null && ModelFiles.modelSize(f) > ModelFiles.modelSize(prev)) {
                     found.put(key, f);
                 }
             }
@@ -478,10 +375,10 @@ public class MainActivity extends AppCompatActivity {
 
         for (File f : list) {
             if (f.isDirectory()) {
-                if (looksLikeModelDir(f)) {
+                if (ModelFiles.looksLikeModelDir(f)) {
                     File targetDir = new File(dstRoot, f.getName());
                     if (!targetDir.exists()) {
-                        boolean moved = moveDirWithFallback(f, targetDir);
+                        boolean moved = ModelFiles.moveDirWithFallback(f, targetDir);
                         Log.d("SalveDL/Migrate", "Mov carpeta modelo " + f.getAbsolutePath()
                                 + " -> " + targetDir.getAbsolutePath() + " = " + moved);
                     }
@@ -497,87 +394,18 @@ public class MainActivity extends AppCompatActivity {
                     if (!famDst.exists()) famDst.mkdirs();
                     File target = new File(famDst, f.getName());
                     if (target.exists()) continue;
-                    boolean moved = moveFileWithFallback(f, target);
+                    boolean moved = ModelFiles.moveFileWithFallback(f, target);
                     Log.d("SalveDL/Migrate", "Mov " + f.getAbsolutePath()
                             + " -> " + target.getAbsolutePath() + " = " + moved);
                 } else if (name.endsWith(".zip")) {
                     File target = new File(dstRoot, f.getName());
                     if (target.exists()) continue;
-                    boolean moved = moveFileWithFallback(f, target);
+                    boolean moved = ModelFiles.moveFileWithFallback(f, target);
                     Log.d("SalveDL/Migrate", "Mov zip " + f.getAbsolutePath()
                             + " -> " + target.getAbsolutePath() + " = " + moved);
                 }
             }
         }
-    }
-
-    private static void copyFile(File src, File dst) throws Exception {
-        try (FileInputStream in = new FileInputStream(src);
-             FileOutputStream out = new FileOutputStream(dst)) {
-            byte[] buf = new byte[8192];
-            int r;
-            while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
-        }
-    }
-
-    private static void copyDir(File src, File dst) throws Exception {
-        if (!dst.exists() && !dst.mkdirs()) {
-            throw new Exception("No se pudo crear carpeta destino: " + dst.getAbsolutePath());
-        }
-        File[] list = src.listFiles();
-        if (list == null) return;
-        for (File f : list) {
-            File target = new File(dst, f.getName());
-            if (f.isDirectory()) {
-                copyDir(f, target);
-            } else {
-                copyFile(f, target);
-            }
-        }
-    }
-
-    private static boolean moveFileWithFallback(File src, File dst) {
-        boolean moved = src.renameTo(dst);
-        if (!moved) {
-            try {
-                copyFile(src, dst);
-                //noinspection ResultOfMethodCallIgnored
-                src.delete();
-                moved = true;
-            } catch (Exception e) {
-                Log.e("SalveDL/Migrate", "Copia fallida: " + src.getAbsolutePath(), e);
-            }
-        }
-        return moved;
-    }
-
-    private static boolean moveDirWithFallback(File src, File dst) {
-        boolean moved = src.renameTo(dst);
-        if (!moved) {
-            try {
-                copyDir(src, dst);
-                //noinspection ResultOfMethodCallIgnored
-                deleteDirRecursive(src);
-                moved = true;
-            } catch (Exception e) {
-                Log.e("SalveDL/Migrate", "Copia carpeta fallida: " + src.getAbsolutePath(), e);
-            }
-        }
-        return moved;
-    }
-
-    private static void deleteDirRecursive(File dir) {
-        if (dir == null || !dir.exists()) return;
-        File[] list = dir.listFiles();
-        if (list != null) {
-            for (File f : list) {
-                if (f.isDirectory()) deleteDirRecursive(f);
-                else //noinspection ResultOfMethodCallIgnored
-                    f.delete();
-            }
-        }
-        //noinspection ResultOfMethodCallIgnored
-        dir.delete();
     }
 
     // ===== RESULT LAUNCHERS =====
@@ -1798,9 +1626,9 @@ public class MainActivity extends AppCompatActivity {
                         case 2: probarModelo(true); break;
                         case 3: localModelPicker.launch(new String[]{"*/*"}); break;
                         case 4: solicitarFotoAnalisis(); break;
-                        case 5: configurarGemini(); break;
+                        case 5: ajustesWeb.configurarGemini(); break;
                         case 6:
-                            if (!GeminiService.getInstance(this).isAvailable()) configurarGemini();
+                            if (!GeminiService.getInstance(this).isAvailable()) ajustesWeb.configurarGemini();
                             else {
                                 SalveLLM.getInstance(this).setLocalOnly(false);
                                 Toast.makeText(this, "Chat con Gemini activado.", Toast.LENGTH_SHORT).show();
@@ -1814,14 +1642,14 @@ public class MainActivity extends AppCompatActivity {
                         case 12: mostrarPCloud(); break;
                         case 13: mostrarFotosGuardadas(); break;
                         case 14: plansLauncher.launch(new Intent(this, AgentPlansActivity.class)); break;
-                        case 15: mostrarBuscadoresWeb(); break;
+                        case 15: ajustesWeb.mostrarBuscadoresWeb(); break;
                         case 16: mostrarMemoriaEspanol(); break;
                         case 17: salve.presentation.ui.ComputeNodesDialog.show(this); break;
                         case 18: startActivity(new Intent(this, SalventeGenesisActivity.class)); break;
                         case 19: startActivity(new Intent(this, ContinuityActivity.class)); break;
                         case 20: startActivity(new Intent(this, HomeActivity.class)); break;
                         case 21: startActivity(new Intent(this, ExecutionJournalActivity.class)); break;
-                        case 22: editarTokenGitHub(); break;
+                        case 22: ajustesWeb.editarTokenGitHub(); break;
                         case 23: startActivity(new Intent(this, VidaActivity.class)); break;
                         default: break;
                     }
@@ -1857,135 +1685,7 @@ public class MainActivity extends AppCompatActivity {
                 .setNegativeButton("Cerrar", null).show();
     }
 
-    private void mostrarBuscadoresWeb() {
-        salve.core.web.SearchEngine current = salve.core.web.WebSearchSettings.load(this, "");
-        new AlertDialog.Builder(this).setTitle("Buscadores web")
-                .setMessage("Buscador: " + current.id
-                        + "\nBrave Search API: " + (salve.core.web.WebSearchKeyStore.hasBraveKey(this) ? "clave guardada" : "sin clave")
-                        + "\n\n" + salve.core.web.WebSearchSettings.diagnostic(this)
-                        + "\n\nPuedes decir ‘Busca en Google…’, ‘Busca en Brave…’, ‘Busca en Bing…’ o ‘Busca en DuckDuckGo…’. "
-                        + "Salve lee resultados públicos. Las páginas que exigen JavaScript, consentimiento o CAPTCHA pueden necesitar el navegador. "
-                        + "Con una clave de Brave Search API, el modo Automático usa primero la API oficial, sin CAPTCHA.")
-                .setPositiveButton("Elegir buscador", (d, w) -> new AlertDialog.Builder(this).setTitle("Elegir buscador")
-                        .setItems(salve.core.web.SearchEngine.LABELS, (dialog, index) -> {
-                            String id = salve.core.web.SearchEngine.IDS[index];
-                            if (id.equals("brave")) editarClaveBrave();
-                            else if (!id.equals("custom")) {
-                                salve.core.web.WebSearchSettings.save(this, id, ""); mostrarBuscadoresWeb();
-                            } else {
-                                android.widget.EditText input = new android.widget.EditText(this);
-                                input.setSingleLine(true); input.setHint("https://buscador.com/search?q={query}");
-                                if (current.id.equals("custom")) input.setText(current.template);
-                                AlertDialog editor = new AlertDialog.Builder(this).setTitle("Otro buscador").setView(input)
-                                        .setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).create();
-                                editor.setOnShowListener(v -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-                                    try {
-                                        salve.core.web.WebSearchSettings.save(this, "custom", input.getText().toString().trim());
-                                        editor.dismiss(); mostrarBuscadoresWeb();
-                                    } catch (IllegalArgumentException invalid) { input.setError(invalid.getMessage()); }
-                                })); editor.show();
-                            }
-                        }).setNegativeButton("Cerrar", null).show())
-                .setNeutralButton("Abrir última búsqueda", (d, w) -> {
-                    String url = salve.core.web.WebSearchSettings.lastUrl(this);
-                    if (!salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) return;
-                    new AlertDialog.Builder(this).setTitle("Ver la búsqueda")
-                            .setItems(new String[]{"Mini ventana de Salve", "Navegador del móvil"}, (choice, index) -> {
-                                try {
-                                    if (index == 0) startActivity(new Intent(this, DeviceControlActivity.class)
-                                            .putExtra(DeviceControlActivity.EXTRA_PANEL, true)
-                                            .putExtra(salve.services.MobileWorkspaceService.QUERY, url));
-                                    else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                                } catch (RuntimeException missing) { Toast.makeText(this, "No pude abrir la búsqueda", Toast.LENGTH_LONG).show(); }
-                            }).setNegativeButton("Cancelar", null).show();
-                }).setNegativeButton("Cerrar", null).show();
-    }
 
-    /**
-     * Token para que Salve abra issues con sus propuestas de código. Se pide solo el permiso de issues:
-     * las pruebas, el PR y la fusión automática los hace GitHub Actions.
-     */
-    private void editarTokenGitHub() {
-        boolean saved = salve.core.selfpr.SelfPrTokenStore.has(this);
-        android.widget.LinearLayout form = new android.widget.LinearLayout(this);
-        form.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = (int) (20 * getResources().getDisplayMetrics().density); form.setPadding(pad, pad / 2, pad, 0);
-        android.widget.TextView help = new android.widget.TextView(this);
-        help.setText("Con esto Salve puede proponer cambios en su propio código. Dile «abre un PR».\n\n"
-                + "1. En GitHub: Settings → Developer settings → Fine-grained tokens → Generate new token.\n"
-                + "2. Repository access: Only select repositories → Convert.\n"
-                + "3. Permissions: Issues → Read and write. NINGÚN otro permiso.\n"
-                + "4. Pega aquí el token (github_pat_…).\n\n"
-                + "Salve abre una issue con su parche. GitHub Actions lo prueba, abre el PR y, si pasa la compilación "
-                + "completa, lo fusiona. Para revisarlos tú antes, crea en GitHub la variable SALVE_AUTOMERGE=false. "
-                + "El token se guarda cifrado y no se envía al modelo."
-                + (saved ? "\n\nYa hay un token guardado. Pega otro para sustituirlo." : ""));
-        android.widget.EditText input = new android.widget.EditText(this);
-        input.setSingleLine(true); input.setHint("github_pat_…");
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        form.addView(help); form.addView(input);
-        AlertDialog editor = new AlertDialog.Builder(this).setTitle("PRs de Salve (GitHub)").setView(form)
-                .setPositiveButton("Guardar", null).setNegativeButton("Cerrar", null).create();
-        editor.setOnShowListener(v -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            try {
-                salve.core.selfpr.SelfPrTokenStore.save(this, input.getText().toString());
-                input.setText("");
-                Toast.makeText(this, "Token guardado. Dile a Salve «abre un PR».", Toast.LENGTH_LONG).show();
-                editor.dismiss();
-            } catch (RuntimeException invalid) { input.setError(invalid.getMessage()); }
-        }));
-        editor.show();
-        if (saved) {
-            android.widget.Button remove = new android.widget.Button(this);
-            remove.setText("Quitar token guardado"); remove.setAllCaps(false);
-            remove.setOnClickListener(v -> { salve.core.selfpr.SelfPrTokenStore.remove(this); editor.dismiss(); });
-            form.addView(remove);
-        }
-    }
-
-    /** La clave de Brave Search API es del dueño: se pega aquí, se cifra y nunca se muestra entera. */
-    private void editarClaveBrave() {
-        boolean saved = salve.core.web.WebSearchKeyStore.hasBraveKey(this);
-        android.widget.LinearLayout form = new android.widget.LinearLayout(this);
-        form.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = (int) (20 * getResources().getDisplayMetrics().density); form.setPadding(pad, pad / 2, pad, 0);
-        android.widget.TextView help = new android.widget.TextView(this);
-        help.setText("Búsqueda oficial, sin CAPTCHA. Crea una clave en brave.com/search/api (plan de pago por uso con "
-                + "crédito mensual gratuito; pon un límite de gasto en su panel). Salve solo envía la consulta, nunca tus recuerdos."
-                + (saved ? "\n\nYa hay una clave guardada. Pega otra para sustituirla." : ""));
-        android.widget.EditText input = new android.widget.EditText(this);
-        input.setSingleLine(true); input.setHint("Clave de la API");
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        form.addView(help); form.addView(input);
-        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("Brave Search API").setView(form)
-                .setPositiveButton("Guardar y usar", null).setNegativeButton("Cancelar", null);
-        if (saved) builder.setNeutralButton("Usar la guardada", (d, w) -> {
-            salve.core.web.WebSearchSettings.save(this, "brave", ""); mostrarBuscadoresWeb();
-        });
-        AlertDialog editor = builder.create();
-        editor.setOnShowListener(v -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
-            try {
-                salve.core.web.WebSearchKeyStore.saveBraveKey(this, input.getText().toString());
-                input.setText("");
-                salve.core.web.WebSearchSettings.save(this, "brave", "");
-                editor.dismiss(); mostrarBuscadoresWeb();
-            } catch (RuntimeException invalid) { input.setError(invalid.getMessage()); }
-        }));
-        editor.show();
-        if (saved) {
-            android.widget.Button remove = new android.widget.Button(this);
-            remove.setText("Quitar clave guardada"); remove.setAllCaps(false);
-            remove.setOnClickListener(v -> {
-                salve.core.web.WebSearchKeyStore.removeBraveKey(this);
-                if (salve.core.web.WebSearchSettings.load(this, "").id.equals("brave"))
-                    salve.core.web.WebSearchSettings.save(this, "auto", "");
-                editor.dismiss(); mostrarBuscadoresWeb();
-            });
-            form.addView(remove);
-        }
-    }
 
     private void mostrarPCloud() {
         boolean connected = CloudSyncManager.isPCloudConfigured(this);
@@ -2218,38 +1918,6 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception error) { report = "No se pudo validar el catálogo de modelos."; }
         new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
                 .setPositiveButton("Cerrar", null).show();
-    }
-
-    private void configurarGemini() {
-        GeminiService service = GeminiService.getInstance(this);
-        android.widget.LinearLayout form = new android.widget.LinearLayout(this);
-        form.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
-        form.setPadding(padding, 0, padding, 0);
-        TextView info = new TextView(this);
-        info.setText("Gemini procesa en Google el texto y las fotos que envíes. Su uso puede consumir cuota de tu cuenta.");
-        EditText key = new EditText(this);
-        key.setHint("Clave API de Google AI Studio");
-        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        key.setText(service.getApiKey());
-        EditText model = new EditText(this);
-        model.setHint("Identificador del modelo");
-        model.setSingleLine(true);
-        model.setText(service.getModelName());
-        form.addView(info); form.addView(key); form.addView(model);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Configurar Gemini")
-                .setView(form).setPositiveButton("Guardar", null)
-                .setNeutralButton("Desactivar", (d, which) -> service.setApiKey(""))
-                .setNegativeButton("Cancelar", null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            try {
-                service.configure(key.getText().toString(), model.getText().toString());
-                Toast.makeText(this, "Configuración guardada. Usa Probar Gemini para verificarla.", Toast.LENGTH_LONG).show();
-                dialog.dismiss();
-            } catch (IllegalArgumentException e) { model.setError(e.getMessage()); }
-        }));
-        dialog.show();
     }
 
     private void importarModeloLocal(Uri uri) {
@@ -2560,19 +2228,6 @@ public class MainActivity extends AppCompatActivity {
 
     // ===================== MODELOS LLM: DESCARGA + DESCOMPRESIÓN =========================
 
-    /** Recorre dir y subcarpetas buscando ficheros .zip */
-    private static void scanZipFiles(File dir, List<File> out) {
-        if (dir == null || !dir.exists()) return;
-        File[] list = dir.listFiles();
-        if (list == null) return;
-        for (File f : list) {
-            if (f.isDirectory()) {
-                scanZipFiles(f, out);
-            } else if (f.getName().toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                out.add(f);
-            }
-        }
-    }
 
     /**
      * Prepara TODOS los modelos que ya están como .zip en cualquier raíz conocida
@@ -2584,7 +2239,7 @@ public class MainActivity extends AppCompatActivity {
 
         for (File root : getModelRoots()) {
             if (root != null && root.exists()) {
-                scanZipFiles(root, zips);
+                ModelFiles.scanZipFiles(root, zips);
             }
         }
 

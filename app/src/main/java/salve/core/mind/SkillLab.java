@@ -485,7 +485,7 @@ public final class SkillLab {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(value, REGEX_3);
     }
 
     private static String bounded(String s, int max) {

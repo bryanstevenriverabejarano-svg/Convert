@@ -38,7 +38,6 @@ public final class FunctionalIdentityPolicy {
     }
 
     private static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)))
-                .trim();
+        return FastText.foldWords(value);
     }
 }

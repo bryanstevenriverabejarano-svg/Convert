@@ -87,7 +87,7 @@ public class MotorConversacional {
     final SalveLLM llm;
     private volatile String lastConversationProvider;
     volatile ModelResult lastConversationResult;
-    private String cognitiveCore;
+    String cognitiveCore;
     final GeminiService gemini;
     final MemoriaProcedimental cerebelo;
     private final CortexSeguridad cortexSeguridad;
@@ -98,15 +98,15 @@ public class MotorConversacional {
     private ReasoningEngine motorRazonamiento;
     salve.core.reasoning.CausalMemory memoriaCausal;
 
-    private boolean jugandoAjedrez = false;
-    private GestorAjedrez gestorAjedrez;
+    boolean jugandoAjedrez = false;
+    GestorAjedrez gestorAjedrez;
 
     private int mensajesEnSesion = 0;
     private final SharedPreferences preferencias;
-    private TextToSpeech tts;
+    TextToSpeech tts;
     private volatile boolean usingNeuralVoice;
     /** Su motor falló al arrancar en esta sesión: no se reintenta hasta reabrir la app. */
-    private volatile boolean neuralVoiceBroken;
+    volatile boolean neuralVoiceBroken;
     private final Runnable neuralVoiceChanged = () -> new android.os.Handler(android.os.Looper.getMainLooper()).post(this::cambiarMotorDeVoz);
 
     /** Crea el TextToSpeech de Salve: su voz neuronal si está lista y activada; si no, la de Android. */
@@ -696,9 +696,9 @@ public class MotorConversacional {
                     status = "Conecta tu cuenta en IA y cámara → Nube pCloud. Los recuerdos de este móvil se conservan.";
                 else if (!salve.data.sync.CloudSyncManager.isEnabled(context))
                     status = "La sincronización está pausada. Puedes reactivarla en IA y cámara → Nube pCloud → Sincronizar ahora.";
-                else status = recuperarNubeAhora();
+                else status = mesaNube.recuperarNubeAhora();
             } else if (cloudCommand == salve.core.memory.CloudMemoryCommand.Action.ASK) {
-                status = cloudMemoryAnswer();
+                status = mesaNube.cloudMemoryAnswer();
             } else status = salve.data.sync.CloudSyncManager.memoryStatus(context);
             // Con la nube ya recuperada, la pregunta sigue el camino normal de la memoria.
             if (status != null) {
@@ -872,20 +872,20 @@ public class MotorConversacional {
         // Su modelo de significado (E5) entiende qué acción le piden (función propia, cuentos, ajustes,
         // linterna/volumen, música, apps, rutas) aunque no sea la frase exacta; solo la ofrece a su
         // LLM, que decide. Se calcula una vez por turno, con esta frase.
-        entenderFuncionPropia(entrada, privateSelf);
+        mesaMente.entenderFuncionPropia(entrada, privateSelf);
         final boolean modelFirstSelf = privateSelf
                 && salve.core.cognition.SelfCommandIntent.offered(entrada);
         if (!modelFirstSelf && salve.core.mind.MemoryHealth.isCommand(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MEMORY_HEALTH, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MEMORY_HEALTH, entrada));
             return;
         }
         if (!modelFirstSelf && salve.core.synergy.SynergyRequests.isStatus(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.SYNERGY_STATUS, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.SYNERGY_STATUS, entrada));
             return;
         }
         // «Abre un PR»: escribe su propio parche y lo manda a GitHub; las pruebas y la fusión son de Bryan.
-        if (!modelFirstSelf && SelfPrDesk.isCommand(entrada)) { hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.SELF_PR_OPEN, entrada)); return; }
-        if (!modelFirstSelf && SelfPrDesk.isStatusCommand(entrada)) { hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.SELF_PR_STATUS, entrada)); return; }
+        if (!modelFirstSelf && SelfPrDesk.isCommand(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.SELF_PR_OPEN, entrada)); return; }
+        if (!modelFirstSelf && SelfPrDesk.isStatusCommand(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.SELF_PR_STATUS, entrada)); return; }
         // Evidence questions are not answered by a literal command matcher.
         // They enter the same memory -> LLM -> tool -> verified receipt conversation cycle.
         // The creator gate remains authoritative even when the model requests a tool.
@@ -898,28 +898,28 @@ public class MotorConversacional {
         }
         // La auto-mejora antigua nunca funcionó en el móvil: ahora propone qué arreglar, con ejemplos.
         if (!modelFirstSelf && salve.core.evaluation.ImprovementProposals.isCommand(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.IMPROVEMENT_PROPOSALS, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.IMPROVEMENT_PROPOSALS, entrada));
             return;
         }
         // Antes que vídeos/música: «pon la canción anterior» es la anterior, no buscar «anterior».
         // Oídos: «escucha esta canción», «oye este ruido»… (Gemma 4 sin censura con su mmproj).
         if (!modelFirstSelf && salve.core.voice.EarMode.parse(entrada) != null) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.EAR_MODE, entrada)); return;
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.EAR_MODE, entrada)); return;
         }
         // Explicit voice-engine settings are deterministic device controls; do not depend on LLM tool selection.
         if (salve.core.voice.VoiceEngineCommand.parse(entrada) != null) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.VOICE_ENGINE, entrada)); return;
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.VOICE_ENGINE, entrada)); return;
         }
         if (!modelFirstSelf && salve.core.voice.ListenCommand.parse(entrada) != null) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.LISTEN, entrada)); return;
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.LISTEN, entrada)); return;
         }
         // Clear transport commands must work even when Gemma answers in prose
         // instead of selecting the offered media tool. Ambiguous goals still use the model.
-        String music = modelFirstSelf ? null : controlMusica(entrada);
+        String music = modelFirstSelf ? null : mesaVoz.controlMusica(entrada);
         if (music != null) { hablar(music); return; }
         String windowResponse = modelFirstSelf ? null : mesaInvestigacion.comandoMiniVentana(entrada);
         if (windowResponse != null) { hablar(windowResponse); return; }
-        if (!modelFirstSelf && salve.core.mind.MindMapCommand.matches(entrada)) { hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MIND_MAP, entrada)); return; }
+        if (!modelFirstSelf && salve.core.mind.MindMapCommand.matches(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MIND_MAP, entrada)); return; }
         String mindResponse = !modelFirstSelf && salve.core.cognition.ConversationEvidenceIntent.classify(
                 entrada, conversationSession.snapshot())
                 == salve.core.cognition.ConversationEvidenceIntent.Scope.NONE
@@ -928,22 +928,22 @@ public class MotorConversacional {
             deliverResponse(mindResponse, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
-        String modelSwitch = cambioDeModelo(entrada);
+        String modelSwitch = mesaVoz.cambioDeModelo(entrada);
         if (modelSwitch != null) { hablar(modelSwitch); return; }
         if (!modelFirstSelf && salve.core.voice.ModelSwitchCommand.asksDownloadStatus(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.DOWNLOAD_STATUS, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.DOWNLOAD_STATUS, entrada));
             return;
         }
         if (!modelFirstSelf && creatorSide() && salve.core.voice.WakeWord.asksToEnable(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.WAKE_WORD_ON, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.WAKE_WORD_ON, entrada));
             return;
         }
         if (!modelFirstSelf && salve.core.voice.WakeWord.asksToDisable(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.WAKE_WORD_OFF, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.WAKE_WORD_OFF, entrada));
             return;
         }
         if (!modelFirstSelf && salve.core.voice.AssistantLaunch.asksToBecomeAssistant(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.DEFAULT_ASSISTANT, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.DEFAULT_ASSISTANT, entrada));
             return;
         }
         // «¿Qué has aprendido de mí?» / «olvida que X provoca Y»: solo Bryan gestiona su memoria causal.
@@ -960,7 +960,7 @@ public class MotorConversacional {
         // Compara esta intervención con lo que Salve había anticipado (señal de sorpresa).
         mind().observeUserInput(entrada);
         if (!modelFirstSelf && ModelRuntimeInfo.isStatusQuestion(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MODEL_STATUS, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MODEL_STATUS, entrada));
             return;
         }
         if (salve.core.research.ResearchRecallCommand.matches(entrada)) {
@@ -1070,7 +1070,7 @@ public class MotorConversacional {
         String inputLower = entrada.toLowerCase(Locale.ROOT);
         // «Abre el registro de ejecución», «registro de ejecución ábrelo», «abre tu biblioteca», «tus informes».
         if (!modelFirstSelf && salve.core.reports.ReportLibrary.openRequest(entrada) != null) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.OPEN_JOURNAL, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.OPEN_JOURNAL, entrada));
             return;
         }
         AvatarMotionProtocol.Result gestureCommand = avatarSession == null ? null : AvatarMotionProtocol.parseCommand(entrada);
@@ -1085,7 +1085,7 @@ public class MotorConversacional {
         }
         // Cuerpo astral: acciones voluntarias sobre su propio cuerpo (parpadear, mover el pelo, brillar).
         if (!modelFirstSelf && salve.avatar.AstralBodySense.isCommand(entrada)) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.BODY_ACTION, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.BODY_ACTION, entrada));
             return;
         }
         // Dibujo con epiciclos: empieza a trazar YA, mientras piensa qué decir.
@@ -1099,10 +1099,10 @@ public class MotorConversacional {
             deliverResponse(salve.sketch.SketchProtocol.literalText(factualDrawing), AvatarMotionProtocol.parse(""), true);
             return;
         }
-        String sketchContext = experienceContext + drawingContext + nubeContexto() + entenderHilo(entrada)
+        String sketchContext = experienceContext + drawingContext + mesaNube.nubeContexto() + entenderHilo(entrada)
                 + mesaFunciones.conocimientoPropio(entrada)
                 + estrategiaRespuesta() + mesaFunciones.misActualizaciones(entrada) + misHabilidades(entrada)
-                + tonoOido();
+                + mesaVoz.tonoOido();
         // Use the EXISTING action parser for unambiguous imperative orders. Previously
         // these were skipped whenever the model was active, so Gemma could merely say
         // "claro" without executing Spotify or opening the requested app.
@@ -1142,7 +1142,7 @@ public class MotorConversacional {
 
         // 🟢 NUEVO: JUGAR AJEDREZ
         if (!modelFirstSelf && (inputLower.contains("jugar al ajedrez") || inputLower.contains("juguemos ajedrez") || inputLower.contains("jugar ajedrez"))) {
-            hablar(runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.CHESS_START, entrada));
+            hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.CHESS_START, entrada));
             return;
         }
 
@@ -1703,20 +1703,6 @@ public class MotorConversacional {
 
     // ───────────── Dibujo por epiciclos y cuerpo astral ─────────────
 
-    /**
-     * La nube trabaja sola: despierta la sincronización (como mucho cada 10 min) y, si mientras tanto
-     * trajo recuerdos, se lo cuenta a Bryan una vez.
-     */
-    private String nubeContexto() {
-        try {
-            salve.data.sync.CloudAutoSync.kick(context, "conversación");
-            int restored = salve.data.sync.CloudAutoSync.takeUnannounced(context);
-            if (restored <= 0) return "";
-            return " | NUBE: por tu cuenta, sin que nadie pulsara nada, has recuperado " + restored + " recuerdos de pCloud desde "
-                    + "la última conversación. " + salve.data.sync.CloudSyncManager.memoryStatus(context)
-                    + " Si viene al caso, menciónalo en una frase.";
-        } catch (RuntimeException ignored) { return ""; }
-    }
 
 
 
@@ -1877,40 +1863,9 @@ public class MotorConversacional {
 
 
 
-    private final java.util.concurrent.atomic.AtomicBoolean cloudRestoreRunning = new java.util.concurrent.atomic.AtomicBoolean();
-    private final ExecutorService cloudExecutor = Executors.newSingleThreadExecutor();
+    final java.util.concurrent.atomic.AtomicBoolean cloudRestoreRunning = new java.util.concurrent.atomic.AtomicBoolean();
+    final ExecutorService cloudExecutor = Executors.newSingleThreadExecutor();
 
-    /**
-     * «Recupera tus recuerdos»: descarga ya, en un hilo propio (no bloquea la conversación) y
-     * cuenta el progreso en el chat. Si no hay red, lo dice en lugar de prometer que «continuará».
-     */
-    private String recuperarNubeAhora() {
-        if (!hayInternet()) {
-            salve.data.sync.CloudSyncManager.requestRestore(context);
-            return "Ahora mismo el teléfono no tiene una conexión a internet que funcione, así que no puedo llegar a pCloud. "
-                    + "Lo intentaré en cuanto vuelva la red.";
-        }
-        if (!cloudRestoreRunning.compareAndSet(false, true))
-            return "Ya estoy recuperando mis recuerdos de pCloud. " + salve.data.sync.CloudSyncManager.memoryStatus(context);
-        try {
-            cloudExecutor.execute(() -> {
-                String summary;
-                try {
-                    summary = salve.data.sync.CloudSyncManager.restoreNow(context, () -> closed,
-                            progress -> deliverResponse(progress, AvatarMotionProtocol.parse(""), false, true, false));
-                    mind().indexNewMemoriesAsync();
-                } catch (RuntimeException failure) {
-                    summary = "No pude recuperar pCloud: " + failure.getClass().getSimpleName() + ". Mis recuerdos de este móvil siguen intactos.";
-                } finally { cloudRestoreRunning.set(false); }
-                String first = primerRecuerdoLegible();
-                hablar(summary + (first.isEmpty() ? "" : " Mi recuerdo más antiguo ahora es del " + first + "."));
-            });
-        } catch (java.util.concurrent.RejectedExecutionException closedEngine) {
-            cloudRestoreRunning.set(false);
-            return "No pude empezar la recuperación porque la conversación se está cerrando.";
-        }
-        return "Me conecto a pCloud y empiezo a traer mis recuerdos, de los más antiguos a los más recientes. Te voy contando.";
-    }
 
      boolean hayInternet() {
         try {
@@ -1920,126 +1875,13 @@ public class MotorConversacional {
         } catch (RuntimeException unknown) { return true; }
     }
 
-    private String primerRecuerdoLegible() {
-        try {
-            salve.data.db.RecuerdoEntity first = salve.data.db.MemoriaDatabase.getInstance(context).recuerdoDao().primerRecuerdoCompartido();
-            return first == null || first.timestamp <= 0 ? "" : new java.text.SimpleDateFormat("d/M/yyyy", new Locale("es", "ES"))
-                    .format(new java.util.Date(first.timestamp));
-        } catch (RuntimeException unavailable) { return ""; }
-    }
 
-    /** null si la nube está conectada y recuperada; si no, explica qué memoria hay realmente. */
-    private String cloudMemoryAnswer() {
-        String since = "";
-        try {
-            salve.data.db.RecuerdoEntity first = salve.data.db.MemoriaDatabase.getInstance(context).recuerdoDao().primerRecuerdo();
-            if (first != null) since = " desde el " + new java.text.SimpleDateFormat("d/M/yyyy HH:mm", new Locale("es", "ES"))
-                    .format(new java.util.Date(first.timestamp));
-        } catch (RuntimeException ignored) { }
-        if (!salve.data.sync.CloudSyncManager.isPCloudConfigured(context))
-            return "En esta instalación pCloud no está conectada, así que no puedo leer los recuerdos de la nube: solo tengo los guardados aquí"
-                    + since + ". Conéctala en IA y cámara → Nube pCloud y di «recupera tus recuerdos».";
-        if (!salve.data.sync.CloudSyncManager.isEnabled(context))
-            return "pCloud está conectada pero la sincronización está en pausa; solo consulto lo guardado aquí" + since
-                    + ". Reactívala en IA y cámara → Nube pCloud y di «recupera tus recuerdos».";
-        if (!salve.data.sync.CloudSyncManager.memoryRestoreComplete(context)) {
-            salve.data.sync.CloudAutoSync.kick(context, "pregunta por la nube");
-            return "Todavía no he terminado de recuperar tus recuerdos de pCloud, así que mi recuerdo más antiguo aquí puede no ser el real. "
-                    + "Ya los estoy trayendo yo sola. " + salve.data.sync.CloudSyncManager.memoryStatus(context);
-        }
-        return null;
-    }
 
-    /**
-     * «Descarga Gemma 4 E4B» / «usa el modelo Gemma 4 E2B» / «usa el modelo rápido»: cambio explícito de
-     * modelo local. Se guarda (activateDownloadedModel) y sigue al volver a abrir la app hasta que Bryan
-     * pida otro; elegir E2B a mano además apaga la mejora automática a E4B.
-     */
-    private String cambioDeModelo(String input) {
-        salve.core.voice.ModelSwitchCommand.Target target = salve.core.voice.ModelSwitchCommand.parse(input);
-        if (target == null) return null;
-        String wanted = target == salve.core.voice.ModelSwitchCommand.Target.E2B
-                ? LocalModelPolicy.UNCENSORED_E2B : LocalModelPolicy.UNCENSORED;
-        String active = LocalModelPolicy.idForPath(SalveLLM.getInstance(context).activeModelPath());
-        if (wanted.equals(active))
-            return "Ya estoy usando " + wanted + ". Me quedo con él hasta que me pidas otro.";
-        return cambioASinCensura(wanted);
-    }
 
-    /**
-     * «Dale play», «pausa la música», «siguiente», «¿qué suena?», «léeme mis listas»: la música de otra
-     * app (Spotify). Ver qué suena exige «Acceso a notificaciones»; conduciendo nunca abre ajustes.
-     */
-    private String controlMusica(String input) {
-        salve.core.voice.MusicControlCommand.Action action = salve.core.voice.MusicControlCommand.parse(input);
-        if (action == null) return null;
-        boolean driving;
-        try { driving = salve.core.driving.DrivingModeManager.get(context).isActive(); }
-        catch (RuntimeException unavailable) { driving = false; }
-        switch (action) {
-            case PLAY:
-                return salve.devices.MusicController.play(context) ? "Le doy al play." : "No encontré qué música reanudar.";
-            case PAUSE:
-                return salve.devices.MusicController.pause(context) ? "En pausa." : "No encontré música sonando.";
-            case NEXT:
-                return salve.devices.MusicController.next(context) ? "Siguiente." : "No encontré música sonando.";
-            case PREVIOUS:
-                return salve.devices.MusicController.previous(context) ? "La anterior." : "No encontré música sonando.";
-            case NOW_PLAYING: {
-                String now = salve.devices.MusicController.hasAccess(context) ? salve.devices.MusicController.nowPlaying(context) : null;
-                if (now != null) return "Suena " + now + ".";
-                // Ninguna app dice qué suena (radio, la tele, un bar…): si Salve puede oír, escucha.
-                if (llm != null && llm.supportsAudio()) return escuchar(salve.core.voice.ListenCommand.forSongNobodyReports());
-                if (!salve.devices.MusicController.hasAccess(context)) return musicAccessHint(driving, "decirte qué suena");
-                return "Ahora mismo no suena nada que pueda leer.";
-            }
-            case LIST_PLAYLISTS:
-                return "Spotify no deja que otras apps lean tus listas desde el móvil, así que todavía no puedo leértelas. "
-                        + "Sí puedo ponerlas: dime «pon mi lista» y su nombre, o «pon mis me gusta». "
-                        + "Para leértelas habría que conectar tu cuenta de Spotify; pídemelo cuando estés parado.";
-            case GRANT_ACCESS:
-                return musicAccessHint(driving, "ver y controlar la música");
-            default:
-                return null;
-        }
-    }
 
-    /**
-     * Graba unos segundos y se los da al modelo para que los oiga. Espera a que Salve termine de hablar
-     * para no oírse a sí misma; el audio solo vive en memoria.
-     */
-    private String escuchar(salve.core.voice.ListenCommand listen) {
-        if (llm == null || !llm.supportsAudio())
-            return "Para oír necesito uno de los Gemma 4 sin censura con su archivo de visión y audio: dime «usa el modelo sin censura».";
-        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)
-                != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            return "Necesito permiso de micrófono para escuchar. Dámelo en los ajustes de la app.";
-        new Thread(() -> {
-            try {
-                Thread.sleep(700);
-                for (int i = 0; i < 60; i++) { // hasta 6 s mientras termina «Te escucho…»
-                    boolean speaking;
-                    try { speaking = tts != null && tts.isSpeaking(); } catch (RuntimeException e) { speaking = false; }
-                    if (!speaking) break;
-                    Thread.sleep(100);
-                }
-            } catch (InterruptedException stop) { return; }
-            if (closed) return;
-            byte[] wav;
-            try { wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> closed); }
-            catch (SecurityException | IllegalStateException | IllegalArgumentException mic) {
-                hablar("No pude usar el micrófono: " + mic.getMessage() + ".");
-                return;
-            }
-            ModelResult heard = llm.generateAudioResult(listen.question, wav, () -> closed);
-            if (!closed) hablar(heard.isSuccess() ? heard.getText() : heard.getError());
-        }, "salve-oidos").start();
-        return "Te escucho " + listen.seconds + " segundos…";
-    }
-
-    private static final String EAR_MODE_KEY = "modo_oidos";
+    static final String EAR_MODE_KEY = "modo_oidos";
     /** Cómo sonó la última frase de Bryan (modo oídos); se usa en la siguiente respuesta y se olvida. */
-    private volatile String pendingTone;
+    volatile String pendingTone;
 
     /**
      * Activado salvo que Bryan lo apague («desactiva el modo oídos»): en cuanto el modelo cargado puede
@@ -2059,76 +1901,7 @@ public class MotorConversacional {
         return heard;
     }
 
-    private String tonoOido() {
-        String tone = pendingTone;
-        pendingTone = null;
-        return tone == null ? "" : "CÓMO LO HA DICHO BRYAN (lo has oído en su voz, no lo ha escrito): " + tone
-                + ". Tenlo en cuenta con naturalidad; no lo menciones salvo que venga a cuento.\n";
-    }
 
-    private String cambioModoOidos(salve.core.voice.EarMode.Command command) {
-        boolean on = command == salve.core.voice.EarMode.Command.ON;
-        context.getSharedPreferences("salve_prefs", Context.MODE_PRIVATE).edit().putBoolean(EAR_MODE_KEY, on).apply();
-        if (!on) return "Vale, vuelvo a usar el dictado del móvil para entenderte.";
-        if (llm == null || !llm.supportsAudio())
-            return "Lo activo, pero para oírte de verdad necesito uno de los Gemma 4 sin censura con su archivo de visión y oídos "
-                    + "descargado. Mientras tanto sigo con el dictado.";
-        return "Hecho: en la conversación por voz te oigo con mis propios oídos, también tu tono. Cada respuesta tarda "
-                + "un poco más. Para volver al dictado: «desactiva el modo oídos».";
-    }
-
-    /** «Usa tu voz nueva» / «usa la voz de Android». La elección se guarda. */
-    private String cambioDeVoz(salve.core.voice.VoiceEngineCommand.Target target) {
-        if (target == salve.core.voice.VoiceEngineCommand.Target.ANDROID) {
-            salve.core.voice.NeuralVoice.setEnabled(context, false);
-            return "Vuelvo a la voz de Android. Para recuperar la nueva, dime «usa tu voz nueva».";
-        }
-        if (!salve.core.voice.NeuralVoice.packaged(context))
-            return "Esta versión de la app no trae mi voz nueva; instala la última versión de Salve.";
-        neuralVoiceBroken = false;
-        salve.core.voice.NeuralVoice.setEnabled(context, true);
-        if (!salve.core.voice.NeuralVoice.ready(context)) {
-            salve.work.ModelDownloadWorker.enqueueOptional(context, salve.core.voice.NeuralVoice.ID);
-            return "Descargo mi voz nueva (77 MB) en cuanto haya Wi-Fi. Cuando termine, hablo con ella sin que hagas nada.";
-        }
-        return "Desde ahora hablo con mi voz nueva. Si la prefieres de antes, dime «usa la voz de Android».";
-    }
-
-    private String musicAccessHint(boolean driving, String what) {
-        if (salve.devices.MusicController.hasAccess(context)) return "Ya tengo acceso a la música.";
-        if (driving) return "Para " + what + " necesito «Acceso a notificaciones». Cuando estés parado, dime "
-                + "«dale acceso a la música» y te abro el ajuste.";
-        return salve.devices.MusicController.openAccessSettings(context)
-                ? "Te abro el ajuste: activa Salve en «Acceso a notificaciones». Solo lo uso para ver y controlar la música; "
-                        + "no leo tus mensajes."
-                : "No pude abrir el ajuste. Ve a Ajustes → Notificaciones → Acceso a notificaciones y activa Salve.";
-    }
-
-    /**
-     * Gemma 4 E2B o E4B sin censura (GGUF, motor llama.cpp; por la gráfica si puede). Si ya está
-     * descargado se carga «sí o sí»: varios intentos dejando que Android libere memoria; si aun así no
-     * entra, se queda el modelo anterior. Si no, se descarga con Wi-Fi (archivo fijado y verificado por
-     * SHA-256) y se activa. La elección se guarda y sigue al volver a abrir la app.
-     */
-    private String cambioASinCensura(String id) {
-        boolean small = LocalModelPolicy.UNCENSORED_E2B.equals(id);
-        String other = small ? "«usa el modelo Gemma 4 E4B»" : "«usa el modelo Gemma 4 E2B»";
-        java.io.File model = new java.io.File(ModelStore.dir(context), LocalModelPolicy.uncensoredFile(id));
-        if (!model.isFile()) {
-            salve.work.ModelDownloadWorker.enqueueOptional(context, id);
-            return "Descargo " + id + " (" + (small ? "3,5" : "5,3") + " GB) en cuanto haya Wi-Fi, compruebo que es el archivo exacto y lo activo; "
-                    + "verás el progreso en la notificación. Para cambiar al otro: " + other + ".";
-        }
-        new Thread(() -> {
-            ModelResult result = ModelActivationRetry.run(
-                    () -> SalveLLM.getInstance(context).activateDownloadedModel(model.getAbsolutePath(), false, () -> false),
-                    () -> closed);
-            hablar(result.isSuccess()
-                    ? "Ya uso " + id + ". Me quedo con él aunque cierres la app; para cambiar al otro: " + other + "."
-                    : "No pude cargar " + id + " (" + result.getError() + "). Sigo con el modelo anterior.");
-        }, "salve-model-switch").start();
-        return "Cargando " + id + "… la primera vez tarda más porque prepara la gráfica.";
-    }
 
     private static boolean pideFotoEnLaNube(String input) {
         String t = FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(java.text.Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD))).replaceAll(" ")).trim();
@@ -2421,7 +2194,7 @@ public class MotorConversacional {
                 + "\n" + (action == null ? researchConversation.context() : action)
                 + "\n" + voiceProfile.styleInstruction()
                 + "\n" + salve.core.finance.FinanceConversationPolicy.contextFor(input)
-                + (asksHowSheIs(input) ? "\n" + estadoReal() : "")
+                + (asksHowSheIs(input) ? "\n" + mesaMente.estadoReal() : "")
                 + "\n" + (activePhoto == null ? "" : activePhoto.promptContext(mesaFotos.canAnalyzePhoto(activePhoto))
                         + "\n" + mesaFotos.sceneContext(activePhoto));
         // Medición por inferencia (va al registro de ejecución): cuánto lee el motor, cuánto saca
@@ -2435,7 +2208,7 @@ public class MotorConversacional {
             if (turnPromptBudget > 0 && input != null && input.equals(turnPromptBudgetInput)) budget = Math.min(budget, turnPromptBudget);
             // Con foto, la imagen ocupa contexto (Gemma 4: 4.096 tokens con entrada, imagen y salida).
             if (activePhoto != null && mesaFotos.canAnalyzePhoto(activePhoto)) budget = Math.min(budget, 6000);
-            String prompt = CognitivePrompt.build(cognitiveCore(), input, cognitiveState(), mind().selfModelForPrompt(1700),
+            String prompt = CognitivePrompt.build(mesaMente.cognitiveCore(), input, mesaMente.cognitiveState(), mind().selfModelForPrompt(1700),
                     memory, details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget);
             String engineBefore = GgufLlm.getLastStats();
             long started = System.nanoTime();
@@ -2526,48 +2299,12 @@ public class MotorConversacional {
             }
         }
         if (!photoAnalysis && toolOverride == null && historyOverride == null && !outcome.handedOff)
-            return selfInspectionFallback(input, tools, outcome);
+            return mesaMente.selfInspectionFallback(input, tools, outcome);
         return outcome;
     }
 
-    /**
-     * Bryan le pidió mirar su código o guardar un informe y el modelo contestó sin usar la herramienta
-     * («no tengo acceso a mi código»). Igual que con los informes de sueño: el controlador consulta el
-     * índice real, lo cuenta tal cual y, si pidió PDF, lo guarda en la biblioteca de informes.
-     */
-    private CognitiveTurn.Outcome selfInspectionFallback(String input, Map<String, CognitiveTurn.Tool> tools,
-            CognitiveTurn.Outcome outcome) {
-        boolean codeOffered = tools.containsKey(salve.core.mind.SelfCode.TOOL)
-                && salve.core.mind.SelfCode.explicitCodeRequest(input);
-        boolean reportOffered = tools.containsKey(salve.core.reports.SelfReport.TOOL);
-        if (!codeOffered && !reportOffered) return outcome;
-        com.google.gson.JsonArray receipts = outcome.receipts();
-        boolean codeChecked = completedReceipt(receipts, salve.core.mind.SelfCode.TOOL);
-        boolean reportSaved = completedReceipt(receipts, salve.core.reports.SelfReport.TOOL);
-        String modelText = outcome.result != null && outcome.result.isSuccess() ? outcome.result.getText() : null;
-        String text;
-        if (codeOffered && !codeChecked) {
-            text = salve.core.mind.SelfCodeLoader.get(context).report(input);
-            salve.core.trace.ExecutionTrace.note("RUTA DE AUTOINSPECCIÓN",
-                    "El modelo no consultó self.code; respuesta sustituida por el índice real de su código.");
-        } else if (reportOffered && !reportSaved && modelText != null && !modelText.trim().isEmpty()) {
-            text = modelText.trim();
-        } else {
-            return outcome;
-        }
-        if (reportOffered && !reportSaved) {
-            java.io.File saved = salve.core.reports.AutonomousReportWriter.saveText(context,
-                    salve.core.reports.SelfReport.compose("Revisión de mi propio código", text));
-            text += saved != null
-                    ? "\n\nHe guardado este informe en PDF (" + saved.getName() + ") en Registro de ejecución → Informes."
-                    : "\n\nNo he podido guardar el PDF en mi biblioteca de informes.";
-            salve.core.trace.ExecutionTrace.note("INFORME PDF",
-                    saved != null ? "Guardado por el controlador: " + saved.getName() : "Falló al escribir el PDF.");
-        }
-        return CognitiveTurn.Outcome.groundedText(text);
-    }
 
-    private static boolean completedReceipt(com.google.gson.JsonArray receipts, String name) {
+    static boolean completedReceipt(com.google.gson.JsonArray receipts, String name) {
         for (com.google.gson.JsonElement element : receipts) {
             if (element == null || !element.isJsonObject()) continue;
             com.google.gson.JsonObject receipt = element.getAsJsonObject();
@@ -2584,155 +2321,11 @@ public class MotorConversacional {
     /** «¿Cómo estás?», «¿estás bien?»… (para contarle cómo está de verdad). */
     static boolean asksHowSheIs(String input) { return input != null && input.length() < 120 && HOW_ARE_YOU.matcher(input).find(); }
 
-    /**
-     * Saber cuándo no puede pensar bien (la idea de la conciencia antigua, que nunca se conectó):
-     * con qué piensa ahora y cuánta memoria le queda, en hechos.
-     */
-    /** Abre el mapa de su mente (solo a Bryan) y dice qué es. */
-    String abrirMapaMente() {
-        if (!creatorSide()) return "El mapa de mi mente tiene recuerdos privados de Bryan; solo se lo enseño a él.";
-        try {
-            context.startActivity(new Intent(context, salve.presentation.ui.MindMapActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return "Te abro el mapa de mi mente: mis creencias con los recuerdos en que se basan, mis preguntas, lo que he aprendido, "
-                    + "las personas que conozco y los temas de mis recuerdos. Toca cualquier punto para ver qué es.";
-        } catch (RuntimeException unavailable) { return "No pude abrir el mapa. Está en el menú → Reflexiones → Mapa de su mente."; }
-    }
-
-    String estadoReal() {
-        StringBuilder b = new StringBuilder("ESTADO_REAL (hechos de este momento; si viene al caso, cuéntalo con naturalidad y sin tecnicismos): ");
-        b.append("pienso con ").append(getCompactModelStatus());
-        ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(context);
-        if (ram.known()) b.append("; memoria libre del móvil ").append(ram.available / (1024 * 1024)).append(" MB")
-                .append(ram.low ? " (poca: puedo ir más lenta o cortarme)" : " (suficiente)");
-        if (lastConversationResult != null && !lastConversationResult.isSuccess()) b.append("; mi última respuesta falló");
-        return b.append('.').toString();
-    }
 
     /** Presupuesto de prompt elegido para el turno de conversación en curso (0 = el normal). */
     private volatile int turnPromptBudget;
     private volatile String turnPromptBudgetInput;
 
-    private String cognitiveCore() {
-        if (cognitiveCore != null) return cognitiveCore;
-        StringBuilder text = new StringBuilder();
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                context.getAssets().open("prompts/salve_cognitive_core_v1.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) text.append(line).append('\n');
-        } catch (java.io.IOException missing) { Log.w(TAG, "Núcleo completo no disponible; usando política compacta", missing); }
-        return cognitiveCore = text.toString();
-    }
-
-     JsonObject cognitiveState() {
-        JsonObject state = new JsonObject();
-        state.addProperty("at_ms", System.currentTimeMillis());
-        state.addProperty("source", "Android/controller");
-        ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(context);
-        state.addProperty("ram_available", ram.known() ? ram.available : null);
-        state.addProperty("low_memory", ram.known() ? ram.low : null);
-        // No requested model is labelled active: withEngine fills it after successful initialization.
-        state.addProperty("phase", "before_inference");
-        PendingToolAction pending = pendingToolAction;
-        state.addProperty("pending_action", pending == null ? "none" : pending.getType().name());
-        return state;
-    }
-
-    private void entenderFuncionPropia(String entrada, boolean privateSelf) {
-        salve.core.cognition.ActionMeaning.Match match = null;
-        if (privateSelf && entrada != null && salve.core.cognition.SelfCommandIntent.detected(entrada).isEmpty()) {
-            try { match = mind().understandAction(entrada); }
-            catch (RuntimeException unavailable) { match = null; }
-        }
-        salve.core.cognition.ActionMeaning.remember(entrada, match);
-        if (match != null)
-            salve.core.trace.ExecutionTrace.note("ACCIÓN ENTENDIDA POR SIGNIFICADO",
-                    match.command + " ≈ «" + match.example + "» ("
-                            + String.format(java.util.Locale.ROOT, "%.3f", match.score) + "); el LLM decide si la usa");
-    }
-
-    /**
-     * Una sola implementación de cada función propia, la usen las órdenes directas (sin modelo)
-     * o el LLM a través de self.command. Lo que hace (encender/apagar, qué voz, qué pestaña,
-     * qué gesto) sale siempre de lo que dijo Bryan, nunca de los argumentos del modelo.
-     */
-    String runSelfCommand(salve.core.cognition.SelfCommandIntent.Command command, String entrada) {
-        // Internal panels can be requested from any input mode; Android is
-        // responsible for any platform-level restrictions on a launched activity.
-        switch (command) {
-            case MEMORY_HEALTH:
-                return creatorSide() ? mind().memoryHealth() : "Eso es privado de Bryan: se lo cuento cuando se verifique.";
-            case SYNERGY_STATUS: return salve.core.synergy.SynergyRuntime.get(context).status();
-            case MODEL_STATUS: return getModelStatusDescription();
-            case DOWNLOAD_STATUS:
-                return salve.work.ModelDownloadWorker.describe(context)
-                        + (llm == null ? "" : "\nModelo en uso: " + llm.getStatusDescription());
-            case SELF_PR_STATUS: return selfPr.status();
-            case SELF_PR_OPEN: return selfPr.run(entrada);
-            case IMPROVEMENT_PROPOSALS: return examen.proposals();
-            case CAUSAL_MEMORY:
-                if (!creatorSide()) return "Eso es privado de Bryan: se lo cuento cuando se verifique.";
-                return memoriaCausal == null ? "Mi memoria causal no está disponible." : memoriaCausal.describe();
-            case EVOLUTION_STATUS: {
-                salve.core.selfpr.EvolutionCycle.Plan plan = salve.core.selfpr.EvolutionCycle.load(context);
-                StringBuilder out = new StringBuilder("Estudio: ").append(plan.title).append(" (fuente: ").append(plan.source)
-                        .append("). Estado: ").append(plan.status).append(". Evolución autónoma: ")
-                        .append(salve.core.selfpr.EvolutionCycle.autonomous(context) ? "encendida" : "apagada").append('.');
-                for (salve.core.selfpr.EvolutionCycle.Phase phase : plan.phases)
-                    out.append("\n").append(phase.number).append(". ").append(phase.name).append(" [").append(phase.state)
-                            .append("]: ").append(phase.reasoning);
-                return out.toString();
-            }
-            case EAR_MODE: {
-                salve.core.voice.EarMode.Command oidos = salve.core.voice.EarMode.parse(entrada);
-                return oidos == null ? "No entendí si activar o desactivar el modo oídos." : cambioModoOidos(oidos);
-            }
-            case VOICE_ENGINE: {
-                salve.core.voice.VoiceEngineCommand.Target voz = salve.core.voice.VoiceEngineCommand.parse(entrada);
-                return voz == null ? "No entendí qué voz quieres." : cambioDeVoz(voz);
-            }
-            case LISTEN: {
-                salve.core.voice.ListenCommand listen = salve.core.voice.ListenCommand.parse(entrada);
-                return listen == null ? "No entendí qué quieres que escuche." : escuchar(listen);
-            }
-            case MIND_MAP: return abrirMapaMente();
-            case OPEN_JOURNAL: {
-                String openTab = salve.core.reports.ReportLibrary.openRequest(entrada);
-                if (openTab == null) return "No entendí qué registro abrir.";
-                boolean library = salve.core.reports.ReportLibrary.TAB_LIBRARY.equals(openTab);
-                toolHandler.post(() -> context.startActivity(new android.content.Intent(context,
-                        salve.presentation.ui.ExecutionJournalActivity.class)
-                        .putExtra(salve.presentation.ui.ExecutionJournalActivity.EXTRA_TAB, openTab)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)));
-                return library ? "Abro mi biblioteca de informes: mis revisiones de código, investigaciones y lo que me pides en PDF."
-                        : "Abro el registro de ejecución con las notas completas de cada tarea.";
-            }
-            case BODY_ACTION: {
-                String bodyReply = salve.avatar.AstralBodySense.command(entrada);
-                if (bodyReply == null) return "No entendí qué movimiento quieres que haga.";
-                registrarAccion(salve.core.mind.SelfActionLog.Kind.BODY, entrada.trim(),
-                        "me lo pidió Bryan y mi código de cuerpo lo ejecutó (parpadeo, pelo o luz de los circuitos)");
-                return bodyReply;
-            }
-            case WAKE_WORD_ON:
-                return creatorSide() ? salve.services.WakeWordService.enable(context)
-                        : "Solo Bryan verificado puede activar que me despierten por mi nombre.";
-            case WAKE_WORD_OFF: return salve.services.WakeWordService.disable(context);
-            case DEFAULT_ASSISTANT:
-                try {
-                    context.startActivity(new android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (RuntimeException unavailable) { Log.w(TAG, "No se pudieron abrir las apps predeterminadas"); }
-                return salve.core.voice.AssistantLaunch.HOW_TO;
-            case STORY_SHELF:
-                return creatorSide() ? lectura.abrirRepertorio() : "Mis cuentos guardados son de Bryan: te los enseño cuando se verifique.";
-            case CHESS_START:
-                jugandoAjedrez = true;
-                gestorAjedrez.iniciarJuego();
-                return "¡Me encanta la idea! He inicializado mi tablero interno de ajedrez. Tú juegas con las piezas blancas. Dime tu primer movimiento, por ejemplo: 'peón a e4'. ¡A ver si puedes ganarme!";
-            default:
-                return "No tengo esa función.";
-        }
-    }
 
     /** Tool availability is owned by CognitiveToolCatalog, not by model text. */
     private Map<String, CognitiveTurn.Tool> cognitiveTools(String input, boolean photoAnalysis,
@@ -3121,6 +2714,9 @@ public class MotorConversacional {
     /** Fotos en la conversación: analizarlas, elegir una guardada, reconocer a quien aparece y el entorno visual. */
     final PhotoDesk mesaFotos = new PhotoDesk(this);
     final ReadingDesk lectura = new ReadingDesk(this);
+    final SelfInspectionDesk mesaMente = new SelfInspectionDesk(this);
+    final CloudMemoryDesk mesaNube = new CloudMemoryDesk(this);
+    final VoiceCommandsDesk mesaVoz = new VoiceCommandsDesk(this);
 
     /**
      * Un documento para leer. @param mode «cuento» (entenderlo, ilustrarlo y guardarlo en sus cuentos),

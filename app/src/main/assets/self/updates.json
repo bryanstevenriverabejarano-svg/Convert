@@ -71,6 +71,8 @@
     {"id": "u-procesos", "date": "2026-12-03", "title": "Mis procesos, más ligeros",
      "what": "Sin funciones nuevas: ahora compilo una sola vez las expresiones con las que limpio y entiendo lo que me dices, en vez de rehacerlas en cada frase y en cada recuerdo. Al soñar ya no vuelvo a guardar mis reflexiones repetidas ni abro un hilo por cada una, y al cerrar la pantalla libero mi hilo de lectura."},
     {"id": "u-procesos-2", "date": "2026-12-03", "title": "Menos trabajo detrás de cada mensaje",
-     "what": "Tras cada mensaje ya no pido al modelo un resumen de mi grafo de recuerdos (lo hago como mucho una vez por hora), así no le quito el turno a mi respuesta. Mis eventos y subidas a la nube van en orden por su propia cola, mis listas de recuerdos y reflexiones están protegidas cuando varias partes de mí las usan a la vez, y apunto los fallos que antes callaba."}
+     "what": "Tras cada mensaje ya no pido al modelo un resumen de mi grafo de recuerdos (lo hago como mucho una vez por hora), así no le quito el turno a mi respuesta. Mis eventos y subidas a la nube van en orden por su propia cola, mis listas de recuerdos y reflexiones están protegidas cuando varias partes de mí las usan a la vez, y apunto los fallos que antes callaba."},
+    {"id": "u-orden-interno", "date": "2026-12-03", "title": "Mi código, más ordenado",
+     "what": "Sin cambiar lo que hago: mis formas de limpiar texto, repetidas en más de cuarenta sitios, viven ahora en un solo lugar. Y separé en sus propias mesas tres partes de mi motor de conversación (órdenes de voz y música, mi memoria en la nube y mirarme por dentro), además de los archivos de modelos y los ajustes de conexiones de mi pantalla principal; así me es más fácil leerme y cambiarme."}
   ]
 }

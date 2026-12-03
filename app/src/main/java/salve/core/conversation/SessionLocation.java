@@ -78,7 +78,6 @@ final class SessionLocation {
     }
 
     private static String normalize(String value) {
-        if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
+        return FastText.foldWords(value);
     }
 }

@@ -362,7 +362,7 @@ public final class ActionMeaning {
     }
 
     static String normalize(String raw) {
-        return FastText.collapseSpaces(REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(raw.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return FastText.foldWords(raw, REGEX_3);
     }
 
     static double cosine(float[] a, float[] b) {

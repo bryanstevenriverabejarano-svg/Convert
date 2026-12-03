@@ -130,7 +130,7 @@ public final class SituationalDecisionFrame {
         return object.get(field).getAsString();
     }
     private static String normalize(String text) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).trim();
+        return FastText.foldWords(text);
     }
     private static String excerpt(String text, int limit) {
         if (text.length() <= limit) return text;
