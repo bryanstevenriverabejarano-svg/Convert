@@ -20,6 +20,11 @@ import salve.core.text.FastText;
  * aritméticos («validation gap», Bertolazzi et al. 2025): por eso la comprobación es externa y determinista.
  */
 public final class MathGrounding {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^[¿¡\\s]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[?!.\\s]+$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:el resultado de|la cuenta|el)\\s+");
+
     private MathGrounding() { }
 
     private static final Pattern CUE = Pattern.compile(
@@ -34,12 +39,11 @@ public final class MathGrounding {
     /** La cuenta que pide Bryan en este mensaje, ya calculada; null si no pide ninguna. */
     public static ExactCalculator.Result requested(String input) {
         if (input == null || input.length() > 200 || input.indexOf('\n') >= 0) return null;
-        String t = FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceFirst("^[¿¡\\s]+", "").replaceFirst("[?!.\\s]+$", "").trim();
+        String t = REGEX_2.matcher(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceFirst("")).replaceFirst("").trim();
         Matcher cue = CUE.matcher(t);
         String expr = cue.matches() ? cue.group(1) : BARE.matcher(t).matches() ? t : null;
         if (expr == null) return null;
-        expr = expr.replaceFirst("^(?:el resultado de|la cuenta|el)\\s+", "").trim();
+        expr = REGEX_3.matcher(expr).replaceFirst("").trim();
         return ExactCalculator.evaluate(expr);
     }
 

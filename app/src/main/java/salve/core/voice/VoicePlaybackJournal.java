@@ -18,6 +18,10 @@ import salve.core.trace.ExecutionTrace;
  * I/O never runs on the synthesis, binder or UI thread.
  */
 public final class VoicePlaybackJournal {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-zA-Z0-9_]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[A-Z0-9_]+");
+
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(job -> {
         Thread worker = new Thread(job, "salve-playback-trace");
         worker.setDaemon(true);
@@ -74,10 +78,10 @@ public final class VoicePlaybackJournal {
     }
 
     private static boolean safeKey(String key) {
-        return key != null && key.length() <= 100 && key.matches("[a-zA-Z0-9_]+");
+        return key != null && key.length() <= 100 && REGEX_1.matcher(key).matches();
     }
     private static boolean safeEvent(String event) {
-        return event != null && event.length() <= 50 && event.matches("[A-Z0-9_]+");
+        return event != null && event.length() <= 50 && REGEX_2.matcher(event).matches();
     }
 
     /** For unit tests only; never block Android audio or UI threads waiting for writes. */

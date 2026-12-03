@@ -8,6 +8,10 @@ import salve.core.text.FastText;
 
 /** Only explicit commands change the device or avatar; discussion about them remains conversation. */
 public final class AssistantControlCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?iu)^salve[, ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.!¡¿?]+$");
+
     public enum Type { DEVICES, FINANCES, GYM, VIDA, ROOM, PLANS, SALVENTES, CONTINUITY, HOME,
         WALK, BED, HIDE_BED, SLEEP, WAKE, PAJAMAS, DAY,
         LIST_RECIPES, CANCEL_RECIPE, LEARN_RECIPE, RUN_RECIPE, DELETE_RECIPE }
@@ -17,8 +21,8 @@ public final class AssistantControlCommand {
 
     public static AssistantControlCommand parse(String input) {
         if (input == null) return null;
-        String original = input.trim().replaceFirst("(?iu)^salve[, ]+", "");
-        String normalized = FastText.stripMarks(Normalizer.normalize(original, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT).replaceAll("[.!¡¿?]+$", "").trim();
+        String original = REGEX_1.matcher(input.trim()).replaceFirst("");
+        String normalized = REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(original, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT)).replaceAll("").trim();
         Type type;
         switch (normalized) {
             case "abre finanzas": case "abrir finanzas": case "finanzas de mi negocio": type = Type.FINANCES; break;

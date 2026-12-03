@@ -14,6 +14,10 @@ import java.util.Map;
  * mDNS: _salvenode._tcp con TXT v=1, n=<nombre>, u=<https-url>; sin token.
  */
 public final class NodePairing {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{32,256}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^\\p{Cntrl}]{1,60}");
+
     public static final String SERVICE_TYPE = "_salvenode._tcp";
     private static final int MAX_QR = 1024;
 
@@ -34,7 +38,7 @@ public final class NodePairing {
         Map<String, String> q = query(uri.getRawQuery());
         if (!"1".equals(q.get("v"))) throw new IllegalArgumentException("QR de una versión no compatible; actualiza el script o la app");
         String token = q.getOrDefault("t", "");
-        if (!token.matches("[A-Za-z0-9_-]{32,256}")) throw new IllegalArgumentException("El token del QR no es válido");
+        if (!REGEX_1.matcher(token).matches()) throw new IllegalArgumentException("El token del QR no es válido");
         return new NodePairing(name(q.get("n")), ComputeNode.endpoint(q.get("u")), token, false);
     }
 
@@ -47,7 +51,7 @@ public final class NodePairing {
 
     private static String name(String raw) {
         String value = raw == null ? "" : raw.trim();
-        if (!value.matches("[^\\p{Cntrl}]{1,60}")) throw new IllegalArgumentException("Nombre de nodo no válido");
+        if (!REGEX_2.matcher(value).matches()) throw new IllegalArgumentException("Nombre de nodo no válido");
         return value;
     }
 

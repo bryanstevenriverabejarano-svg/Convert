@@ -19,6 +19,9 @@ import java.util.function.LongSupplier;
  * Usa el mismo transporte que las tareas (HTTPS verificado + token), en paralelo y acotado.
  */
 public final class NodeStatusCheck {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\((?:5[0-9]{2})\\).*");
+
     private static final long BUDGET_MS = 6_000;
 
     public static final class Result {
@@ -98,7 +101,7 @@ public final class NodeStatusCheck {
         if (message.contains("Certificado")) return "certificado no aceptado en el TLS mutuo: vuelve a escanear el QR del nodo";
         if (message.contains("No se encuentra")) return "no se encuentra el servidor (¿PC encendido o dominio DDNS correcto?)";
         if (message.contains("no preparado")) return "servicio activo, pero el modelo no está listo (¿llama-server en marcha?)";
-        if (message.matches(".*\\((?:5[0-9]{2})\\).*")) return "el servicio del nodo falló";
+        if (REGEX_1.matcher(message).matches()) return "el servicio del nodo falló";
         if (message.contains("Tiempo")) return "no respondió a tiempo";
         return "sin conexión con el servicio del nodo";
     }

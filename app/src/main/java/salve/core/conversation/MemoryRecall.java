@@ -20,6 +20,9 @@ import salve.core.text.FastText;
  * modelo, con claridad, qué buscó y qué encontró.
  */
 public final class MemoryRecall {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
+
     private MemoryRecall() { }
 
     private static final Pattern ASKS = Pattern.compile(
@@ -47,7 +50,7 @@ public final class MemoryRecall {
 
     /** «Pues búscalo» justo después de preguntarle por un recuerdo. */
     public static boolean searchesAgain(String input, List<ChatMessage> history) {
-        if (!SEARCH_AGAIN.matcher(FastText.collapseSpaces(normalize(input).replaceAll("[¿?¡!.,;:]+", " ")).trim()).matches()) return false;
+        if (!SEARCH_AGAIN.matcher(FastText.collapseSpaces(REGEX_1.matcher(normalize(input)).replaceAll(" ")).trim()).matches()) return false;
         ChatMessage last = lastUser(earlier(history, input), 0);
         return last != null && asks(last.getContent());
     }

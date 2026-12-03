@@ -10,6 +10,9 @@ import java.util.Map;
 
 /** Strict allowlisted local wardrobe commands, separate from physical Android actions. */
 public final class AvatarDesignRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");
+
     public enum Kind { LIST, CREATE, WEAR, DELETE }
     public final Kind kind;
     public final String id, name, template;
@@ -37,7 +40,7 @@ public final class AvatarDesignRequest {
     }
     private static AvatarDesignRequest byId(Kind kind, String id) {
         if (id == null || id.length() > 64 || !(id.equals(AvatarDesignSpec.ORIGINAL_ID)
-                || id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")))
+                || REGEX_1.matcher(id).matches()))
             throw new IllegalArgumentException("Usa el identificador que aparece en la lista de diseños.");
         return new AvatarDesignRequest(kind, id, null, null, null, null, false);
     }

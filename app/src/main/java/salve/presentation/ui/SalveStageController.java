@@ -34,6 +34,10 @@ import salve.sketch.StoryIllustrator;
 
 /** Presentation-only state. The conversation engine remains the single owner of memory and voice. */
 final class SalveStageController {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^\\n+|\\n+$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\s*\\[\\[salve_draw:[^\\]]*\\]\\]\\s*");
+
     private final AppCompatActivity activity;
     private final View stage, scrim, chat, options, reflections;
     private final EditText composer;
@@ -584,7 +588,7 @@ final class SalveStageController {
                 if (limit != null && i >= limit) break;
                 String[] seg = segments.get(i);
                 if ("text".equals(seg[0])) {
-                    text.append(seg[1].replaceAll("^\\n+|\\n+$", ""));
+                    text.append(REGEX_1.matcher(seg[1]).replaceAll(""));
                     continue;
                 }
                 SketchScene scene = scene(seg[1]);
@@ -910,7 +914,7 @@ final class SalveStageController {
     }
 
     private static String plain(String text) {
-        return text.replaceAll("\\s*\\[\\[salve_draw:[^\\]]*\\]\\]\\s*", " ").trim();
+        return REGEX_2.matcher(text).replaceAll(" ").trim();
     }
 
     private void scrollToEnd() { scroll.post(() -> scroll.smoothScrollTo(0, scroll.getChildAt(0).getHeight())); }

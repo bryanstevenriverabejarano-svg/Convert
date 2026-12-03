@@ -15,6 +15,9 @@ import salve.core.text.FastText;
  * No prueba experiencia subjetiva.</p>
  */
 public final class AttentionSchema {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:\"«»()]+");
+
     public enum Source { CONVERSATION, DRAWING, BODY, REFLECTION, CURIOSITY, PERCEPTION }
 
     public static final class Focus {
@@ -82,7 +85,7 @@ public final class AttentionSchema {
     /** Tema breve de un mensaje: las palabras con contenido, sin muletillas. */
     public static String topic(String input) {
         if (input == null) return "";
-        String t = FastText.collapseSpaces(input.toLowerCase(Locale.ROOT).replaceAll("[¿?¡!.,;:\"«»()]+", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_1.matcher(input.toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
         String[] words = t.split(" ");
         StringBuilder out = new StringBuilder();
         int n = 0;

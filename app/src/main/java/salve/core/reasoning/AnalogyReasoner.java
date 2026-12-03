@@ -18,6 +18,11 @@ import salve.core.text.FastText;
  * serían ruido.</p>
  */
 public final class AnalogyReasoner {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.…\\s]+$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:el|la|los|las|un|una) ");
+
     private AnalogyReasoner() { }
 
     /** Los tres términos de la pregunta. */
@@ -32,8 +37,7 @@ public final class AnalogyReasoner {
 
     public static Question parse(String input) {
         if (input == null || input.length() > 220 || input.indexOf('\n') >= 0) return null;
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[¿?¡!]+", " ")).replaceFirst("[.…\\s]+$", "").trim();
+        String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" "))).replaceFirst("").trim();
         Matcher m = ANALOGY.matcher(t);
         if (!m.matches()) return null;
         String a = clean(m.group(1)), b = clean(m.group(2)), c = clean(m.group(3));
@@ -42,7 +46,7 @@ public final class AnalogyReasoner {
     }
 
     private static String clean(String term) {
-        return term.trim().replaceFirst("^(?:el|la|los|las|un|una) ", "").trim();
+        return REGEX_3.matcher(term.trim()).replaceFirst("").trim();
     }
 
     /** Contexto para el modelo; vacío si no es una pregunta de analogía. */

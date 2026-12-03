@@ -18,6 +18,13 @@ import salve.core.text.FastText;
  * siempre se confirma antes. Sin Android.
  */
 public final class HomeCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(?:por favor|porfa) ");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(" por favor$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}%º°,. ]+");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?<![0-9])[.,]|[.,](?![0-9])");
+
     public enum Action {
         ON("turn_on"), OFF("turn_off"), OPEN("open_cover"), CLOSE("close_cover"), TEMPERATURE("set_temperature"), BRIGHTNESS("turn_on");
         public final String service;
@@ -59,7 +66,7 @@ public final class HomeCommand {
 
     public static HomeCommand parse(String input) {
         if (input == null || input.length() > 200) return null;
-        String text = norm(input).replaceFirst("^salve ", "").replaceFirst("^(?:por favor|porfa) ", "").replaceAll(" por favor$", "");
+        String text = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(norm(input)).replaceFirst("")).replaceFirst("")).replaceAll("");
         Matcher m;
         if ((m = TEMPERATURE.matcher(text)).matches()) {
             double v = Double.parseDouble(m.group(2).replace(',', '.'));
@@ -150,7 +157,6 @@ public final class HomeCommand {
     }
 
     static String norm(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[^\\p{L}\\p{N}%º°,. ]+", " ").replaceAll("(?<![0-9])[.,]|[.,](?![0-9])", " ")).trim();
+        return FastText.collapseSpaces(REGEX_5.matcher(REGEX_4.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).replaceAll(" ")).trim();
     }
 }

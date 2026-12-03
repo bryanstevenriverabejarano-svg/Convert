@@ -22,6 +22,13 @@ import salve.core.text.FastText;
  * Solo frases explícitas cambian datos; las consultas nunca los modifican.
  */
 public final class VidaConversation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:salve[,:]?\\s+)");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[¿?¡!.;]+$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^[¿¡]+");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(?:dia|dias|todos los dias)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("0+$");
+
 
     private static final String NUM = "(\\d{1,4}(?:[.,]\\d{1,2})?)";
     private static final Pattern SET = Pattern.compile(
@@ -325,14 +332,14 @@ public final class VidaConversation {
         if (input == null) return "";
         String t = Normalizer.normalize(input.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
         t = FastText.stripMarks(t); // sin tildes ni eñes: «añade» = «anade»
-        t = FastText.collapseSpaces(t.replaceFirst("^(?:salve[,:]?\\s+)", "").replaceAll("[¿?¡!.;]+$", "").replaceAll("^[¿¡]+", "")).trim();
+        t = FastText.collapseSpaces(REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(t).replaceFirst("")).replaceAll("")).replaceAll("")).trim();
         for (int i = 0; i < HOUR_WORDS.length; i++) t = t.replaceAll("\\b(a las?) " + HOUR_WORDS[i] + "\\b", "$1 " + (i + 1));
         return t;
     }
 
     private static TreeSet<Integer> days(String text) {
         TreeSet<Integer> out = new TreeSet<>();
-        if (text.matches(".*\\b(?:dia|dias|todos los dias)\\b.*")) { for (int d = 1; d <= 7; d++) out.add(d); return out; }
+        if (REGEX_4.matcher(text).matches()) { for (int d = 1; d <= 7; d++) out.add(d); return out; }
         if (text.contains("entre semana") || text.contains("laborables")) { for (int d = 1; d <= 5; d++) out.add(d); return out; }
         if (text.contains("fin de semana") || text.contains("findes")) { out.add(6); out.add(7); return out; }
         for (int i = 0; i < DAYS.length; i++) if (text.matches(".*\\b" + DAYS[i] + "s?\\b.*")) out.add(i + 1);
@@ -362,7 +369,7 @@ public final class VidaConversation {
     static String hours(int minutes) { return minutes / 60 + " h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " min"); }
     static String fmt(Double v) {
         if (v == null) return "-";
-        return v == Math.rint(v) ? String.valueOf(v.longValue()) : String.format(Locale.ROOT, "%.2f", v).replaceAll("0+$", "").replace('.', ',');
+        return v == Math.rint(v) ? String.valueOf(v.longValue()) : REGEX_5.matcher(String.format(Locale.ROOT, "%.2f", v)).replaceAll("").replace('.', ',');
     }
     private static String capitalize(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
     private static Response same(String reply) { return new Response(reply, null, false); }

@@ -15,6 +15,9 @@ import salve.core.text.FastText;
  * Deterministas; se juntan con los demás fallos en una sola reescritura.
  */
 public final class TurnChecks {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!,;«»()\"]");
+
     private TurnChecks() { }
 
     private static final Pattern WHO_AM_I = Pattern.compile(
@@ -107,6 +110,6 @@ public final class TurnChecks {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!,;«»()\"]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

@@ -21,6 +21,11 @@ import salve.core.text.FastText;
  * Sin rutas ni código: sólo nombres y líneas en el lienzo 0..1000.
  */
 public final class LearnedSketches {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.,;:!?¡¿\"«»]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(un|una|unos|unas|el|la|los|las|mi|mis|tu|tus|este|esta|ese|esa)\\s+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9]");
+
     public static final int MAX_MOTIFS = 80, MAX_POINTS = 2600;
     private final File file;
     private List<SketchLibrary.Motif> cache;
@@ -190,17 +195,17 @@ public final class LearnedSketches {
     }
 
     static String displayName(String spoken) {
-        String n = spoken == null ? "" : FastText.collapseSpaces(spoken.trim().replaceAll("[.,;:!?¡¿\"«»]+", " ")).trim();
+        String n = spoken == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(spoken.trim()).replaceAll(" ")).trim();
         if (n.length() > 48) n = n.substring(0, 48).trim();
         return n.toLowerCase(Locale.ROOT);
     }
 
     static String stripArticle(String name) {
-        return name.replaceFirst("^(un|una|unos|unas|el|la|los|las|mi|mis|tu|tus|este|esta|ese|esa)\\s+", "");
+        return REGEX_2.matcher(name).replaceFirst("");
     }
 
     static String slug(String key) {
-        String s = key.replaceAll("[^a-z0-9]", "");
+        String s = REGEX_3.matcher(key).replaceAll("");
         if (s.length() < 2) s = "dibujo" + Math.abs(key.hashCode() % 1000);
         return s.length() > 32 ? s.substring(0, 32) : s;
     }

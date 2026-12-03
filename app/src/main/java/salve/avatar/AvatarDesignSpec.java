@@ -5,6 +5,10 @@ import java.util.Locale;
 
 /** Small persistent design recipe; it does not contain generated images or executable code. */
 public final class AvatarDesignSpec {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} _'’-]{0,47}");
+
     public enum Palette {
         ORIGINAL(0), TURQUOISE(0xFF15CCC8), LAVENDER(0xFF9A86E8), ROSE(0xFFE19CAD), BLUE(0xFF609EE8), AMBER(0xFFE1B36C);
         public final int color;
@@ -26,7 +30,7 @@ public final class AvatarDesignSpec {
     public final Pattern pattern;
 
     public AvatarDesignSpec(String id, String name, String template, Palette palette, Pattern pattern) {
-        if (id == null || !(id.equals(ORIGINAL_ID) || id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")))
+        if (id == null || !(id.equals(ORIGINAL_ID) || REGEX_1.matcher(id).matches()))
             throw new IllegalArgumentException("Identificador de diseño no válido.");
         this.name = validateName(name);
         AvatarDesignCatalog.template(template);
@@ -43,7 +47,7 @@ public final class AvatarDesignSpec {
     public static String validateName(String name) {
         if (name == null) throw new IllegalArgumentException("Pon un nombre al diseño.");
         String value = Normalizer.normalize(name.trim(), Normalizer.Form.NFC);
-        if (!value.matches("[\\p{L}\\p{N}][\\p{L}\\p{N} _'’-]{0,47}"))
+        if (!REGEX_2.matcher(value).matches())
             throw new IllegalArgumentException("El nombre debe tener de 1 a 48 letras, números o espacios.");
         return value;
     }

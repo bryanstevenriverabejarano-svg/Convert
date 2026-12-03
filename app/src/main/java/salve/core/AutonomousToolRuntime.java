@@ -20,6 +20,10 @@ import salve.core.text.FastText;
 
 /** Application-scoped, local-only tool laboratory. It has no Android app-control or network tools. */
 public final class AutonomousToolRuntime {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("SORT_UNIQUE_ODDS|SORT_UNIQUE_EVENS|SUM_ABSOLUTE_VALUES|COUNT_DISTINCT_EVENS|ROTATE_LEFT|ADJACENT_DELTA");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
     private static volatile AutonomousToolRuntime instance;
     private final File stateFile;
     private final Context appContext;
@@ -169,7 +173,7 @@ public final class AutonomousToolRuntime {
                 JsonObject last = AutonomousToolCommand.parseObject(lastJson);
                 if (last.size() != 3 || !last.has("schema") || last.get("schema").getAsInt() != 1
                         || !last.has("kind") || !last.has("until")
-                        || !last.get("kind").getAsString().matches("SORT_UNIQUE_ODDS|SORT_UNIQUE_EVENS|SUM_ABSOLUTE_VALUES|COUNT_DISTINCT_EVENS|ROTATE_LEFT|ADJACENT_DELTA"))
+                        || !REGEX_1.matcher(last.get("kind").getAsString()).matches())
                     return false; // corrupt marker: do not overwrite automatically
                 if (kind.name().equals(last.get("kind").getAsString())
                         && last.get("until").getAsLong() > System.currentTimeMillis())
@@ -229,8 +233,7 @@ public final class AutonomousToolRuntime {
         if (json == null) return null;
         JsonObject data = AutonomousToolCommand.parseObject(json);
         if (data.size() != 5 || !data.has("schema") || data.get("schema").getAsInt() != 1
-                || !data.has("id") || !data.get("id").getAsString()
-                        .matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+                || !data.has("id") || !REGEX_2.matcher(data.get("id").getAsString()).matches()
                 || !data.has("kind") || !data.has("program") || !data.get("program").isJsonArray()
                 || !data.has("expires") || !data.get("expires").getAsJsonPrimitive().isNumber())
             throw new IllegalArgumentException("Propuesta guardada inválida.");

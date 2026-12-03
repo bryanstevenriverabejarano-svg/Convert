@@ -23,6 +23,13 @@ import salve.core.text.FastText;
  * dice explícitamente: empieza ya.</p>
  */
 public final class DialogueFocus {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[¿?]");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?i)^(te gustaria|te gustaría|prefieres|quieres|podemos|o si prefieres|o prefieres)\\s+(que\\s+)?");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?i)^(empecemos|empezamos|nos enfoquemos|enfoquemos|revisemos|empezar|aprender|practicar)\\s+(con|en|por)?\\s*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?i)^(con|en|por|sobre)\\s+");
+
     public enum Kind { NONE, ACCEPT, CHOOSE, REJECT }
 
     /** Una tarea sin tocar durante este tiempo deja de condicionar la conversación. */
@@ -63,7 +70,7 @@ public final class DialogueFocus {
 
     /** Arreglos de erratas de órdenes cortas que cambian el sentido («haslo» → «hazlo»). */
     static String normalize(String value) {
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         return (" " + t + " ").replace(" haslo ", " hazlo ").replace(" hasla ", " hazla ").replace(" hasme ", " hazme ")
                 .replace(" has lo ", " hazlo ").replace(" ase lo ", " hazlo ").replace(" pla ", " plan ").replace(" apra ", " para ")
                 .replace(" gramtica ", " gramatica ").replace(" inici ", " inicio ").trim();
@@ -91,14 +98,13 @@ public final class DialogueFocus {
         String question = null;
         for (int i = sentences.length - 1; i >= 0; i--) if (sentences[i].contains("?")) { question = sentences[i]; break; }
         if (question == null) return Collections.emptyList();
-        String q = question.replaceAll("[¿?]", " ").trim();
+        String q = REGEX_2.matcher(question).replaceAll(" ").trim();
         // Si la pregunta empieza por «O si prefieres…», se une a la anterior.
-        q = q.replaceFirst("(?i)^(te gustaria|te gustaría|prefieres|quieres|podemos|o si prefieres|o prefieres)\\s+(que\\s+)?", "");
+        q = REGEX_3.matcher(q).replaceFirst("");
         String[] raw = q.split("(?i),?\\s+o\\s+(?:quiz[aá]s\\s+|bien\\s+|mejor\\s+)?|\\s*,\\s+(?=(?:o |quiz))");
         List<String> out = new ArrayList<>();
         for (String r : raw) {
-            String c = r.replaceFirst("(?i)^(empecemos|empezamos|nos enfoquemos|enfoquemos|revisemos|empezar|aprender|practicar)\\s+(con|en|por)?\\s*", "")
-                    .replaceFirst("(?i)^(con|en|por|sobre)\\s+", "").trim();
+            String c = REGEX_5.matcher(REGEX_4.matcher(r).replaceFirst("")).replaceFirst("").trim();
             if (c.length() >= 3 && c.length() <= 90 && out.size() < 4) out.add(c);
         }
         return out.size() >= 2 ? out : Collections.emptyList();

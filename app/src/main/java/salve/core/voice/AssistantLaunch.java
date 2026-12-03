@@ -6,6 +6,9 @@ import salve.core.text.FastText;
 
 /** Salve como asistente del móvil: qué lanzamientos abren la voz y cómo pedirlo con palabras. */
 public final class AssistantLaunch {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,]");
+
     public static final String ACTION_ASSIST = "android.intent.action.ASSIST";
     public static final String ACTION_VOICE_COMMAND = "android.intent.action.VOICE_COMMAND";
     /** La palabra de activación «Salve» (WakeWordService); EXTRA_REQUEST lleva lo dicho tras el nombre. */
@@ -22,8 +25,7 @@ public final class AssistantLaunch {
     /** «Hazte mi asistente», «quiero que seas el asistente del móvil»… */
     public static boolean asksToBecomeAssistant(String input) {
         if (input == null || input.length() > 160) return false;
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[¿?¡!.,]", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         return t.matches("(?:salve )?(?:hazte|ponte como|configurate como|conviertete en|quiero que seas|puedes ser|se|como te pongo de|como te hago) "
                 + "(?:mi |el |la )?(?:asistente|asistenta)(?: digital| del (?:movil|telefono)| predeterminad[oa]| por defecto| de voz)*(?: del (?:movil|telefono))?");
     }

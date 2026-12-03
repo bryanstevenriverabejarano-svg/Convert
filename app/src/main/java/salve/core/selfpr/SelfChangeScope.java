@@ -17,6 +17,9 @@ import salve.core.mind.SelfCode;
  * {@code scripts/auto_improvement_runner.py}, que es quien de verdad lo hace cumplir).
  */
 public final class SelfChangeScope {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?:mejorarte|mejorar|ti|ti misma|mejorarte a ti misma)");
+
     public static final String ROOT = "app/src/main/java/salve/";
     /** Relativo a {@link #ROOT}: carpetas (terminan en /) y archivos que una propuesta propia no toca. */
     static final String[] PROTECTED = {"core/selfpr/", "core/identity/", "core/privatefamily/", "core/finance/",
@@ -39,7 +42,7 @@ public final class SelfChangeScope {
             if (m.matches()) {
                 String goal = m.group(1).trim();
                 // «abre un PR para mejorarte» es la orden de siempre (la del examen), no un objetivo.
-                return goal.matches("(?:mejorarte|mejorar|ti|ti misma|mejorarte a ti misma)") ? null : goal;
+                return REGEX_1.matcher(goal).matches() ? null : goal;
             }
         }
         return null;

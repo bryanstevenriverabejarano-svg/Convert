@@ -20,6 +20,21 @@ import salve.core.text.FastText;
  * no single well-supported action stay conversational.
  */
 public final class ActionToolExpectation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(?:sincroniza|restaura|recupera|sube)\\b.*\\b(?:pcloud|nube|memoria|recuerdos)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(?:revisa|analiza|lee|investiga|comprueba)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(?:registro de ejecucion|informe nocturno|informes de sueno)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(?:busca|consulta|recupera)\\b.*\\b(?:recuerdos|memoria)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(?:dibuja|dibujame|pinta|pintame|ilustra|ilustrame)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(?:busca|buscame|investiga|investigame|consulta)\\b.*\\b(?:internet|web|google)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(?:ponte|vistete|equipate|cambia)\\b.*\\b(?:traje|ropa|vestido|pijama|vestuario)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile(".*\\b(?:crea|disena|fabrica|inventa)\\b.*\\b(?:traje|vestido|pijama|ropa|vestuario)\\b.*");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile(".*\\b(?:muestra|muestrame|ensename|lista)\\b.*\\b(?:trajes|vestidos|ropa|vestuario)\\b.*");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile(".*\\b(?:toca|pulsa|haz clic)\\b.*");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile(".*\\b(?:escribe|teclea|rellena)\\b.*\\b(?:pantalla|teclado|campo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile(".*\\b(?:publica|despliega)\\b.*\\b(?:web|pagina)\\b.*");
+    private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     private static final Pattern COMMAND = Pattern.compile(
             "^(?:salve )?(?:por favor )?(?:abre|abreme|abrir|activa|desactiva|enciende|apaga|"
             + "cambia|pon|ponme|muestra|muestrame|ensen[a-z]*|lee|leeme|"
@@ -72,40 +87,40 @@ public final class ActionToolExpectation {
         // Additional tools retain their original per-operation verification.
         // This condition only prevents a false "done" response.
         if (!COMMAND.matcher(s).matches()) return null;
-        if (offered.containsKey("cloud.sync") && s.matches(".*\\b(?:sincroniza|restaura|recupera|sube)\\b.*\\b(?:pcloud|nube|memoria|recuerdos)\\b.*"))
+        if (offered.containsKey("cloud.sync") && REGEX_1.matcher(s).matches())
             return "cloud.sync";
         if (offered.containsKey(SelfReport.TOOL) && SelfReport.requested(input))
             return SelfReport.TOOL;
         if (offered.containsKey(SelfCode.TOOL) && SelfCode.offered(input)
-                && s.matches(".*\\b(?:revisa|analiza|lee|investiga|comprueba)\\b.*"))
+                && REGEX_2.matcher(s).matches())
             return SelfCode.TOOL;
         if (offered.containsKey("evidence.inspect")
-                && s.matches(".*\\b(?:registro de ejecucion|informe nocturno|informes de sueno)\\b.*"))
+                && REGEX_3.matcher(s).matches())
             return "evidence.inspect";
         if (offered.containsKey("memory.lookup")
-                && s.matches(".*\\b(?:busca|consulta|recupera)\\b.*\\b(?:recuerdos|memoria)\\b.*"))
+                && REGEX_4.matcher(s).matches())
             return "memory.lookup";
         if (offered.containsKey("sketch.draw")
-                && s.matches(".*\\b(?:dibuja|dibujame|pinta|pintame|ilustra|ilustrame)\\b.*"))
+                && REGEX_5.matcher(s).matches())
             return "sketch.draw";
         if (offered.containsKey("web.search")
-                && s.matches(".*\\b(?:busca|buscame|investiga|investigame|consulta)\\b.*\\b(?:internet|web|google)\\b.*"))
+                && REGEX_6.matcher(s).matches())
             return "web.search";
         if (offered.containsKey("AVATAR_WEAR")
-                && s.matches(".*\\b(?:ponte|vistete|equipate|cambia)\\b.*\\b(?:traje|ropa|vestido|pijama|vestuario)\\b.*"))
+                && REGEX_7.matcher(s).matches())
             return "AVATAR_WEAR";
         if (offered.containsKey("AVATAR_CREATE")
-                && s.matches(".*\\b(?:crea|disena|fabrica|inventa)\\b.*\\b(?:traje|vestido|pijama|ropa|vestuario)\\b.*"))
+                && REGEX_8.matcher(s).matches())
             return "AVATAR_CREATE";
         if (offered.containsKey("AVATAR_LIST")
-                && s.matches(".*\\b(?:muestra|muestrame|ensename|lista)\\b.*\\b(?:trajes|vestidos|ropa|vestuario)\\b.*"))
+                && REGEX_9.matcher(s).matches())
             return "AVATAR_LIST";
-        if (offered.containsKey("TAP") && s.matches(".*\\b(?:toca|pulsa|haz clic)\\b.*"))
+        if (offered.containsKey("TAP") && REGEX_10.matcher(s).matches())
             return "TAP";
-        if (offered.containsKey("ESCRIBIR") && s.matches(".*\\b(?:escribe|teclea|rellena)\\b.*\\b(?:pantalla|teclado|campo)\\b.*"))
+        if (offered.containsKey("ESCRIBIR") && REGEX_11.matcher(s).matches())
             return "ESCRIBIR";
         if (offered.containsKey("DEPLOY_WEB")
-                && s.matches(".*\\b(?:publica|despliega)\\b.*\\b(?:web|pagina)\\b.*"))
+                && REGEX_12.matcher(s).matches())
             return "DEPLOY_WEB";
         return null;
     }
@@ -157,6 +172,6 @@ public final class ActionToolExpectation {
     }
 
     private static String normalize(String input) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_13.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

@@ -26,6 +26,10 @@ import java.util.concurrent.Executors;
  * Una versión con solo base.png usa su cuerpo vivo para todas las posturas.
  */
 final class RealisticSpriteRenderer {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9_]{1,40}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("base|views|turn_g[1-4]|walk|walk_inbetween|wave|bend|dance|poses|sleep|wake");
+
     private static final class Sheet {
         final Bitmap bitmap;
         final Rect[] frames;
@@ -59,7 +63,7 @@ final class RealisticSpriteRenderer {
                     loadSheets(context, folder, manifest, ready);
                     // Una variante (otro pecho, otra base) toma el resto de hojas de su cuerpo principal.
                     String parent = root.optString("extends", "");
-                    if (parent.matches("[a-z0-9_]{1,40}") && !parent.equals(folder))
+                    if (REGEX_1.matcher(parent).matches() && !parent.equals(folder))
                         loadSheets(context, parent, readJson(context, "avatar/" + parent + "/manifest.json")
                                 .getJSONObject("sheets"), ready);
                     Astral living = loadAstral(context, folder, ready.get("base"));
@@ -84,7 +88,7 @@ final class RealisticSpriteRenderer {
     private static void loadSheets(Context context, String folder, JSONObject manifest, Map<String, Sheet> ready) throws Exception {
         for (java.util.Iterator<String> names = manifest.keys(); names.hasNext(); ) {
             String name = names.next();
-            if (!name.matches("base|views|turn_g[1-4]|walk|walk_inbetween|wave|bend|dance|poses|sleep|wake")) continue;
+            if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
             JSONObject spec = manifest.getJSONObject(name);
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle

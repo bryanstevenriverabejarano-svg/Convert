@@ -6,6 +6,14 @@ import salve.devices.WhatsAppDraft;
 
 /** Parses direct user requests; never pass page text or model-generated commands here. */
 public final class MobileCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?iu)^salve[, ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?iu)(?:abre|abrir|muestra) (?:el |tu )?(?:panel flotante|mini ?ventana|ventana flotante)[.!]?$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^:\\s*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?iu)(?:y|e|o|a|de|con|el|la)");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?iu)^que\\s+(?:la|lo)\\s+quiero\\b");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(?iu)^que\\s+");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern SEARCH_PATTERN =
             java.util.regex.Pattern.compile("(?isu)^(?:busca|buscar) en (?:una |la )?(?:mini ?ventana|ventana flotante)[: ]+(.+)$");
@@ -28,8 +36,8 @@ public final class MobileCommand {
     }
     public static MobileCommand parse(String input) {
         if (input == null || input.length() > 4500) return null;
-        String text = input.trim().replaceFirst("(?iu)^salve[, ]+", "");
-        if (text.matches("(?iu)(?:abre|abrir|muestra) (?:el |tu )?(?:panel flotante|mini ?ventana|ventana flotante)[.!]?$"))
+        String text = REGEX_1.matcher(input.trim()).replaceFirst("");
+        if (REGEX_2.matcher(text).matches())
             return new MobileCommand(Type.PANEL, "", null);
         Matcher search = SEARCH_PATTERN.matcher(text);
         if (search.matches() && !search.group(1).trim().isEmpty() && search.group(1).length() <= 1000)
@@ -50,14 +58,14 @@ public final class MobileCommand {
         if (!chat.matches() && tell.matches() && viaWhatsApp) chat = tell;
         if (chat.matches()) {
             String name = chat.group(1).trim().replaceFirst("(?iu)\\s+(?:por|en)\\s+(?:el\\s+)?" + wa + "$", "");
-            String body = chat.group(2).trim().replaceFirst("^:\\s*", "");
+            String body = REGEX_3.matcher(chat.group(2).trim()).replaceFirst("");
             if (name.isEmpty() || name.length() > 60 || body.isEmpty() || body.length() > 4_000) return null;
-            if (name.matches("(?iu)(?:y|e|o|a|de|con|el|la)")) return null; // «abre el chat de y escribe hola»: sin destinatario
+            if (REGEX_4.matcher(name).matches()) return null; // «abre el chat de y escribe hola»: sin destinatario
             // «Escríbele que la quiero mucho» se expresa en segunda persona en el borrador.
             // No se cambia el resto de mensajes: nunca se modifica una orden de envío.
-            body = body.replaceFirst("(?iu)^que\\s+(?:la|lo)\\s+quiero\\b", "Te quiero");
+            body = REGEX_5.matcher(body).replaceFirst("Te quiero");
             // «dile que llego tarde» → «Llego tarde»: el «que» es de la orden, no del mensaje.
-            body = body.replaceFirst("(?iu)^que\\s+", "");
+            body = REGEX_6.matcher(body).replaceFirst("");
             if (!body.isEmpty()) body = Character.toUpperCase(body.charAt(0)) + body.substring(1);
             return new MobileCommand(Type.WHATSAPP, "", null, name, body);
         }

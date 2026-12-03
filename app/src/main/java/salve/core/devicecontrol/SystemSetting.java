@@ -16,6 +16,9 @@ import salve.core.text.FastText;
  * y vuelve a consultar esta tabla en su propio proceso.
  */
 public final class SystemSetting {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     public static final String TOOL = "device.setting";
 
     public enum Action {
@@ -132,7 +135,7 @@ public final class SystemSetting {
 
     static Command parseExact(String input) {
         if (input == null) return null;
-        String s = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento").replaceAll("[^a-z0-9 ]+", " ")).trim();
+        String s = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento")).replaceAll(" ")).trim();
         if (s.isEmpty() || s.length() > 200 || NEGATED.matcher(s).find()) return null;
         Matcher brightness = BRIGHTNESS.matcher(s);
         if (brightness.find()) {

@@ -14,6 +14,11 @@ import java.util.Set;
  * The caller owns verification, cancellation, durable transactions and permissions.
  */
 public final class VerifiedStrategyPolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_:-]{1,80}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[a-f0-9]{64}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("0|[1-9][0-9]{0,7}");
+
     public static final int MAX_OBSERVATIONS = 96;
     public static final int MIN_PAIRED_PROBLEMS = 3;
     public static final int MAX_ENCODED_CHARS = 40_000;
@@ -47,9 +52,9 @@ public final class VerifiedStrategyPolicy {
     }
 
     private static boolean identifier(String s) {
-        return s != null && s.matches("[A-Za-z0-9_:-]{1,80}");
+        return s != null && REGEX_1.matcher(s).matches();
     }
-    private static boolean digest(String s) { return s != null && s.matches("[a-f0-9]{64}"); }
+    private static boolean digest(String s) { return s != null && REGEX_2.matcher(s).matches(); }
 
     /** Repeated identical problems replace observations; they do not inflate sample count. */
     public void observe(String context, String problem, String trial, String strategy,
@@ -156,7 +161,7 @@ public final class VerifiedStrategyPolicy {
         for (int i = 1; i < lines.length - 1; i++) {
             String[] f = lines[i].split("\t", -1);
             if (f.length != 6 || !(f[4].equals("0") || f[4].equals("1"))
-                    || !f[5].matches("0|[1-9][0-9]{0,7}")) throw new IllegalArgumentException("Invalid observation");
+                    || !REGEX_3.matcher(f[5]).matches()) throw new IllegalArgumentException("Invalid observation");
             Observation o = new Observation(f[0], f[1], f[2], f[3], f[4].equals("1"), Integer.parseInt(f[5]));
             if (!unique.add(o.key())) throw new IllegalArgumentException("Duplicate observation");
             policy.observations.add(o);

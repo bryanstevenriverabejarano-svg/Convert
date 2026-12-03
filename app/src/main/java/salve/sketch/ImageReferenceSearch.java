@@ -23,6 +23,20 @@ import salve.core.text.FastText;
  * La consulta lleva únicamente el nombre del objeto, nunca datos personales.
  */
 public final class ImageReferenceSearch {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(File|Archivo|Openverse|Wikipedia \\w+):\\s*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\.[A-Za-z0-9]{2,4}$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[0-9.]+");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\.(local|localhost|lan|home|internal|intranet|corp|arpa|test|invalid)$");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("^(File|Archivo):");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("\\s*\\(.*\\)$");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\.(png|jpe?g)$");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("[{}]");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile(".*\\b(skull|skeleton|anatomy|range|distribution|track|footprint|cr[aá]neo|esqueleto|huella)\\b.*");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("(?i)^\\s*(a|an|the|of|de|del)\\s+");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile("[\\r\\n\"«»]+");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile("(?i)^(un|una|unos|unas|el|la|los|las)\\s+");
+
     public interface Http { byte[] get(String url, int maxBytes) throws IOException; }
 
     public static final class Candidate {
@@ -60,8 +74,7 @@ public final class ImageReferenceSearch {
         public boolean fromScreen() { return bytes != null; }
         /** Nombre legible del archivo («Pig icon»). */
         public String label() {
-            return title.replaceFirst("^(File|Archivo|Openverse|Wikipedia \\w+):\\s*", "")
-                    .replaceFirst("\\.[A-Za-z0-9]{2,4}$", "").replace('_', ' ');
+            return REGEX_2.matcher(REGEX_1.matcher(title).replaceFirst("")).replaceFirst("").replace('_', ' ');
         }
     }
 
@@ -228,8 +241,8 @@ public final class ImageReferenceSearch {
             String host = uri.getHost();
             if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null || uri.getUserInfo() != null) return false;
             host = host.toLowerCase(Locale.ROOT);
-            if (host.startsWith("[") || host.matches("[0-9.]+") || !host.contains(".")) return false; // IPs y nombres sueltos
-            return !host.matches(".*\\.(local|localhost|lan|home|internal|intranet|corp|arpa|test|invalid)$");
+            if (host.startsWith("[") || REGEX_3.matcher(host).matches() || !host.contains(".")) return false; // IPs y nombres sueltos
+            return !REGEX_4.matcher(host).matches();
         } catch (java.net.URISyntaxException bad) { return false; }
     }
 
@@ -256,7 +269,7 @@ public final class ImageReferenceSearch {
 
     /** «File:Gorilla silhouette.svg» → su miniatura de 480 px, sin depender de que la API traiga {@code thumburl}. */
     static String filePathThumb(String title) {
-        String name = title == null ? "" : title.replaceFirst("^(File|Archivo):", "").trim().replace(' ', '_');
+        String name = title == null ? "" : REGEX_5.matcher(title).replaceFirst("").trim().replace(' ', '_');
         if (name.isEmpty() || name.contains("/")) return null;
         return FILE_PATH + encode(name).replace("+", "%20") + "?width=480";
     }
@@ -373,7 +386,7 @@ public final class ImageReferenceSearch {
                 for (JsonElement l : links) {
                     JsonObject link = l.getAsJsonObject();
                     if ("en".equals(link.get("lang").getAsString()) && link.has("title"))
-                        return clean(link.get("title").getAsString().replaceAll("\\s*\\(.*\\)$", ""));
+                        return clean(REGEX_6.matcher(link.get("title").getAsString()).replaceAll(""));
                 }
             }
         } catch (RuntimeException malformed) { /* respuesta inesperada: sin traducción */ }
@@ -415,7 +428,7 @@ public final class ImageReferenceSearch {
                     String lower = title.toLowerCase(Locale.ROOT);
                     boolean svg = mime.startsWith("image/svg") || (mime.isEmpty() && lower.endsWith(".svg"));
                     boolean raster = mime.equals("image/png") || mime.equals("image/jpeg")
-                            || (mime.isEmpty() && lower.matches(".*\\.(png|jpe?g)$"));
+                            || (mime.isEmpty() && REGEX_7.matcher(lower).matches());
                     if (!svg && !raster) { count(dropped, "formato " + (mime.isEmpty() ? "desconocido" : mime)); continue; }
                     String given = thumb;
                     thumb = wikimediaThumb(thumb);
@@ -434,7 +447,7 @@ public final class ImageReferenceSearch {
         if (why != null) {
             if (recovered > 0) why.append(" (").append(recovered).append(" sin miniatura válida en la API, pedidas por nombre)");
             if (foreign > 0) why.append(" (").append(foreign).append(" de otro servidor)");
-            if (!dropped.isEmpty()) why.append(" [descartados: ").append(dropped.toString().replaceAll("[{}]", "").replace("=", "×")).append("]");
+            if (!dropped.isEmpty()) why.append(" [descartados: ").append(REGEX_8.matcher(dropped.toString()).replaceAll("").replace("=", "×")).append("]");
         }
         return out;
     }
@@ -465,7 +478,7 @@ public final class ImageReferenceSearch {
         if (candidate.drawing) s *= 1.6f;
         String title = candidate.title.toLowerCase(Locale.ROOT);
         if (title.matches(".*" + DRAWING_WORDS + ".*")) s *= 1.35f;
-        if (title.matches(".*\\b(skull|skeleton|anatomy|range|distribution|track|footprint|cr[aá]neo|esqueleto|huella)\\b.*")) s *= .3f;
+        if (REGEX_9.matcher(title).matches()) s *= .3f;
         return s;
     }
 
@@ -503,15 +516,13 @@ public final class ImageReferenceSearch {
 
     static String withoutRequestWords(String term) {
         if (term == null) return "";
-        String t = FastText.collapseSpaces(REQUEST_WORDS.matcher(term).replaceAll(" ")
-                .replaceAll("(?i)^\\s*(a|an|the|of|de|del)\\s+", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_10.matcher(REQUEST_WORDS.matcher(term).replaceAll(" ")).replaceAll(" ")).trim();
         return t.isEmpty() ? term.trim() : t; // si no queda nada, mejor la palabra original que nada
     }
 
     static String clean(String subject) {
         if (subject == null) return "";
-        String s = subject.replaceAll("[\\r\\n\"«»]+", " ").trim()
-                .replaceFirst("(?i)^(un|una|unos|unas|el|la|los|las)\\s+", "").trim();
+        String s = REGEX_12.matcher(REGEX_11.matcher(subject).replaceAll(" ").trim()).replaceFirst("").trim();
         s = s.length() > 60 ? s.substring(0, 60).trim() : s;
         return s.toLowerCase(Locale.ROOT);
     }

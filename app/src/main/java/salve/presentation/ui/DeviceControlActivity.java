@@ -46,6 +46,10 @@ import salve.core.text.FastText;
 
 /** Visible, user-operated access to Android actions and compatible nearby device services. */
 public final class DeviceControlActivity extends Activity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?:mi |la )?(?:madre|mama|mami)");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:mi |el )?(?:padre|papa|papi)");
+
     private static final int REQUEST_BLUETOOTH = 81;
     private static final int REQUEST_CONTACTS = 82;
     private static final int REQUEST_CALL = 83;
@@ -408,9 +412,9 @@ public final class DeviceControlActivity extends Activity {
             String family = FastText.stripMarks(java.text.Normalizer.normalize(name.toLowerCase(java.util.Locale.ROOT),
                     java.text.Normalizer.Form.NFD)).trim();
             String[] alternatives = null;
-            if (family.matches("(?:mi |la )?(?:madre|mama|mami)"))
+            if (REGEX_1.matcher(family).matches())
                 alternatives = new String[] {"mami", "mama", "madre"};
-            else if (family.matches("(?:mi |el )?(?:padre|papa|papi)"))
+            else if (REGEX_2.matcher(family).matches())
                 alternatives = new String[] {"papi", "papa", "padre"};
             if (alternatives != null) {
                 Map<String, PhoneActions.Contact> unique = new LinkedHashMap<>();

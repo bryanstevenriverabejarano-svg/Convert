@@ -18,6 +18,17 @@ import salve.core.text.FastText;
  * clave, así que puede volver a enseñarlo tal cual. Se le recuerdan en su modelo de sí misma.
  */
 public final class Milestones {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(primer|primero|primera)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\bescena\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(guarda|guardalo|guardala|guardame|conserva|recuerda|recuerdalo|no olvides)\\b.*\\b(dibujo|esto|este|eso|lo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(foto|recuerdo de|mi nombre)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(este|ese) dibujo es (muy )?(importante|especial)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\bguardalo\\b.*\\b(importante|especial)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(cuales son|que) (tus hitos|dibujos has guardado)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("[a-z0-9]{2,32}( \\d{1,2}){4}");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("[¿?¡!.,;:«»\"]+");
+
     public static final class Milestone {
         public long at;
         public String kind;       // "dibujo"
@@ -73,8 +84,8 @@ public final class Milestones {
         List<Milestone> drawings = new ArrayList<>();
         for (Milestone m : list) if ("dibujo".equals(m.kind)) drawings.add(m);
         if (drawings.isEmpty()) return null;
-        boolean first = t.matches(".*\\b(primer|primero|primera)\\b.*");
-        boolean scene = t.matches(".*\\bescena\\b.*");
+        boolean first = REGEX_1.matcher(t).matches();
+        boolean scene = REGEX_2.matcher(t).matches();
         if (scene) for (Milestone m : drawings) if (isSceneKey(m.sceneKey)) { if (first) return m; }
         if (scene) for (int i = drawings.size() - 1; i >= 0; i--) if (isSceneKey(drawings.get(i).sceneKey)) return drawings.get(i);
         // Por nombre: «tu dibujo del reloj».
@@ -110,10 +121,10 @@ public final class Milestones {
     /** «Guarda este dibujo», «guárdalo, es importante», «este dibujo es importante», «recuerda este dibujo»… */
     public static boolean asksToSaveDrawing(String input) {
         String t = normalize(input);
-        return t.length() < 220 && (t.matches(".*\\b(guarda|guardalo|guardala|guardame|conserva|recuerda|recuerdalo|no olvides)\\b.*\\b(dibujo|esto|este|eso|lo)\\b.*")
-                && !t.matches(".*\\b(foto|recuerdo de|mi nombre)\\b.*")
-                || t.matches(".*\\b(este|ese) dibujo es (muy )?(importante|especial)\\b.*")
-                || t.matches(".*\\bguardalo\\b.*\\b(importante|especial)\\b.*"));
+        return t.length() < 220 && (REGEX_3.matcher(t).matches()
+                && !REGEX_4.matcher(t).matches()
+                || REGEX_5.matcher(t).matches()
+                || REGEX_6.matcher(t).matches());
     }
 
     /** «Enséñame tu primer dibujo de escena», «muéstrame tus dibujos guardados», «tus hitos»… */
@@ -121,12 +132,12 @@ public final class Milestones {
         String t = normalize(input);
         return t.matches(".*\\b(ensename|muestrame|enseñame|vuelve a ensenar|ensenarme|ver)\\b.*\\b(primer dibujo|dibujos? guardados?|dibujo importante|"
                 + "tus hitos|tu hito|dibujo de (la|una) escena|mejor dibujo)\\b.*")
-                || t.matches(".*\\b(cuales son|que) (tus hitos|dibujos has guardado)\\b.*");
+                || REGEX_7.matcher(t).matches();
     }
 
     /** Una clave de dibujo con plano («taza 62 50 72 66+…»): un dibujo de una escena real. */
     static boolean isSceneKey(String key) {
-        return key != null && key.split("\\+")[0].trim().matches("[a-z0-9]{2,32}( \\d{1,2}){4}");
+        return key != null && REGEX_8.matcher(key.split("\\+")[0].trim()).matches();
     }
 
     static String date(long ms) {
@@ -141,7 +152,7 @@ public final class Milestones {
     }
 
     static String normalize(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:«»\"]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_9.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     private void save() {

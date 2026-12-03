@@ -13,6 +13,9 @@ import java.util.Set;
  * No kernel is invoked here. Feedback deliberately contains no reference answer.
  */
 public final class ToolVerifier {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("-?(0|[1-9][0-9]*)");
+
     private static final int MAX_NODES = 14;
     private static final int MAX_VALUE = 1_000_000;
     private static final long INFINITY = Long.MAX_VALUE / 4;
@@ -301,7 +304,7 @@ public final class ToolVerifier {
         JsonPrimitive primitive = element.getAsJsonPrimitive();
         require(primitive.isNumber());
         String raw = primitive.getAsString();
-        require(raw.length() <= 11 && raw.matches("-?(0|[1-9][0-9]*)"));
+        require(raw.length() <= 11 && REGEX_1.matcher(raw).matches());
         try {
             long number = Long.parseLong(raw);
             require(number >= minimum && number <= maximum);

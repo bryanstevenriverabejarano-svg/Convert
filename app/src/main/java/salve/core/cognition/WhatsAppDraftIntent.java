@@ -12,6 +12,9 @@ import salve.core.text.FastText;
  * Final recipient matching and sending remain outside the model's authority.
  */
 public final class WhatsAppDraftIntent {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9+]+");
+
     private static final Pattern MESSAGE_ACTION = Pattern.compile(
             "\\b(?:dile|diles|digale|digas|cuentale|comunicale|avisa[a-z]*|"
             + "escrib[a-z]*|redact[a-z]*|prepar[a-z]*|mand[a-z]*|envi[a-z]*|"
@@ -66,6 +69,6 @@ public final class WhatsAppDraftIntent {
 
     private static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9+]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

@@ -16,6 +16,14 @@ import salve.core.text.FastText;
  * a medias. Estos textos se generan como texto libre, con más espacio de salida.</p>
  */
 public final class CreativeRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(no pude completar|llego vacia|no devolvio|no me salio bien la respuesta|salio vacia)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^ \\| ");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("^(?:PLAN:\\s*)");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("^(?:Salve:\\s*)");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("[^a-z0-9 ?]");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern FIRST_SENTENCE_PATTERN =
             java.util.regex.Pattern.compile("^([^\\n.!:]{1,160}[.!:…]+)\\s+");
@@ -46,12 +54,12 @@ public final class CreativeRequest {
         String t = normalize(input);
         if (t.isEmpty()) return false;
         if (CREATIVE.matcher(t).matches() && !HIS_OWN.matcher(t).matches()) return true;
-        String bare = t.replaceAll("[^a-z ]", "").trim();
+        String bare = REGEX_1.matcher(t).replaceAll("").trim();
         if (NUDGE.matcher(bare).matches() || bare.isEmpty()) {
             // La última respuesta, o la anterior si entre medias solo hubo un fallo del modelo.
             if (recentReplies != null) for (int i = 0; i < Math.min(2, recentReplies.size()); i++) {
                 if (promisedWithoutDelivering(recentReplies.get(i))) return true;
-                if (i == 0 && !normalize(recentReplies.get(0)).matches(".*\\b(no pude completar|llego vacia|no devolvio|no me salio bien la respuesta|salio vacia)\\b.*")) break;
+                if (i == 0 && !REGEX_2.matcher(normalize(recentReplies.get(0))).matches()) break;
             }
             return false;
         }
@@ -80,7 +88,7 @@ public final class CreativeRequest {
                 .append(storyBlock != null && !storyBlock.isEmpty()
                         ? "Es una escena de la historia interactiva: termina con el dilema para " + who + ".\n"
                         : "Si no te dicen la extensión, entre 180 y 350 palabras, con un final de verdad y sin preguntas de cortesía.\n");
-        if (storyBlock != null && !storyBlock.isEmpty()) out.append(storyBlock.replaceFirst("^ \\| ", "")).append('\n');
+        if (storyBlock != null && !storyBlock.isEmpty()) out.append(REGEX_3.matcher(storyBlock).replaceFirst("")).append('\n');
         if (history != null && !history.isEmpty()) {
             out.append("CONVERSACIÓN RECIENTE:\n");
             int to = history.size();
@@ -143,7 +151,7 @@ public final class CreativeRequest {
     /** Recorta el plan (es una guía interna; nunca se muestra ni se lee en voz alta). */
     public static String cleanPlan(String plan) {
         if (plan == null) return "";
-        String t = unwrapJson(plan.trim()).replaceFirst("^(?:PLAN:\\s*)", "").trim();
+        String t = REGEX_4.matcher(unwrapJson(plan.trim())).replaceFirst("").trim();
         return t.length() > 900 ? t.substring(0, 900) + "…" : t;
     }
 
@@ -188,7 +196,7 @@ public final class CreativeRequest {
      */
     public static String stripPreamble(String text) {
         if (text == null) return null;
-        String t = unwrapJson(text.trim()).replaceFirst("^(?:Salve:\\s*)", "").trim();
+        String t = REGEX_5.matcher(unwrapJson(text.trim())).replaceFirst("").trim();
         for (int i = 0; i < 2; i++) {
             java.util.regex.Matcher m = FIRST_SENTENCE_PATTERN.matcher(t);
             if (!m.find()) break;
@@ -209,6 +217,6 @@ public final class CreativeRequest {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ?]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_6.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

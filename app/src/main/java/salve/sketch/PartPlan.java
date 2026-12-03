@@ -21,6 +21,19 @@ import salve.core.text.FastText;
  * reglas dan una posición razonable. Todo es geometría pura, sin Android, y se prueba sin el móvil.</p>
  */
 public final class PartPlan {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(el|la|los|las|un|una|unos|unas|su|sus) ");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(encima|sobre el|sobre la|cima|punta|remate|tejado|techo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(arriba|superior|alto|parte de arriba)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(abajo|inferior|base|suelo|debajo|pie)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(izquierda|izquierdo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(derecha|derecho)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(grande|ancha|ancho|enorme)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile(".*\\b(pequena|pequeno|diminuta|diminuto)\\b.*");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("^(le |les |tambien |ademas )+");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("^(dibujo|tu dibujo|ese dibujo)?$");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile("^[\\s:=]*(nada|ninguna|ninguno)?\\s*$");
+
     private PartPlan() { }
 
     // ───────────── dónde va cada parte ─────────────
@@ -65,7 +78,7 @@ public final class PartPlan {
     /** La palabra clave de una parte, sin plural ni artículos («las ventanas» → «ventana»). */
     public static String key(String part) {
         String t = SketchLibrary.normalize(part == null ? "" : part).trim();
-        t = t.replaceFirst("^(el|la|los|las|un|una|unos|unas|su|sus) ", "");
+        t = REGEX_1.matcher(t).replaceFirst("");
         String first = t.contains(" ") ? t.substring(0, t.indexOf(' ')) : t;
         if (KNOWN.containsKey(first)) return first;
         if (first.endsWith("es") && KNOWN.containsKey(first.substring(0, first.length() - 2))) return first.substring(0, first.length() - 2);
@@ -131,13 +144,13 @@ public final class PartPlan {
     public static float[] fromWords(String text) {
         String t = SketchLibrary.normalize(text == null ? "" : text);
         float cx = .5f, cy = .5f, w = .26f, h = .26f;
-        if (t.matches(".*\\b(encima|sobre el|sobre la|cima|punta|remate|tejado|techo)\\b.*")) { cy = -.08f; }
-        else if (t.matches(".*\\b(arriba|superior|alto|parte de arriba)\\b.*")) cy = .2f;
-        else if (t.matches(".*\\b(abajo|inferior|base|suelo|debajo|pie)\\b.*")) cy = .82f;
-        if (t.matches(".*\\b(izquierda|izquierdo)\\b.*")) cx = .22f;
-        else if (t.matches(".*\\b(derecha|derecho)\\b.*")) cx = .78f;
-        if (t.matches(".*\\b(grande|ancha|ancho|enorme)\\b.*")) { w = .44f; h = .44f; }
-        else if (t.matches(".*\\b(pequena|pequeno|diminuta|diminuto)\\b.*")) { w = .14f; h = .14f; }
+        if (REGEX_2.matcher(t).matches()) { cy = -.08f; }
+        else if (REGEX_3.matcher(t).matches()) cy = .2f;
+        else if (REGEX_4.matcher(t).matches()) cy = .82f;
+        if (REGEX_5.matcher(t).matches()) cx = .22f;
+        else if (REGEX_6.matcher(t).matches()) cx = .78f;
+        if (REGEX_7.matcher(t).matches()) { w = .44f; h = .44f; }
+        else if (REGEX_8.matcher(t).matches()) { w = .14f; h = .14f; }
         return new float[]{cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2};
     }
 
@@ -395,7 +408,7 @@ public final class PartPlan {
         String t = normalizedText == null ? "" : normalizedText.trim();
         Matcher verb = ADD.matcher(t);
         if (!verb.find()) return null;
-        String rest = t.substring(verb.end()).trim().replaceFirst("^(le |les |tambien |ademas )+", "");
+        String rest = REGEX_9.matcher(t.substring(verb.end()).trim()).replaceFirst("");
         StringBuilder where = new StringBuilder();
         Matcher w = WHERE.matcher(rest);
         while (w.find()) where.append(where.length() == 0 ? "" : " ").append(w.group(1));
@@ -405,7 +418,7 @@ public final class PartPlan {
             String candidate = clean(to.group(1));
             boolean position = true;
             for (String word : candidate.split(" ")) position &= POSITION_WORDS.contains(word);
-            boolean drawing = candidate.matches("^(dibujo|tu dibujo|ese dibujo)?$");
+            boolean drawing = REGEX_10.matcher(candidate).matches();
             if (!position && !drawing) target = candidate;
             if (!position) rest = rest.substring(0, to.start()).trim();
         }
@@ -457,7 +470,7 @@ public final class PartPlan {
             String n = SketchLibrary.normalize(line);
             if (n.startsWith("falta")) { falta = n.substring(5); break; }
         }
-        if (falta.matches("^[\\s:=]*(nada|ninguna|ninguno)?\\s*$")) return out;
+        if (REGEX_11.matcher(falta).matches()) return out;
         for (String part : asked) {
             String k = key(part);
             if (falta.contains(k) && !out.contains(part)) out.add(part);

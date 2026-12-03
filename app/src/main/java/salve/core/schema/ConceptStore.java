@@ -21,6 +21,9 @@ import salve.core.mind.SelfModelJournal;
  * Lo que no ha anclado todavía queda pendiente para su sueño.
  */
 public final class ConceptStore {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\r\\n«»]+");
+
     public static final class Mapping {
         public String schema, a, b;
     }
@@ -168,7 +171,7 @@ public final class ConceptStore {
     static String key(String s) { return ImageSchemas.normalize(s); }
 
     private static String clip(String s, int max) {
-        String t = s == null ? "" : s.replaceAll("[\\r\\n«»]+", " ").trim();
+        String t = s == null ? "" : REGEX_1.matcher(s).replaceAll(" ").trim();
         return t.length() <= max ? t : t.substring(0, max);
     }
 

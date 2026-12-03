@@ -16,6 +16,9 @@ import java.util.List;
  * Heuristics deliberately promise feasibility only; a separate verifier checks optimality.
  */
 public final class ToolKernels {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("-?(0|[1-9][0-9]*)");
+
     private static final int MAX_NODES = 14;
     private static final int MAX_AMOUNT = 1_000_000;
     private static final long INF = Long.MAX_VALUE / 4;
@@ -494,7 +497,7 @@ public final class ToolKernels {
         if (element == null || !element.isJsonPrimitive()) throw invalid("Expected an integer");
         JsonPrimitive value = element.getAsJsonPrimitive();
         String raw = value.getAsString();
-        if (!value.isNumber() || raw.length() > 11 || !raw.matches("-?(0|[1-9][0-9]*)"))
+        if (!value.isNumber() || raw.length() > 11 || !REGEX_1.matcher(raw).matches())
             throw invalid("Expected an integer JSON number");
         try {
             int parsed = Integer.parseInt(raw);

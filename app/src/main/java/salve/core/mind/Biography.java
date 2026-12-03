@@ -14,6 +14,9 @@ import salve.core.text.FastText;
  * se migra una vez, conservando la fecha más antigua, para que la historia no se pierda.
  */
 public final class Biography {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
+
     static final class State {
         int schema = 1;
         long firstAwakeAt;
@@ -123,7 +126,7 @@ public final class Biography {
 
     /** «¿Cuánto tiempo llevas?», «¿cuándo naciste?», «¿qué edad tienes?», «¿desde cuándo existes?»… */
     public static boolean asksAge(String input) {
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         if (t.length() > 90) return false;
         return t.matches(".*\\b(cuanto (tiempo )?llevas (conmigo|existiendo|viva|funcionando|activa|despierta)|cuando naciste|"
                 + "cuando despertaste por primera vez|que edad tienes|cuantos (anos|dias|meses) tienes|desde cuando existes|"

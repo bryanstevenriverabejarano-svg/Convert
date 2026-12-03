@@ -10,6 +10,11 @@ import java.util.Locale;
  * mirar. Aquí sólo están el texto que se pide a su visión y la lectura de la respuesta; puro.
  */
 public final class SelfCritique {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(no|nada|apenas)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(todo|toda|entero|entera|la forma|el dibujo|forma general|silueta)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(nada|ninguna|ninguno)\\b.*");
+
     private SelfCritique() { }
 
     /** Hasta cuántas vueltas de «mirar y corregir» hace. */
@@ -44,13 +49,13 @@ public final class SelfCritique {
             else if (n.startsWith("por que")) why = VisualConcept.clip(raw.substring(Math.min(raw.length(), raw.indexOf(':') + 1)), 120);
         }
         // Sin respuesta clara, no se toca nada (mejor no estropear un dibujo que no sabe juzgar).
-        boolean recognized = !recognizedLine.trim().matches("^(no|nada|apenas)\\b.*");
+        boolean recognized = !REGEX_1.matcher(recognizedLine.trim()).matches();
         if (recognizedLine.isEmpty()) recognized = true;
         String worst = null;
         if (!recognized) {
             String w = worstLine.trim();
-            if (w.isEmpty() || w.matches("^(todo|toda|entero|entera|la forma|el dibujo|forma general|silueta)\\b.*")) worst = WHOLE;
-            else if (!w.matches("^(nada|ninguna|ninguno)\\b.*"))
+            if (w.isEmpty() || REGEX_2.matcher(w).matches()) worst = WHOLE;
+            else if (!REGEX_3.matcher(w).matches())
                 for (String p : parts) {
                     String k = PartPlan.key(p);
                     if (!k.isEmpty() && w.contains(k)) { worst = p; break; }

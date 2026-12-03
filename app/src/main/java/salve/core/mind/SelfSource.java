@@ -13,6 +13,12 @@ import java.util.regex.Pattern;
  * qué archivo mirar; esto le enseña lo que hay dentro. Lógica pura: el cargador lo pone Android.
  */
 public final class SelfSource {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[()\\s]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^/+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?i)^app/src/main/java/");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("\\.(java|kt)$");
+
     public static final String TOOL = "self.read";
     public static final String ASSET_DIR = "self/src/";
     static final int MAX_CHARS = 3500;
@@ -36,7 +42,7 @@ public final class SelfSource {
         String wanted = requested == null ? "" : requested.trim();
         String method = null;
         int hash = wanted.indexOf('#');
-        if (hash >= 0) { method = wanted.substring(hash + 1).replaceAll("[()\\s]", ""); wanted = wanted.substring(0, hash).trim(); }
+        if (hash >= 0) { method = REGEX_1.matcher(wanted.substring(hash + 1)).replaceAll(""); wanted = wanted.substring(0, hash).trim(); }
         if (wanted.isEmpty()) throw new IllegalArgumentException("Falta el archivo");
         List<String> matches = resolve(index, wanted);
         if (matches.isEmpty())
@@ -75,15 +81,15 @@ public final class SelfSource {
 
     /** Ruta exacta, ruta sin extensión o nombre de clase; varias si el nombre se repite. */
     static List<String> resolve(SelfCode index, String wanted) {
-        String w = wanted.replace('\\', '/').replaceFirst("^/+", "").replaceFirst("(?i)^app/src/main/java/", "");
+        String w = REGEX_3.matcher(REGEX_2.matcher(wanted.replace('\\', '/')).replaceFirst("")).replaceFirst("");
         String lower = w.toLowerCase(Locale.ROOT);
         List<String> exact = new ArrayList<>(), byName = new ArrayList<>();
         for (SelfCode.FileInfo f : index.files()) {
             String p = f.path.toLowerCase(Locale.ROOT);
-            String noExt = p.replaceFirst("\\.(java|kt)$", "");
+            String noExt = REGEX_4.matcher(p).replaceFirst("");
             String name = noExt.substring(noExt.lastIndexOf('/') + 1);
             if (p.equals(lower) || noExt.equals(lower) || p.endsWith("/" + lower) || noExt.endsWith("/" + lower)) exact.add(f.path);
-            else if (name.equals(lower.replaceFirst("\\.(java|kt)$", ""))) byName.add(f.path);
+            else if (name.equals(REGEX_4.matcher(lower).replaceFirst(""))) byName.add(f.path);
         }
         return exact.isEmpty() ? byName : exact;
     }

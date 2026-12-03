@@ -12,6 +12,13 @@ import salve.core.text.FastText;
  * Lógica pura para pruebas JVM.
  */
 public final class ListenCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:dime|di|cuentame|explicame)\\s+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:salve |oye salve )");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("^(?:puedes |podrias )");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(" (?:por favor|porfa)$");
+
     public static final int DEFAULT_SECONDS = 8, MAX_SECONDS = 20;
 
     private static final Pattern LISTEN = Pattern.compile(
@@ -41,7 +48,7 @@ public final class ListenCommand {
         if (m.matches()) {
             String what = m.group(1);
             boolean music = what.contains("cancion") || what.contains("musica") || what.equals("como canto");
-            String asked = m.group(3) == null ? null : m.group(3).replaceFirst("^(?:dime|di|cuentame|explicame)\\s+", "").trim();
+            String asked = m.group(3) == null ? null : REGEX_1.matcher(m.group(3)).replaceFirst("").trim();
             return new ListenCommand(seconds(m.group(2)), music, asked == null || asked.isEmpty() ? defaultQuestion(music) : asked);
         }
         if (WHAT_SOUND.matcher(text).matches()) return new ListenCommand(DEFAULT_SECONDS, false, defaultQuestion(false));
@@ -76,8 +83,6 @@ public final class ListenCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
-                .replaceFirst("^(?:salve |oye salve )", "").replaceFirst("^(?:puedes |podrias )", "")
-                .replaceFirst(" (?:por favor|porfa)$", "").trim();
+        return REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
     }
 }

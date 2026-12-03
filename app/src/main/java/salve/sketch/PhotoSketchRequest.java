@@ -10,6 +10,11 @@ import salve.core.text.FastText;
  * «dibújalo» / «dibuja esta foto» → dibujarla sin guardarle nombre propio.
  */
 public final class PhotoSketchRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?is).*\\b(qu[eé]|cu[aá]l)\\b.*\\?\\s*$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?i)\\s+(dibuj|aprend|ap[eé]nd)\\p{L}*.*$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(un|una|el|la)");
+
     public enum Kind { NONE, DRAW, LEARN }
 
     public final Kind kind;
@@ -42,7 +47,7 @@ public final class PhotoSketchRequest {
     public static PhotoSketchRequest parse(String text, boolean withNewPhoto) {
         if (text == null || text.trim().isEmpty() || text.length() > 300) return new PhotoSketchRequest(Kind.NONE, null);
         String t = text.trim();
-        if (t.matches("(?is).*\\b(qu[eé]|cu[aá]l)\\b.*\\?\\s*$") && !DRAW.matcher(t).find())
+        if (REGEX_1.matcher(t).matches() && !DRAW.matcher(t).find())
             return new PhotoSketchRequest(Kind.NONE, null); // una pregunta sobre la foto no es una lección
         String name = clean(match(NAME, t));
         if (name.isEmpty()) name = clean(match(LEARN_NAME, t));
@@ -59,11 +64,11 @@ public final class PhotoSketchRequest {
 
     private static String clean(String raw) {
         if (raw == null) return "";
-        String n = FastText.collapseSpaces(raw.trim()).replaceAll("(?i)\\s+(dibuj|aprend|ap[eé]nd)\\p{L}*.*$", "").trim();
+        String n = REGEX_2.matcher(FastText.collapseSpaces(raw.trim())).replaceAll("").trim();
         String[] words = n.split(" ");
         if (words.length > 5) n = String.join(" ", java.util.Arrays.copyOf(words, 5));
         String lower = n.toLowerCase(java.util.Locale.ROOT);
-        if (lower.length() < 2 || NOT_NAMES.contains(lower) || lower.startsWith("lo ") || lower.matches("(un|una|el|la)")) return "";
+        if (lower.length() < 2 || NOT_NAMES.contains(lower) || lower.startsWith("lo ") || REGEX_3.matcher(lower).matches()) return "";
         return lower;
     }
 }

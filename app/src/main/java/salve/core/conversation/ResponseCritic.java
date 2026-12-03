@@ -13,6 +13,17 @@ import salve.core.text.FastText;
  * con esa autocrítica. Reglas deterministas: no cuesta otra inferencia salvo cuando hace falta.
  */
 public final class ResponseCritic {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\bSalve sabe\\b");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("\\bSalve puede\\b");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("\\bSalve tiene\\b");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("\\bSalve quiere\\b");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(^|[.!?]\\s+)sé\\b");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(^|[.!?]\\s+)puedo\\b");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("(^|[.!?]\\s+)tengo\\b");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("(^|[.!?]\\s+)quiero\\b");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("[^a-z0-9ñ ,.!?¿¡:]");
+
     public enum Problem {
         REASKED("volviste a preguntar qué prefiere aunque ya eligió o aceptó: empieza directamente con el contenido"),
         NARRATIVE("escribiste un relato poético en vez de ayuda práctica: responde de forma directa, con explicación y ejemplos"),
@@ -69,10 +80,7 @@ public final class ResponseCritic {
     /** Arreglo mínimo sin reescribir: «Sí, Salve sabe inglés» → «Sí, sé inglés». */
     public static String firstPerson(String text) {
         if (text == null) return null;
-        return text.replaceAll("\\bSalve sabe\\b", "sé").replaceAll("\\bSalve puede\\b", "puedo")
-                .replaceAll("\\bSalve tiene\\b", "tengo").replaceAll("\\bSalve quiere\\b", "quiero")
-                .replaceAll("(^|[.!?]\\s+)sé\\b", "$1Sé").replaceAll("(^|[.!?]\\s+)puedo\\b", "$1Puedo")
-                .replaceAll("(^|[.!?]\\s+)tengo\\b", "$1Tengo").replaceAll("(^|[.!?]\\s+)quiero\\b", "$1Quiero");
+        return REGEX_8.matcher(REGEX_7.matcher(REGEX_6.matcher(REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(text).replaceAll("sé")).replaceAll("puedo")).replaceAll("tengo")).replaceAll("quiero")).replaceAll("$1Sé")).replaceAll("$1Puedo")).replaceAll("$1Tengo")).replaceAll("$1Quiero");
     }
 
     private static String lastQuestion(String draft) {
@@ -87,6 +95,6 @@ public final class ResponseCritic {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ,.!?¿¡:]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_9.matcher(FastText.stripMarks(Normalizer.normalize(value == null ? "" : value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

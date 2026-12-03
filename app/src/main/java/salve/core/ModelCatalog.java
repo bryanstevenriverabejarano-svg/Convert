@@ -28,6 +28,10 @@ import java.util.regex.Pattern;
 
 /** The bundled download catalog. Metadata is declared information, never proof of runnable inference. */
 public final class ModelCatalog {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]{0,140}\\.(?:litertlm|gguf|onnx)");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[a-f0-9]{64}");
+
     public enum Capability { TEXT, VISION }
     private static final Pattern PINNED_URL = Pattern.compile(
             "https://huggingface\\.co/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/resolve/([a-f0-9]{40})/[A-Za-z0-9_.-]+\\.(?:litertlm|gguf|onnx)(?:\\?download=true)?");
@@ -157,7 +161,7 @@ public final class ModelCatalog {
             name = displayName == null ? id : displayName;
             filename = string(item, "filename", true);
             // .onnx: la voz neuronal de Salve (Piper/VITS), que se descarga como un modelo más.
-            if (!filename.matches("[A-Za-z0-9_-][A-Za-z0-9._-]{0,140}\\.(?:litertlm|gguf|onnx)")) throw invalid("Nombre o formato de modelo inválido");
+            if (!REGEX_1.matcher(filename).matches()) throw invalid("Nombre o formato de modelo inválido");
             url = string(item, "url", true);
             Matcher pinned = PINNED_URL.matcher(url);
             if (!NetworkResourcePolicy.validateModelUrl(url).allowed || !pinned.matches()) {
@@ -170,7 +174,7 @@ public final class ModelCatalog {
             if (size > 16L * 1024 * 1024 * 1024) throw invalid("Tamaño de modelo inválido");
             sizeBytes = size;
             sha256 = string(item, "sha256", true);
-            if (!sha256.matches("[a-f0-9]{64}")) throw invalid("SHA-256 de modelo inválido");
+            if (!REGEX_2.matcher(sha256).matches()) throw invalid("SHA-256 de modelo inválido");
             JsonElement vision = item.get("supportsVision");
             if (vision != null && (!vision.isJsonPrimitive() || !vision.getAsJsonPrimitive().isBoolean())) {
                 throw invalid("supportsVision debe ser booleano");

@@ -11,6 +11,27 @@ import salve.core.text.FastText;
  * Pending details are transient and never appear in conversation history or long-term memory.
  */
 public final class PersonalBudgetConversation {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?]*(?:que gastos tengo|cuales son mis gastos|muestra mis gastos|mis gastos)[¿?]*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?s).*[\\\"'«»“”‘’¿?].*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:salve[, ]+)?(?:recuerda que |guarda que |anota que )?");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?:borra|olvida|elimina) mi presupuesto");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?:borra|olvida|elimina) mi (?:sueldo|salario|ingreso(?: mensual)?)");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(?:borra|olvida|elimina) (?:todos )?mis gastos");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("(?:esos|estos) son todos mis gastos(?: mensuales)?|ya (?:anote|registre) todos mis gastos(?: mensuales)?");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("\\bnet[oa]s?\\b");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("(?:pesos|dolares)?");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("^(?:de|en|por|para)\\s+");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile("^(?:el|la|los|las)\\s+");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile("[a-z][a-z0-9 ]{0,59}");
+    private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile(".*\\b(?:y|pero|que|mi|su)\\b.*");
+    private static final java.util.regex.Pattern REGEX_14 = java.util.regex.Pattern.compile(".*\\b(?:pesos|dolares)\\b.*");
+    private static final java.util.regex.Pattern REGEX_15 = java.util.regex.Pattern.compile("[¿?]*(?:reparte mi dinero|distribuye mi dinero|como va mi presupuesto|cual es mi presupuesto|mi presupuesto|resume mi presupuesto|cuanto puedo (?:gastar|ahorrar)|cuanto me queda|como (?:reparto|distribuyo) mi (?:sueldo|salario))[¿?]*");
+    private static final java.util.regex.Pattern REGEX_16 = java.util.regex.Pattern.compile("necesidad(?:es)?|ocio");
+    private static final java.util.regex.Pattern REGEX_17 = java.util.regex.Pattern.compile("^(?:si|correcto|exacto)[, ]+");
+    private static final java.util.regex.Pattern REGEX_18 = java.util.regex.Pattern.compile("^salve[, ]+");
+    private static final java.util.regex.Pattern REGEX_19 = java.util.regex.Pattern.compile("[.!]+$");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern DELETION_PATTERN =
             java.util.regex.Pattern.compile("^(?:borra|olvida|elimina) el gasto (?:de )?([a-z0-9 ]{1,60})$");
@@ -76,17 +97,17 @@ public final class PersonalBudgetConversation {
             text = pending + " " + text;
         }
         pending = null;
-        if (text.matches("[¿?]*(?:que gastos tengo|cuales son mis gastos|muestra mis gastos|mis gastos)[¿?]*"))
+        if (REGEX_1.matcher(text).matches())
             return unchanged(listExpenses(current));
         if (isSummaryQuestion(text)) return unchanged(describe(current));
-        if (input.matches("(?s).*[\\\"'«»“”‘’¿?].*") || UNSAFE_DECLARATION.matcher(text).find())
+        if (REGEX_2.matcher(input).matches() || UNSAFE_DECLARATION.matcher(text).find())
             return unchanged("No he cambiado tu presupuesto. Para guardar datos necesito una declaración personal explícita, con importe, divisa y frecuencia mensual; los ingresos deben ser netos.");
-        text = text.replaceFirst("^(?:salve[, ]+)?(?:recuerda que |guarda que |anota que )?", "");
-        if (text.matches("(?:borra|olvida|elimina) mi presupuesto"))
+        text = REGEX_3.matcher(text).replaceFirst("");
+        if (REGEX_4.matcher(text).matches())
             return new Response("He borrado tu presupuesto personal guardado en este dispositivo.", null, true);
-        if (text.matches("(?:borra|olvida|elimina) mi (?:sueldo|salario|ingreso(?: mensual)?)"))
+        if (REGEX_5.matcher(text).matches())
             return update(current, current.withoutIncome(), "He eliminado el ingreso guardado; conservé tus gastos.");
-        if (text.matches("(?:borra|olvida|elimina) (?:todos )?mis gastos"))
+        if (REGEX_6.matcher(text).matches())
             return update(current, current.withoutAllExpenses(), "He eliminado los gastos guardados. El presupuesto vuelve a estar incompleto.");
         Matcher deletion = DELETION_PATTERN.matcher(text);
         if (deletion.matches()) {
@@ -94,7 +115,7 @@ public final class PersonalBudgetConversation {
             return current.toJson().equals(next.toJson()) ? unchanged("No encontré ese gasto guardado.")
                     : update(current, next, "He eliminado ese gasto. Revisa si falta algún otro gasto mensual.");
         }
-        if (text.matches("(?:esos|estos) son todos mis gastos(?: mensuales)?|ya (?:anote|registre) todos mis gastos(?: mensuales)?"))
+        if (REGEX_7.matcher(text).matches())
             return update(current, current.withExpensesComplete(true), "He marcado los gastos como completos según tu confirmación. " + describe(current.withExpensesComplete(true)));
         Matcher target = TARGET.matcher(text);
         if (target.matches()) {
@@ -120,9 +141,9 @@ public final class PersonalBudgetConversation {
         String currency = currencyOrExisting(details, current);
         boolean monthly = MONTH.matcher(text).find();
         boolean net = NET_PATTERN.matcher(text).find();
-        String rest = strippedDetails(details).replaceAll("\\bnet[oa]s?\\b", "").trim();
+        String rest = REGEX_8.matcher(strippedDetails(details)).replaceAll("").trim();
         if (currency == null || !monthly || !net) {
-            if (!rest.isEmpty() && !rest.matches("(?:pesos|dolares)?")) return unchanged(HELP);
+            if (!rest.isEmpty() && !REGEX_9.matcher(rest).matches()) return unchanged(HELP);
             if (!rest.isEmpty()) return unchanged("No he guardado el ingreso. Especifica la divisa (por ejemplo EUR, USD o COP) y vuelve a indicar el ingreso neto mensual completo.");
             pending = text;
             return unchanged("Antes de guardarlo, confirma " + missing(currency == null, !monthly, !net) + ". Puedes responder, por ejemplo, «EUR netos al mes». Pesos o dólares necesitan el país o el código de divisa.");
@@ -147,10 +168,10 @@ public final class PersonalBudgetConversation {
             category = explicitCategory.group(1).startsWith("necesidad") ? PersonalBudget.Category.NEED : PersonalBudget.Category.WANT;
             rest = explicitCategory.replaceAll("");
         }
-        rest = rest.replaceFirst("^(?:de|en|por|para)\\s+", "").replaceFirst("^(?:el|la|los|las)\\s+", "").trim();
+        rest = REGEX_11.matcher(REGEX_10.matcher(rest).replaceFirst("")).replaceFirst("").trim();
         String name = fixedName == null ? rest : fixedName;
         if (fixedName != null && !rest.isEmpty()) return unchanged(HELP);
-        if (name.isEmpty() || !name.matches("[a-z][a-z0-9 ]{0,59}") || name.matches(".*\\b(?:y|pero|que|mi|su)\\b.*"))
+        if (name.isEmpty() || !REGEX_12.matcher(name).matches() || REGEX_13.matcher(name).matches())
             return unchanged("No he guardado el gasto. Indica uno por mensaje, por ejemplo: «pago 650 EUR de alquiler al mes».");
         if (category == null) {
             boolean need = NEED.matcher(name).find(), want = WANT.matcher(name).find();
@@ -158,7 +179,7 @@ public final class PersonalBudgetConversation {
         }
         if (currency == null || !monthly || category == null) {
             // Ambiguous currency words must not accidentally become an expense's identity.
-            if (name.matches(".*\\b(?:pesos|dolares)\\b.*")) return unchanged("No he guardado el gasto. Especifica la divisa: por ejemplo EUR, USD o COP; vuelve a indicar el gasto completo.");
+            if (REGEX_14.matcher(name).matches()) return unchanged("No he guardado el gasto. Especifica la divisa: por ejemplo EUR, USD o COP; vuelve a indicar el gasto completo.");
             pending = text;
             String need = currency == null || !monthly ? missing(currency == null, !monthly, false) : "";
             if (category == null) need += (need.isEmpty() ? "" : " y ") + "si es una necesidad u ocio (responde «necesidad» u «ocio»)";
@@ -245,26 +266,26 @@ public final class PersonalBudgetConversation {
         String explicit = currency(details);
         if (explicit != null) return explicit;
         // Only inherit an established currency when none was mentioned in the new statement.
-        if (CURRENCY.matcher(details).find() || details.matches(".*\\b(?:pesos|dolares)\\b.*")) return null;
+        if (CURRENCY.matcher(details).find() || REGEX_14.matcher(details).matches()) return null;
         return current.currency;
     }
     private static String strippedDetails(String details) {
         return FastText.collapseSpaces(MONTH.matcher(CURRENCY.matcher(details).replaceAll(" ")).replaceAll(" ")).trim();
     }
     private static boolean isSummaryQuestion(String text) {
-        return text.matches("[¿?]*(?:reparte mi dinero|distribuye mi dinero|como va mi presupuesto|cual es mi presupuesto|mi presupuesto|resume mi presupuesto|cuanto puedo (?:gastar|ahorrar)|cuanto me queda|como (?:reparto|distribuyo) mi (?:sueldo|salario))[¿?]*");
+        return REGEX_15.matcher(text).matches();
     }
     private static boolean isClarification(String text) {
         text = clarificationDetails(text);
-        if (text.equals("cancela") || text.equals("cancelar") || text.matches("necesidad(?:es)?|ocio")) return true;
-        String rest = strippedDetails(text).replaceAll("\\bnet[oa]s?\\b", "").trim();
+        if (text.equals("cancela") || text.equals("cancelar") || REGEX_16.matcher(text).matches()) return true;
+        String rest = REGEX_8.matcher(strippedDetails(text)).replaceAll("").trim();
         return !text.isEmpty() && rest.isEmpty();
     }
     private static String clarificationDetails(String text) {
-        return text.replaceFirst("^(?:si|correcto|exacto)[, ]+", "");
+        return REGEX_17.matcher(text).replaceFirst("");
     }
     private static String normalize(String raw) {
         if (raw == null) return "";
-        return FinanceConversationPolicy.normalize(raw).replaceFirst("^salve[, ]+", "").replaceFirst("[.!]+$", "").trim();
+        return REGEX_19.matcher(REGEX_18.matcher(FinanceConversationPolicy.normalize(raw)).replaceFirst("")).replaceFirst("").trim();
     }
 }

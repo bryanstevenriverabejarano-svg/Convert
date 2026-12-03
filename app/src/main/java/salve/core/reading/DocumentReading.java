@@ -23,6 +23,22 @@ import salve.core.text.FastText;
  * </ul>
  */
 public final class DocumentReading {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[ \\t]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*[.!?…»”\":]$");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*[,;]$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("```\\w*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(que|cuales|cuantos) cuentos (tienes|has leido|conoces|guardas|sabes)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(?:salve )?(abre |abreme |dime |ensename |muestrame |ver )?(tus|mis) cuentos( guardados)?");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\btu (estanteria|biblioteca) de cuentos\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("(?:salve )?(abre |abreme |ensename |muestrame |ver )?(el |tu |mi )?repertorio de cuentos( de salve)?");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("(?:salve )?(abre |abreme |ensename |muestrame )(el |tu )repertorio");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile(".*\\.(pdf|txt)$");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile(".*[_]{1,}.*");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile("(?i)(documento|archivo|scan|img)[-_ ]?\\d*.*");
+    private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile("[\\r\\n«»]+");
+    private static final java.util.regex.Pattern REGEX_14 = java.util.regex.Pattern.compile("[¿?¡!.,;:«»\"]+");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern REREAD_STORY_PATTERN =
             java.util.regex.Pattern.compile("\\b(?:leeme|lee|cuentame|cuent[a-z]me|vuelve a leer|recuerdame|relee)\\b(?: otra vez| de nuevo)? (?:el|ese|aquel) cuento (?:de |del |sobre |que se llama )?(.{2,60})$");
@@ -50,7 +66,7 @@ public final class DocumentReading {
     public static List<String> paragraphs(String text) {
         List<String> out = new ArrayList<>();
         if (text == null) return out;
-        String clean = text.replace("\r", "").replace(' ', ' ').replaceAll("[ \\t]+", " ");
+        String clean = REGEX_1.matcher(text.replace("\r", "").replace(' ', ' ')).replaceAll(" ");
         for (String block : clean.split("\\n\\s*\\n")) {
             String[] lines = block.split("\\n");
             List<Integer> lens = new ArrayList<>();
@@ -62,9 +78,9 @@ public final class DocumentReading {
             for (String raw : lines) {
                 String line = raw.trim();
                 if (line.isEmpty()) continue;
-                boolean endsSentence = line.matches(".*[.!?…»”\":]$");
+                boolean endsSentence = REGEX_2.matcher(line).matches();
                 boolean shortLine = line.length() < typical * 0.75;
-                boolean heading = shortLine && !endsSentence && !line.matches(".*[,;]$") && line.length() <= 70
+                boolean heading = shortLine && !endsSentence && !REGEX_3.matcher(line).matches() && line.length() <= 70
                         && Character.isUpperCase(line.codePointAt(0)) && lens.size() > 1;
                 if (heading) {
                     if (cur.length() > 0) { out.add(cur.toString().trim()); cur.setLength(0); }
@@ -261,7 +277,7 @@ public final class DocumentReading {
             catch (RuntimeException ignored) { o = null; }
         }
         if (o == null) {
-            a.summary = modelText.replaceAll("```\\w*", "").trim();
+            a.summary = REGEX_4.matcher(modelText).replaceAll("").trim();
             if (a.summary.length() > 1200) a.summary = a.summary.substring(0, 1199) + "…";
             return a;
         }
@@ -280,11 +296,11 @@ public final class DocumentReading {
     /** «¿Qué cuentos tienes?», «tus cuentos», «¿qué cuentos has leído?» */
     public static boolean asksForStoryList(String input) {
         String t = normalize(input);
-        return t.matches(".*\\b(que|cuales|cuantos) cuentos (tienes|has leido|conoces|guardas|sabes)\\b.*")
-                || t.matches("(?:salve )?(abre |abreme |dime |ensename |muestrame |ver )?(tus|mis) cuentos( guardados)?")
-                || t.matches(".*\\btu (estanteria|biblioteca) de cuentos\\b.*")
-                || t.matches("(?:salve )?(abre |abreme |ensename |muestrame |ver )?(el |tu |mi )?repertorio de cuentos( de salve)?")
-                || t.matches("(?:salve )?(abre |abreme |ensename |muestrame )(el |tu )repertorio");
+        return REGEX_5.matcher(t).matches()
+                || REGEX_6.matcher(t).matches()
+                || REGEX_7.matcher(t).matches()
+                || REGEX_8.matcher(t).matches()
+                || REGEX_9.matcher(t).matches();
     }
 
     /** «Léeme el cuento de Caperucita», «cuéntame otra vez el cuento del dragón» → «caperucita»; null si no es eso. */
@@ -301,7 +317,7 @@ public final class DocumentReading {
     }
 
     private static boolean looksLikeFileName(String s) {
-        return s.matches(".*\\.(pdf|txt)$") || s.matches(".*[_]{1,}.*") || s.matches("(?i)(documento|archivo|scan|img)[-_ ]?\\d*.*");
+        return REGEX_10.matcher(s).matches() || REGEX_11.matcher(s).matches() || REGEX_12.matcher(s).matches();
     }
 
     private static String str(JsonObject o, String k) {
@@ -329,9 +345,9 @@ public final class DocumentReading {
         return parts.isEmpty() ? "" : parts.get(0) + (parts.size() > 1 ? ": " + String.join(", ", parts.subList(1, parts.size())) : "");
     }
 
-    static String safe(String s) { return s == null ? "" : s.replaceAll("[\\r\\n«»]+", " ").trim(); }
+    static String safe(String s) { return s == null ? "" : REGEX_13.matcher(s).replaceAll(" ").trim(); }
 
     public static String normalize(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:«»\"]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_14.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

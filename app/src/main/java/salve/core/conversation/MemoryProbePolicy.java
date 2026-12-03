@@ -13,6 +13,10 @@ import salve.core.text.FastText;
  * The caller must separately enforce authenticated private-memory access.
  */
 public final class MemoryProbePolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(eres|unica|unico|identidad|tu mente|tu historia)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]+");
+
     private MemoryProbePolicy() { }
 
     /** Throws before reading memory when a proposed query is out of scope. */
@@ -39,7 +43,7 @@ public final class MemoryProbePolicy {
             }
         }
         String normalizedInput = norm(input);
-        if (normalizedInput.matches(".*\\b(eres|unica|unico|identidad|tu mente|tu historia)\\b.*")) {
+        if (REGEX_1.matcher(normalizedInput).matches()) {
             allowed.add("salve"); allowed.add("ident"); allowed.add("recue");
         }
         int overlap = 0;
@@ -60,9 +64,8 @@ public final class MemoryProbePolicy {
         return out;
     }
     private static String norm(String input) {
-        return FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD))
-                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        return REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))).replaceAll(" ").trim();
     }
     private static final Set<String> STOP = new HashSet<>(java.util.Arrays.asList(
             "quiero", "dime", "donde", "cuando", "porque", "puedes",

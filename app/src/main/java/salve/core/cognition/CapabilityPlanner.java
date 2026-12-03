@@ -18,6 +18,10 @@ import salve.core.text.FastText;
  * permissions again.
  */
 public final class CapabilityPlanner {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:y )?(?:el |tu )?registro$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     private CapabilityPlanner() { }
 
     public static Map<String, CognitiveTurn.Tool> rank(
@@ -97,7 +101,7 @@ public final class CapabilityPlanner {
                 != ConversationEvidenceIntent.Scope.NONE
                 || has(s, "registro de ejecucion", "registro de tareas",
                        "ambas", "ambos", "informe nocturno", "resultados del sueno");
-        if (!evidenceQuestion && s.matches("^(?:y )?(?:el |tu )?registro$"))
+        if (!evidenceQuestion && REGEX_1.matcher(s).matches())
             evidenceQuestion = true;
         if (evidenceQuestion) prefer(available, first, "evidence.inspect");
 
@@ -129,7 +133,7 @@ public final class CapabilityPlanner {
     }
 
     private static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 
     private static boolean has(String text, String... terms) {

@@ -15,6 +15,9 @@ import salve.core.text.FastText;
  * envía, llama, compra o borra sigue por sus rutas con revisión.
  */
 public final class DeviceControlIntent {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     public static final String TOOL = "device.control";
 
     public enum Action { TORCH_ON, TORCH_OFF, VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE, VOLUME_SET, VIBRATE }
@@ -58,7 +61,7 @@ public final class DeviceControlIntent {
 
     static Command parseExact(String input) {
         if (input == null) return null;
-        String s = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento").replaceAll("[^a-z0-9 ]+", " ")).trim();
+        String s = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento")).replaceAll(" ")).trim();
         if (s.isEmpty() || s.length() > 200 || NEGATED.matcher(s).find()) return null;
         if (TORCH_OFF.matcher(s).find()) return new Command(Action.TORCH_OFF, 0);
         if (TORCH_ON.matcher(s).find()) return new Command(Action.TORCH_ON, 0);

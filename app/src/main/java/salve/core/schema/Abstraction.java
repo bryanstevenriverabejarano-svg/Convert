@@ -12,6 +12,16 @@ import salve.core.text.FastText;
  * («descompón el concepto de libertad», «¿qué conceptos has abstraído?») se responden sin modelo.
  */
 public final class Abstraction {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[«»\"“”]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^[,.;:\\s]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[\\s.]+$");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[^\\p{L}]");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("^(?:el |la |los |las |un |una )");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\b(foto|escena|imagen|documento|texto)\\b.*");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(que|cuales) (conceptos|esquemas) (has abstraido|has anclado|conoces|tienes|entiendes)\\b.*");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("(tus|mis) (conceptos|esquemas)( abstraidos| anclados)?");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern CUT_PATTERN =
             java.util.regex.Pattern.compile("(?iu)\\s*(?:[.;!?]+\\s+|,?\\s+y\\s+(?=¿|(?:por qu|qu[eé]\\s|c[oó]mo\\s|cu[aá]l|d[oó]nde|" + "explica|dime|cu[eé]ntame|tambi[eé]n|luego|despu[eé]s|ahora|descomp|abstrae|desmonta)))");
@@ -44,14 +54,14 @@ public final class Abstraction {
      */
     public static String[] decomposeAndRest(String input) {
         if (input == null) return null;
-        String clean = FastText.collapseSpaces(input.replaceAll("[«»\"“”]", " ")).trim();
+        String clean = FastText.collapseSpaces(REGEX_1.matcher(input).replaceAll(" ")).trim();
         Matcher cut = CUT_PATTERN.matcher(clean);
         String first = clean, rest = "";
         if (cut.find() && cut.start() > 0) { first = clean.substring(0, cut.start()); rest = clean.substring(cut.end()).trim(); }
         String concept = decomposeRequest(first);
         if (concept == null) return null;
-        rest = rest.replaceFirst("^[,.;:\\s]+", "").replaceFirst("[\\s.]+$", "").trim();
-        if (rest.replaceAll("[^\\p{L}]", "").length() < 3) rest = "";
+        rest = REGEX_3.matcher(REGEX_2.matcher(rest).replaceFirst("")).replaceFirst("").trim();
+        if (REGEX_4.matcher(rest).replaceAll("").length() < 3) rest = "";
         return new String[]{concept, rest};
     }
 
@@ -59,15 +69,15 @@ public final class Abstraction {
     public static String decomposeRequest(String input) {
         Matcher m = DECOMPOSE.matcher(ImageSchemas.normalize(input));
         if (!m.find()) return null;
-        String c = m.group(1).replaceFirst("^(?:el |la |los |las |un |una )", "").trim();
-        return c.isEmpty() || c.matches(".*\\b(foto|escena|imagen|documento|texto)\\b.*") ? null : c;
+        String c = REGEX_5.matcher(m.group(1)).replaceFirst("").trim();
+        return c.isEmpty() || REGEX_6.matcher(c).matches() ? null : c;
     }
 
     /** «¿Qué conceptos has abstraído?», «tus esquemas», «¿qué esquemas conoces?» */
     public static boolean asksForList(String input) {
         String t = ImageSchemas.normalize(input);
-        return t.matches(".*\\b(que|cuales) (conceptos|esquemas) (has abstraido|has anclado|conoces|tienes|entiendes)\\b.*")
-                || t.matches("(tus|mis) (conceptos|esquemas)( abstraidos| anclados)?");
+        return REGEX_7.matcher(t).matches()
+                || REGEX_8.matcher(t).matches();
     }
 
     /** Cómo lo entiende, en palabras normales, sin nombres técnicos. */

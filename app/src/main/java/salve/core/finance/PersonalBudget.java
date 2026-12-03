@@ -21,6 +21,10 @@ import salve.core.text.FastText;
 
 /** An explicitly recorded monthly projection, never a bank balance or a transaction ledger. */
 public final class PersonalBudget {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Z]{3}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[0-9]+(?:\\.[0-9]+)?");
+
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final int MAX_EXPENSES = 200;
@@ -256,7 +260,7 @@ public final class PersonalBudget {
     private static String checkedCurrency(String raw) {
         if (raw == null) throw new IllegalArgumentException("Indica la moneda ISO, por ejemplo EUR o USD.");
         String code = raw.trim().toUpperCase(Locale.ROOT);
-        if (!code.matches("[A-Z]{3}")) throw new IllegalArgumentException("Moneda ISO inválida.");
+        if (!REGEX_1.matcher(code).matches()) throw new IllegalArgumentException("Moneda ISO inválida.");
         int digits = Currency.getInstance(code).getDefaultFractionDigits();
         if (digits < 0 || digits > 4) throw new IllegalArgumentException("Moneda no compatible.");
         return code;
@@ -293,7 +297,7 @@ public final class PersonalBudget {
     private static BigDecimal readDecimal(JsonReader reader) throws IOException {
         require(reader, JsonToken.NUMBER);
         String raw = reader.nextString();
-        if (raw.length() > 32 || !raw.matches("[0-9]+(?:\\.[0-9]+)?"))
+        if (raw.length() > 32 || !REGEX_2.matcher(raw).matches())
             throw new IllegalArgumentException("Importe decimal inválido.");
         return new BigDecimal(raw);
     }

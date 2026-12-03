@@ -9,6 +9,9 @@ import salve.core.NetworkResourcePolicy;
 
 /** Authority comes from the user's persisted request, never from a model or a web page. */
 public final class AgentPolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.,;!?)]*$");
+
     public static final Set<String> TOOLS = java.util.Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "memory.lookup", "web.search", "web.read", "api.get", "browser.render", "code.python", "math.compute")));
     private static final Pattern URL = Pattern.compile("https://[^\\s<>\\[\\]{}]+", Pattern.CASE_INSENSITIVE);
@@ -38,7 +41,7 @@ public final class AgentPolicy {
     public static Set<String> allowedUrls(AgentRun run) {
         Set<String> urls = new HashSet<>();
         Matcher matcher = URL.matcher(run.goal);
-        while (matcher.find() && urls.size() < 12) urls.add(matcher.group().replaceFirst("[.,;!?)]*$", ""));
+        while (matcher.find() && urls.size() < 12) urls.add(REGEX_1.matcher(matcher.group()).replaceFirst(""));
         for (AgentRun.Observation observation : run.observations) if (observation.useful() && !observation.tool.equals("memory.lookup")) {
             urls.addAll(observation.sources); urls.addAll(observation.links);
         }

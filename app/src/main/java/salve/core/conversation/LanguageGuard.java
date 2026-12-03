@@ -13,6 +13,10 @@ import salve.core.text.FastText;
  * por palabras funcionales, que no dependen del tema, y la respuesta se rehace en español.
  */
 public final class LanguageGuard {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{L}' ]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^a-z ]");
+
     private static final Set<String> EN = new HashSet<>(Arrays.asList(
             "the", "and", "is", "are", "you", "your", "i", "i'm", "im", "it", "it's", "to", "of", "that", "this",
             "with", "for", "just", "be", "feeling", "doesn't", "can", "what", "how", "do", "does", "my", "me", "so",
@@ -28,7 +32,7 @@ public final class LanguageGuard {
     public static boolean isMostlyEnglish(String text) {
         if (text == null) return false;
         int en = 0, es = 0;
-        for (String word : text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}' ]+", " ").split("\\s+")) {
+        for (String word : REGEX_1.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").split("\\s+")) {
             if (word.isEmpty()) continue;
             if (EN.contains(word)) en++;
             if (ES.contains(word)) es++;
@@ -38,7 +42,7 @@ public final class LanguageGuard {
 
     /** «Dímelo en español», «repítelo en español», «tradúcelo», «lo que dijiste en inglés…». */
     public static boolean asksForSpanish(String input) {
-        String t = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z ]", " ")).trim();
+        String t = FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         return t.matches(".*\\b(en espanol|en castellano|traducelo|traduce lo|traduceme|no hables en ingles|"
                 + "por que (me )?(hablas|escribes|respondes) en ingles|dijiste (antes )?en ingles)\\b.*");
     }

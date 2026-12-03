@@ -10,11 +10,14 @@ import java.util.UUID;
  * Filenames originate from untrusted content providers: never trust separators.
  */
 public final class LocalModelImportName {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-zA-Z0-9._-]");
+
     private LocalModelImportName() { }
 
     public static String forDisplayName(String displayName, UUID id) {
         if (displayName == null || id == null) throw new IllegalArgumentException("Nombre del modelo ausente");
-        String safe = displayName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        String safe = REGEX_1.matcher(displayName).replaceAll("_");
         if (safe.length() > 120) safe = safe.substring(safe.length() - 120);
         String lower = safe.toLowerCase(Locale.ROOT);
         if (!lower.endsWith(".gguf") && !lower.endsWith(".litertlm") && !lower.endsWith(".task")) {

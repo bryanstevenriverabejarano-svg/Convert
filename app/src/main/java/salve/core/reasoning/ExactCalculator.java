@@ -18,6 +18,26 @@ import salve.core.text.FastText;
  * Sin red, sin eval, sin reflexión: un analizador descendente recursivo con BigDecimal.</p>
  */
 public final class ExactCalculator {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[0-9]{1,3}(?:\\.[0-9]{3})+(?:,[0-9]+)?");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]+)?");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[0-9]+(?:\\.[0-9]+)?");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?<=[0-9])\\s*x\\s*(?=[0-9(])");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("\\bpor ciento\\b");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("%\\s*(?:de|del)\\b");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("\\bel\\s+(?=[0-9])");
+    private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("\\braiz cuadrada (?:de|del)\\b");
+    private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("\\braiz de\\b");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile("\\bal cuadrado\\b");
+    private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile("\\bal cubo\\b");
+    private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile("\\belevado (?:a|al)(?: la)?\\b");
+    private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile("\\b(?:multiplicado por|por)\\b");
+    private static final java.util.regex.Pattern REGEX_14 = java.util.regex.Pattern.compile("\\b(?:dividido (?:entre|por|para)|entre)\\b");
+    private static final java.util.regex.Pattern REGEX_15 = java.util.regex.Pattern.compile("\\bmas\\b");
+    private static final java.util.regex.Pattern REGEX_16 = java.util.regex.Pattern.compile("\\bmenos\\b");
+    private static final java.util.regex.Pattern REGEX_17 = java.util.regex.Pattern.compile("\\babre parentesis\\b");
+    private static final java.util.regex.Pattern REGEX_18 = java.util.regex.Pattern.compile("\\bcierra parentesis\\b");
+
     private static final MathContext MC = MathContext.DECIMAL64;
     private static final int MAX_INPUT = 160, MAX_TOKENS = 64, MAX_POW = 400;
 
@@ -59,10 +79,10 @@ public final class ExactCalculator {
     /** «2.340» (miles) → 2340; «2,5» → 2.5; «1.5» → 1.5. */
     public static BigDecimal parseNumber(String raw) {
         String s = raw.trim();
-        if (s.matches("[0-9]{1,3}(?:\\.[0-9]{3})+(?:,[0-9]+)?")) s = s.replace(".", "").replace(',', '.');
-        else if (s.matches("[0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]+)?") && s.indexOf('.') >= 0) s = s.replace(",", "");
+        if (REGEX_1.matcher(s).matches()) s = s.replace(".", "").replace(',', '.');
+        else if (REGEX_2.matcher(s).matches() && s.indexOf('.') >= 0) s = s.replace(",", "");
         else s = s.replace(',', '.');
-        if (!s.matches("[0-9]+(?:\\.[0-9]+)?")) throw new NumberFormatException(raw);
+        if (!REGEX_3.matcher(s).matches()) throw new NumberFormatException(raw);
         return new BigDecimal(s);
     }
 
@@ -78,18 +98,18 @@ public final class ExactCalculator {
     static String words(String text) {
         String t = FastText.stripMarks(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
         t = t.replace('×', '*').replace('·', '*').replace('÷', '/').replace('−', '-').replace('—', '-');
-        t = t.replaceAll("(?<=[0-9])\\s*x\\s*(?=[0-9(])", "*");
-        t = t.replaceAll("\\bpor ciento\\b", "%");
-        t = t.replaceAll("%\\s*(?:de|del)\\b", "%*");
-        t = t.replaceAll("\\bel\\s+(?=[0-9])", "");
-        t = t.replaceAll("\\braiz cuadrada (?:de|del)\\b", " sqrt ");
-        t = t.replaceAll("\\braiz de\\b", " sqrt ");
-        t = t.replaceAll("\\bal cuadrado\\b", "^2").replaceAll("\\bal cubo\\b", "^3");
-        t = t.replaceAll("\\belevado (?:a|al)(?: la)?\\b", "^");
-        t = t.replaceAll("\\b(?:multiplicado por|por)\\b", "*");
-        t = t.replaceAll("\\b(?:dividido (?:entre|por|para)|entre)\\b", "/");
-        t = t.replaceAll("\\bmas\\b", "+").replaceAll("\\bmenos\\b", "-");
-        t = t.replaceAll("\\babre parentesis\\b", "(").replaceAll("\\bcierra parentesis\\b", ")");
+        t = REGEX_4.matcher(t).replaceAll("*");
+        t = REGEX_5.matcher(t).replaceAll("%");
+        t = REGEX_6.matcher(t).replaceAll("%*");
+        t = REGEX_7.matcher(t).replaceAll("");
+        t = REGEX_8.matcher(t).replaceAll(" sqrt ");
+        t = REGEX_9.matcher(t).replaceAll(" sqrt ");
+        t = REGEX_11.matcher(REGEX_10.matcher(t).replaceAll("^2")).replaceAll("^3");
+        t = REGEX_12.matcher(t).replaceAll("^");
+        t = REGEX_13.matcher(t).replaceAll("*");
+        t = REGEX_14.matcher(t).replaceAll("/");
+        t = REGEX_16.matcher(REGEX_15.matcher(t).replaceAll("+")).replaceAll("-");
+        t = REGEX_18.matcher(REGEX_17.matcher(t).replaceAll("(")).replaceAll(")");
         return t;
     }
 

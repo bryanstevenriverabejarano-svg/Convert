@@ -52,7 +52,7 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
             db.runInTransaction(() -> db.dao().insert(toEntity(approved, clock.getAsLong())));
             return approved;
         } catch (RuntimeException failure) {
-            try { identity.retire(approved.id); } catch (Exception ignored) { }
+            try { identity.retire(approved.id); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Salvente", "No se pudo retirar la clave de " + approved.id, ignored); }
             throw new IllegalStateException("No se pudo guardar el Salvente; no ha quedado nada a medias");
         }
     }
@@ -145,7 +145,7 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
             db.runInTransaction(() -> { db.dao().insert(toEntity(p, clock.getAsLong())); db.dao().insertMemories(rows); });
             return true;
         } catch (Exception failure) {
-            try { identity.retire(p.id); } catch (Exception ignored) { }
+            try { identity.retire(p.id); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Salvente", "No se pudo retirar la clave de " + p.id, ignored); }
             throw new IllegalStateException("No se pudo restaurar a " + p.name + "; no ha quedado nada a medias");
         }
     }

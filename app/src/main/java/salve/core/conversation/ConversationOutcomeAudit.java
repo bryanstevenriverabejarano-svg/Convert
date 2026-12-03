@@ -10,6 +10,9 @@ import com.google.gson.JsonObject;
  * No prompt, personal content, model chain-of-thought or tool payload is logged.
  */
 public final class ConversationOutcomeAudit {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z_]{1,24}");
+
     public enum Status {
         FAILED, PENDING_APPROVAL, NEEDS_REVISION,
         EVIDENCE_UNAVAILABLE, EVIDENCE_OBSERVED_NOT_VERIFIED, RESPONSE_UNVERIFIED
@@ -62,7 +65,7 @@ public final class ConversationOutcomeAudit {
                 : failed > 0 && completed == 0 ? Status.EVIDENCE_UNAVAILABLE
                 : evidence != null || completed > 0 ? Status.EVIDENCE_OBSERVED_NOT_VERIFIED
                 : Status.RESPONSE_UNVERIFIED;
-        String safeRoute = route == null || !route.matches("[a-z_]{1,24}") ? "unknown" : route;
+        String safeRoute = route == null || !REGEX_1.matcher(route).matches() ? "unknown" : route;
         return new ConversationOutcomeAudit(status, issue, completed, failed, safeRoute, evidence);
     }
 

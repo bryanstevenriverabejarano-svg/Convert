@@ -30,6 +30,11 @@ import salve.core.text.FastText;
  * the sleep journal. The controller must enforce creator identity before call.
  */
 public final class MemoryLayerBridge {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("recuerdos:[1-9][0-9]*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
+
     public static final int DEFAULT_MAX_CHARS = 1100;
     private static final int MAX_BELIEFS = 2;
     private static final int MAX_LESSONS = 2;
@@ -125,7 +130,7 @@ public final class MemoryLayerBridge {
                 if (!obj.has("fuente") || !obj.has("tipo") || !obj.has("texto")) continue;
                 String id = obj.get("fuente").getAsString();
                 String type = obj.get("tipo").getAsString();
-                if (!id.matches("recuerdos:[1-9][0-9]*")
+                if (!REGEX_1.matcher(id).matches()
                         || (!"recuerdo".equals(type) && !"recuerdo_por_significado".equals(type)
                             && !type.startsWith("perfil:"))) continue;
                 String origin = obj.has("origen") ? obj.get("origen").getAsString() : "";
@@ -140,7 +145,7 @@ public final class MemoryLayerBridge {
     }
 
     private static String quoted(String text, int max) {
-        String clean = text == null ? "" : text.replaceAll("[\\p{Cntrl}]+", " ").trim();
+        String clean = text == null ? "" : REGEX_2.matcher(text).replaceAll(" ").trim();
         if (clean.length() > max) clean = clean.substring(0, max - 1) + "…";
         return new com.google.gson.Gson().toJson(clean);
     }
@@ -161,8 +166,8 @@ public final class MemoryLayerBridge {
 
     private static boolean relevant(List<String> query, String raw) {
         if (query.isEmpty()) return true;
-        String value = FastText.stripMarks(Normalizer.normalize(raw == null ? "" : raw.toLowerCase(Locale.ROOT),
-                Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]+", " ");
+        String value = REGEX_3.matcher(FastText.stripMarks(Normalizer.normalize(raw == null ? "" : raw.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD))).replaceAll(" ");
         for (String q : query) if (value.contains(q)) return true;
         return false;
     }

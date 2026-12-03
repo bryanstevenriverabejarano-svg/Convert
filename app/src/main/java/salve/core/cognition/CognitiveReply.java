@@ -6,6 +6,9 @@ import salve.core.autonomy.AutonomousToolCommand;
 
 /** The model/controller boundary. Never extracts JSON from prose or executes message text. */
 public final class CognitiveReply {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z][A-Za-z0-9_.]{0,63}");
+
     public final String message, name;
     public final JsonObject arguments;
     private CognitiveReply(String message, String name, JsonObject arguments) {
@@ -24,7 +27,7 @@ public final class CognitiveReply {
             JsonObject action = value.getAsJsonObject("action");
             fields(action, "name", "arguments");
             String name = string(action, "name");
-            if (!name.matches("[A-Za-z][A-Za-z0-9_.]{0,63}") || !action.get("arguments").isJsonObject())
+            if (!REGEX_1.matcher(name).matches() || !action.get("arguments").isJsonObject())
                 throw new IllegalArgumentException("Acción inválida");
             return new CognitiveReply(null, name, action.getAsJsonObject("arguments"));
         }

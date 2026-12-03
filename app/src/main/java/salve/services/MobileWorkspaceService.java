@@ -26,6 +26,9 @@ import salve.core.text.FastText;
 
 /** Visible, explicitly started workspace. Web pages have no bridge to Android actions or memory. */
 public final class MobileWorkspaceService extends Service {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(No |Sin conexión|El sitio|La carga|Conexión|Android cerró|El certificado).*");
+
     public static final String QUERY = "mobile_query";
     public static final String MEDIA = "mobile_media";
     public static final String MEDIA_AUTOPLAY = "mobile_media_autoplay";
@@ -685,7 +688,7 @@ public final class MobileWorkspaceService extends Service {
         if (status == null || destroyed) return;
         status.setText(value);
         // En directo no se ve la línea de estado: los problemas pasan a lo que hace.
-        if (compact && value != null && value.matches("^(No |Sin conexión|El sitio|La carga|Conexión|Android cerró|El certificado).*"))
+        if (compact && value != null && REGEX_1.matcher(value).matches())
             feed("⚠ " + shortText(value, 110));
     }
     private LinearLayout column() { LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.VERTICAL); return view; }

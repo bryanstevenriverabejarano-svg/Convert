@@ -12,6 +12,9 @@ import java.util.regex.Pattern;
  * private memories or model-created destinations.
  */
 public final class AgentExperimentOpportunity {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.,;!?)]*$");
+
     private static final Pattern PUBLIC_URL =
             Pattern.compile("https://[^\\s<>\\[\\]{}]+", Pattern.CASE_INSENSITIVE);
 
@@ -49,7 +52,7 @@ public final class AgentExperimentOpportunity {
         Matcher matches = PUBLIC_URL.matcher(run.goal);
         String url = null;
         while (matches.find()) {
-            String candidate = matches.group().replaceFirst("[.,;!?)]*$", "");
+            String candidate = REGEX_1.matcher(matches.group()).replaceFirst("");
             if (url != null) return null; // Ambiguous destination: never choose privately.
             url = candidate;
         }

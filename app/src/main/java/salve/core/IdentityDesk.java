@@ -61,6 +61,10 @@ import salve.services.VideoAnalysisManager;
  * Sacado de MotorConversacional para aligerarlo; usa el motor a través de {@code m}.
  */
 final class IdentityDesk {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^Mi ");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.]$");
+
     private final MotorConversacional m;
 
     IdentityDesk(MotorConversacional m) { this.m = m; }
@@ -189,7 +193,7 @@ final class IdentityDesk {
         if (!family.isEmpty()) {
             java.util.List<String> parts = new java.util.ArrayList<>();
             for (salve.core.mind.FamilyFacts.Member member : family)
-                parts.add(member.statement().replaceFirst("^Mi ", "tu ").replaceAll("[.]$", ""));
+                parts.add(REGEX_2.matcher(REGEX_1.matcher(member.statement()).replaceFirst("tu ")).replaceAll(""));
             ack.append(ack.length() == 0 ? "Anotado: " : " También anoto: ").append(String.join("; ", parts)).append('.');
         }
         ack.append(" Lo recordaré en las próximas conversaciones.");

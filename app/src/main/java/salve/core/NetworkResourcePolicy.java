@@ -11,6 +11,9 @@ import java.util.Set;
 
 /** Politica comun para permitir lectura publica sin exponer la red local. */
 public final class NetworkResourcePolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[0-9.]+");
+
     public static final long MAX_KNOWLEDGE_BYTES = 1_000_000L;
 
     private static final Set<String> MODEL_HOSTS = immutableSet(
@@ -121,7 +124,7 @@ public final class NetworkResourcePolicy {
     }
 
     private static boolean isIpLiteral(String host) {
-        return host.indexOf(':') >= 0 || host.matches("[0-9.]+");
+        return host.indexOf(':') >= 0 || REGEX_1.matcher(host).matches();
     }
 
     private static boolean isPublicLiteral(String host) {

@@ -17,6 +17,9 @@ import salve.core.autonomy.BlindSkillTransferExperiment;
  * the model. No code, learned tool or weight is installed by this worker.
  */
 public final class NightTransferTrial {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(TRANSFER_VERIFIED|TRANSFER_FAILED|DEVELOPMENT_FAILED)");
+
     public static final long COOLDOWN_MS = 7L * 24 * 60 * 60 * 1000L;
     private static final String PREFS = "salve_night_transfer";
     private static final String KEY_LAST = "last_attempt";
@@ -72,7 +75,7 @@ public final class NightTransferTrial {
             if (total != BlindSkillTransferExperiment.FINAL_CASES || correct < 0
                     || correct > total || baseline < 0 || baseline > total) return "";
             String verdict = last.get("status").getAsString();
-            if (!verdict.matches("(TRANSFER_VERIFIED|TRANSFER_FAILED|DEVELOPMENT_FAILED)")) return "";
+            if (!REGEX_1.matcher(verdict).matches()) return "";
             return "Ensayo semanal de transferencia con oráculo independiente: " + verdict
                     + ", " + correct + "/" + total + " aciertos (referencia "
                     + baseline + "/" + total + "). No instalé habilidades ni modifiqué Gemma.";

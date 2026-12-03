@@ -5,6 +5,10 @@ import java.math.RoundingMode;
 
 /** Single-product operating scenario. Decimal arithmetic; never model-generated numbers. */
 public final class BusinessFinance {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[0-9]{1,13}([.,][0-9]{1,4})?");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[0-9]{1,10}");
+
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     public static final class Result {
@@ -32,14 +36,14 @@ public final class BusinessFinance {
     }
     /** Comma or dot is a decimal separator; thousands grouping is deliberately unsupported. */
     public static BigDecimal parseAmount(String raw) {
-        if (raw == null || !raw.trim().matches("[0-9]{1,13}([.,][0-9]{1,4})?"))
+        if (raw == null || !REGEX_1.matcher(raw.trim()).matches())
             throw new IllegalArgumentException("Usa importes positivos sin separadores de miles y con hasta 4 decimales.");
         BigDecimal value = new BigDecimal(raw.trim().replace(',', '.'));
         validateAmount(value);
         return value;
     }
     public static long parseUnits(String raw) {
-        if (raw == null || !raw.trim().matches("[0-9]{1,10}")) throw new IllegalArgumentException("Las unidades deben ser un número entero positivo o cero.");
+        if (raw == null || !REGEX_2.matcher(raw.trim()).matches()) throw new IllegalArgumentException("Las unidades deben ser un número entero positivo o cero.");
         long value = Long.parseLong(raw.trim());
         if (value > 1_000_000_000L) throw new IllegalArgumentException("Máximo 1000000000 unidades.");
         return value;

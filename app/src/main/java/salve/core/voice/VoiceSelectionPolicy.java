@@ -10,6 +10,12 @@ import java.util.Locale;
  * Region is an accent preference; Android does not expose a reliable gender field.
  */
 public final class VoiceSelectionPolicy {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Z]{2}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*smtf\\d\\d.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*(?<!fe)male.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*smtm\\d\\d.*");
+
     public static final class Choice {
         public final String name, language, country;
         public final boolean network, installed;
@@ -49,7 +55,7 @@ public final class VoiceSelectionPolicy {
             return "es-MX";
         }
         String country = selected.country.toUpperCase(Locale.ROOT);
-        if (country.matches("[A-Z]{2}") || "419".equals(country)) return "es-" + country;
+        if (REGEX_1.matcher(country).matches() || "419".equals(country)) return "es-" + country;
         return "es-MX";
     }
 
@@ -60,7 +66,7 @@ public final class VoiceSelectionPolicy {
     public static String speakerLanguageTag(Locale device, String voiceTag) {
         if (device != null && "es".equalsIgnoreCase(device.getLanguage())) {
             String country = device.getCountry() == null ? "" : device.getCountry().toUpperCase(Locale.ROOT);
-            return country.matches("[A-Z]{2}") ? "es-" + country : "es-ES";
+            return REGEX_1.matcher(country).matches() ? "es-" + country : "es-ES";
         }
         return voiceTag == null || voiceTag.isEmpty() ? "es-ES" : voiceTag;
     }
@@ -72,8 +78,8 @@ public final class VoiceSelectionPolicy {
      */
     static int femininePriority(String name) {
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
-        if (n.contains("female") || n.contains("femenin") || n.matches(".*smtf\\d\\d.*")) return 0;
-        if (n.matches(".*(?<!fe)male.*") || n.contains("masculin") || n.matches(".*smtm\\d\\d.*")) return 2;
+        if (n.contains("female") || n.contains("femenin") || REGEX_2.matcher(n).matches()) return 0;
+        if (REGEX_3.matcher(n).matches() || n.contains("masculin") || REGEX_4.matcher(n).matches()) return 2;
         return 1;
     }
 

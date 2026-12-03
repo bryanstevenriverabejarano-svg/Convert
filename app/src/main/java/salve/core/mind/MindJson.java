@@ -16,6 +16,9 @@ import java.util.List;
  * se ignora y los obligatorios se validan con límites de longitud.</p>
  */
 final class MindJson {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{Cntrl}&&[^\\n\\t]]");
+
     private MindJson() {}
 
     static JsonObject firstObject(String raw, int maxChars) {
@@ -94,6 +97,6 @@ final class MindJson {
     }
 
     static String clean(String value) {
-        return value == null ? "" : value.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", " ").trim();
+        return value == null ? "" : REGEX_1.matcher(value).replaceAll(" ").trim();
     }
 }

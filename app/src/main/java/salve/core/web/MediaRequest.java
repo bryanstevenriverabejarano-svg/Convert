@@ -14,6 +14,15 @@ import salve.core.text.FastText;
  * con «pon una alarma» o «pon mi huella».
  */
 public final class MediaRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?:la |el |mi |tu |tus |te )?(?:alarma|huella|temporizador|recordatorio|cara|voz|mente|camara)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:tu|tus|te|mi|mis) .*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:de|del|a|al) ");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(" (?:por favor|porfa|ya|ahora)$");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("[¿?¡!.,;:\"«»]");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("^salve ");
+    private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("^(?:puedes|podrias) ");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern YOUTUBE_ID_PATTERN =
             java.util.regex.Pattern.compile("[?&]v=([A-Za-z0-9_-]{11})");
@@ -54,8 +63,8 @@ public final class MediaRequest {
         // «te/tu/mi …» suele ser otra cosa («ponte guapa», «pon tu voz»), salvo que pida YouTube o diga
         // «canción/música…»: entonces es un título («Te arrepentirás», «Tu falta de querer», «Mi gente»).
         boolean explicitMedia = youtube || play.group(1) != null;
-        if ((!youtube && !music) || q.isEmpty() || q.matches("(?:la |el |mi |tu |tus |te )?(?:alarma|huella|temporizador|recordatorio|cara|voz|mente|camara)\\b.*")
-                || (!explicitMedia && q.matches("(?:tu|tus|te|mi|mis) .*"))) return null;
+        if ((!youtube && !music) || q.isEmpty() || REGEX_1.matcher(q).matches()
+                || (!explicitMedia && REGEX_2.matcher(q).matches())) return null;
         // «pon la lista/playlist X» sin YouTube es una lista de Spotify (AppActionCommand.PLAYLIST).
         if (!youtube && play.group(1) != null && (play.group(1).equals("lista") || play.group(1).equals("playlist"))) return null;
         if (play.group(1) != null && play.group(1).startsWith("musica") && !q.isEmpty()) q = "música " + q;
@@ -77,11 +86,10 @@ public final class MediaRequest {
     }
 
     private static String clean(String value) {
-        return value == null ? "" : value.replaceAll("^(?:de|del|a|al) ", "").replaceAll(" (?:por favor|porfa|ya|ahora)$", "").trim();
+        return value == null ? "" : REGEX_4.matcher(REGEX_3.matcher(value).replaceAll("")).replaceAll("").trim();
     }
 
     private static String normalize(String value) {
-        return value == null ? "" : FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:\"«»]", " ")).trim()
-                .replaceFirst("^salve ", "").replaceFirst("^(?:puedes|podrias) ", "");
+        return value == null ? "" : REGEX_7.matcher(REGEX_6.matcher(FastText.collapseSpaces(REGEX_5.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("");
     }
 }

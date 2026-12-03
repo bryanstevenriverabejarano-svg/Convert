@@ -7,6 +7,11 @@ import salve.core.text.FastText;
 
 /** App-owned identity, independent of whatever a language model says about itself. */
 public final class ModelRuntimeInfo {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:salve )?(?:que|cual) (?:es tu |es el |)?modelo(?: de (?:lenguaje|ia))?(?: estas)? (?:usas|usando|utilizas|utilizando|tienes|activo)(?: ahora| actualmente| mismo)?");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?:salve )?(?:estas |sigues )?(?:usando|utilizando) (?:dolphin|gemma)(?: o (?:dolphin|gemma))?(?: ahora| actualmente)?");
+
     private ModelRuntimeInfo() { }
     public static String name(String path) {
         String managed = LocalModelPolicy.idForPath(path);
@@ -64,9 +69,9 @@ public final class ModelRuntimeInfo {
     }
     public static boolean isStatusQuestion(String input) {
         if (input == null) return false;
-        String q = FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim();
-        return q.matches("(?:salve )?(?:que|cual) (?:es tu |es el |)?modelo(?: de (?:lenguaje|ia))?(?: estas)? (?:usas|usando|utilizas|utilizando|tienes|activo)(?: ahora| actualmente| mismo)?")
-                || q.matches("(?:salve )?(?:estas |sigues )?(?:usando|utilizando) (?:dolphin|gemma)(?: o (?:dolphin|gemma))?(?: ahora| actualmente)?")
+        String q = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
+        return REGEX_2.matcher(q).matches()
+                || REGEX_3.matcher(q).matches()
                 || q.equals("modelo activo") || q.equals("estado modelos") || q.equals("que modelo eres")
                 || q.equals("estas usando llm") || q.equals("que modelo tienes cargado");
     }

@@ -17,6 +17,9 @@ import salve.core.text.FastText;
  * con hechos, y notar cuándo le instalaron una versión nueva.
  */
 public final class SelfUpdates {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+
     public static final class Update {
         public final String id, date, title, what;
         Update(String id, String date, String title, String what) { this.id = id; this.date = date; this.title = title; this.what = what; }
@@ -68,6 +71,6 @@ public final class SelfUpdates {
     }
 
     static String normalize(String value) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

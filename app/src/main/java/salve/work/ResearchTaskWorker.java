@@ -16,10 +16,13 @@ import salve.core.tasks.ResearchTaskRuntime;
 
 /** WorkManager carries only an opaque task id; content remains in the private Room database. */
 public class ResearchTaskWorker extends Worker {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-f0-9-]{36}");
+
     public ResearchTaskWorker(@NonNull Context context, @NonNull WorkerParameters parameters) { super(context, parameters); }
     @NonNull @Override public Result doWork() {
         String id = getInputData().getString("task_id");
-        if (id == null || !id.matches("[a-f0-9-]{36}")) return Result.failure();
+        if (id == null || !REGEX_1.matcher(id).matches()) return Result.failure();
         try {
             return ResearchTaskRuntime.get(getApplicationContext()).run(id, this::isStopped) ? Result.success() : Result.retry();
         } catch (RuntimeException unavailable) { return Result.retry(); }

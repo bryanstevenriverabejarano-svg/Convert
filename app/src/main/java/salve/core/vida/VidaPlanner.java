@@ -16,6 +16,9 @@ import java.util.UUID;
  * sueño, objetivos y rutinas guardadas. Pura (sin Android) para poder probarla.
  */
 public final class VidaPlanner {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+
     private VidaPlanner() {}
 
     public static final String[] DAYS = {"Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"};
@@ -293,7 +296,7 @@ public final class VidaPlanner {
     public enum Kind { GYM, TRABAJO, ESTUDIO, PROYECTO, CREAR, DESCANSO, REVISION, OTRO }
 
     public static Kind kind(String title) {
-        String t = " " + VidaConversation.normalize(title).replaceAll("[^a-z0-9 ]", " ") + " ";
+        String t = " " + REGEX_1.matcher(VidaConversation.normalize(title)).replaceAll(" ") + " ";
         if (has(t, "gym", "gimnasio", "entreno", "pesas", "correr", "cardio")) return Kind.GYM;
         if (has(t, "trabajo", "zenitcorp", "empresa", "oficina", "cliente", "clientes")) return Kind.TRABAJO;
         if (has(t, "matematicas", "mates", "estudio", "estudiar", "uned", "curso", "clase", "leer", "lectura")) return Kind.ESTUDIO;

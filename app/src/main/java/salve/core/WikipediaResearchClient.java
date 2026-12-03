@@ -32,6 +32,13 @@ import salve.core.text.FastText;
 
 /** Real bounded HTTPS text reader. It does not render JavaScript or operate a browser DOM. */
 public class WikipediaResearchClient {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.,;:!?]+$");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("https://\\S+");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?is)<(script|style|noscript)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?s)<!--.*?-->");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?s)<[^>]+>");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern HAS_URL_PATTERN =
             java.util.regex.Pattern.compile("https?://", Pattern.CASE_INSENSITIVE);
@@ -155,7 +162,7 @@ public class WikipediaResearchClient {
         List<String> result = new ArrayList<>();
         Matcher matcher = URL.matcher(text);
         while (matcher.find() && result.size() < MAX_PAGES) {
-            String value = matcher.group().replaceFirst("[.,;:!?]+$", "");
+            String value = REGEX_1.matcher(matcher.group()).replaceFirst("");
             if (NetworkResourcePolicy.validateKnowledgeUrl(value).allowed && !result.contains(value)) result.add(value);
         }
         return result;
@@ -168,7 +175,7 @@ public class WikipediaResearchClient {
     }
 
     private List<Page> searchWikipedia(String query, BooleanSupplier stopped, long deadline) throws IOException {
-        String cleanQuery = query == null ? "" : query.replaceAll("https://\\S+", " ").trim();
+        String cleanQuery = query == null ? "" : REGEX_2.matcher(query).replaceAll(" ").trim();
         if (cleanQuery.isEmpty()) return Collections.emptyList();
         String encoded = URLEncoder.encode(cleanQuery, StandardCharsets.UTF_8.name());
         // Search full text, not only title prefixes. Read complete JSON before limiting each extract.
@@ -311,8 +318,7 @@ public class WikipediaResearchClient {
         if (!contentType.toLowerCase(Locale.ROOT).startsWith("application/json")) {
             Matcher main = MAIN_PATTERN.matcher(text);
             if (main.find()) text = main.group(1);
-            text = text.replaceAll("(?is)<(script|style|noscript)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)", " ")
-                    .replaceAll("(?s)<!--.*?-->", " ").replaceAll("(?s)<[^>]+>", " ");
+            text = REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(text).replaceAll(" ")).replaceAll(" ")).replaceAll(" ");
         }
         text = FastText.collapseSpaces(text.replace("&nbsp;", " ").replace("&amp;", "&")
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")).trim();

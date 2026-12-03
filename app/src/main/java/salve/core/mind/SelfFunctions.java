@@ -12,6 +12,9 @@ import salve.core.text.FastText;
  * «enséñame cómo piensas»): el modelo entiende la petición y elige la función.
  */
 public final class SelfFunctions {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
+
     private SelfFunctions() { }
 
     public static final String TOOL = "self.function";
@@ -49,6 +52,6 @@ public final class SelfFunctions {
     }
 
     private static String normalize(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[¿?¡!.,;:]+", " ")).trim();
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
     }
 }

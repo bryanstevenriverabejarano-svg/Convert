@@ -24,6 +24,11 @@ import java.util.regex.Pattern;
  * SALVE_AUTOMERGE=false).
  */
 public final class GitHubSelfPr {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?:github_pat_|ghp_)[A-Za-z0-9_]{20,250}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[0-9a-f]{40}");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("app/src/main/java/salve/core/[A-Za-z0-9_/]+\\.java");
+
     public static final String OWNER = "bryanstevenriverabejarano-svg", REPO = "Convert", BRANCH = "main";
     private static final String API = "https://api.github.com/repos/" + OWNER + "/" + REPO;
     private static final int MAX_BYTES = 400_000;
@@ -62,7 +67,7 @@ public final class GitHubSelfPr {
 
     /** Tokens de GitHub: de grano fino (github_pat_) o clásicos (ghp_). */
     public static boolean validToken(String value) {
-        return value != null && value.matches("(?:github_pat_|ghp_)[A-Za-z0-9_]{20,250}");
+        return value != null && REGEX_1.matcher(value).matches();
     }
 
     private final Transport transport;
@@ -75,13 +80,13 @@ public final class GitHubSelfPr {
     public String headRevision() throws IOException {
         JsonObject commit = json(call("GET", API + "/commits/" + BRANCH, "application/vnd.github+json", null)).getAsJsonObject();
         String sha = commit.has("sha") ? commit.get("sha").getAsString() : "";
-        if (!sha.matches("[0-9a-f]{40}")) throw new IOException("GitHub no devolvió una revisión válida");
+        if (!REGEX_2.matcher(sha).matches()) throw new IOException("GitHub no devolvió una revisión válida");
         return sha;
     }
 
     /** El archivo tal cual está en esa revisión (bytes exactos: su SHA-256 lo comprueba el flujo). */
     public String source(String revision, String path) throws IOException {
-        if (!revision.matches("[0-9a-f]{40}") || !path.matches("app/src/main/java/salve/core/[A-Za-z0-9_/]+\\.java"))
+        if (!REGEX_2.matcher(revision).matches() || !REGEX_3.matcher(path).matches())
             throw new IOException("Ruta o revisión no permitidas");
         return call("GET", API + "/contents/" + path + "?ref=" + revision, "application/vnd.github.raw", null);
     }

@@ -19,6 +19,9 @@ import salve.core.devicecontrol.AppNameMatcher;
 
 /** Acciones visibles en otras apps del propio móvil. No envían nada ni llaman sin confirmación. */
 public final class PhoneActions {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^0-9+]");
+
     public static final String MAPS = "com.google.android.apps.maps";
     public static final String SPOTIFY = "com.spotify.music";
     private static final int MAX_CONTACTS = 6;
@@ -190,7 +193,7 @@ public final class PhoneActions {
                 if (display == null || number == null || number.trim().isEmpty()) continue;
                 CharSequence label = ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                         context.getResources(), cursor.getInt(2), cursor.getString(3));
-                String key = number.replaceAll("[^0-9+]", "");
+                String key = REGEX_1.matcher(number).replaceAll("");
                 if (!unique.containsKey(key)) unique.put(key, new Contact(display, number.trim(), label == null ? "" : label.toString()));
             }
         } catch (RuntimeException unreadable) { return new ArrayList<>(); }

@@ -11,6 +11,12 @@ import salve.core.text.FastText;
  * de música: «para» a secas no cuenta (con la voz abierta significa «cállate»). Lógica pura.
  */
 public final class MusicControlCommand {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^(?:salve |oye salve |oye )");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:puedes |podrias )");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(" (?:por favor|porfa|ya|ahora|salve)$");
+
     public enum Action { PLAY, PAUSE, NEXT, PREVIOUS, NOW_PLAYING, LIST_PLAYLISTS, GRANT_ACCESS }
 
     private static final Pattern PLAY = Pattern.compile(
@@ -55,8 +61,6 @@ public final class MusicControlCommand {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(salve.core.devicecontrol.AppAliases.normalize(value).toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9 ]", " ")).trim()
-                .replaceFirst("^(?:salve |oye salve |oye )", "").replaceFirst("^(?:puedes |podrias )", "")
-                .replaceFirst(" (?:por favor|porfa|ya|ahora|salve)$", "").trim();
+        return REGEX_4.matcher(REGEX_3.matcher(REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(salve.core.devicecontrol.AppAliases.normalize(value).toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
     }
 }

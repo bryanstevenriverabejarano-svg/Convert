@@ -19,6 +19,9 @@ import salve.core.text.FastText;
  * esos rasgos. Devuelve todos los problemas a la vez, en español, para poder enseñarlos.
  */
 public final class SalventeProfileValidator {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s).*\\p{Cntrl}.*");
+
     public static final Pattern ID = Pattern.compile("slv-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     private static final Pattern NAME = Pattern.compile("\\p{L}[\\p{L}' -]{1,23}");
     private static final Set<String> RESERVED = new HashSet<>(java.util.Arrays.asList(
@@ -95,5 +98,5 @@ public final class SalventeProfileValidator {
         return FastText.stripMarks(Normalizer.normalize(name.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
     }
 
-    private static boolean hasControl(String text) { return text != null && text.matches("(?s).*\\p{Cntrl}.*"); }
+    private static boolean hasControl(String text) { return text != null && REGEX_1.matcher(text).matches(); }
 }

@@ -25,6 +25,13 @@ import salve.core.text.FastText;
  * puras (sin Android) se prueban en la JVM; {@link #collect} solo junta los datos del teléfono.
  */
 public final class EvolutionSignals {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[0-9]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[«\"']?ningun[oa]( visto)?[»\"'.]*.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^[*#\\-\\s]+");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[*_`]");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("[«\"']?(ninguna|ninguno|no hay|nada)\\b.*");
+
     public static final String JOURNAL = "Registro de ejecución", REVIEW = "Revisión de mi código",
             RESEARCH = "Investigación", SLEEP = "Sueño";
     /** Un error repetido necesita al menos esto para no ser azar. */
@@ -59,7 +66,7 @@ public final class EvolutionSignals {
 
     /** Firma estable de un error: tipo de tarea + causa sin números (horas, ids y tamaños cambian). */
     public static String signature(String type, String error) {
-        String clean = error == null ? "" : FastText.collapseSpaces(error.toLowerCase(Locale.ROOT).replaceAll("[0-9]+", "#")).trim();
+        String clean = error == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(error.toLowerCase(Locale.ROOT)).replaceAll("#")).trim();
         if (clean.length() > 90) clean = clean.substring(0, 90);
         return (type == null ? "" : type.trim()) + " | " + clean;
     }
@@ -163,7 +170,7 @@ public final class EvolutionSignals {
             Matcher m = SECTION.matcher(note);
             while (m.find()) {
                 String value = FastText.collapseSpaces(m.group(2).trim());
-                if (value.toLowerCase(Locale.ROOT).matches("[«\"']?ningun[oa]( visto)?[»\"'.]*.*") && value.length() < 40) value = "";
+                if (REGEX_2.matcher(value.toLowerCase(Locale.ROOT)).matches() && value.length() < 40) value = "";
                 if (m.group(1).toUpperCase(Locale.ROOT).startsWith("POSIBLES")) { if (problems.isEmpty()) problems = value; }
                 else if (improvement.isEmpty()) improvement = value;
             }
@@ -197,11 +204,11 @@ public final class EvolutionSignals {
         if (body == null) return "";
         String found = "";
         for (String line : body.split("\n")) {
-            String l = line.trim().replaceFirst("^[*#\\-\\s]+", "");
+            String l = REGEX_3.matcher(line.trim()).replaceFirst("");
             if (l.toUpperCase(Locale.ROOT).startsWith(IMPROVEMENT_LINE)) { found = l.substring(IMPROVEMENT_LINE.length()).trim(); break; }
         }
-        found = found.replaceAll("[*_`]", "").trim();
-        if (found.toLowerCase(Locale.ROOT).matches("[«\"']?(ninguna|ninguno|no hay|nada)\\b.*") && found.length() < 60) return "";
+        found = REGEX_4.matcher(found).replaceAll("").trim();
+        if (REGEX_5.matcher(found.toLowerCase(Locale.ROOT)).matches() && found.length() < 60) return "";
         return found.length() > 240 ? found.substring(0, 240) : found;
     }
 

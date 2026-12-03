@@ -10,6 +10,9 @@ import salve.core.text.FastText;
  * abrirlas, contrastarlas y discutirlas con ella. Va al chat y al historial, nunca a la voz.
  */
 public final class SourceList {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^https?://");
+
     public static final int MAX = 5;
 
     private SourceList() { }
@@ -32,7 +35,7 @@ public final class SourceList {
     }
 
     static String host(String url) {
-        String rest = url.replaceFirst("^https?://", "");
+        String rest = REGEX_1.matcher(url).replaceFirst("");
         int slash = rest.indexOf('/');
         String host = slash < 0 ? rest : rest.substring(0, slash);
         return host.startsWith("www.") ? host.substring(4) : host;

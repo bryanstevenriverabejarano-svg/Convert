@@ -9,6 +9,10 @@ import salve.core.web.*;
 
 /** General public discovery plus actual page reads. No API key or private context in queries. */
 public final class WebResearchClient extends WikipediaResearchClient {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("La fuente pública devolvió HTTP [0-9]{3}\\.");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[^0-9]");
+
     private final Context context;
     private final SearchEngine selected;
     private final String braveKey; // clave del dueño; null si no hay
@@ -90,9 +94,9 @@ public final class WebResearchClient extends WikipediaResearchClient {
                 } catch (java.io.IOException failed) {
                     // Our transport emits fixed messages, never credentials, response bodies or private context.
                     String reason = failed.getMessage();
-                    boolean http = reason != null && reason.matches("La fuente pública devolvió HTTP [0-9]{3}\\.");
+                    boolean http = reason != null && REGEX_1.matcher(reason).matches();
                     if (candidate.id.equals("brave") && http)
-                        attempts.add(BraveSearchApi.failure(Integer.parseInt(reason.replaceAll("[^0-9]", ""))));
+                        attempts.add(BraveSearchApi.failure(Integer.parseInt(REGEX_2.matcher(reason).replaceAll(""))));
                     else attempts.add(candidate.id + ": " + (http ? reason : "fallo de conexión o tiempo agotado"));
                 }
             }

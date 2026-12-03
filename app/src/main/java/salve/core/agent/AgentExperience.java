@@ -19,6 +19,10 @@ import salve.core.text.FastText;
 
 /** Finite operational evidence, never user facts, tool permissions or model-weight training. */
 public final class AgentExperience {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-zA-Z0-9-]{1,60}");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("0|[1-9][0-9]?");
+
     public static final int MAX_CONTEXT = 1400;
     private static final long MAX_AGE = 7L * 24 * 60 * 60_000;
     private static final Set<String> GENERIC = new HashSet<>(Arrays.asList(
@@ -96,7 +100,7 @@ public final class AgentExperience {
             if (plans.isEmpty() || plans.size() > 3 || tools.isEmpty() || tools.size() > AgentPolicy.TOOLS.size()) return false;
             Set<String> ids = new HashSet<>(), names = new HashSet<>();
             for (JsonElement id : plans) if (!id.isJsonPrimitive() || !id.getAsJsonPrimitive().isString()
-                    || !id.getAsString().matches("[a-zA-Z0-9-]{1,60}") || !ids.add(id.getAsString())) return false;
+                    || !REGEX_1.matcher(id.getAsString()).matches() || !ids.add(id.getAsString())) return false;
             for (JsonElement entry : tools) {
                 JsonObject item = entry.getAsJsonObject();
                 if (item.size() != 5 || !item.get("tool").getAsJsonPrimitive().isString()
@@ -108,7 +112,7 @@ public final class AgentExperience {
     }
     private static boolean integer(JsonElement e, int min, int max) {
         return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber()
-                && e.getAsString().matches("0|[1-9][0-9]?") && e.getAsInt() >= min && e.getAsInt() <= max;
+                && REGEX_2.matcher(e.getAsString()).matches() && e.getAsInt() >= min && e.getAsInt() <= max;
     }
     public static String describe(String context) {
         if (!valid(context) || context.isEmpty()) return "Sin experiencia previa pertinente conservada para este plan.";

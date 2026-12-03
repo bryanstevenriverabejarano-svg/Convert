@@ -9,6 +9,10 @@ import java.util.Locale;
  * Así se comprueba con números si MTP y E4B ayudan de verdad, en vez de fiarse de benchmarks ajenos.
  */
 public final class GenerationSpeed {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[{}\\[\\]\":,]");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\p{L}.*|.*\\d.*");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern MESSAGE_PATTERN =
             java.util.regex.Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)");
@@ -84,9 +88,9 @@ public final class GenerationSpeed {
     static int countWords(String text) {
         if (text == null) return 0;
         java.util.regex.Matcher message = MESSAGE_PATTERN.matcher(text);
-        String plain = (message.find() ? message.group(1) : text).replaceAll("[{}\\[\\]\":,]", " ");
+        String plain = REGEX_1.matcher((message.find() ? message.group(1) : text)).replaceAll(" ");
         int count = 0;
-        for (String w : plain.trim().split("\\s+")) if (w.matches(".*\\p{L}.*|.*\\d.*")) count++;
+        for (String w : plain.trim().split("\\s+")) if (REGEX_2.matcher(w).matches()) count++;
         return count;
     }
 }

@@ -11,6 +11,9 @@ import salve.core.text.FastText;
  * Bryan que tiene en su memoria visual.
  */
 public final class SelfPortraitRequest {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]+");
+
     public final boolean salve, bryan;
 
     private SelfPortraitRequest(boolean salve, boolean bryan) { this.salve = salve; this.bryan = bryan; }
@@ -43,6 +46,6 @@ public final class SelfPortraitRequest {
     }
 
     static String normalize(String s) {
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replaceAll("[^a-z0-9ñ ]+", " "));
+        return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(s == null ? "" : s.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" "));
     }
 }

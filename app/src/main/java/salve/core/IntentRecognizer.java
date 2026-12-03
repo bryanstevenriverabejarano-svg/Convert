@@ -14,6 +14,13 @@ import java.util.regex.Pattern;
  * se convierte en una acción por decisión de otro modelo.
  */
 public class IntentRecognizer {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(recuerda|recordar|qu[eé] recuerdo|muestra recuerdo|mostrar recuerdo)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\brecu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(reflexiona|dime una reflexi[oó]n|en qu[eé] piensas|alguna hip[oó]tesis)\\b.*");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(mimetiza|copia a gemini|aprende de gemini)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*?(?:mimetiza|copia a gemini|aprende de gemini)\\s+");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern MEMORY_OF_PATTERN =
             java.util.regex.Pattern.compile("recuerd[ao]\\s+de\\s+([\\wáéíóúñ]+)");
@@ -102,7 +109,7 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         // 2) BUSCAR_RECUERDO_TEXT
         // --------------------------------------------------------
-        if (text.matches(".*\\b(recuerda|recordar|qu[eé] recuerdo|muestra recuerdo|mostrar recuerdo)\\b.*")) {
+        if (REGEX_1.matcher(text).matches()) {
 
             Intent i = new Intent(IntentType.BUSCAR_RECUERDO_TEXT);
             Matcher m = MEMORY_OF_PATTERN.matcher(text);
@@ -120,7 +127,7 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         // 3) BUSCAR_RECUERDO_EMO
         // --------------------------------------------------------
-        if (text.matches(".*\\brecu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)\\b.*")) {
+        if (REGEX_2.matcher(text).matches()) {
 
             Intent i = new Intent(IntentType.BUSCAR_RECUERDO_EMO);
             Matcher m = MEMORY_MOOD_PATTERN
@@ -152,7 +159,7 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         // 6) REFLEXION
         // --------------------------------------------------------
-        if (text.matches(".*\\b(reflexiona|dime una reflexi[oó]n|en qu[eé] piensas|alguna hip[oó]tesis)\\b.*")) {
+        if (REGEX_3.matcher(text).matches()) {
 
             return new Intent(IntentType.REFLEXION);
         }
@@ -162,8 +169,8 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         String topic = salve.core.research.ResearchConversation.requestTopic(input);
         // Preserve existing explicit research aliases.
-        if (topic == null && text.matches(".*\\b(mimetiza|copia a gemini|aprende de gemini)\\b.*")) {
-            topic = text.replaceFirst(".*?(?:mimetiza|copia a gemini|aprende de gemini)\\s+", "").trim();
+        if (topic == null && REGEX_4.matcher(text).matches()) {
+            topic = REGEX_5.matcher(text).replaceFirst("").trim();
         }
         if (topic != null && !topic.isEmpty()) {
             Intent i = new Intent(IntentType.BUSCAR_WEB);

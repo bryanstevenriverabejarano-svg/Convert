@@ -7,6 +7,10 @@ import java.util.regex.Pattern;
 
 /** A small visual vocabulary, never executable tools, persisted emotions or claims of consciousness. */
 public final class AvatarMotionProtocol {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\p{M}+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[.!¡]+$");
+
     private static final Pattern RESERVED = Pattern.compile("(?i)\\[{1,2}\\s*salve[_\\s-]*motion\\b");
     private static final Pattern DIRECTIVE = Pattern.compile(
             "\\[\\[salve_motion:(NONE|WAVE|NOD|SHAKE|EXPLAIN|THINK|CELEBRATE|LAUGH|CRY|STARTLE|REST|SPIN|YAWN|STRETCH|WINK):"
@@ -179,7 +183,7 @@ public final class AvatarMotionProtocol {
     }
     private static String normalize(String value) {
         if (value == null || value.length() > 2000) return "";
-        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
-                .trim().toLowerCase(Locale.ROOT).replaceAll("[.!¡]+$", "").trim();
+        return REGEX_2.matcher(REGEX_1.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll("")
+                .trim().toLowerCase(Locale.ROOT)).replaceAll("").trim();
     }
 }

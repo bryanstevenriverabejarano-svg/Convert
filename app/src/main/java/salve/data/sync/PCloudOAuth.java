@@ -18,6 +18,9 @@ import java.util.Map;
 
 /** One-shot loopback receiver for pCloud's mobile implicit grant. No client secret is used. */
 public final class PCloudOAuth {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{5,128}");
+
     // Public OAuth client identifier. The client secret must never be shipped in the APK.
     // Copied from pCloud: third character is lowercase l; the z is lowercase too.
     public static final String CLIENT_ID = "YSl7EDHzBkH";
@@ -34,7 +37,7 @@ public final class PCloudOAuth {
     }
 
     public void start(Context context, String clientId, Result result) throws Exception {
-        if (clientId == null || !clientId.matches("[A-Za-z0-9_-]{5,128}"))
+        if (clientId == null || !REGEX_1.matcher(clientId).matches())
             throw new IllegalArgumentException("Client ID de pCloud no válido");
         server = new ServerSocket(PORT, 1, InetAddress.getByName("127.0.0.1"));
         byte[] random = new byte[24];

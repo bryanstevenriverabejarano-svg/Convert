@@ -16,6 +16,14 @@ import salve.core.text.FastText;
  * demuestra, así que se registra como presentación del usuario.</p>
  */
 public final class Interlocutor {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(quien eres|quien eres tu|como te llamas)\\b.*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(y yo|me conoces|quien soy)\\b.*");
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[.,;:!¡¿?\\n]");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("tu|el|la|un|una|de|muy|bien|yo|salve|tu creador|creador|alguien");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("[.]+$");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("[^\\p{L}0-9 ]+");
+
     private static final Pattern IDENTITY_QUESTION = Pattern.compile(
             "\\b(sabes quien soy|quien soy yo|me conoces|me reconoces|sabes con quien (estas )?hablando|"
                     + "con quien (estas )?hablando|con quien hablas|sabes quien te habla|quien te habla|"
@@ -52,7 +60,7 @@ public final class Interlocutor {
     public static boolean asksWhoUserIs(String input) {
         String t = normalize(input);
         if (t.isEmpty() || t.split(" ").length > 16) return false;
-        if (t.matches(".*\\b(quien eres|quien eres tu|como te llamas)\\b.*") && !t.matches(".*\\b(y yo|me conoces|quien soy)\\b.*"))
+        if (REGEX_1.matcher(t).matches() && !REGEX_2.matcher(t).matches())
             return false;
         return IDENTITY_QUESTION.matcher(t).find();
     }
@@ -60,7 +68,7 @@ public final class Interlocutor {
     /** Extrae el nombre de «me llamo Bryan Steven y soy tu creador…» → «Bryan Steven». */
     public static String extractName(String statement) {
         if (statement == null) return null;
-        String text = FastText.collapseSpaces(statement.replaceAll("[.,;:!¡¿?\\n]", " ")).trim();
+        String text = FastText.collapseSpaces(REGEX_3.matcher(statement).replaceAll(" ")).trim();
         String raw;
         Matcher m = NAME.matcher(text.toLowerCase(Locale.ROOT));
         if (m.find()) raw = text.substring(m.start(1), m.end(1));
@@ -72,7 +80,7 @@ public final class Interlocutor {
         raw = STOP_WORDS.matcher(raw).replaceFirst("").trim();
         if (raw.isEmpty()) return null;
         String first = normalize(raw.split(" ")[0]);
-        if (first.matches("tu|el|la|un|una|de|muy|bien|yo|salve|tu creador|creador|alguien")) return null;
+        if (REGEX_4.matcher(first).matches()) return null;
         StringBuilder out = new StringBuilder();
         for (String part : raw.split(" ")) {
             if (part.isEmpty()) continue;
@@ -99,7 +107,7 @@ public final class Interlocutor {
         int shown = 0;
         if (aboutUser != null) for (SelfModel.Belief b : aboutUser) {
             out.append(shown == 0 ? " También recuerdo: " : "; ");
-            out.append(b.statement.replaceAll("[.]+$", ""));
+            out.append(REGEX_5.matcher(b.statement).replaceAll(""));
             if (++shown == 2) break;
         }
         if (shown > 0) out.append('.');
@@ -116,8 +124,7 @@ public final class Interlocutor {
 
     static String normalize(String value) {
         if (value == null) return "";
-        return FastText.collapseSpaces(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("[^\\p{L}0-9 ]+", " "))
+        return FastText.collapseSpaces(REGEX_6.matcher(FastText.stripMarks(Normalizer.normalize(value.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" "))
                 .trim();
     }
 }

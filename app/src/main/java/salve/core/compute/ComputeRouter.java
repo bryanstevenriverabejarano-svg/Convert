@@ -10,6 +10,9 @@ import salve.core.ModelResult;
 
 /** Bounded whole-task offload. No executable tasks, provisioning, weights or memory replication. */
 public final class ComputeRouter {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^\\p{Cntrl}]{1,120}");
+
     public static final int MAX_NODES = 4, MAX_PROMPT_CHARS = 48000, MAX_OUTPUT_TOKENS = 2048;
     public static final Set<String> ROLES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "CONVERSACIONAL", "REFLEXION", "SISTEMA", "PLANIFICADOR", "OBSERVADOR", "SINTETIZADOR",
@@ -18,7 +21,7 @@ public final class ComputeRouter {
         public final String model;
         public final int freeSlots, maxPromptChars, maxOutputTokens;
         public Health(String model, int freeSlots, int maxPromptChars, int maxOutputTokens) {
-            if (model == null || !model.matches("[^\\p{Cntrl}]{1,120}") || freeSlots < 0 || freeSlots > 32
+            if (model == null || !REGEX_1.matcher(model).matches() || freeSlots < 0 || freeSlots > 32
                     || maxPromptChars < 1 || maxPromptChars > MAX_PROMPT_CHARS
                     || maxOutputTokens < 1 || maxOutputTokens > MAX_OUTPUT_TOKENS)
                 throw new IllegalArgumentException("Capacidad inválida");

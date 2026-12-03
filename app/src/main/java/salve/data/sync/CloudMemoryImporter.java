@@ -8,6 +8,9 @@ import salve.data.db.*;
 /** Projects journal data into the same evidence store used by every conversation model.
  * Call inside a database transaction. No model calls, re-enqueueing or generated facts. */
 public final class CloudMemoryImporter {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z][a-z0-9_]{0,63}");
+
     private final RecuerdoDao memories;
     private final MemorySyncStateDao states;
     public CloudMemoryImporter(RecuerdoDao memories, MemorySyncStateDao states) {
@@ -132,6 +135,6 @@ public final class CloudMemoryImporter {
         catch (RuntimeException invalid) { throw new IllegalArgumentException("Campo numérico inválido", invalid); }
     }
     private static void requireCategory(String category) {
-        if (!category.matches("[a-z][a-z0-9_]{0,63}")) throw new IllegalArgumentException("Categoría inválida");
+        if (!REGEX_1.matcher(category).matches()) throw new IllegalArgumentException("Categoría inválida");
     }
 }

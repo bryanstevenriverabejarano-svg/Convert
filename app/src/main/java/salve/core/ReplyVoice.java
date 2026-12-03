@@ -7,6 +7,9 @@ import java.util.regex.Pattern;
  * papeles y le llama por el nombre de ella («Con gusto, Salve.»): Salve nunca se habla a sí misma.
  */
 public final class ReplyVoice {
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9ñ]");
+
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern DRAW_TAG_PATTERN =
             java.util.regex.Pattern.compile("\\[\\[salve_draw:([^\\]]*)\\]\\]");
@@ -35,12 +38,12 @@ public final class ReplyVoice {
     /** ¿La marca de dibujo ([[salve_draw:…]]) es de este motivo? Sin motivo conocido, se da por bueno. */
     public static boolean sketchAbout(String tagged, String subject) {
         if (subject == null || subject.trim().isEmpty()) return true;
-        String want = salve.sketch.SketchLibrary.normalize(subject).replaceAll("[^a-z0-9ñ]", "");
+        String want = REGEX_1.matcher(salve.sketch.SketchLibrary.normalize(subject)).replaceAll("");
         java.util.regex.Matcher m = DRAW_TAG_PATTERN.matcher(tagged);
         boolean any = false;
         while (m.find()) {
             any = true;
-            String key = salve.sketch.SketchLibrary.normalize(m.group(1)).replaceAll("[^a-z0-9ñ]", "");
+            String key = REGEX_1.matcher(salve.sketch.SketchLibrary.normalize(m.group(1))).replaceAll("");
             if (!want.isEmpty() && (key.contains(want) || (key.length() >= 3 && want.contains(key)))) return true;
         }
         return !any;
