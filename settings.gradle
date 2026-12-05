@@ -13,6 +13,18 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Robolectric (y los Android que simula en las pruebas) solo desde el espejo oficial de
+        // Google de Maven Central: Maven Central devolvía 429 a los runners de GitHub y tumbaba la CI
+        // (5/12/2026). Mismo contenido; el resto de dependencias sigue saliendo de Maven Central.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "MavenCentralGoogleMirror"
+                    url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                }
+            }
+            filter { includeGroup "org.robolectric" }
+        }
         mavenCentral()
         maven { url "https://jitpack.io" }
     }

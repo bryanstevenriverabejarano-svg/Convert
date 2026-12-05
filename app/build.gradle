@@ -206,6 +206,10 @@ android {
         unitTests.all {
             jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED',
                     '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
+            // Robolectric descarga el Android que simula; desde el espejo oficial de Google de Maven
+            // Central, porque Maven Central devolvía 429 a los runners de GitHub (5/12/2026).
+            systemProperty 'robolectric.dependency.repo.id', 'MavenCentralGoogleMirror'
+            systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
         }
     }
 
