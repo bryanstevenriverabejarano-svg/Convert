@@ -113,8 +113,7 @@ public final class CognitiveTurn {
                             "Entendí la petición, pero no he ejecutado la herramienta necesaria. "
                             + "Consulta Registro de ejecución o revisa los permisos", receipts);
                 }
-                return new Outcome(ModelResult.success(reply.message, last.getLatencyMillis())
-                        .withProvider(last.getProvider()), false, receipts);
+                return new Outcome(last.withDisplayText(reply.message), false, receipts);
             }
             if (System.nanoTime() >= deadline) return stopped(ModelResult.Status.TIMEOUT, "Me quedé sin tiempo antes de hacerlo, así que no lo hice", receipts);
             Tool tool = tools.get(reply.name);
