@@ -118,26 +118,6 @@ def generateSelfCodeIndex = tasks.register('generateSelfCodeIndex') {
 }
 tasks.named('preBuild').configure { dependsOn(generateSelfCodeIndex) }
 
-// Robolectric: los Android que simula (SDK 28 y 34, los que usan las pruebas) los descarga Gradle,
-// con su caché y sus reintentos, en vez de bajarlos Robolectric de Maven Central en cada ejecución:
-// Maven Central respondía 429 y tumbaba pruebas que no tenían ningún fallo (5/12/2026).
-// Si una prueba pide otro SDK, añade aquí su android-all-instrumented (ver DefaultSdkProvider).
-configurations {
-    robolectricSdk {
-        canBeConsumed = false
-        transitive = false
-    }
-}
-dependencies {
-    robolectricSdk 'org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i7'
-    robolectricSdk 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i7'
-}
-def robolectricSdkDir = layout.buildDirectory.dir('robolectric-sdk')
-def prepareRobolectricSdk = tasks.register('prepareRobolectricSdk', Sync) {
-    from configurations.robolectricSdk
-    into robolectricSdkDir
-}
-
 android {
 
     namespace 'com.salve.app'
@@ -226,8 +206,10 @@ android {
         unitTests.all {
             jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED',
                     '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
-            dependsOn prepareRobolectricSdk
-            systemProperty 'robolectric.dependency.dir', robolectricSdkDir.get().asFile.absolutePath
+            // Robolectric descarga el Android que simula; desde el espejo oficial de Google de Maven
+            // Central, porque Maven Central devolvía 429 a los runners de GitHub (5/12/2026).
+            systemProperty 'robolectric.dependency.repo.id', 'MavenCentralGoogleMirror'
+            systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
         }
     }
 
