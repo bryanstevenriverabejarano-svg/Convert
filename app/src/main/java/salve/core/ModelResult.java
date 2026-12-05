@@ -9,13 +9,15 @@ public final class ModelResult {
     private final String error;
     private final long latencyMillis;
     private final String provider;
+    private final boolean phoneFallback;
 
     private ModelResult(Status status, String text, String error, long latencyMillis) {
-        this(status, text, error, latencyMillis, null);
+        this(status, text, error, latencyMillis, null, false);
     }
 
-    private ModelResult(Status status, String text, String error, long latencyMillis, String provider) {
+    private ModelResult(Status status, String text, String error, long latencyMillis, String provider, boolean phoneFallback) {
         this.provider = provider;
+        this.phoneFallback = phoneFallback;
         this.status = status;
         this.text = text;
         this.error = error;
@@ -31,7 +33,25 @@ public final class ModelResult {
         return new ModelResult(status, null, error, latencyMillis);
     }
 
-    public ModelResult withProvider(String name) { return new ModelResult(status, text, error, latencyMillis, name); }
+    public ModelResult withProvider(String name) { return new ModelResult(status, text, error, latencyMillis, name, phoneFallback); }
+    /** Keep routing evidence when structured output is converted to display text. */
+    public ModelResult withDisplayText(String displayText) {
+        if (!isSuccess()) throw new IllegalStateException("No hay respuesta para mostrar");
+        return new ModelResult(status, displayText, null, latencyMillis, provider, phoneFallback);
+    }
+
+    public ModelResult withPhoneFallback() {
+        return isSuccess() ? new ModelResult(status, text, error, latencyMillis, provider, true) : this;
+    }
+
+    public String responseOrigin() {
+        if (!isSuccess()) return null;
+        if (phoneFallback) return "Móvil (nodo no disponible)";
+        if (provider == null || provider.isEmpty()) return null;
+        if (provider.startsWith("Nodo ") || provider.startsWith("Gemini ")) return provider;
+        return "Móvil";
+    }
+
     public String getProvider() { return provider; }
 
     public boolean isSuccess() { return status == Status.SUCCESS; }

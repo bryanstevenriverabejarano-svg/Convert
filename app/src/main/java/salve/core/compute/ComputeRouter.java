@@ -111,7 +111,8 @@ public final class ComputeRouter {
         }
         if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) return cancelled();
         status = "Nodos: sin resultado disponible · respaldo en el móvil";
-        return local.get();
+        ModelResult fallback = local.get();
+        return wanted || nodes.isEmpty() ? fallback : fallback.withPhoneFallback();
     }
     private static Set<String> nodeIds(List<ComputeNode> nodes) {
         Set<String> ids = new HashSet<>(); for (ComputeNode node : nodes) ids.add(node.id); return ids;

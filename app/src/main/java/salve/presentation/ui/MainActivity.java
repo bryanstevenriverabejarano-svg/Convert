@@ -213,8 +213,9 @@ public class MainActivity extends AppCompatActivity {
             if (stageStatus != null) stageStatus.setText(status);
             if (chatStatus != null) {
                 boolean ready = status.contains(" · activo");
-                chatStatus.setText((ready ? "● " : "○ ") + status);
-                chatStatus.setContentDescription(status);
+                String chatLabel = motorConversacional == null ? status : motorConversacional.getChatModelStatus(status);
+                chatStatus.setText((ready ? "● " : "○ ") + chatLabel);
+                chatStatus.setContentDescription(chatLabel);
                 chatStatus.setTextColor(ready ? 0xFFACDDD3 : 0xFFA9BCC8);
             }
             conectarPCloudSola(status);

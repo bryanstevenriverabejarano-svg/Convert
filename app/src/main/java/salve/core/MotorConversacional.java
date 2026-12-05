@@ -86,6 +86,7 @@ public class MotorConversacional {
     private final ModuloInterpretacionSemantica moduloInterpretacion;
     final SalveLLM llm;
     private volatile String lastConversationProvider;
+    private volatile String lastDisplayedModelOrigin;
     volatile ModelResult lastConversationResult;
     String cognitiveCore;
     final GeminiService gemini;
@@ -1569,6 +1570,7 @@ public class MotorConversacional {
             if (!creativeOk) live.abandon();
         }
         ModelResult inference = creativeOk ? creativeResult : cognitive.result;
+        ModelResult displayedInference = inference;
         fallbackUsed = !inference.isSuccess();
         respuesta = inference.isSuccess() ? (creativeOk ? salve.core.conversation.CreativeRequest.cutTranscriptLeak(
                 salve.core.conversation.CreativeRequest.stripPreamble(inference.getText()), live.listener) : inference.getText())
@@ -1608,8 +1610,10 @@ public class MotorConversacional {
                                         salve.core.conversation.MemoryRecall.problem(retry.result.getText(), recallTurn, memoryOpen, memoryFound),
                                         salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide()),
                                                 salve.core.reasoning.MathGrounding.problem(entrada, retry.result.getText())))),
-                        review))
+                        review)) {
                     respuesta = retry.result.getText();
+                    displayedInference = retry.result;
+                }
                 String what = review.criticSummary();
                 if (!what.isEmpty()) {
                     registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
@@ -1695,8 +1699,14 @@ public class MotorConversacional {
         }
         boolean spoken = creativeOk && live.finishSpeech();
         if (spoken) spokenWhileWriting.set(true);
-        try { responderYRegistrarCalidad(entrada, respuesta, assessment, visualResponse, entradaPorVoz); }
-        finally { spokenWhileWriting.remove(); }
+        try {
+            // Multi-part stories can use several engines; do not attribute them to only the last one.
+            if (!entradaPorVoz) {
+                lastDisplayedModelOrigin = fallbackUsed || roleLeakDetected || repetitionDetected
+                        || (creativeOk && creativeParts > 1) ? null : displayedInference.responseOrigin();
+            }
+            responderYRegistrarCalidad(entrada, respuesta, assessment, visualResponse, entradaPorVoz);
+        } finally { spokenWhileWriting.remove(); }
         if (inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
     }
 
@@ -2377,6 +2387,12 @@ public class MotorConversacional {
         return routing + (llm != null && llm.isDistributedEnabled() ? llm.getComputeStatus() + ". " : "") + (llm == null ? "Sin motor local." : llm.getStatusDescription() + ". " + llm.getMemoryDescription())
                 + (lastConversationProvider == null ? ". Aún no hay una respuesta de conversación comprobada en esta sesión."
                     : ". Última respuesta de conversación: " + lastConversationProvider + ".");
+    }
+
+    public String getChatModelStatus(String currentStatus) {
+        if (llm == null || !llm.isDistributedEnabled()) return currentStatus;
+        String origin = lastDisplayedModelOrigin;
+        return "Última respuesta: " + (origin == null ? "origen no confirmado" : origin);
     }
 
     public String getCompactModelStatus() {
