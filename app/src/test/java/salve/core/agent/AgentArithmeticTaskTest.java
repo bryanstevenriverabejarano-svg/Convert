@@ -23,6 +23,23 @@ public class AgentArithmeticTaskTest {
             assertTrue(task.matchesAnswer(task.referenceResult().toString()));
         }
     }
+    @Test public void explicitlyGroupedTwoOperationPlansProduceExactResults() {
+        String[] goals = {"Calcula (9 - 5) * 2", "¿Cuánto es 9 - (5 × 2)?",
+                "Calcula (1000000 * 1000000) * 1000000", "Calcula -9 - (-5 - -2)"};
+        long[] expected = {8, -1, 1_000_000_000_000_000_000L, -6};
+        for (int i = 0; i < goals.length; i++) {
+            AgentArithmeticTask task = AgentArithmeticTask.parse(goals[i]);
+            assertNotNull(goals[i], task);
+            assertEquals(expected[i], task.calculateLocally());
+            assertEquals(Long.toString(expected[i]), task.referenceResult().toString());
+            assertTrue(task.matchesAnswer(Long.toString(expected[i])));
+            assertFalse(task.matchesAnswer(Long.toString(expected[i] + 1)));
+        }
+        assertNull(AgentArithmeticTask.parse("Calcula (1 + 2) * 1000001"));
+        assertNull(AgentArithmeticTask.parse("Calcula (1 + (2 * 3)) - 4"));
+        assertNull(AgentArithmeticTask.parse("Calcula (1 + 2) * 3 y envíalo"));
+    }
+
     @Test public void falseAnswerAndExtraneousClaimsCannotPass() {
         AgentArithmeticTask task = AgentArithmeticTask.parse("Calcula 17 + 29");
         assertNotNull(task);
