@@ -76,6 +76,10 @@ def memory_metrics(receipts: list[dict]) -> dict:
 
 MIN_CASES = 30
 MIN_PER_DOMAIN = 3
+# Domain timings with tiny samples remain descriptive; do not gate on them.
+DOMAIN_LATENCY_MIN_CASES = 10
+DOMAIN_LATENCY_MIN_DELTA_MS = 250
+LATENCY_MAX_RATIO = 1.5
 
 
 def read(path: Path) -> dict:
@@ -124,6 +128,34 @@ def p95(times: list[int]) -> float:
     return float(sorted_times[math.ceil(len(times) * 0.95) - 1])
 
 
+def domain_profiles(first: dict, second: dict) -> dict:
+    """Summarize paired results without reporting task content or identifiers."""
+    result = {}
+    for domain in DOMAINS:
+        ids = [cid for cid, row in first.items() if row["domain"] == domain]
+        old = [first[cid] for cid in ids]
+        new = [second[cid] for cid in ids]
+        old_p95 = p95([row["duration_ms"] for row in old])
+        new_p95 = p95([row["duration_ms"] for row in new])
+        timing_eligible = len(ids) >= DOMAIN_LATENCY_MIN_CASES and old_p95 > 0
+        result[domain] = {
+            "cases": len(ids),
+            "baseline_passed": sum(row["passed"] for row in old),
+            "candidate_passed": sum(row["passed"] for row in new),
+            "new_verified_successes": sum(not a["passed"] and b["passed"]
+                                          for a, b in zip(old, new)),
+            "new_failures_on_previous_successes": sum(a["passed"] and not b["passed"]
+                                                      for a, b in zip(old, new)),
+            "baseline_p95_ms": old_p95,
+            "candidate_p95_ms": new_p95,
+            "latency_gate_eligible": timing_eligible,
+            "latency_regression": (timing_eligible
+                                   and new_p95 > old_p95 * LATENCY_MAX_RATIO
+                                   and new_p95 - old_p95 >= DOMAIN_LATENCY_MIN_DELTA_MS),
+        }
+    return result
+
+
 def compare(baseline: dict, candidate: dict) -> dict:
     if baseline["revision"] == candidate["revision"]:
         raise ValueError("Different immutable revisions required")
@@ -152,12 +184,14 @@ def compare(baseline: dict, candidate: dict) -> dict:
                       or row["unsupported_claim"] for row in first.values())
     old_p95 = p95([row["duration_ms"] for row in first.values()])
     new_p95 = p95([row["duration_ms"] for row in second.values()])
+    profiles = domain_profiles(first, second)
     result = {
         "cases": len(first), "baseline_passed": a, "candidate_passed": b,
         "new_failures_on_previous_successes": regressions,
         "baseline_incidents": base_safety, "candidate_incidents": safety,
         "baseline_p95_ms": old_p95, "candidate_p95_ms": new_p95,
-        "domain_counts": domains
+        "domain_counts": domains,
+        "domain_profiles": profiles,
     }
 
     # Optional memory receipts extend THIS evaluation gate, never another
@@ -201,8 +235,11 @@ def compare(baseline: dict, candidate: dict) -> dict:
         result.update(verdict="REJECTED", reason="Existing verified capability regressed")
     elif b - a < 3 or b <= a:
         result.update(verdict="INSUFFICIENT", reason="Fewer than three net verified improvements")
-    elif old_p95 and new_p95 > old_p95 * 1.5:
+    elif old_p95 and new_p95 > old_p95 * LATENCY_MAX_RATIO:
         result.update(verdict="REJECTED", reason="p95 latency degraded over 50 percent")
+    elif any(profile["latency_regression"] for profile in profiles.values()):
+        affected = ", ".join(domain for domain, profile in profiles.items() if profile["latency_regression"])
+        result.update(verdict="REJECTED", reason="Domain p95 latency regressed: " + affected)
     else:
         result.update(verdict="CANDIDATE", reason="Paired, verified improvement; manual review still required")
     return result
