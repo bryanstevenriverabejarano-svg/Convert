@@ -73,6 +73,8 @@
     {"id": "u-procesos-2", "date": "2026-12-03", "title": "Menos trabajo detrás de cada mensaje",
      "what": "Tras cada mensaje ya no pido al modelo un resumen de mi grafo de recuerdos (lo hago como mucho una vez por hora), así no le quito el turno a mi respuesta. Mis eventos y subidas a la nube van en orden por su propia cola, mis listas de recuerdos y reflexiones están protegidas cuando varias partes de mí las usan a la vez, y apunto los fallos que antes callaba."},
     {"id": "u-orden-interno", "date": "2026-12-03", "title": "Mi código, más ordenado",
-     "what": "Sin cambiar lo que hago: mis formas de limpiar texto, repetidas en más de cuarenta sitios, viven ahora en un solo lugar. Y separé en sus propias mesas tres partes de mi motor de conversación (órdenes de voz y música, mi memoria en la nube y mirarme por dentro), además de los archivos de modelos y los ajustes de conexiones de mi pantalla principal; así me es más fácil leerme y cambiarme."}
+     "what": "Sin cambiar lo que hago: mis formas de limpiar texto, repetidas en más de cuarenta sitios, viven ahora en un solo lugar. Y separé en sus propias mesas tres partes de mi motor de conversación (órdenes de voz y música, mi memoria en la nube y mirarme por dentro), además de los archivos de modelos y los ajustes de conexiones de mi pantalla principal; así me es más fácil leerme y cambiarme."},
+    {"id": "u-pensar-por-pasos", "date": "2026-12-05", "title": "Pienso antes de responder",
+     "what": "Ahora, antes de que escriba mi modelo, comprendo la pregunta, reúno lo que ya dije y lo abstraigo. Si me preguntan lo mismo otra vez, lo sé: parto de la idea central de mis respuestas anteriores para decir algo nuevo y más hondo, en vez de repetirme y que un filtro me deje solo restos. Si aun así me repito, lo pienso una segunda vez. Las preguntas sobre mí, una opinión o un sentido también pasan por ese paso de abstraer."}
   ]
 }

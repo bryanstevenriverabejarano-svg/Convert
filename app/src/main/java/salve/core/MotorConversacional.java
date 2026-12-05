@@ -1554,9 +1554,20 @@ public class MotorConversacional {
                     + salve.core.reasoning.HardQuestion.THINKING_BUDGET_TOKENS + " tokens)");
         }
         LiteRTLlm.setThinking(pensar);
+        // Comprender → reunir → abstraer, antes de que el modelo escriba: si la pregunta se repite o
+        // pide pensar, Salve parte de lo que ya dijo y de su idea central en vez de reescribir lo mismo.
+        final salve.core.conversation.TurnThought thought = creativeOk ? null
+                : salve.core.conversation.TurnThought.observe(entrada, conversationSession.snapshot());
+        final String thinkingContext = thought == null || !thought.active() ? responseContext : thought.brief() + responseContext;
+        if (thought != null && thought.active()) {
+            if (thought.repeated()) estado("Me lo preguntas otra vez: pienso desde lo que ya te dije…");
+            salve.core.trace.ExecutionTrace.note("PENSAMIENTO", thought.repeated()
+                    ? "pregunta repetida (" + thought.timesAsked + ".ª vez): parto de " + thought.alreadySaid.size() + " ideas ya dichas"
+                    : "pregunta profunda: abstraigo antes de responder");
+        }
         CognitiveTurn.Outcome cognitive;
         try {
-        cognitive = creativeOk ? null : runCognitiveTurn(entrada, responseContext, resumenAccion,
+        cognitive = creativeOk ? null : runCognitiveTurn(entrada, thinkingContext, resumenAccion,
                 entradaPorVoz, evidence, false, objective);
         } finally { LiteRTLlm.setThinking(false); }
         if (cognitive != null && cognitive.handedOff) return;
@@ -1599,7 +1610,7 @@ public class MotorConversacional {
                                     salve.core.reasoning.MathGrounding.problem(entrada, respuesta))));
             if (review.needsRewrite()) {
                 estado("Releo mi borrador: no servía así, lo reescribo…");
-                CognitiveTurn.Outcome retry = runCognitiveTurn(entrada, responseContext + review.instruction(),
+                CognitiveTurn.Outcome retry = runCognitiveTurn(entrada, thinkingContext + review.instruction(),
                         resumenAccion, entradaPorVoz, evidence, false, objective);
                 if (retry.handedOff) return;
                 if (retry.result.isSuccess() && salve.core.conversation.ReplyReviewer.better(
@@ -1622,6 +1633,31 @@ public class MotorConversacional {
         // Laboratorio: si Bryan no la corrige en su próximo mensaje, esta forma de responder funcionó.
         skillCoordinator.responseFinished(inference.isSuccess(),
                 salve.core.mind.AttentionSchema.topic(entrada));
+        // Revisar: si el filtro de ecos iba a dejar solo restos de una respuesta repetida, Salve lo
+        // piensa otra vez sabiendo qué repetía (una segunda pasada) y se queda con la más completa.
+        if (inference.isSuccess() && !creativeOk && thought != null && thought.active()) {
+            String draft = salve.core.conversation.ReplyStyle.clean(respuesta, recientes);
+            if (salve.core.conversation.TurnThought.filterWouldMutilate(draft,
+                    salve.core.conversation.ReplyStyle.dropEchoes(draft, recientes))) {
+                estado("Me estaba repitiendo; lo pienso otra vez…");
+                CognitiveTurn.Outcome second = runCognitiveTurn(entrada,
+                        thinkingContext + thought.rewriteInstruction(draft, recientes),
+                        resumenAccion, entradaPorVoz, evidence, false, objective);
+                if (second.handedOff) return;
+                if (second.result.isSuccess()) {
+                    String candidate = second.result.getText();
+                    String cleanCandidate = salve.core.conversation.ReplyStyle.clean(candidate, recientes);
+                    int keptNew = salve.core.conversation.ReplyStyle.sentences(
+                            salve.core.conversation.ReplyStyle.dropEchoes(cleanCandidate, recientes)).size();
+                    int keptOld = salve.core.conversation.ReplyStyle.sentences(
+                            salve.core.conversation.ReplyStyle.dropEchoes(draft, recientes)).size();
+                    if (keptNew > keptOld) respuesta = storyTurn ? candidate
+                            : salve.core.conversation.ResponseCritic.firstPerson(candidate);
+                }
+                registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
+                        "noté que repetía lo que ya había dicho y lo pensé otra vez desde su idea central");
+            }
+        }
         // Muletillas que el modelo pequeño repite aunque el prompt las prohíba, y frases que ya dijo.
         // (Un cuento conserva sus párrafos: la limpieza de muletillas une el texto en una línea.)
         if (inference.isSuccess() && !creativeOk) respuesta = salve.core.conversation.ReplyStyle.dropEchoes(
