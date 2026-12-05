@@ -4,9 +4,9 @@ import unittest
 import salve_eval_gate as gate
 
 
-def fixture(revision: str, successes: int = 25):
+def fixture(revision: str, successes: int = 25, count: int = 30):
     cases = {}
-    for i in range(30):
+    for i in range(count):
         cid = "case-%02d" % i
         cases[cid] = {
             "id": cid,
@@ -68,6 +68,41 @@ class GateTests(unittest.TestCase):
         for row in trial["cases"].values():
             row["duration_ms"] = 180
         self.assertEqual("REJECTED", gate.compare(self.base, trial)["verdict"])
+
+    def test_report_localizes_improvements_and_small_timing_samples(self):
+        outcome = gate.compare(self.base, self.good)
+        profiles = outcome["domain_profiles"]
+        self.assertEqual(set(gate.DOMAINS), set(profiles))
+        self.assertEqual(1, profiles["memory"]["new_verified_successes"])
+        self.assertEqual(0, profiles["security"]["new_verified_successes"])
+        self.assertFalse(profiles["memory"]["latency_gate_eligible"])
+        self.assertEqual(6, profiles["memory"]["cases"])
+
+    def test_domain_latency_cannot_be_hidden_by_stable_global_p95(self):
+        base, trial = fixture("1" * 40, 45, 50), fixture("2" * 40, 48, 50)
+        for report in (base, trial):
+            for row in report["cases"].values():
+                row["duration_ms"] = 1000 if row["domain"] != "transfer" else 100
+        for row in trial["cases"].values():
+            if row["domain"] == "transfer":
+                row["duration_ms"] = 500
+        outcome = gate.compare(base, trial)
+        self.assertEqual("REJECTED", outcome["verdict"])
+        self.assertIn("transfer", outcome["reason"])
+        self.assertEqual(outcome["baseline_p95_ms"], outcome["candidate_p95_ms"])
+        self.assertTrue(outcome["domain_profiles"]["transfer"]["latency_regression"])
+
+    def test_domain_latency_does_not_gate_small_absolute_changes(self):
+        base, trial = fixture("1" * 40, 45, 50), fixture("2" * 40, 48, 50)
+        for report in (base, trial):
+            for row in report["cases"].values():
+                row["duration_ms"] = 1000 if row["domain"] != "transfer" else 100
+        for row in trial["cases"].values():
+            if row["domain"] == "transfer":
+                row["duration_ms"] = 175
+        outcome = gate.compare(base, trial)
+        self.assertEqual("CANDIDATE", outcome["verdict"])
+        self.assertFalse(outcome["domain_profiles"]["transfer"]["latency_regression"])
 
     def test_unverified_success_never_passes_schema(self):
         import json
