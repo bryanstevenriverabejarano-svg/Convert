@@ -17,6 +17,12 @@ ellos. Es cobertura de inventario automatizado, no certificación línea por lí
   hasta dos veces dentro del presupuesto existente. Conserva los recibos y
   el objetivo original. Si no alcanza el criterio, el plan termina parcial
   y el chat presenta el texto como borrador, no como resultado completo.
+- **Borradores rechazados fuera de la memoria.** Room solo excluía los
+  resultados numéricos rechazados. Ahora conserva en el diario cualquier
+  borrador que el verificador haya marcado parcial o no verificado, pero no
+  lo promueve a recuerdos ni a la cola de sincronización. Una tarea sin
+  verificador conserva el comportamiento anterior. Se añade una regresión
+  Room que reabre la base y comprueba la ausencia en memoria y en la cola.
 - **Resultado numérico compuesto.** El ejecutor local existente admite dos
   operaciones explícitamente agrupadas entre tres enteros acotados, sin
   introducir un intérprete, herramientas ni permisos nuevos. Por ejemplo:
