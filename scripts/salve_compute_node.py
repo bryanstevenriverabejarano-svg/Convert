@@ -364,23 +364,8 @@ class ComputeApplication:
         return 404, {'error': 'unknown_endpoint'}
 
     def handle_satellite(self, method, path, body):
-        """Las rutas de los satélites y las del dueño para repartirles trabajo. Mismo token del nodo."""
-        try:
-            if method == 'POST' and path == '/v1/satellite/register':
-                return self.satellites.register(body)
-            if method == 'POST' and path == '/v1/satellite/heartbeat':
-                return self.satellites.heartbeat(body)
-            if method == 'POST' and path == '/v1/satellite/result':
-                return self.satellites.result(body)
-            if method == 'POST' and path == '/v1/satellite/enqueue':
-                return self.satellites.enqueue(body)
-            if method == 'GET' and path == '/v1/satellite/list':
-                return self.satellites.listing()
-            if method == 'GET' and path.startswith('/v1/satellite/result/'):
-                return self.satellites.result_of(path[len('/v1/satellite/result/'):])
-        except (ValueError, TypeError, UnicodeError):
-            return 400, {'error': 'invalid_satellite_request'}
-        return 404, {'error': 'unknown_endpoint'}
+        """Fail closed: the experimental protocol has no per-device authorization."""
+        return 403, {'error': 'satellite_protocol_disabled'}
 
     def handle(self, method, path, authorization, body=b'', known_location=None):
         if not self.authorized(authorization, path):
