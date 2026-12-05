@@ -197,6 +197,10 @@ public final class AgentRuntime {
             if ("ARITHMETIC_EXACT".equals(run.verificationCriterion)
                     && !"VERIFIED".equals(run.goalVerification))
                 text.append("Borrador rechazado por la comprobación numérica (NO usar como resultado):\n");
+            else if (("PUBLIC_READ".equals(run.verificationCriterion)
+                    || "PUBLIC_READ_SET".equals(run.verificationCriterion))
+                    && !"VERIFIED".equals(run.goalVerification))
+                text.append("Borrador: no se verificaron todas las lecturas solicitadas.\n");
             else text.append("Resultado:\n");
             text.append(run.answer).append('\n');
         }
