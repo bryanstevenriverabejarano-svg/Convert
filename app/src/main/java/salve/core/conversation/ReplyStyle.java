@@ -111,7 +111,7 @@ public final class ReplyStyle {
         return result.length() < 12 ? reply.trim() : result;
     }
 
-    private static boolean echoes(String sentence, java.util.List<String> previousReplies) {
+    static boolean echoes(String sentence, java.util.List<String> previousReplies) {
         java.util.Set<String> words = words(sentence);
         if (words.size() < 5) return false;
         for (String previous : previousReplies) {
@@ -133,7 +133,7 @@ public final class ReplyStyle {
         return out;
     }
 
-    private static List<String> sentences(String text) {
+    public static List<String> sentences(String text) {
         List<String> out = new ArrayList<>();
         Matcher m = SENTENCE.matcher(text);
         while (m.find()) if (!m.group().trim().isEmpty()) out.add(m.group().trim());
