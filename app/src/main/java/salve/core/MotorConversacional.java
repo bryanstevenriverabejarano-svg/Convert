@@ -1562,8 +1562,10 @@ public class MotorConversacional {
         final String thinkingContext = thought == null || !thought.active() ? responseContext : thought.brief() + responseContext;
         if (thought != null && thought.active()) {
             if (thought.repeated()) estado("Me lo preguntas otra vez: pienso desde lo que ya te dije…");
+            else if (thought.planning) estado("Modelo el problema antes de planificar…");
             salve.core.trace.ExecutionTrace.note("PENSAMIENTO", thought.repeated()
                     ? "pregunta repetida (" + thought.timesAsked + ".ª vez): parto de " + thought.alreadySaid.size() + " ideas ya dichas"
+                    : thought.planning ? "planificación: modelo el problema (objetivo, estado, acciones, restricciones) antes del plan"
                     : "pregunta profunda: abstraigo antes de responder");
         }
         CognitiveTurn.Outcome cognitive;
@@ -1660,6 +1662,21 @@ public class MotorConversacional {
                 }
                 registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
                         "noté que repetía lo que ya había dicho y lo pensé otra vez desde su idea central");
+            }
+        }
+        // Verificar el plan: si le pidieron planificar y el borrador no trae pasos, una segunda pasada.
+        if (inference.isSuccess() && !creativeOk && thought != null && thought.planning && !thought.repeated()
+                && salve.core.conversation.TurnThought.planLooksIncomplete(respuesta)) {
+            estado("Ordeno el plan en pasos…");
+            CognitiveTurn.Outcome planned = runCognitiveTurn(entrada,
+                    thinkingContext + salve.core.conversation.TurnThought.planRewriteInstruction(),
+                    resumenAccion, entradaPorVoz, evidence, false, objective);
+            if (planned.handedOff) return;
+            if (planned.result.isSuccess() && !salve.core.conversation.TurnThought.planLooksIncomplete(planned.result.getText())) {
+                respuesta = storyTurn ? planned.result.getText()
+                        : salve.core.conversation.ResponseCritic.firstPerson(planned.result.getText());
+                registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
+                        "me pidieron un plan, mi borrador no traía pasos y lo reordené en pasos concretos");
             }
         }
         // Muletillas que el modelo pequeño repite aunque el prompt las prohíba, y frases que ya dijo.
@@ -1805,9 +1822,13 @@ public class MotorConversacional {
             salve.core.conversation.DialogueFocus.Reading reading = salve.core.conversation.DialogueFocus.read(
                     dialogueFocus, entrada, last.isEmpty() ? null : last.get(0), now);
             lastReading = reading;
+            // ¿Sirvieron las lecciones que entraron en el turno anterior? Si Bryan vuelve a corregirla,
+            // no; si sigue sin corregirla, sí. Así aprende qué lecciones le funcionan de verdad.
+            boolean correction = salve.core.mind.LessonBook.isCorrection(entrada);
+            mind().lessons().observeOutcome(correction);
             // Si Bryan la corrige, aprende: qué hizo y qué esperaba él.
             String learned = "";
-            if (!last.isEmpty() && salve.core.mind.LessonBook.isCorrection(entrada)) {
+            if (!last.isEmpty() && correction) {
                 String did = last.get(0).split("(?<=[.!?…])\\s+")[0];
                 salve.core.mind.LessonBook.Lesson l = mind().lessons().learn("bryan",
                         reading.task.isEmpty() ? lastUserMessageBefore(entrada) : reading.task, did,
