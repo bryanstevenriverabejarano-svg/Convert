@@ -39,6 +39,7 @@ public final class PhoneActions {
 
     /** Busca y reproduce en Spotify; si no está, en la app de música que lo admita. */
     public static boolean playMusic(Context context, String query) {
+        salve.core.voice.MusicSearchContext.clear(); // ya suena algo concreto: «dale play» vuelve a ser reanudar
         // Con su reproductor a mano, Spotify lo pone de verdad (abrirlo por intent solo enseña resultados).
         if (MusicController.playFromSearch(context, query, null)) return true;
         Intent spotify = playFromSearch(query).setPackage(SPOTIFY);
@@ -77,6 +78,7 @@ public final class PhoneActions {
      * las listas, y las tuyas suelen salir las primeras; si no lo acepta, abre la búsqueda con ese nombre.
      */
     public static boolean playPlaylist(Context context, String name) {
+        salve.core.voice.MusicSearchContext.clear(); // ya suena algo concreto: «dale play» vuelve a ser reanudar
         android.os.Bundle focus = playlistExtras(name);
         if (MusicController.playFromSearch(context, name, focus)) return true;
         Intent playlist = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
@@ -98,6 +100,7 @@ public final class PhoneActions {
 
     /** «Tus me gusta» de Spotify; si no se puede poner sola, abre la lista para darle a reproducir. */
     public static boolean playLiked(Context context) {
+        salve.core.voice.MusicSearchContext.clear(); // ya suena algo concreto: «dale play» vuelve a ser reanudar
         if (MusicController.playFromSearch(context, "Tus me gusta", playlistExtras("Tus me gusta"))) return true;
         Intent liked = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                 .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE)
