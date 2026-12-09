@@ -35,23 +35,40 @@ public final class TurnThought {
                     + "|que significa|el sentido|de verdad|realmente|que te hace|que quieres ser|quien quieres ser"
                     + "|que te importa|que te preocupa|que aprendiste|en que has cambiado|como has cambiado)\\b");
 
+    /**
+     * Peticiones de planificar o resolver un problema con varios pasos. Para ellas se aplica
+     * «Model-First Reasoning» (Rana y Kumar, 2025): primero un modelo explícito del problema
+     * (objetivo, elementos, estado, acciones, restricciones) y luego el plan; muchos fallos de
+     * planificación de los LLM vienen de no representar bien el problema, no de razonar mal.
+     */
+    private static final Pattern PLANNING = Pattern.compile(
+            "\\b(planifica\\w*|planea\\w*|plan para|plan de|hazme un plan|organiza\\w*|organizar|estrategia"
+                    + "|como (puedo|podria|hago|haria|consigo|conseguiria|llego|empiezo|deberia)"
+                    + "|que (deberia|debo|tengo que) hacer|pasos para|paso a paso|por donde empiezo"
+                    + "|ayudame a (preparar|organizar|conseguir|planificar|decidir|resolver|montar|terminar)"
+                    + "|como resuelvo|resolver (esto|este|el problema)|horario|calendario|rutina|presupuesto"
+                    + "|cronograma|hoja de ruta|roadmap|prioriza\\w*|que hago primero)\\b");
+
     /** 1 = primera vez que lo pregunta en esta conversación. */
     public final int timesAsked;
     /** Pregunta que pide pensar (identidad, opinión, sentido). */
     public final boolean deep;
+    /** Petición de planificar o resolver algo en varios pasos. */
+    public final boolean planning;
     /** Frases distintas que ya dio a esta misma pregunta (lo abstraído), en orden. */
     public final List<String> alreadySaid;
 
-    private TurnThought(int timesAsked, boolean deep, List<String> alreadySaid) {
+    private TurnThought(int timesAsked, boolean deep, boolean planning, List<String> alreadySaid) {
         this.timesAsked = timesAsked;
         this.deep = deep;
+        this.planning = planning;
         this.alreadySaid = Collections.unmodifiableList(alreadySaid);
     }
 
     public boolean repeated() { return timesAsked > 1; }
 
     /** Solo las preguntas repetidas o profundas llevan pensamiento previo; el resto va directo. */
-    public boolean active() { return repeated() || deep; }
+    public boolean active() { return repeated() || deep || planning; }
 
     /**
      * @param history historial de la conversación; si su último mensaje es este mismo del usuario
@@ -60,7 +77,8 @@ public final class TurnThought {
     public static TurnThought observe(String input, List<ChatMessage> history) {
         String key = key(input);
         boolean deep = !key.isEmpty() && DEEP.matcher(key).find();
-        if (key.isEmpty() || history == null || history.isEmpty()) return new TurnThought(1, deep, new ArrayList<>());
+        boolean planning = !key.isEmpty() && PLANNING.matcher(key).find();
+        if (key.isEmpty() || history == null || history.isEmpty()) return new TurnThought(1, deep, planning, new ArrayList<>());
         int end = history.size();
         ChatMessage last = history.get(end - 1);
         if (last.getRole() == ChatMessage.Role.USER && key(last.getContent()).equals(key)) end--;
@@ -76,7 +94,7 @@ public final class TurnThought {
             if (i + 1 < history.size() && history.get(i + 1).getRole() == ChatMessage.Role.ASSISTANT)
                 answers.add(0, history.get(i + 1).getContent()); // de la más antigua a la más reciente
         }
-        return new TurnThought(sameBefore + 1, deep, abstractSaid(answers));
+        return new TurnThought(sameBefore + 1, deep, planning, abstractSaid(answers));
     }
 
     /** Lo que entra al modelo antes del resto del contexto. Vacío si el turno no lo necesita. */
@@ -97,6 +115,16 @@ public final class TurnThought {
             b.append("3. Responder: no copies esas frases. Piensa con todo lo que tienes (SELF_MODEL, recuerdos, contexto) ")
                     .append("y parte de esa idea central para decir algo que aún no dijiste: más hondo, otro ángulo o lo que se te escapó. ")
                     .append("Puedes notar con naturalidad que te lo pregunta otra vez. Respuesta completa, no un resumen de lo anterior.\n");
+        } else if (planning) {
+            b.append("1. Comprender: te piden planificar o resolver algo con varios pasos. Si falta un dato que cambia todo el plan, ")
+                    .append("pregúntalo en una frase en vez de inventarlo.\n")
+                    .append("2. Modelar el problema antes de planificar (para ti): objetivo final; elementos (personas, cosas, tiempo, ")
+                    .append("dinero, lugares); estado actual; acciones posibles; restricciones (lo que no se puede o no se debe, ")
+                    .append("también lo que ya sabes de Bryan por tus recuerdos).\n")
+                    .append("3. Planificar: pasos concretos y ordenados que lleven del estado actual al objetivo, cada uno con lo que ")
+                    .append("necesita y lo que depende de él; señala el primer paso que se puede hacer ya.\n")
+                    .append("4. Verificar antes de responder: que cada paso respeta las restricciones, que no usas datos que no tienes ")
+                    .append("y que el último paso cumple el objetivo. Responde con el plan, no con el modelo.\n");
         } else {
             b.append("1. Comprender: es una pregunta que pide pensar (sobre ti, una opinión o un sentido).\n")
                     .append("2. Abstraer antes de escribir: qué sabes con evidencia (SELF_MODEL, recuerdos, contexto), ")
@@ -114,6 +142,36 @@ public final class TurnThought {
         int before = ReplyStyle.sentences(reply == null ? "" : reply.trim()).size();
         int after = ReplyStyle.sentences(filtered == null ? "" : filtered.trim()).size();
         return before >= 2 && after * 2 <= before;
+    }
+
+    private static final Pattern STEP_LINE = Pattern.compile("(?m)^\\s*(\\d+[.)]|[-•*]|paso \\d+)\\s+\\S");
+    private static final Pattern STEP_WORDS = Pattern.compile(
+            "\\b(primero|segundo|tercero|despues|luego|a continuacion|por ultimo|finalmente)\\b");
+
+    /**
+     * Verificación de proceso de una respuesta de planificación: ¿trae pasos? Vale como plan si tiene
+     * dos o más líneas de paso (1., -, •…) o al menos dos marcadores de orden («primero», «luego»…).
+     * Una pregunta de aclaración (termina en «?») también vale: preguntar el dato que falta es correcto.
+     */
+    public static boolean planLooksIncomplete(String reply) {
+        String r = reply == null ? "" : reply.trim();
+        if (r.isEmpty()) return true;
+        if (r.endsWith("?")) return false;
+        java.util.regex.Matcher m = STEP_LINE.matcher(r);
+        int lines = 0;
+        while (m.find()) lines++;
+        if (lines >= 2) return false;
+        java.util.regex.Matcher w = STEP_WORDS.matcher(key(r));
+        Set<String> markers = new HashSet<>();
+        while (w.find()) markers.add(w.group(1));
+        return markers.size() < 2;
+    }
+
+    /** Segunda pasada de un plan sin pasos. */
+    public static String planRewriteInstruction() {
+        return "\nREVISIÓN DE TU BORRADOR: te pidieron un plan y no diste pasos. Reescríbelo como pasos concretos y "
+                + "ordenados (1., 2., 3.…) que lleven del estado actual al objetivo, respetando las restricciones, y di "
+                + "cuál es el primer paso que puede hacer ya. Si te falta un dato imprescindible, pregúntalo.";
     }
 
     /** Instrucción de la segunda pasada: qué frases repetía para que diga otra cosa. */
