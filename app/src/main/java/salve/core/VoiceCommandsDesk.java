@@ -36,6 +36,19 @@ final class VoiceCommandsDesk {
         boolean driving;
         try { driving = salve.core.driving.DrivingModeManager.get(m.context).isActive(); }
         catch (RuntimeException unavailable) { driving = false; }
+        // «Dale play» justo después de abrir una búsqueda significa «pon lo que buscamos», no reanudar
+        // lo último que sonó (una vez puso la alarma de Bryan en vez del reggaetón que acababa de buscar).
+        String searched = action == salve.core.voice.MusicControlCommand.Action.PLAY
+                ? salve.core.voice.MusicSearchContext.pending(System.currentTimeMillis()) : null;
+        if (action != salve.core.voice.MusicControlCommand.Action.NOW_PLAYING
+                && action != salve.core.voice.MusicControlCommand.Action.LIST_PLAYLISTS)
+            salve.core.voice.MusicSearchContext.clear();
+        if (searched != null) {
+            boolean started = driving ? salve.devices.MusicController.playFromSearch(m.context, searched, null)
+                    : salve.devices.PhoneActions.playMusic(m.context, searched);
+            return started ? "Pongo «" + searched + "», lo que acabamos de buscar. Si prefieres una lista o canción concreta de la búsqueda, dime cuál."
+                    : "No pude poner «" + searched + "» en Spotify.";
+        }
         switch (action) {
             case PLAY:
                 return salve.devices.MusicController.play(m.context) ? "Le doy al play." : "No encontré qué música reanudar.";
@@ -101,6 +114,30 @@ final class VoiceCommandsDesk {
         m.pendingTone = null;
         return tone == null ? "" : "CÓMO LO HA DICHO BRYAN (lo has oído en su voz, no lo ha escrito): " + tone
                 + ". Tenlo en cuenta con naturalidad; no lo menciones salvo que venga a cuento.\n";
+    }
+
+    /**
+     * Tras abrir una búsqueda de música: la recuerda para «dale play» y, si puede leer la pantalla de
+     * Spotify (servicio de accesibilidad activo), dice las opciones que se ven. Lo hace a los ~3 s, cuando
+     * Spotify ya ha pintado los resultados, sin bloquear la conversación.
+     */
+    void busquedaDeMusicaAbierta(String query) {
+        salve.core.voice.MusicSearchContext.opened(query, System.currentTimeMillis());
+        Thread t = new Thread(() -> {
+            java.util.List<String> options = java.util.Collections.emptyList();
+            try {
+                Thread.sleep(2800);
+                salve.services.SalveAccessibilityService screen = salve.services.SalveAccessibilityService.getInstance();
+                if (screen != null && screen.isControlEnabled()
+                        && salve.devices.PhoneActions.SPOTIFY.equals(screen.getActivePackageName()))
+                    options = salve.core.voice.MusicSearchContext.options(screen.escanearPantallaParaLLM(), 4);
+            } catch (InterruptedException stop) { Thread.currentThread().interrupt(); return; }
+            catch (RuntimeException unreadable) { salve.core.SafeLog.w("Salve/Musica", "No pude leer la búsqueda de Spotify", unreadable); }
+            if (query.equals(salve.core.voice.MusicSearchContext.pending(System.currentTimeMillis())))
+                m.hablar(salve.core.voice.MusicSearchContext.afterSearch(query, options));
+        }, "salve-busqueda-musica");
+        t.setDaemon(true);
+        t.start();
     }
 
     String cambioModoOidos(salve.core.voice.EarMode.Command command) {

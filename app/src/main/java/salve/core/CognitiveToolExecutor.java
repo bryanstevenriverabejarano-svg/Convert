@@ -320,6 +320,7 @@ final class CognitiveToolExecutor {
                                         : "No pude iniciar una ruta a «" + target + "».");
                                 break;
                             case PLAY_MUSIC:
+                                salve.core.voice.MusicSearchContext.clear();
                                 opened = driving
                                         ? salve.devices.MusicController.playFromSearch(m.context, target, null)
                                         : salve.devices.PhoneActions.playMusic(m.context, target);
@@ -330,9 +331,9 @@ final class CognitiveToolExecutor {
                                 break;
                             case SEARCH_MUSIC: {
                                 opened = salve.devices.PhoneActions.searchMusic(m.context, target);
-                                m.hablar(opened ? "Solicité abrir la búsqueda de «" + target
-                                        + "» en Spotify. No he confirmado reproducción."
+                                m.hablar(opened ? "Abrí la búsqueda de «" + target + "» en Spotify."
                                         : "No pude abrir la búsqueda de música.");
+                                if (opened) m.mesaVoz.busquedaDeMusicaAbierta(target);
                                 break;
                             }
                             case CALL:
