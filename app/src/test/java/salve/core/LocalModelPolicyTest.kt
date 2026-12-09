@@ -115,4 +115,17 @@ class LocalModelPolicyTest {
             LocalModelPolicy.confirmRecovery({ throw IllegalStateException("broken native load") }, { fail() })
         }
     }
+
+    @Test fun onlyTheTwoUncensoredGemmasAreDownloaded() {
+        assertEquals(LocalModelPolicy.UNCENSORED_E2B, LocalModelPolicy.DEFAULT_DOWNLOAD)
+        assertTrue(LocalModelPolicy.isUncensored(LocalModelPolicy.DEFAULT_DOWNLOAD))
+        var file = java.io.File("src/main/assets/config/models_optional.json")
+        if (!file.isFile) file = java.io.File("app/src/main/assets/config/models_optional.json")
+        val optional = file.readText()
+        assertTrue(optional.contains(LocalModelPolicy.UNCENSORED_E2B_FILE))
+        assertTrue(optional.contains(LocalModelPolicy.UNCENSORED_FILE))
+        assertFalse("ningún modelo normal entre las descargas", optional.contains("gemma-4-E2B-it-") || optional.contains("gemma-4-E4B-it-"))
+        assertTrue(LocalModelPolicy.isRetiredNormalE2b("gemma-4-E2B-it-6e5c4f1.litertlm"))
+        assertFalse(LocalModelPolicy.isRetiredNormalE2b(LocalModelPolicy.UNCENSORED_E2B_FILE))
+    }
 }

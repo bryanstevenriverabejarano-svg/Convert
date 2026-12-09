@@ -58,6 +58,13 @@ object LocalModelPolicy {
     /** Los Qwen 3.5 que se descargaban antes: sustituidos por Gemma 4 E4B sin censura, se borran. */
     /** El Gemma 4 E4B normal (LiteRT, 3,66 GB): sustituido por el sin censura, se borra si no está en uso. */
     @JvmStatic fun isRetiredNormalE4b(name: String?): Boolean = name != null && name.startsWith("gemma-4-E4B-it-")
+    /**
+     * El Gemma 4 E2B normal (LiteRT, 2,6 GB) ya no se descarga (Bryan, 9/12/2026): solo los dos sin
+     * censura. Se borra cuando ya funciona uno sin censura; mientras sea el único que tiene, se conserva.
+     */
+    @JvmStatic fun isRetiredNormalE2b(name: String?): Boolean = name != null && name.startsWith("gemma-4-E2B-it-")
+    /** Lo que baja Salve cuando no se pide un modelo concreto (primer arranque, «descarga el modelo»…). */
+    const val DEFAULT_DOWNLOAD = UNCENSORED_E2B
     @JvmStatic fun isRetiredQwen(name: String?): Boolean =
         name != null && name.startsWith("Qwen3.5-") && name.contains("Uncensored-HauhauCS")
     @JvmStatic fun isLarge(path: String?): Boolean = idForPath(path) == PRIMARY
