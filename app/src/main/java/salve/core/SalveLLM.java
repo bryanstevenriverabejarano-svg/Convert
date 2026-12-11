@@ -676,7 +676,8 @@ public class SalveLLM {
             // incluidas descargas a medias.
             // El Gemma 4 E4B normal también: ahora solo se descargan los dos Gemma sin censura.
             boolean retired = (name.startsWith("Dolphin3.0-") && !dolphinActive) || LocalModelPolicy.isRetiredQwen(name)
-                    || LocalModelPolicy.isRetiredNormalE4b(name);
+                    || LocalModelPolicy.isRetiredNormalE4b(name)
+                    || (LocalModelPolicy.isRetiredNormalE2b(name) && LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(active)));
             if (!retired || file.getAbsolutePath().equals(active)) continue;
             long size = file.length();
             if (file.delete()) freed += size;
