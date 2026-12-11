@@ -1,0 +1,177 @@
+package salve.core.agent;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import org.junit.Test;
+import salve.core.ModelResult;
+import static org.junit.Assert.*;
+
+/** Exercises the actual engine with a serialized journal and isolated deterministic fixtures. */
+public class AgentIndependentRepairTest {
+    private static final String A = "https://example.org/ficha-a";
+    private static final String B = "https://example.net/ficha-b";
+
+    private static final class Journal implements AgentEngine.Store {
+        String snapshot;
+        Journal(String goal) {
+            AgentRun run = new AgentRun();
+            run.id = "test-run";
+            run.goal = goal;
+            snapshot = run.encode();
+        }
+        public AgentRun get(String id) { return AgentRun.decode(snapshot); }
+        public AgentRun claim(String id, String owner, long now) {
+            AgentRun run = get(id);
+            if (!"QUEUED".equals(run.status)) return null;
+            run.owner = owner;
+            run.status = "RUNNING";
+            save(run, now);
+            return run;
+        }
+        public boolean owns(String id, String owner) { return get(id).owner.equals(owner); }
+        public boolean save(AgentRun run, long now) { snapshot = run.encode(); return true; }
+        public boolean finish(AgentRun run, long now) { return save(run, now); }
+        public void release(String id, String owner, long now) {
+            AgentRun run = get(id);
+            if (!owns(id, owner)) return;
+            run.status = "QUEUED";
+            run.owner = "";
+            save(run, now);
+        }
+    }
+
+    private static final class Fixtures implements AgentEngine.Tools {
+        final List<String> calls = new ArrayList<>();
+        public String capabilities(AgentRun run) { return "web.read, math.compute"; }
+        public AgentRun.Observation execute(AgentRun run, AgentRun.Pending call, BooleanSupplier stopped) {
+            calls.add(call.input);
+            if (call.tool.equals("math.compute")) {
+                long exact = AgentArithmeticTask.parse(run.goal).calculateLocally();
+                return new AgentRun.Observation(call.id, call.tool, "SUCCESS", "RESULTADO_ARITMETICO=" + exact);
+            }
+            AgentRun.Observation observed = new AgentRun.Observation(call.id, call.tool, "SUCCESS", "Ficha sintética");
+            observed.sources.add(call.input);
+            return observed;
+        }
+    }
+    private static JsonObject data(String prompt) {
+        return JsonParser.parseString(prompt.substring(prompt.indexOf("\nDATOS=") + 7)).getAsJsonObject();
+    }
+    private static ModelResult tool(String tool, String input) {
+        JsonObject decision = new JsonObject();
+        decision.addProperty("tool", tool);
+        decision.addProperty("input", input);
+        return ModelResult.success(decision.toString(), 0);
+    }
+    private static ModelResult answer(String value, JsonArray observations) {
+        JsonObject decision = new JsonObject();
+        decision.addProperty("answer", value);
+        JsonArray evidence = new JsonArray();
+        for (int i = 0; i < observations.size(); i++)
+            evidence.add(observations.get(i).getAsJsonObject().get("id").getAsString());
+        decision.add("evidence", evidence);
+        return ModelResult.success(decision.toString(), 0);
+    }
+    private static ModelResult pass() {
+        return ModelResult.success("{\"verdict\":\"pass\",\"issue\":\"\"}", 0);
+    }
+
+    @Test public void fillsMissingSecondReadWithoutRepeatingFirstOrReviewingFalseSuccess() {
+        Journal journal = new Journal("Lee " + A + " y " + B);
+        Fixtures tools = new Fixtures();
+        int[] reviews = {0};
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            if (input.has("respuesta")) {
+                reviews[0]++;
+                assertEquals(2, receipts.size());
+                return pass();
+            }
+            if (receipts.isEmpty()) return tool("web.read", A);
+            if (receipts.size() == 1 && !input.get("correccion").getAsString().isEmpty()) return tool("web.read", B);
+            return answer("He leído ambas fichas.", receipts);
+        };
+        AgentRun result = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+        assertEquals("SUCCEEDED", result.status);
+        assertEquals("VERIFIED", result.goalVerification);
+        assertEquals(1, result.revisions);
+        assertEquals(1, reviews[0]);
+        assertEquals(java.util.Arrays.asList(A, B), tools.calls);
+        assertEquals(2, result.verificationEvidenceIds.size());
+    }
+
+    @Test public void unsupportedClaimStopsAfterTwoRepairsAndNeverBecomesSucceeded() {
+        Journal journal = new Journal("Lee " + A + " y " + B);
+        Fixtures tools = new Fixtures();
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            assertFalse(input.has("respuesta"));
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            return receipts.isEmpty() ? tool("web.read", A) : answer("He leído ambas fichas.", receipts);
+        };
+        AgentRun result = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+        assertEquals("PARTIAL", result.status);
+        assertEquals("PARTIAL", result.goalVerification);
+        assertEquals(2, result.revisions);
+        assertEquals(java.util.Collections.singletonList(A), tools.calls);
+        assertTrue(result.verificationEvidenceIds.isEmpty());
+    }
+
+    @Test public void exactTwoOperationAnswerCanBeCorrectedAgainstTheSameLocalReceipt() {
+        String goal = "Calcula 18 - (5 * 4)";
+        Journal journal = new Journal(goal);
+        Fixtures tools = new Fixtures();
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            if (input.has("respuesta")) return pass();
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            if (receipts.isEmpty()) return tool("math.compute", goal);
+            return answer(input.get("correccion").getAsString().isEmpty() ? "52" : "-2", receipts);
+        };
+        AgentRun result = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+        assertEquals("VERIFIED", result.goalVerification);
+        assertEquals("SUCCEEDED", result.status);
+        assertEquals("-2", result.answer);
+        assertEquals(1, result.revisions);
+        assertEquals(java.util.Collections.singletonList(goal), tools.calls);
+    }
+
+    @Test public void interruptedCorrectionResumesWithReceiptsAndOriginalBudget() {
+        Journal journal = new Journal("Lee " + A + " y " + B);
+        Fixtures tools = new Fixtures();
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            if (input.has("respuesta")) return pass();
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            if (receipts.isEmpty()) return tool("web.read", A);
+            if (receipts.size() == 1 && !input.get("correccion").getAsString().isEmpty()) {
+                stop.set(true);
+                return tool("web.read", B);
+            }
+            return answer("He leído ambas fichas.", receipts);
+        };
+        AgentRun paused = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", stop::get);
+        assertEquals("QUEUED", paused.status);
+        assertEquals(1, paused.revisions);
+        assertEquals(1, paused.observations.size());
+        assertTrue(paused.answer.isEmpty());
+        assertEquals(java.util.Collections.singletonList(A), tools.calls);
+        AgentEngine.Model resume = prompt -> {
+            JsonObject input = data(prompt);
+            if (input.has("respuesta")) return pass();
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            return receipts.size() == 1 ? tool("web.read", B) : answer("He leído ambas fichas.", receipts);
+        };
+        AgentRun done = new AgentEngine(journal, resume, tools, () -> 1001).run("test-run", () -> false);
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals("VERIFIED", done.goalVerification);
+        assertEquals(1, done.revisions);
+        assertEquals(java.util.Arrays.asList(A, B), tools.calls);
+    }
+}

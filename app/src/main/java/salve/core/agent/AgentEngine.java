@@ -51,7 +51,28 @@ public final class AgentEngine {
                 if (new Gson().toJson(run.goal).length() > budget() - 1800) {
                     finish(run, "BLOCKED", "El objetivo completo no cabe en el contexto del modelo actual; divídelo o reanuda con un modelo de mayor contexto."); return store.get(id);
                 }
-                if (!run.answer.isEmpty()) { review(run, stopped); return store.get(id); }
+                if (!run.answer.isEmpty()) {
+                    // A known contract can reject an answer before the model reviews itself.
+                    AgentGoalVerifier.Result verified = AgentGoalVerifier.evaluate(run);
+                    if (verified.verdict != AgentGoalVerifier.Verdict.UNKNOWN
+                            && verified.verdict != AgentGoalVerifier.Verdict.VERIFIED) {
+                        String problem = "ARITHMETIC_EXACT".equals(verified.criterion)
+                                ? "El resultado final no superó la comprobación aritmética independiente. Revisa el número y cita el recibo local."
+                                : "La lectura pedida no quedó verificada. Completa las lecturas explícitas que faltan y cita cada recibo válido.";
+                        if (run.revisions < 2 && run.modelCalls < MAX_MODEL_CALLS) {
+                            run.revisions++;
+                            run.feedback = problem;
+                            run.answer = "";
+                            run.evidence.clear();
+                            checkpoint(run);
+                            continue;
+                        }
+                        finish(run, "PARTIAL", problem);
+                        return store.get(id);
+                    }
+                    review(run, stopped);
+                    return store.get(id);
+                }
                 if (run.pending != null) { execute(run, stopped); continue; }
                 if (run.modelCalls >= MAX_MODEL_CALLS) {
                     finish(run, "PARTIAL", "Se agotó el presupuesto; consulta los pasos observados."); return store.get(id);
@@ -182,14 +203,8 @@ public final class AgentEngine {
             boolean partial = incompleteReview;
             for (AgentRun.Observation o : run.observations)
                 if (run.evidence.contains(o.id) && !o.status.equals("SUCCESS")) partial = true;
-            // A model's approval cannot override an independent answer oracle.
-            // Only machine-checkable arithmetic tasks apply this additional gate;
-            // broader tasks retain the separate UNKNOWN verification state.
-            boolean wrongFinalValue = AgentArithmeticTask.parse(run.goal) != null
-                    && AgentArithmeticVerifier.evaluate(run).verdict != AgentGoalVerifier.Verdict.VERIFIED;
-            finish(run, partial || wrongFinalValue ? "PARTIAL" : "SUCCEEDED",
-                    wrongFinalValue ? "El resultado final no superó la comprobación aritmética independiente."
-                    : partial ? "La evidencia o su revisión son parciales; consulta sus límites." : "");
+            finish(run, partial ? "PARTIAL" : "SUCCEEDED",
+                    partial ? "La evidencia o su revisión son parciales; consulta sus límites." : "");
             return;
         }
         if (run.revisions++ < 2 && run.observations.size() < MAX_STEPS && run.modelCalls < MAX_MODEL_CALLS) {
