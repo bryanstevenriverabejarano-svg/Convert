@@ -49,6 +49,11 @@ public final class NodePairing {
         return new NodePairing(name(n == null || n.isEmpty() ? serviceName : n), ComputeNode.endpoint(text(txt.get("u"))), "", true);
     }
 
+    /** Un anuncio nunca puede redirigir las credenciales guardadas. */
+    public boolean matches(ComputeNode node) {
+        return fromNetwork && endpoint.equals(node.endpoint);
+    }
+
     private static String name(String raw) {
         String value = raw == null ? "" : raw.trim();
         if (!REGEX_2.matcher(value).matches()) throw new IllegalArgumentException("Nombre de nodo no válido");
