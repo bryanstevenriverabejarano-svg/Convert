@@ -221,33 +221,66 @@ public final class InductiveSkillLab {
     private static final class Search {
         final List<String> program;
         final int tested, matching;
-        Search(List<String> program, int tested, int matching) {
+        final List<List<String>> alternatives;
+        Search(List<String> program, int tested, int matching, List<List<String>> alternatives) {
+            this.alternatives = alternatives;
             this.program = program; this.tested = tested; this.matching = matching;
         }
     }
     private static Search synthesize(List<Example> train, BooleanSupplier stopped) {
         List<String> best = null;
+        List<List<String>> alternatives = new ArrayList<>();
         int checked = 0, matching = 0;
         for (String first : OPS) {
             checked++;
             if (stopped.getAsBoolean()) throw new IllegalStateException("Aprendizaje cancelado");
             List<String> candidate = Collections.singletonList(first);
-            if (fitsTraining(candidate, train, stopped)) { matching++; if (best == null) best = candidate; }
+            if (fitsTraining(candidate, train, stopped)) { matching++; if (best == null) best = candidate;
+                else if (alternatives.size() < 24) alternatives.add(candidate); }
         }
         for (String first : OPS) for (String second : OPS) {
             checked++;
             if (stopped.getAsBoolean()) throw new IllegalStateException("Aprendizaje cancelado");
             List<String> candidate = Arrays.asList(first, second);
-            if (fitsTraining(candidate, train, stopped)) { matching++; if (best == null) best = candidate; }
+            if (fitsTraining(candidate, train, stopped)) { matching++; if (best == null) best = candidate;
+                else if (alternatives.size() < 24) alternatives.add(candidate); }
         }
         for (String first : OPS) for (String second : OPS) for (String third : OPS) {
             checked++;
             if (stopped.getAsBoolean()) throw new IllegalStateException("Aprendizaje cancelado");
             List<String> candidate = Arrays.asList(first, second, third);
-            if (fitsTraining(candidate, train, stopped)) { matching++; if (best == null) best = candidate; }
+            if (fitsTraining(candidate, train, stopped)) { matching++; if (best == null) best = candidate;
+                else if (alternatives.size() < 24) alternatives.add(candidate); }
         }
         if (checked != MAX_CANDIDATES) throw new IllegalStateException("Presupuesto de candidatos inconsistente");
-        return new Search(best, checked, matching);
+        return new Search(best, checked, matching, alternatives);
+    }
+    // Ask for a discriminating example without using held-out labels to choose a program.
+    private static JsonObject challenge(Search search, List<Example> train, List<Example> holdout,
+                                        BooleanSupplier stopped) {
+        java.util.Set<List<Integer>> seen = new java.util.HashSet<>();
+        for (Example e : train) seen.add(e.in);
+        for (Example e : holdout) seen.add(e.in);
+        for (int i = 1; i <= 40; i++) {
+            List<Integer> input = Arrays.asList(i, -i, 0, i, 1 - i);
+            if (seen.contains(input)) continue;
+            for (List<String> alternative : search.alternatives) {
+                if (stopped.getAsBoolean()) throw new IllegalStateException("Aprendizaje cancelado");
+                try {
+                    List<Integer> first = execute(search.program, input);
+                    List<Integer> second = execute(alternative, input);
+                    if (first.equals(second)) continue;
+                    JsonObject question = new JsonObject();
+                    question.add("input", toJson(input));
+                    question.add("selected_output", toJson(first));
+                    question.add("alternative_output", toJson(second));
+                    question.add("alternative_program", new com.google.gson.Gson().toJsonTree(alternative));
+                    question.addProperty("question", "Dos reglas explican el entrenamiento. ¿Qué salida esperas para esta entrada nueva?");
+                    return question;
+                } catch (IllegalArgumentException outsideDomain) { /* Compare only defined outputs. */ }
+            }
+        }
+        return null;
     }
     private static boolean fitsTraining(List<String> candidate, List<Example> train, BooleanSupplier stopped) {
         for (Example e : train) {
@@ -297,6 +330,10 @@ public final class InductiveSkillLab {
         }
         result.add("program", cleanRecord(program, train.size(), holdout.size()).get("program"));
         result.addProperty("selected_length", program.size());
+        if (!search.alternatives.isEmpty()) {
+            JsonObject question = challenge(search, train, holdout, cancel);
+            if (question != null) result.add("disambiguation", question);
+        }
         for (Example test : holdout) {
             if (cancel.getAsBoolean()) throw new IllegalStateException("Aprendizaje cancelado");
             try {

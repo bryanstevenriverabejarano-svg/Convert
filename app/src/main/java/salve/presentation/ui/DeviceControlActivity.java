@@ -130,7 +130,7 @@ public final class DeviceControlActivity extends Activity {
         button("Pantalla de inicio", () -> globalAction(AccessibilityService.GLOBAL_ACTION_HOME));
 
         section("Bluetooth");
-        text("Elige un dispositivo ya emparejado. El inspector consulta servicios BLE y, si existe, la batería estándar. Otros controles requieren un adaptador específico del dispositivo.");
+        text("Elige un dispositivo ya emparejado. El inspector consulta servicios BLE y, si existen, batería, temperatura y humedad estándar. Otros controles requieren un adaptador específico del dispositivo.");
         button("Emparejar en ajustes de Android", () -> openSettings(Settings.ACTION_BLUETOOTH_SETTINGS, bluetoothStatus));
         button("Ver dispositivos emparejados", this::requestPairedDevices);
         button("Desconectar Bluetooth", () -> {

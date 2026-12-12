@@ -85,4 +85,14 @@ public class SensorSnapshotTest {
         assertFalse(snapshot.hasFreshReading(LIGHT, 101));
         assertFalse(snapshot.describe(101).contains("200.0 lux"));
     }
+
+    @Test public void environmentalReadingsRequireHardwareAndValidRanges() {
+        SensorSnapshot s = new SensorSnapshot();
+        assertFalse(s.record(HUMIDITY, 42, 0));
+        s.setAvailable(HUMIDITY, true); s.setAvailable(PRESSURE, true);
+        assertFalse(s.record(HUMIDITY, 101, 0));
+        assertFalse(s.record(PRESSURE, 0, 0));
+        assertTrue(s.record(HUMIDITY, 42, 0)); assertTrue(s.record(PRESSURE, 990, 0));
+        assertTrue(s.describe(10).contains("990.0 hPa"));
+    }
 }
