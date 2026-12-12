@@ -22,7 +22,11 @@ public interface AgentDao {
     @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND status IN ('CANCELLED','BLOCKED')") int resume(String id, long now);
     @Query("UPDATE agent_runs SET journal=:journal WHERE id=:id AND status='QUEUED' AND owner=''") void resetJournal(String id, String journal);
     @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE status='RUNNING'") void fence(long now);
-    @Query("DELETE FROM agent_runs WHERE status NOT IN ('QUEUED','RUNNING') AND id NOT IN(SELECT id FROM agent_runs ORDER BY createdAt DESC LIMIT 50)") void prune();
+    @Query("SELECT * FROM agent_runs WHERE id >= :prefix AND id < :prefix || '~' LIMIT 2")
+    List<AgentRunEntity> matching(String prefix);
+    @Query("SELECT * FROM agent_runs WHERE id > :after AND rowid <= :endRow ORDER BY id LIMIT 4")
+    List<AgentRunEntity> exportAfter(String after, long endRow);
+    @Query("SELECT COALESCE(MAX(rowid),0) FROM agent_runs") long exportEnd();
     @Insert void subscribe(AgentSubscriptionEntity row);
     @Query("SELECT * FROM agent_subscriptions WHERE enabled=1 ORDER BY nextAt ASC LIMIT 5") List<AgentSubscriptionEntity> subscriptions();
     @Query("SELECT COUNT(*) FROM agent_subscriptions WHERE enabled=1") int subscriptionCount();

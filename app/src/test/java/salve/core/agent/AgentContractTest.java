@@ -69,4 +69,15 @@ public class AgentContractTest {
         AgentRun r = run(); r.observations.add(null);
         assertThrows(RuntimeException.class, () -> AgentRun.decode(r.encode()));
     }
+
+    @Test public void classroomSourcesAreExclusive() {
+        AgentRun r = run();
+        r.goal = AgentCommand.parse("Salve, enséñame desde cero: Álgebra").argument;
+        assertNull(AgentPolicy.denial(r, "memory.lookup", "Álgebra"));
+        assertNotNull(AgentPolicy.denial(r, "web.search", r.goal));
+        r.goal = AgentCommand.parse("Clase avanzada con internet: Álgebra").argument;
+        assertNull(AgentPolicy.denial(r, "web.search", r.goal));
+        assertNotNull(AgentPolicy.denial(r, "memory.lookup", "Álgebra"));
+        assertNull(AgentCommand.parse("Enséñame a tocar el piano"));
+    }
 }
