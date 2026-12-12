@@ -592,4 +592,60 @@ public class RoomAgentStoreTest {
     @Test public void localOnlyResultsDoNotEnterCloudOutbox() {
         sync = false; execute(create().id, model(), tools("SUCCESS")); assertEquals(1, memories()); assertTrue(db.syncEventDao().getPending(10).isEmpty());
     }
+
+    private AgentEngine.Tools pages(java.util.List<String> calls, boolean failMiddle) {
+        return new AgentEngine.Tools() {
+            public String capabilities(AgentRun r) { return "web.read"; }
+            public AgentRun.Observation execute(AgentRun r, AgentRun.Pending p, java.util.function.BooleanSupplier stop) {
+                assertEquals("web.read", p.tool);
+                calls.add(p.input);
+                if (failMiddle && p.input.endsWith("/b")) throw new IllegalStateException();
+                AgentRun.Observation o = new AgentRun.Observation(p.id, p.tool, "SUCCESS", "Precio " + calls.size());
+                o.sources.add(p.input);
+                o.links.add("https://example.org/unrequested");
+                return o;
+            }
+        };
+    }
+
+    private AgentEngine.Model compareModel(boolean omitFirstAttempt) {
+        AtomicInteger proposals = new AtomicInteger();
+        return prompt -> {
+            JsonObject data = JsonParser.parseString(prompt.substring(prompt.indexOf("DATOS=") + 6)).getAsJsonObject();
+            if (data.has("respuesta")) return response("{\"verdict\":\"pass\",\"issue\":\"\"}");
+            com.google.gson.JsonArray ids = new com.google.gson.JsonArray();
+            for (com.google.gson.JsonElement entry : data.getAsJsonArray("observaciones")) {
+                JsonObject item = entry.getAsJsonObject();
+                if (item.get("status").getAsString().equals("SUCCESS")) ids.add(item.get("id"));
+            }
+            if (omitFirstAttempt && proposals.getAndIncrement() == 0) ids.remove(1);
+            return response("{\"answer\":\"Precios diferentes\",\"evidence\":" + ids + "}");
+        };
+    }
+
+    @Test public void comparesThreeSourcesAfterRestartAndRepairsOmittedCitationWithoutExtraReads() {
+        String first = "https://example.org/a";
+        AgentRun r = store.create("Compara " + first + " con https://example.org/b y https://example.org/c", false, "", now);
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        new AgentEngine(store, compareModel(false), pages(calls, false), () -> now).run(r.id,
+                () -> !store.get(r.id).observations.isEmpty());
+        assertEquals(1, store.get(r.id).observations.size());
+        db.close(); open();
+        AgentRun done = execute(r.id, compareModel(true), pages(calls, false));
+        assertEquals(java.util.Arrays.asList(first, "https://example.org/b", "https://example.org/c"), calls);
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals("UNKNOWN", done.goalVerification);
+        assertEquals(1, done.revisions);
+        assertEquals(3, done.evidence.size());
+        assertEquals(1, memories());
+    }
+
+    @Test public void failedMiddlePageDoesNotStopRemainingWorkOrPermitFalseCompletion() {
+        AgentRun r = store.create("Contrasta https://example.org/a y https://example.org/b y https://example.org/c", false, "", now);
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        AgentRun done = execute(r.id, compareModel(false), pages(calls, true));
+        assertEquals(3, calls.size());
+        assertEquals("PARTIAL", done.status);
+        assertTrue(done.error.contains("2/3"));
+    }
 }
