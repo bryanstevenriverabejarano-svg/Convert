@@ -96,10 +96,43 @@ public class AgentPlansActivity extends Activity {
         text(page, "Usa el modelo local y las herramientas configuradas. Android puede aplazar el trabajo en segundo plano.", 14, MUTED);
         notice = text(page, "", 15, INK); notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         pause = button(page, "Pausar planes y búsquedas", () -> {}); pause.setEnabled(false);
+        text(page, "Para estudiar: «Enséñame desde cero: tema» consulta la memoria. «Clase con internet: tema» busca fuentes públicas.", 14, MUTED);
+        button(page, "Exportar historial…", () -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Exportar planes e investigaciones")
+                .setMessage("Incluye objetivos, respuestas y lecturas que pueden ser privadas. Se guardará una copia sin cifrar en el destino que elijas. No borra los originales.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Elegir destino", (dialog, which) -> {
+                    Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "Salve-historial.jsonl");
+                    try { startActivityForResult(pick, 704); }
+                    catch (android.content.ActivityNotFoundException missing) { notice.setText("No hay selector de archivos disponible."); }
+                }).show());
         detail = column(); page.addView(detail);
         text(page, "Planes recientes", 22, INK);
         list = column(); page.addView(list);
         if (!requestGoal.isEmpty()) { goal.setText(requestGoal); submit(); }
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != 704 || result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        if (!"content".equals(uri.getScheme())) { notice.setText("Destino no compatible."); return; }
+        notice.setText("Exportando historial…");
+        workExecutor().execute(() -> {
+            try {
+                int count;
+                try (java.io.OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (stream == null) throw new java.io.IOException();
+                    try (java.io.Writer out = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
+                            stream, java.nio.charset.StandardCharsets.UTF_8))) {
+                        count = AgentRuntime.get(getApplicationContext()).exportHistory(out);
+                    }
+                }
+                main.post(() -> notice.setText("Exportación terminada: " + count + " registros."));
+            } catch (Exception failed) {
+                main.post(() -> notice.setText("Exportación incompleta. Descarta la copia y vuelve a intentarlo."));
+            }
+        });
     }
     @Override protected void onResume() { super.onResume(); visible = true; refresh(); }
     @Override protected void onPause() { visible = false; main.removeCallbacks(poll); super.onPause(); }

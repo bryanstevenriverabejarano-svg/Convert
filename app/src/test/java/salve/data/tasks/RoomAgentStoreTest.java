@@ -648,4 +648,64 @@ public class RoomAgentStoreTest {
         assertEquals("PARTIAL", done.status);
         assertTrue(done.error.contains("2/3"));
     }
+
+    @Test public void archiveBeyondFiftyPreservesOldPlansAndResearchWithoutExportingCredentials() throws Exception {
+        RoomResearchTaskStore tasks = new RoomResearchTaskStore(db, () -> false);
+        String planId = "", taskId = "";
+        for (int i = 0; i < 53; i++) {
+            AgentRun r = store.create("Objetivo " + i, false, "https://private.example/config", ++now);
+            String task = tasks.create("Tema " + i, now).id;
+            if (i == 0) { planId = r.id; taskId = task; }
+            assertTrue(store.cancel(r.id, now)); assertTrue(tasks.cancel(task, now));
+        }
+        db.close(); open();
+        assertEquals(50, store.recent().size());
+        assertEquals("Objetivo 0", store.resolve(planId).goal);
+        assertEquals("Tema 0", new RoomResearchTaskStore(db, () -> false).resolve(taskId).question);
+        java.io.StringWriter writer = new java.io.StringWriter();
+        assertEquals(106, store.exportHistory(writer));
+        String[] lines = writer.toString().split("\n");
+        assertEquals(108, lines.length);
+        assertTrue(JsonParser.parseString(lines[107]).getAsJsonObject().get("complete").getAsBoolean());
+        assertFalse(writer.toString().contains("private.example"));
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (int i = 1; i <= 106; i++) {
+            JsonObject row = JsonParser.parseString(lines[i]).getAsJsonObject();
+            assertTrue(ids.add(row.get(row.has("plan") ? "plan" : "research").getAsString()));
+        }
+        assertTrue(ids.contains(planId)); assertTrue(ids.contains(taskId));
+    }
+
+    @Test public void teacherRepairsLessonWithoutRepeatingMemoryLookup() {
+        AgentRun r = store.create("Enséñame desde cero: fracciones", false, "", now);
+        AtomicInteger proposals = new AtomicInteger();
+        AgentRun result = execute(r.id, p -> {
+            JsonObject data = JsonParser.parseString(p.substring(p.indexOf("DATOS=") + 6)).getAsJsonObject();
+            if (data.has("respuesta")) return response("{\"verdict\":\"pass\",\"issue\":\"\"}");
+            String id = data.getAsJsonArray("observaciones").get(0).getAsJsonObject().get("id").getAsString();
+            String answer = proposals.getAndIncrement() == 0 ? "Solo la definición"
+                    : "Concepto: Parte de un todo. Ejemplo: media pizza. Regla: divide en partes iguales. Práctica: 2/4 Solución: 1/2";
+            return response("{\"answer\":\"" + answer + "\",\"evidence\":[\"" + id + "\"]}");
+        }, tools("SUCCESS"));
+        assertEquals("SUCCEEDED", result.status);
+        assertEquals(1, result.revisions);
+        assertEquals(1, result.observations.size());
+        assertEquals("memory.lookup", result.observations.get(0).tool);
+    }
+
+    @Test public void teacherDoesNotSilentlySearchOrInventWhenLocalEvidenceIsMissing() {
+        AgentRun r = store.create("Clase: mi primer recuerdo", false, "", now);
+        AgentRun result = execute(r.id, p -> { throw new AssertionError("no evidence"); }, tools("ERROR"));
+        assertEquals("PARTIAL", result.status);
+        assertEquals("memory.lookup", result.observations.get(0).tool);
+        assertEquals(0, memories());
+    }
+
+    @Test public void publicTeacherCannotPassIncompleteWorkByModelApproval() {
+        AgentRun r = store.create("Clase avanzada con internet: álgebra", false, "", now);
+        AgentRun result = execute(r.id, model(), tools("SUCCESS"));
+        assertEquals("PARTIAL", result.status);
+        assertEquals(1, result.observations.size());
+        assertEquals("web.search", result.observations.get(0).tool);
+    }
 }

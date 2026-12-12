@@ -50,6 +50,8 @@ public final class SistemaSensorial implements SensorEventListener {
         detenerSesion();
         session.start(now, durationMs);
         observing = true;
+        register(Sensor.TYPE_PRESSURE, SensorSnapshot.Reading.PRESSURE);
+        register(Sensor.TYPE_RELATIVE_HUMIDITY, SensorSnapshot.Reading.HUMIDITY);
         register(Sensor.TYPE_LIGHT, SensorSnapshot.Reading.LIGHT);
         register(Sensor.TYPE_ACCELEROMETER, SensorSnapshot.Reading.ACCELERATION);
         register(Sensor.TYPE_PROXIMITY, SensorSnapshot.Reading.PROXIMITY);
@@ -120,6 +122,14 @@ public final class SistemaSensorial implements SensorEventListener {
         SensorSnapshot.Reading reading;
         double value;
         switch (event.sensor.getType()) {
+            case Sensor.TYPE_PRESSURE:
+                reading = SensorSnapshot.Reading.PRESSURE;
+                value = firstValue(event);
+                break;
+            case Sensor.TYPE_RELATIVE_HUMIDITY:
+                reading = SensorSnapshot.Reading.HUMIDITY;
+                value = firstValue(event);
+                break;
             case Sensor.TYPE_LIGHT:
                 reading = SensorSnapshot.Reading.LIGHT;
                 value = firstValue(event);

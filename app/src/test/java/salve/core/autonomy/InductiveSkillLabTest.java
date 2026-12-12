@@ -89,4 +89,19 @@ public class InductiveSkillLabTest {
         data.getAsJsonArray("train").get(0).getAsJsonObject().add("out", JsonParser.parseString("[1234]"));
         assertEquals("NO_CANDIDATE", lab.learn(data, () -> false).get("status").getAsString());
     }
+
+    @Test public void activeChallengeExposesDifferentRulesWithoutWritingDuringPreview() throws Exception {
+        Memory memory = new Memory();
+        InductiveSkillLab lab = new InductiveSkillLab(memory);
+        JsonObject request = obj("{\"name\":\"ambiguous\",\"train\":[{\"in\":[1],\"out\":[1]},"
+                + "{\"in\":[2],\"out\":[2]},{\"in\":[3],\"out\":[3]}],\"holdout\":["
+                + "{\"in\":[4],\"out\":[4]},{\"in\":[5],\"out\":[5]},{\"in\":[6],\"out\":[6]}]}");
+        JsonObject report = lab.preview(request, () -> false);
+        JsonObject q = report.getAsJsonObject("disambiguation");
+        assertNotNull(q);
+        assertNotEquals(q.get("selected_output"), q.get("alternative_output"));
+        assertEquals(q.get("selected_output"), InductiveSkillLab.simulate(report.get("program"), q.get("input")));
+        assertEquals(q.get("alternative_output"), InductiveSkillLab.simulate(q.get("alternative_program"), q.get("input")));
+        assertNull(memory.value);
+    }
 }

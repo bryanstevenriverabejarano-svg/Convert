@@ -20,6 +20,13 @@ public final class AgentPolicy {
     public static String denial(AgentRun run, String tool, String input) {
         if (!TOOLS.contains(tool)) return "Herramienta no registrada; no puedo crear permisos desde un plan.";
         if (input == null || input.trim().isEmpty() || input.length() > 6000) return "Argumento fuera de presupuesto.";
+        String topic = run.codeAllowed ? null : AgentCommand.lessonTopic(run.goal);
+        if (topic != null) {
+            boolean allowed = AgentCommand.publicLesson(run.goal)
+                    ? tool.equals("web.search") && run.goal.equals(input)
+                    : tool.equals("memory.lookup") && topic.equals(input);
+            return allowed ? null : "La clase solo admite la fuente solicitada.";
+        }
         if (tool.equals("math.compute")) return !run.codeAllowed && run.goal.equals(input)
                 && AgentArithmeticTask.parse(run.goal) != null ? null
                 : "El cálculo requiere una petición aritmética explícita y exacta.";
