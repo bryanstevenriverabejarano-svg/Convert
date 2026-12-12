@@ -55,4 +55,13 @@ public final class GgufGpuGuard {
     }
 
     public boolean disabled() { return store.get(offKey) != 0; }
+
+    /**
+     * Bryan activa un modelo a propósito (descarga o importación): la gráfica se vuelve a probar
+     * aunque una vez fallara. Si el driver tumba la app, «trying» sigue protegiendo del bucle.
+     */
+    public void retry() {
+        store.put(offKey, 0);
+        store.put(tryingKey, 0);
+    }
 }
