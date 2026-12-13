@@ -916,9 +916,18 @@ public class MotorConversacional {
         }
         // Clear transport commands must work even when Gemma answers in prose
         // instead of selecting the offered media tool. Ambiguous goals still use the model.
+        // Lo que su modelo de significado entendió con seguridad (cualquier forma de decirlo) se hace
+        // igual con cualquier LLM: se pasa la frase canónica a los mismos reconocedores.
+        final String understood = modelFirstSelf ? null
+                : salve.core.cognition.UnderstoodAction.directPhrase(salve.core.cognition.ActionMeaning.forTurn(entrada));
         String music = modelFirstSelf ? null : mesaVoz.controlMusica(entrada);
+        if (music == null && understood != null) music = mesaVoz.controlMusica(understood);
         if (music != null) { hablar(music); return; }
         if (!modelFirstSelf && mesaVoz.leerPantalla(entrada)) return;
+        if (understood != null && mesaVoz.leerPantalla(understood)) return;
+        if (understood != null
+                && salve.core.devicecontrol.AppActionCommand.parse(understood) != null
+                && mesaAcciones.procesarControlExplicito(understood)) return;
         String windowResponse = modelFirstSelf ? null : mesaInvestigacion.comandoMiniVentana(entrada);
         if (windowResponse != null) { hablar(windowResponse); return; }
         if (!modelFirstSelf && salve.core.mind.MindMapCommand.matches(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MIND_MAP, entrada)); return; }

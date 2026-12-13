@@ -45,6 +45,14 @@ public class ActionMeaningTest {
                     assertNotNull(canonical, DeviceControlIntent.parseExact(canonical)); break;
                 case "device.media_control":
                     assertTrue(canonical, MediaActionIntent.offeredExact(canonical)); break;
+                case "device.read_screen":
+                    assertTrue(canonical, salve.core.voice.ScreenReadCommand.matches(canonical)); break;
+                case "device.play_liked": {
+                    salve.core.devicecontrol.AppActionCommand liked = salve.core.devicecontrol.AppActionCommand.parse(canonical);
+                    assertNotNull(canonical, liked);
+                    assertEquals(canonical, salve.core.devicecontrol.AppActionCommand.Type.LIKED, liked.type);
+                    break;
+                }
                 default:
                     // Música nueva, apps y rutas: el destino sale de la frase real, no de la canónica.
                     if (m.command.indexOf('.') >= 0) break;
@@ -210,5 +218,15 @@ public class ActionMeaningTest {
         float[] dnd = vector("el modo no molestar");
         assertEquals("activa el modo no molestar",
                 ActionMeaning.understand("que no me molesten esta noche", dnd, index, 1.0, 0.0).canonical);
+    }
+
+    @Test public void onlySimpleReversibleActionsAreDoneDirectlyWithAnyModel() {
+        assertEquals("léeme la pantalla", UnderstoodAction.directPhrase(understood("device.read_screen", "léeme la pantalla")));
+        assertEquals("pon mis me gusta", UnderstoodAction.directPhrase(understood("device.play_liked", "pon mis me gusta")));
+        assertEquals("pausa", UnderstoodAction.directPhrase(understood("device.media_control", "pausa")));
+        // Ajustes, apps con destino libre y música nueva siguen pasando por el LLM y el controlador.
+        assertNull(UnderstoodAction.directPhrase(understood("device.setting", "desactiva el wifi")));
+        assertNull(UnderstoodAction.directPhrase(understood("device.play_music", "pon música")));
+        assertNull(UnderstoodAction.directPhrase(null));
     }
 }

@@ -39,6 +39,11 @@ public final class VerifyActionMeaning {
             {"entra en Instagram", "device.open_app"},
             {"abre YouTube", "device.open_app"},
             {"¿cómo llego al aeropuerto?", "device.navigate"},
+            // Sin la frase exacta (capturas de Bryan, 14/12).
+            {"lee lo que dice en mi pantalla", "device.read_screen"},
+            {"¿qué pone ahora en el móvil?", "device.read_screen"},
+            {"entra en me gusta", "device.play_liked"},
+            {"pon las canciones que tengo guardadas", "device.play_liked"},
             // Nada de esto es una acción suya.
             {"llama a papá", ""}, {"¿qué hora es?", ""}, {"buenas noches, Salve", ""},
             {"busca recetas de lentejas", ""}, {"cuéntame un chiste", ""}, {"hazle una foto al gato", ""},
@@ -48,6 +53,7 @@ public final class VerifyActionMeaning {
             {"recuérdame comprar pan", ""}, {"cuéntame un cuento de piratas", ""},
             {"¿qué es el bluetooth?", ""}, {"no apagues la linterna", ""}, {"mándale un WhatsApp a Ana", ""},
             {"¿qué ves en la foto?", ""}, {"te echo de menos", ""},
+            {"baja el brillo de la pantalla", ""}, {"léeme una historia de miedo", ""},
     };
 
     public static void main(String[] args) throws Exception {
