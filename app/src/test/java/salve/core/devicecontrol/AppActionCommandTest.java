@@ -101,4 +101,17 @@ public class AppActionCommandTest {
         assertEquals("reggaeton", AppActionCommand.parse("pon reggaeton").target);
         assertNull("no es un género", AppActionCommand.parse("pon la mesa"));
     }
+
+    @Test public void politeAndGenericSpotifyRequests() {
+        AppActionCommand any = AppActionCommand.parse("pon una canción en Spotify");
+        assertEquals("«una canción» no es un título: pone sus me gusta", AppActionCommand.Type.LIKED, any.type);
+        AppActionCommand polite = AppActionCommand.parse("¿Puedes poner una canción en Spotify?");
+        assertEquals(AppActionCommand.Type.LIKED, polite.type);
+        AppActionCommand song = AppActionCommand.parse("puedes ponerme Bohemian Rhapsody en Spotify");
+        assertEquals(AppActionCommand.Type.MUSIC, song.type);
+        assertEquals("Bohemian Rhapsody", song.target);
+        AppActionCommand call = AppActionCommand.parse("podrías llamar a Melody");
+        assertEquals(AppActionCommand.Type.CALL, call.type);
+        assertEquals("Melody", call.target);
+    }
 }
