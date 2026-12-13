@@ -25,6 +25,9 @@ public class MusicControlCommandTest {
         assertEquals(NOW_PLAYING, MusicControlCommand.parse("cómo se llama esta canción"));
         assertEquals(NOW_PLAYING, MusicControlCommand.parse("léeme el título de la canción"));
         assertEquals(NOW_PLAYING, MusicControlCommand.parse("quién canta esto"));
+        assertEquals(NOW_PLAYING, MusicControlCommand.parse("léeme qué canción es hay"));
+        assertEquals(NOW_PLAYING, MusicControlCommand.parse("léeme qué canción es"));
+        assertEquals(NOW_PLAYING, MusicControlCommand.parse("¿qué canción hay?"));
         assertEquals(LIST_PLAYLISTS, MusicControlCommand.parse("revisa mis listas de música"));
         assertEquals(LIST_PLAYLISTS, MusicControlCommand.parse("léeme mis listas de Spotify"));
         assertEquals(LIST_PLAYLISTS, MusicControlCommand.parse("¿qué listas tengo?"));

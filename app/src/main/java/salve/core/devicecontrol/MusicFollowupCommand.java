@@ -30,7 +30,8 @@ public final class MusicFollowupCommand {
             "^(?:si )?(?:pon|ponme|reproduce) (?:esa|la) (?:cancion|musica|tema)$");
     private static final Pattern RESERVED = Pattern.compile(
             "^(?:no|nunca|espera|para|cancela|cancelar|sigue|gracias|vale|ok|si|hola|bueno|"
-            + "ahora|cuentame|haz|explica|porque|por que|como|que|quiero)\\b.*");
+            + "ahora|cuentame|haz|explica|porque|por que|como|que|quiero|puedes|podrias|"
+            + "canta|cantame|cantarme|cantar|leeme|lee|dime|dale|pausa)\\b.*");
 
     private MusicFollowupCommand(Kind kind, String target) {
         this.kind = kind;

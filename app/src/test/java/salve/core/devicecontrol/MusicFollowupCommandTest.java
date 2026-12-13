@@ -69,4 +69,12 @@ public class MusicFollowupCommandTest {
                 salve("Me gustaría Lluvia"),
                 user("sí pon esa canción"))));
     }
+
+    @Test public void askingSalveToSingIsNotASongTitle() {
+        List<ChatMessage> history = Arrays.asList(
+                user("pon música en Spotify"),
+                salve("¿Qué canción te gustaría que ponga?"),
+                user("puedes cantarme una canción"));
+        assertNull(MusicFollowupCommand.parse("puedes cantarme una canción", history));
+    }
 }

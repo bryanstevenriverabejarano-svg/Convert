@@ -55,6 +55,8 @@ public class SalveAccessibilityService extends AccessibilityService {
     private final ConfirmationContextGuard approvedContext = new ConfirmationContextGuard();
     private int confirmationWindowId = -1;
     private long confirmationWindowExpiry;
+    /** Solo el nombre del paquete de la última app que Bryan tenía delante (nunca su contenido). */
+    private volatile String lastUserApp;
 
     public interface ActionCallback { void onResult(boolean completed); }
 
@@ -86,6 +88,10 @@ public class SalveAccessibilityService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
         if (isOwnOverlayEvent(event)) return;
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getPackageName() != null) {
+            String pkg = event.getPackageName().toString();
+            if (salve.core.voice.ScreenReadCommand.isUserApp(pkg, getPackageName())) lastUserApp = pkg;
+        }
         if (preservesReviewedSnapshot(event)) return;
         switch (event.getEventType()) {
             case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
@@ -430,6 +436,39 @@ public class SalveAccessibilityService extends AccessibilityService {
             } else if (!budget.visit(depth + 1)) return false;
         }
         return true;
+    }
+
+    /**
+     * «Léeme la pantalla»: lee la app que Bryan tiene delante. Si delante está la propia Salve (la
+     * llamó desde otra app), vuelve primero a esa app y la lee al aparecer. Solo bajo petición.
+     */
+    public void leerPantallaDelUsuario(Consumer<String> done) {
+        mainHandler.post(() -> {
+            if (!canAct()) { done.accept("No puedo mirar tu pantalla: el control está en pausa o el móvil bloqueado."); return; }
+            String current = getActivePackageName();
+            long wait = 150L;
+            if (current == null || getPackageName().equals(current)) {
+                String target = lastUserApp;
+                Intent back = target == null ? null : getPackageManager().getLaunchIntentForPackage(target);
+                if (back == null) { done.accept("Ahora mismo solo me veo a mí. Abre la app que quieras que te lea y llámame desde ahí."); return; }
+                try { startActivity(back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)); }
+                catch (RuntimeException blocked) { done.accept("Android no me dejó volver a esa app para leerla."); return; }
+                wait = 1100L;
+            }
+            mainHandler.postDelayed(() -> {
+                String pkg = getActivePackageName();
+                String scan = escanearPantallaParaLLM();
+                invalidateSnapshot(); // solo se lee: no quedan nodos preparados para tocar
+                String text = salve.core.voice.ScreenReadCommand.spoken(appLabel(pkg), scan);
+                done.accept(text != null ? text : "No encuentro texto que leer en esta pantalla.");
+            }, wait);
+        });
+    }
+
+    private String appLabel(String pkg) {
+        if (pkg == null) return null;
+        try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); }
+        catch (Exception unknown) { return null; }
     }
 
     /** Does not capture pixels or inspect the screen unless the caller explicitly asks. */

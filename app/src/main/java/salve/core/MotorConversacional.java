@@ -918,6 +918,7 @@ public class MotorConversacional {
         // instead of selecting the offered media tool. Ambiguous goals still use the model.
         String music = modelFirstSelf ? null : mesaVoz.controlMusica(entrada);
         if (music != null) { hablar(music); return; }
+        if (!modelFirstSelf && mesaVoz.leerPantalla(entrada)) return;
         String windowResponse = modelFirstSelf ? null : mesaInvestigacion.comandoMiniVentana(entrada);
         if (windowResponse != null) { hablar(windowResponse); return; }
         if (!modelFirstSelf && salve.core.mind.MindMapCommand.matches(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MIND_MAP, entrada)); return; }
