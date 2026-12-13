@@ -95,6 +95,9 @@ def configure(previous=None):
         config['location'] = {'lat': lat, 'lon': lon, 'city': ask('Ciudad'), 'country': ask('País'), 'zone': ask('Zona (opcional)')}
     print('\nGuardián: este PC puede guardar copias de los Salventes cifradas en el móvil con una frase que solo')
     print('conoces tú. El PC no puede leerlas; sirven para recuperarlos si pierdes o cambias de móvil.')
+    print('Detección local: anuncia la IP y el puerto en esta red. El acceso sigue requiriendo el QR.')
+    config['announce'] = ask('¿Mostrar este equipo en la constelación de Salve? (s/n)',
+                             's' if previous.get('announce') else 'n').strip().lower().startswith('s')
     previous_guardian = 's' if previous.get('guardian') else 'n'
     config['guardian'] = ask('¿Usar este PC también como Guardián? (s/n)', previous_guardian).strip().lower().startswith('s')
     print('\nHogar: Salve puede encender o apagar luces, enchufes, ventiladores, persianas y el clima a través de tu')
@@ -176,6 +179,8 @@ def node_args(config, paths):
     args = ['--port', str(config['port']), '--tls-cert', str(paths['nodo.pem']), '--tls-key', str(paths['nodo.key']),
             '--client-ca', str(paths['ca.pem']), '--token-file', str(paths['token']), '--model', config['model'],
             '--backend', BACKEND]
+    if config.get('announce'):
+        args += ['--announce-ip', config['local_host']]
     location = config.get('location')
     if location:
         args += ['--lat', str(location['lat']), '--lon', str(location['lon']), '--ciudad', location.get('city', ''),
@@ -195,6 +200,18 @@ def self_test():
     from unittest.mock import Mock
     with tempfile.TemporaryDirectory() as folder:
         paths, _ = network.create(Path(folder), '192.168.1.20', 'prueba.duckdns.org', 8443, 'Prueba')
+        from zeroconf import ServiceInfo, Zeroconf
+        from unittest.mock import patch
+        sample = dict(port=8443, model='demo', local_host='192.168.1.20')
+        assert '--announce-ip' not in node_args(sample, paths)
+        argv = node_args(dict(sample, announce=True), paths)
+        assert argv[argv.index('--announce-ip') + 1] == sample['local_host']
+        with patch('zeroconf.Zeroconf') as publisher:
+            node.announce_node(sample['local_host'], sample['port'])
+            service = publisher.return_value.register_service.call_args.args[0]
+            assert isinstance(service, ServiceInfo)
+            assert service.properties[b'u'] == b'https://192.168.1.20:8443'
+            assert set(service.properties) == {b'v', b'n', b'u'}
         # Certificado de servidor para 127.0.0.1 firmado por la misma CA, solo para la prueba local.
         from cryptography import x509
         from cryptography.hazmat.primitives import serialization
