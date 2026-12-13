@@ -1,6 +1,9 @@
 package salve.presentation.ui;
 
 import android.app.Activity;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import salve.core.compute.NodePairing;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -87,6 +90,9 @@ public final class NodeConstellationActivity extends Activity {
         summary.setTextColor(MUTED); summary.setTextSize(13);
         summary.setPadding(0, dp(4), 0, dp(8));
         root.addView(summary);
+        nearby = button("", v -> chooseNearby());
+        nearby.setVisibility(View.GONE);
+        root.addView(nearby);
 
         constellation = new NodeConstellationView(this);
         constellation.setListener(this::showCard);
@@ -116,6 +122,113 @@ public final class NodeConstellationActivity extends Activity {
         updateSendingButton();
         refresh();
         ui.post(locationTick);
+        radar = new Radar();
+        radar.start();
+    }
+
+    private Button nearby;
+    private Radar radar;
+
+    private void chooseNearby() {
+        Radar current = radar;
+        if (current == null) return;
+        List<NodePairing> list = new ArrayList<>(current.newNodes.values());
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = list.get(i).endpoint;
+        new AlertDialog.Builder(this).setTitle("Nodos cercanos · vincular por QR")
+                .setItems(labels, (dialog, index) -> {
+                    if (current == radar && current.newNodes.containsValue(list.get(index)))
+                        ComputeNodesDialog.add(this, list.get(index));
+                }).setNegativeButton("Cerrar", null).show();
+    }
+
+    /** Una sesión por pantalla visible. Android antiguo admite una resolución a la vez. */
+    @SuppressWarnings("deprecation")
+    private final class Radar implements NsdManager.DiscoveryListener {
+        final NsdManager nsd = (NsdManager) getSystemService(NSD_SERVICE);
+        final Map<String, NsdServiceInfo> seen = new HashMap<>();
+        final Map<String, NodePairing> newNodes = new HashMap<>();
+        final java.util.ArrayDeque<NsdServiceInfo> queue = new java.util.ArrayDeque<>();
+        boolean busy;
+        final Runnable recheck = () -> {
+            if (radar == this && store.enabled() && (pending == null || pending.isDone())) {
+                nodes = new ArrayList<>(store.load());
+                refresh();
+            }
+        };
+
+        void start() {
+            try {
+                if (nsd != null) nsd.discoverServices(NodePairing.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, this);
+            } catch (RuntimeException unavailable) { stop(); }
+        }
+
+        void stop() {
+            ui.removeCallbacks(recheck);
+            nearby.setVisibility(View.GONE);
+            try { if (nsd != null) nsd.stopServiceDiscovery(this); }
+            catch (RuntimeException ignored) { }
+        }
+
+        public void onDiscoveryStarted(String type) { }
+        public void onDiscoveryStopped(String type) { }
+        public void onStartDiscoveryFailed(String type, int error) { }
+        public void onStopDiscoveryFailed(String type, int error) { }
+        public void onServiceFound(NsdServiceInfo info) {
+            ui.post(() -> {
+                if (radar != this || seen.size() >= 16 || seen.containsKey(info.getServiceName())) return;
+                seen.put(info.getServiceName(), info);
+                queue.add(info);
+                next();
+            });
+        }
+        public void onServiceLost(NsdServiceInfo info) {
+            ui.post(() -> {
+                if (radar != this) return;
+                queue.remove(seen.remove(info.getServiceName()));
+                newNodes.remove(info.getServiceName());
+                update();
+            });
+        }
+
+        void update() {
+            nearby.setVisibility(newNodes.isEmpty() ? View.GONE : View.VISIBLE);
+            nearby.setText("Vincular nodos cercanos · " + newNodes.size());
+        }
+
+        void next() {
+            if (busy || queue.isEmpty() || radar != this) return;
+            busy = true;
+            NsdServiceInfo original = queue.remove();
+            try {
+                nsd.resolveService(original, new NsdManager.ResolveListener() {
+                    public void onResolveFailed(NsdServiceInfo info, int error) { ui.post(() -> done(original, null)); }
+                    public void onServiceResolved(NsdServiceInfo info) { ui.post(() -> done(original, info)); }
+                });
+            } catch (RuntimeException unavailable) { done(original, null); }
+        }
+
+        void done(NsdServiceInfo original, NsdServiceInfo info) {
+            if (radar != this) return;
+            busy = false;
+            String key = original.getServiceName();
+            try {
+                if (info == null || seen.get(key) != original || info.getHost() == null) return;
+                NodePairing ad = NodePairing.fromAdvert(key, info.getAttributes());
+                if (!ad.endpoint.equals("https://" + info.getHost().getHostAddress() + ":" + info.getPort())) return;
+                for (ComputeNode node : store.load()) {
+                    if (!ad.matches(node)) continue;
+                    if (store.enabled() && store.nodeEnabled(node.id) && vaultData.credentials.containsKey(node.id)) {
+                        ui.removeCallbacks(recheck);
+                        ui.postDelayed(recheck, 1500);
+                    }
+                    return;
+                }
+                newNodes.put(key, ad);
+                update();
+            } catch (RuntimeException invalid) { /* anuncio incompatible */ }
+            finally { next(); }
+        }
     }
 
     private void loadVault() {
@@ -152,6 +265,8 @@ public final class NodeConstellationActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (radar != null) radar.stop();
+        radar = null;
         super.onPause();
         if (pending != null) pending.cancel(true);
         ui.removeCallbacks(locationTick);

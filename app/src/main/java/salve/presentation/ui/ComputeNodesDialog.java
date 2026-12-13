@@ -47,7 +47,9 @@ public final class ComputeNodesDialog {
                 }).setNeutralButton("Estado", (d, w) -> checkAll(activity, nodes, engine))
                 .setNegativeButton("Cerrar", null).show();
     }
-    private static void add(Activity activity) {
+    private static void add(Activity activity) { add(activity, null); }
+
+    static void add(Activity activity, NodePairing advert) {
         LinearLayout form = new LinearLayout(activity); form.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * activity.getResources().getDisplayMetrics().density); form.setPadding(pad, pad, pad, pad);
         TextView explanation = new TextView(activity);
@@ -61,6 +63,7 @@ public final class ComputeNodesDialog {
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         salve.core.privatefamily.NodeProfile[] profile = {null};
+        if (advert != null) explanation.setText("Detectado: " + advert.endpoint + ". Escanea el QR del equipo para confirmar su identidad. Solo se usarán los datos del QR.");
         scan.setOnClickListener(v -> scanQr(activity, name, url, token, profile));
         guide.setOnClickListener(v -> NodeSetupShare.share(activity));
         ScrollView scroll = new ScrollView(activity); scroll.addView(form);
@@ -68,6 +71,9 @@ public final class ComputeNodesDialog {
                 .setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
+                if (advert != null && (profile[0] == null || !advert.endpoint.equals(profile[0].local)
+                        || !advert.endpoint.equals(url.getText().toString()) || !profile[0].token.equals(token.getText().toString())))
+                    throw new IllegalArgumentException("Escanea el QR seguro del nodo detectado con esa misma dirección local");
                 ComputeNode saved = new ComputeNodeStore(activity).add(name.getText().toString(), url.getText().toString(), token.getText().toString());
                 salve.core.privatefamily.NodeProfile scanned = profile[0];
                 // El certificado del móvil solo se guarda si los campos siguen siendo los del perfil escaneado.
