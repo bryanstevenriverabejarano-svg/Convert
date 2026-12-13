@@ -62,6 +62,9 @@ public class SalveAccessibilityService extends AccessibilityService {
 
     public static SalveAccessibilityService getInstance() { return instance; }
 
+    /** Paquete de la última app que Bryan tenía delante (sin su contenido), o null. */
+    public String ultimaAppDelUsuario() { return lastUserApp; }
+
     public static boolean isControlEnabled(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true);
     }
