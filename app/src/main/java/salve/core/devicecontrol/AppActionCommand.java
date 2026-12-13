@@ -55,7 +55,7 @@ public final class AppActionCommand {
                     + "(?:\\s+(?:en|de) spotify)?$", FLAGS);
     /** «pon mis me gusta», «pon las canciones que me gustan», «pon mis favoritas». */
     private static final Pattern LIKED = Pattern.compile(
-            "^(?:pon|ponme|reproduce|toca|quiero escuchar)\\s+(mis me gusta|tus me gusta|mis favoritas|mis canciones favoritas|"
+            "^(?:pon|ponme|reproduce|toca|quiero escuchar|entra en|abre|ve a|vete a)\\s+(mis me gusta|tus me gusta|me gusta|los me gusta|mis favoritas|mis canciones favoritas|"
                     + "mis canciones guardadas|(?:mis|las) canciones que me gustan)(?:\\s+(?:en|de) spotify)?$", FLAGS);
     /** «busca Rosalía en Spotify»: enseñar resultados sin poner nada. */
     private static final Pattern MUSIC_SEARCH = Pattern.compile(

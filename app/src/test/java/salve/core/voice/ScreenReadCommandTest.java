@@ -13,12 +13,17 @@ public class ScreenReadCommandTest {
         assertTrue(ScreenReadCommand.matches("mira mi pantalla y dime qué hay"));
         assertTrue(ScreenReadCommand.matches("¿qué ves en la pantalla?"));
         assertTrue(ScreenReadCommand.matches("dime lo que pone en la pantalla por favor"));
+        assertTrue(ScreenReadCommand.matches("lee lo que dice en mi pantalla"));
+        assertTrue(ScreenReadCommand.matches("léeme mi pantalla"));
+        assertTrue(ScreenReadCommand.matches("qué dice la pantalla"));
     }
 
     @Test public void ignoresOtherRequests() {
         assertFalse(ScreenReadCommand.matches("léeme un cuento"));
         assertFalse(ScreenReadCommand.matches("pon una canción en Spotify"));
         assertFalse(ScreenReadCommand.matches("sube el brillo de la pantalla"));
+        assertFalse(ScreenReadCommand.matches("dime cómo bloqueo la pantalla"));
+        assertFalse(ScreenReadCommand.matches("haz una captura de pantalla"));
         assertFalse(ScreenReadCommand.matches("¿qué estás haciendo?"));
         assertFalse(ScreenReadCommand.matches(null));
     }
