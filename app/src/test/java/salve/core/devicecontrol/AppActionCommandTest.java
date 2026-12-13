@@ -114,4 +114,9 @@ public class AppActionCommandTest {
         assertEquals(AppActionCommand.Type.CALL, call.type);
         assertEquals("Melody", call.target);
     }
+
+    @Test public void enterLikedSongs() {
+        assertEquals(AppActionCommand.Type.LIKED, AppActionCommand.parse("entra en me gusta").type);
+        assertEquals(AppActionCommand.Type.LIKED, AppActionCommand.parse("abre mis me gusta").type);
+    }
 }

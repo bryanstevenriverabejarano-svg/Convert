@@ -22,6 +22,11 @@ public final class ScreenReadCommand {
     private static final Pattern TAIL = Pattern.compile(" (?:por favor|porfa|ya|ahora|salve)$");
 
     private static final String SCREEN = "(?:la|mi|esta|tu) pantalla";
+    /** Forma libre: un verbo de leer/decir + «pantalla» en una frase corta («lee lo que dice en mi pantalla»). */
+    private static final Pattern LOOSE_VERB = Pattern.compile(
+            "^(?:lee|leer|leeme|leemela|dime|cuentame|describe|describeme|que (?:hay|pone|dice|sale|aparece|ves|tengo)|mira|ves)\\b.*");
+    private static final Pattern LOOSE_SCREEN = Pattern.compile(".*\\b(?:la|mi|esta|tu) pantalla$");
+    private static final Pattern NOT_READING = Pattern.compile(".*\\b(?:brillo|bloque\\w*|apaga|enciende|captura|graba|fondo|rota|tamano)\\b.*");
     private static final Pattern READ = Pattern.compile(
             "^(?:lee|leer|leeme|leermelo|lee me|dime|cuentame|describeme|describe) (?:lo que (?:hay|pone|sale|aparece) en )?" + SCREEN + "$"
             + "|^(?:lee|leeme|dime|cuentame) (?:lo que|que) (?:veo|estoy viendo|tengo delante|tengo en (?:la )?pantalla|hay en (?:la )?pantalla|sale|pone|aparece)"
@@ -39,7 +44,8 @@ public final class ScreenReadCommand {
 
     public static boolean matches(String input) {
         String t = normalize(input);
-        return !t.isEmpty() && t.split(" ").length <= 14 && READ.matcher(t).matches();
+        if (t.isEmpty() || t.split(" ").length > 14 || NOT_READING.matcher(t).matches()) return false;
+        return READ.matcher(t).matches() || (LOOSE_VERB.matcher(t).matches() && LOOSE_SCREEN.matcher(t).matches());
     }
 
     /**
