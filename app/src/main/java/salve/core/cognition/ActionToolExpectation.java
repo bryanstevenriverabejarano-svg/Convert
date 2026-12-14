@@ -43,7 +43,7 @@ public final class ActionToolExpectation {
             + "busca|buscame|investiga|investigame|dibuja|dibujame|pinta|"
             + "guarda|crea|haz|prepara|escribe|mandame|envia|"
             + "comprueba|revisa|reproduce|sincroniza|sube|baja|vibra|"
-            + "dime|consulta|lleva|llevame|navega|viste|vistete)\\b.*");
+            + "dime|consulta|lleva|llevame|navega|viste|vistete|toca|pulsa|pincha|presiona)\\b.*");
     private static final Pattern NO_ACTION = Pattern.compile(
             "^(?:no|nunca|jamas|sin|imagina|supongamos|si |"
             + "que|como|por que|por cual|cuando|cual|"
