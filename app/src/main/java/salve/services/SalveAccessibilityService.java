@@ -28,6 +28,7 @@ import android.widget.TextView;
 import salve.core.PlanStep;
 import salve.core.devicecontrol.ConfirmationContextGuard;
 import salve.core.devicecontrol.ScreenSnapshotGuard;
+import salve.core.devicecontrol.ScreenTargetMatcher;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -57,6 +58,8 @@ public class SalveAccessibilityService extends AccessibilityService {
     private long confirmationWindowExpiry;
     /** Solo el nombre del paquete de la última app que Bryan tenía delante (nunca su contenido). */
     private volatile String lastUserApp;
+    /** Puntero visible: solo dibuja, nunca toca ni lee. */
+    private SalvePointerOverlay pointer;
 
     public interface ActionCallback { void onResult(boolean completed); }
 
@@ -130,6 +133,7 @@ public class SalveAccessibilityService extends AccessibilityService {
 
     private void disconnect() {
         if (instance == this) instance = null;
+        if (pointer != null) pointer.hideNow();
         invalidateSnapshot();
         cancelarConfirmacion();
     }
@@ -303,6 +307,15 @@ public class SalveAccessibilityService extends AccessibilityService {
 
     /** The overlay keeps the destination app and its input focus visible during review. */
     public void solicitarConfirmacion(String expectedPackage, String description, Consumer<Boolean> decision) {
+        solicitarConfirmacion(expectedPackage, description, -1, decision);
+    }
+
+    /**
+     * {@code focusY}: altura en pantalla de lo que señala el puntero. Si está en la mitad de arriba,
+     * la tarjeta se coloca abajo para no taparlo (−1: posición habitual, arriba).
+     */
+    public void solicitarConfirmacion(String expectedPackage, String description, int focusY,
+                                      Consumer<Boolean> decision) {
         mainHandler.post(() -> {
             finishConfirmation(false);
             approvedContext.invalidate();
@@ -357,7 +370,8 @@ public class SalveAccessibilityService extends AccessibilityService {
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                     PixelFormat.TRANSLUCENT);
-            layout.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            boolean below = focusY >= 0 && focusY < getResources().getDisplayMetrics().heightPixels / 2;
+            layout.gravity = (below ? Gravity.BOTTOM : Gravity.TOP) | Gravity.CENTER_HORIZONTAL;
             layout.y = padding * 2;
             confirmationView = panel;
             try {
@@ -408,7 +422,13 @@ public class SalveAccessibilityService extends AccessibilityService {
             if (!complete || matches.size() != 1) return false;
             AccessibilityNodeInfo target = matches.get(0);
             if (!consumeApprovedContext(expectedPackage)) return false;
-            return target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            boolean clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            if (clicked) {
+                Rect bounds = new Rect();
+                target.getBoundsInScreen(bounds);
+                pointer().tapAt(bounds.centerX(), bounds.centerY());
+            }
+            return clicked;
         } catch (RuntimeException exception) { return false; }
         finally {
             for (AccessibilityNodeInfo match : matches) match.recycle();
@@ -546,6 +566,11 @@ public class SalveAccessibilityService extends AccessibilityService {
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
             boolean completed = focus.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
             invalidateSnapshot();
+            if (completed) {
+                Rect field = new Rect();
+                focus.getBoundsInScreen(field);
+                pointer().tapAt(field.centerX(), field.centerY());
+            }
             return completed;
         } catch (RuntimeException exception) { return false; }
         finally {
@@ -581,6 +606,7 @@ public class SalveAccessibilityService extends AccessibilityService {
             if (!oldBounds.equals(currentBounds)) return false;
             if (!consumeApprovedContext(root.getPackageName().toString())) return false;
             completed = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            if (completed) pointer().tapAt(currentBounds.centerX(), currentBounds.centerY());
             return completed;
         } catch (RuntimeException exception) { return false; }
         finally {
@@ -624,6 +650,7 @@ public class SalveAccessibilityService extends AccessibilityService {
             @Override public void onCancelled(GestureDescription description) { report(false); }
         };
         invalidateSnapshot();
+        pointer().tapAt(x, y);
         try {
             boolean accepted = dispatchGesture(gesture, result, null);
             if (!accepted && reported.compareAndSet(false, true)) deliver(callback, false);
@@ -650,6 +677,254 @@ public class SalveAccessibilityService extends AccessibilityService {
             } else if (!budget.visit(depth + 1)) return false;
         }
         return true;
+    }
+
+    // ───────────── Puntero: tocar o escribir donde Bryan diga ─────────────
+
+    private SalvePointerOverlay pointer() {
+        if (pointer == null) pointer = new SalvePointerOverlay(this);
+        return pointer;
+    }
+
+    /** Lo que Bryan nombró, ya localizado en la pantalla que revisó. */
+    public static final class ScreenTarget {
+        public final String packageName;
+        public final String wanted;
+        public final String label;
+        public final boolean editable;
+        public final Rect bounds;
+        public final ScreenTargetMatcher.Result.Status status;
+        public final List<String> alternatives;
+
+        ScreenTarget(String packageName, String wanted, String label, boolean editable, Rect bounds,
+                     ScreenTargetMatcher.Result.Status status, List<String> alternatives) {
+            this.packageName = packageName;
+            this.wanted = wanted;
+            this.label = label;
+            this.editable = editable;
+            this.bounds = bounds;
+            this.status = status;
+            this.alternatives = alternatives;
+        }
+
+        public boolean found() { return status == ScreenTargetMatcher.Result.Status.FOUND; }
+        public int x() { return bounds.centerX(); }
+        public int y() { return bounds.centerY(); }
+    }
+
+    /**
+     * Busca en la app que está delante el elemento que Bryan nombró («Clásicos», «el play»,
+     * «el buscador»). No toca nada: solo devuelve dónde está, o por qué no se puede elegir.
+     */
+    public synchronized ScreenTarget localizarObjetivo(String wanted, boolean editable) {
+        String pkg = getActivePackageName();
+        if (pkg == null || getPackageName().equals(pkg)) return null;
+        Located located = locate(pkg, wanted, editable);
+        if (located == null) return null;
+        try { return located.target; }
+        finally { if (located.node != null) located.node.recycle(); }
+    }
+
+    /** Desliza el puntero hasta el objetivo y lo deja ahí mientras Bryan revisa. */
+    public void senalarObjetivo(ScreenTarget target) {
+        if (target == null || !target.found()) return;
+        pointer().pointAt(target.x(), target.y(), false, SalvePointerOverlay.REVIEW_MS);
+    }
+
+    public void ocultarPuntero() { if (pointer != null) pointer.hideSoon(); }
+
+    /**
+     * Toca el objetivo revisado. Se vuelve a localizar en este instante y debe seguir siendo el mismo
+     * elemento en el mismo sitio; si la pantalla cambió, no se toca nada.
+     */
+    public boolean tocarObjetivo(ScreenTarget reviewed, ActionCallback callback) {
+        if (reviewed == null || !reviewed.found() || reviewed.editable) return deliver(callback, false);
+        Integer gestureX = null, gestureY = null;
+        synchronized (this) {
+            if (!canAct()) return deliver(callback, false);
+            Located now = locate(reviewed.packageName, reviewed.wanted, false);
+            if (now == null || now.node == null) return deliver(callback, false);
+            try {
+                if (!sameTarget(reviewed, now.target)) return deliver(callback, false);
+                if (!consumeApprovedContext(reviewed.packageName)) return deliver(callback, false);
+                pointer().tapAt(now.target.x(), now.target.y());
+                if (clickNodeOrAncestor(now.node)) return deliver(callback, true);
+                // Iconos sin acción accesible: toque real en el centro, tras comprobar que no hay
+                // un campo de contraseña debajo.
+                gestureX = now.target.x(); gestureY = now.target.y();
+            } catch (RuntimeException exception) {
+                return deliver(callback, false);
+            } finally {
+                now.node.recycle();
+                invalidateSnapshot();
+                approvedContext.invalidate();
+            }
+        }
+        return gestureAt(gestureX, gestureY, callback);
+    }
+
+    /** Escribe en el campo revisado (lo enfoca primero, como haría un dedo). */
+    public synchronized boolean escribirEnObjetivo(ScreenTarget reviewed, String text) {
+        if (reviewed == null || !reviewed.found() || !reviewed.editable || text == null
+                || text.length() > ScreenSnapshotGuard.MAX_TEXT_LENGTH || !canAct()) return false;
+        Located now = locate(reviewed.packageName, reviewed.wanted, true);
+        if (now == null || now.node == null) return false;
+        try {
+            if (!sameTarget(reviewed, now.target)) return false;
+            if (!consumeApprovedContext(reviewed.packageName)) return false;
+            pointer().tapAt(now.target.x(), now.target.y());
+            if (!now.node.isFocused()) {
+                now.node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                now.node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                now.node.refresh();
+            }
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            return now.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        } catch (RuntimeException exception) { return false; }
+        finally {
+            now.node.recycle();
+            invalidateSnapshot();
+            approvedContext.invalidate();
+        }
+    }
+
+    /** Límites del campo que tiene el cursor, para señalarlo con el puntero (o null). */
+    public synchronized Rect campoEnfocado() {
+        if (!canAct()) return null;
+        AccessibilityNodeInfo root = focusedApplicationRoot(null);
+        if (root == null) return null;
+        AccessibilityNodeInfo focus = null;
+        try {
+            focus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (!usable(focus) || !focus.isEditable() || !samePackage(root, focus)) return null;
+            Rect bounds = new Rect();
+            focus.getBoundsInScreen(bounds);
+            return bounds.isEmpty() ? null : bounds;
+        } catch (RuntimeException exception) { return null; }
+        finally {
+            if (focus != null && focus != root) focus.recycle();
+            root.recycle();
+        }
+    }
+
+    public void senalarPunto(int x, int y) {
+        pointer().pointAt(x, y, false, SalvePointerOverlay.REVIEW_MS);
+    }
+
+    private static boolean sameTarget(ScreenTarget reviewed, ScreenTarget now) {
+        if (now == null || !now.found() || now.editable != reviewed.editable) return false;
+        Rect a = reviewed.bounds, b = now.bounds;
+        return reviewed.label.equals(now.label) && Math.abs(a.left - b.left) <= 4 && Math.abs(a.top - b.top) <= 4
+                && Math.abs(a.right - b.right) <= 4 && Math.abs(a.bottom - b.bottom) <= 4;
+    }
+
+    private boolean clickNodeOrAncestor(AccessibilityNodeInfo node) {
+        if (node.isClickable() && node.isEnabled()) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        AccessibilityNodeInfo current = node.getParent();
+        for (int depth = 0; current != null && depth < 8; depth++) {
+            try {
+                if (current.getWindowId() != node.getWindowId() || !samePackage(node, current)) return false;
+                if (current.isClickable() && current.isEnabled() && current.isVisibleToUser())
+                    return current.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                AccessibilityNodeInfo parent = current.getParent();
+                current.recycle();
+                current = parent;
+            } catch (RuntimeException exception) { break; }
+        }
+        if (current != null) current.recycle();
+        return false;
+    }
+
+    private boolean gestureAt(Integer x, Integer y, ActionCallback callback) {
+        if (x == null || y == null) return deliver(callback, false);
+        synchronized (this) {
+            AccessibilityNodeInfo root = focusedApplicationRoot(null);
+            if (root == null) return deliver(callback, false);
+            try {
+                if (!safePoint(root, x, y, 0, new ScreenSnapshotGuard.Budget())) return deliver(callback, false);
+            } catch (RuntimeException exception) { return deliver(callback, false); }
+            finally { root.recycle(); }
+        }
+        Path path = new Path();
+        path.moveTo(x, y);
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 100)).build();
+        AtomicBoolean reported = new AtomicBoolean();
+        GestureResultCallback result = new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription d) { if (reported.compareAndSet(false, true)) deliver(callback, true); }
+            @Override public void onCancelled(GestureDescription d) { if (reported.compareAndSet(false, true)) deliver(callback, false); }
+        };
+        try {
+            boolean accepted = dispatchGesture(gesture, result, null);
+            if (!accepted && reported.compareAndSet(false, true)) deliver(callback, false);
+            return accepted;
+        } catch (RuntimeException exception) {
+            if (reported.compareAndSet(false, true)) deliver(callback, false);
+            return false;
+        }
+    }
+
+    private static final class Located {
+        final ScreenTarget target;
+        final AccessibilityNodeInfo node;
+        Located(ScreenTarget target, AccessibilityNodeInfo node) { this.target = target; this.node = node; }
+    }
+
+    /** Recorre la ventana (con el mismo presupuesto que la lectura) y deja elegir al matcher. */
+    private Located locate(String expectedPackage, String wanted, boolean editable) {
+        AccessibilityNodeInfo root = focusedApplicationRoot(expectedPackage);
+        if (root == null) return null;
+        List<ScreenTargetMatcher.Candidate> candidates = new java.util.ArrayList<>();
+        List<AccessibilityNodeInfo> nodes = new java.util.ArrayList<>();
+        try {
+            if (root.getPackageName() == null || !expectedPackage.equals(root.getPackageName().toString())) return null;
+            gather(root, root, false, 0, new ScreenSnapshotGuard.Budget(), candidates, nodes);
+            String safeWanted = wanted == null ? "" : ScreenSnapshotGuard.label(wanted);
+            ScreenTargetMatcher.Result result = ScreenTargetMatcher.match(safeWanted, candidates, editable);
+            if (!result.found())
+                return new Located(new ScreenTarget(expectedPackage, safeWanted, "", editable, new Rect(),
+                        result.status, result.alternatives), null);
+            ScreenTargetMatcher.Candidate chosen = candidates.get(result.index);
+            AccessibilityNodeInfo node = nodes.get(result.index);
+            nodes.set(result.index, null); // el llamante lo recicla
+            return new Located(new ScreenTarget(expectedPackage, safeWanted, chosen.label, editable,
+                    new Rect(chosen.left, chosen.top, chosen.right, chosen.bottom), result.status,
+                    java.util.Collections.emptyList()), node);
+        } catch (RuntimeException exception) { return null; }
+        finally {
+            for (AccessibilityNodeInfo node : nodes) if (node != null) node.recycle();
+            root.recycle();
+        }
+    }
+
+    private void gather(AccessibilityNodeInfo node, AccessibilityNodeInfo root, boolean insideClickable, int depth,
+                        ScreenSnapshotGuard.Budget budget, List<ScreenTargetMatcher.Candidate> candidates,
+                        List<AccessibilityNodeInfo> nodes) {
+        if (node == null || !budget.visit(depth) || node.isPassword()) return;
+        boolean clickable = insideClickable || (node.isClickable() && node.isEnabled());
+        if (node.isVisibleToUser() && node.isEnabled() && samePackage(root, node)
+                && node.getWindowId() == root.getWindowId()
+                && candidates.size() < ScreenSnapshotGuard.MAX_ELEMENTS * 2) {
+            String label = ScreenSnapshotGuard.label(node.getText());
+            if (label.isEmpty()) label = ScreenSnapshotGuard.label(node.getContentDescription());
+            if (label.isEmpty() && node.isEditable()) label = ScreenSnapshotGuard.label(node.getHintText());
+            if (!label.isEmpty() || node.isEditable()) {
+                Rect b = new Rect();
+                node.getBoundsInScreen(b);
+                candidates.add(new ScreenTargetMatcher.Candidate(label, node.isEditable(),
+                        clickable || node.isEditable(), b.left, b.top, b.right, b.bottom));
+                nodes.add(AccessibilityNodeInfo.obtain(node));
+            }
+        }
+        if (depth >= ScreenSnapshotGuard.MAX_DEPTH) return;
+        for (int i = 0; i < node.getChildCount() && !budget.exhausted(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try { gather(child, root, clickable, depth + 1, budget, candidates, nodes); }
+                finally { child.recycle(); }
+            } else budget.visit(depth + 1);
+        }
     }
 
     public synchronized boolean ejecutarAccionGlobal(int action) {

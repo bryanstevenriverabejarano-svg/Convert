@@ -92,5 +92,9 @@ public class CapabilityPlannerTest {
         assertEquals("cloud.sync", first(CapabilityPlanner.rank(tools, "Sincroniza con pCloud")));
         assertEquals("TAP", first(CapabilityPlanner.rank(tools, "Toca el botón")));
         assertEquals("ESCRIBIR", first(CapabilityPlanner.rank(tools, "Escribe hola en WhatsApp")));
+        tools.put("TOCAR", new CognitiveTurn.Tool("{}: TOCAR", args -> new CognitiveTurn.Receipt("ok")));
+        // Con el puntero, «toca X» se resuelve por lo que se ve, no por coordenadas.
+        assertEquals("TOCAR", first(CapabilityPlanner.rank(tools, "Toca donde pone Clásicos")));
+        assertEquals("TOCAR", first(CapabilityPlanner.rank(tools, "Dale al play")));
     }
 }
