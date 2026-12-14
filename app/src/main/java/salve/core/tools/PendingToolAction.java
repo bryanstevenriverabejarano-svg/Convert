@@ -2,19 +2,31 @@ package salve.core.tools;
 
 /** Acción de herramienta preparada por el modelo y pendiente de aprobación humana. */
 public final class PendingToolAction {
-    public enum Type { TAP, TAP_NODE, WRITE_TEXT, DEPLOY_WEB }
+    public enum Type { TAP, TAP_NODE, WRITE_TEXT, DEPLOY_WEB,
+        /** Tocar lo que Bryan nombró («Clásicos», «el play»): Salve lo localiza y lo señala con el puntero. */
+        TAP_TARGET,
+        /** Escribir en el campo que Bryan nombró (o en el único campo visible). */
+        WRITE_TARGET }
 
     private static final int MAX_TEXT_CHARS = 2_000;
     private static final int MAX_HTML_CHARS = 100_000;
+    private static final int MAX_TARGET_CHARS = 160;
 
     private final Type type;
     private final int firstNumber;
     private final int secondNumber;
     private final String payload;
     private final long createdAtMillis;
+    private final String target;
 
     private PendingToolAction(Type type, int firstNumber, int secondNumber,
                               String payload, long createdAtMillis) {
+        this(type, firstNumber, secondNumber, payload, "", createdAtMillis);
+    }
+
+    private PendingToolAction(Type type, int firstNumber, int secondNumber,
+                              String payload, String target, long createdAtMillis) {
+        this.target = target == null ? "" : target.trim();
         this.type = type;
         this.firstNumber = firstNumber;
         this.secondNumber = secondNumber;
@@ -38,6 +50,17 @@ public final class PendingToolAction {
         return new PendingToolAction(Type.DEPLOY_WEB, 0, 0, limit(html, MAX_HTML_CHARS), now);
     }
 
+    /** {@code target}: el elemento tal como lo nombró Bryan. */
+    public static PendingToolAction tapTarget(String target, long now) {
+        return new PendingToolAction(Type.TAP_TARGET, 0, 0, "", limit(target, MAX_TARGET_CHARS), now);
+    }
+
+    /** {@code field} puede estar vacío: entonces vale el único campo de texto visible. */
+    public static PendingToolAction writeInto(String field, String text, long now) {
+        return new PendingToolAction(Type.WRITE_TARGET, 0, 0, limit(text, MAX_TEXT_CHARS),
+                limit(field, MAX_TARGET_CHARS), now);
+    }
+
     private static int clamp(int value) { return Math.max(0, Math.min(10_000, value)); }
 
     private static String limit(String value, int maxChars) {
@@ -54,6 +77,9 @@ public final class PendingToolAction {
             case TAP: return "tocar la pantalla en X:" + firstNumber + " Y:" + secondNumber;
             case TAP_NODE: return "tocar el elemento de pantalla " + firstNumber;
             case WRITE_TEXT: return "escribir " + payload.length() + " caracteres en la aplicación actual";
+            case TAP_TARGET: return "tocar «" + target + "»";
+            case WRITE_TARGET: return "escribir " + payload.length() + " caracteres en "
+                    + (target.isEmpty() ? "el campo de texto" : "«" + target + "»");
             case DEPLOY_WEB: return "publicar una página web de " + payload.length() + " caracteres";
             default: return "usar una herramienta";
         }
@@ -63,5 +89,6 @@ public final class PendingToolAction {
     public int getFirstNumber() { return firstNumber; }
     public int getSecondNumber() { return secondNumber; }
     public String getPayload() { return payload; }
+    public String getTarget() { return target; }
     public long getCreatedAtMillis() { return createdAtMillis; }
 }

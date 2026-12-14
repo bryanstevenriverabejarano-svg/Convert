@@ -14,7 +14,7 @@ final class CognitiveTextFallback {
             + "|[\\\"']?(?:tool|tool_calls?|function_call|arguments|parameters)[\\\"']?\\s*[:=]"
             + "|[\\\"']?action[\\\"']?\\s*[:=]\\s*(?!null\\b)[{\\[\\\"'A-Za-z]"
             + "|<\\s*(?:tool_call|function_call|action)\\b|<\\|(?:tool_call|python_tag)"
-            + "|\\b(?:TAP|ESCRIBIR|DEPLOY_WEB|SOLVE_CHALLENGE|AVATAR_[A-Z_]+|memory\\.lookup|runtime\\.status)\\s*\\("
+            + "|\\b(?:TAP|TOCAR|ESCRIBIR|DEPLOY_WEB|SOLVE_CHALLENGE|AVATAR_[A-Z_]+|memory\\.lookup|runtime\\.status)\\s*\\("
             + "|\\b[A-Za-z][A-Za-z0-9_.]{1,63}\\s*\\(\\s*\\{)");
     private static final Pattern ENVELOPE = Pattern.compile(
             "(?i)[\\\"'](?:mode|message|action|reasoning|thoughts)[\\\"']\\s*:");

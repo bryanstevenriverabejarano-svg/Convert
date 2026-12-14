@@ -457,17 +457,53 @@ final class PhoneActionsDesk {
                 return;
             }
             String description = action.describe();
+            // El puntero señala el destino mientras Bryan revisa: así ve dónde va a tocar o escribir.
+            SalveAccessibilityService.ScreenTarget located = null;
+            int focusY = -1;
+            boolean named = action.getType() == PendingToolAction.Type.TAP_TARGET
+                    || action.getType() == PendingToolAction.Type.WRITE_TARGET;
+            if (named) {
+                boolean editable = action.getType() == PendingToolAction.Type.WRITE_TARGET;
+                located = service.localizarObjetivo(action.getTarget(), editable);
+                if (located == null || !located.found() || !targetPackage.equals(located.packageName)) {
+                    m.pendingToolAction = null;
+                    m.hablar(located == null
+                            ? "No puedo mirar esta pantalla ahora. Abre la app donde quieres que toque y vuelve a pedírmelo."
+                            : salve.core.devicecontrol.ScreenTargetMatcher.explainMiss(action.getTarget(),
+                                    located.status, located.alternatives, editable));
+                    return;
+                }
+                service.senalarObjetivo(located);
+                focusY = located.y();
+                description = editable
+                        ? "Escribir en " + (located.label.isEmpty() ? "el campo de texto" : "«" + located.label + "»")
+                                + " (lo señala el puntero):\n\n" + action.getPayload()
+                        : "Tocar «" + located.label + "» (lo señala el puntero).";
+            } else if (action.getType() == PendingToolAction.Type.TAP) {
+                service.senalarPunto(action.getFirstNumber(), action.getSecondNumber());
+                focusY = action.getSecondNumber();
+            } else if (action.getType() == PendingToolAction.Type.WRITE_TEXT) {
+                android.graphics.Rect field = service.campoEnfocado();
+                if (field != null) {
+                    service.senalarPunto(field.centerX(), field.centerY());
+                    focusY = field.centerY();
+                }
+            }
             if (action.getType() == PendingToolAction.Type.WRITE_TEXT) description += ":\n\n" + action.getPayload();
+            final SalveAccessibilityService.ScreenTarget reviewed = located;
             final boolean voiceRequest = m.liveVoiceTurn.get() != null;
             if (voiceRequest) m.hablar("Revisa y confirma la acción en la tarjeta de la pantalla. "
                     + "El resultado de esa confirmación se mostrará por escrito.");
-            service.solicitarConfirmacion(targetPackage, description, approved -> {
+            service.solicitarConfirmacion(targetPackage, description, focusY, approved -> {
                 // Human review is a later interaction, not a retained voice turn.
                 Runnable decision = () -> {
-                    if (m.pendingToolAction != action) return;
+                    if (m.pendingToolAction != action) { service.ocultarPuntero(); return; }
                     m.pendingToolAction = null;
-                    if (approved && !m.closed) ejecutarAccionAprobada(action, targetPackage);
-                    else m.hablar("Acción descartada o pantalla modificada. No ejecuté ese paso.");
+                    if (approved && !m.closed) ejecutarAccionAprobada(action, targetPackage, reviewed);
+                    else {
+                        service.ocultarPuntero();
+                        m.hablar("Acción descartada o pantalla modificada. No ejecuté ese paso.");
+                    }
                 };
                 if (voiceRequest) m.withVoiceContext(null, null, true, decision);
                 else decision.run();
@@ -489,7 +525,14 @@ final class PhoneActionsDesk {
     }
 
     void ejecutarAccionAprobada(PendingToolAction action, String targetPackage) {
+        ejecutarAccionAprobada(action, targetPackage, null);
+    }
+
+    void ejecutarAccionAprobada(PendingToolAction action, String targetPackage,
+                                SalveAccessibilityService.ScreenTarget reviewed) {
         if (action.isExpired(System.currentTimeMillis(), TOOL_APPROVAL_TTL_MS)) {
+            SalveAccessibilityService expiredService = SalveAccessibilityService.getInstance();
+            if (expiredService != null) expiredService.ocultarPuntero();
             m.hablar("La acción pendiente ha caducado. Pídeme que la prepare de nuevo.");
             return;
         }
@@ -528,6 +571,24 @@ final class PhoneActionsDesk {
                     m.hablar("No pude escribir porque Accesibilidad está desactivada.");
                 }
                 break;
+            case TAP_TARGET: {
+                SalveAccessibilityService service = SalveAccessibilityService.getInstance();
+                if (service == null || reviewed == null) { m.hablar("No pude tocar porque Accesibilidad está desactivada."); break; }
+                String label = reviewed.label;
+                m.<Boolean>startConversationCallback(callback -> service.tocarObjetivo(reviewed, callback::accept),
+                        completed -> m.hablar(completed
+                                ? "Hecho: he tocado «" + label + "»."
+                                : "La pantalla cambió antes del toque y no toqué nada. Pídemelo otra vez."));
+                break;
+            }
+            case WRITE_TARGET: {
+                SalveAccessibilityService service = SalveAccessibilityService.getInstance();
+                if (service == null || reviewed == null) { m.hablar("No pude escribir porque Accesibilidad está desactivada."); break; }
+                boolean written = service.escribirEnObjetivo(reviewed, action.getPayload());
+                m.hablar(written ? "Escrito en " + (reviewed.label.isEmpty() ? "el campo" : "«" + reviewed.label + "»") + "."
+                        : "No pude escribir: el campo cambió o no acepta texto.");
+                break;
+            }
             case DEPLOY_WEB:
                 m.hablar("Acción confirmada: iniciando el despliegue.");
                 m.publishConversationWeb("Salve_AutoDeploy", action.getPayload(), new GestorDespliegueWeb.WebDeployCallback() {
@@ -540,6 +601,11 @@ final class PhoneActionsDesk {
                 });
                 break;
 
+        }
+        // El puntero hace su «clic» y se retira solo; si el paso falló, no se queda encima de la app.
+        if (action.getType() != PendingToolAction.Type.DEPLOY_WEB) {
+            SalveAccessibilityService pointerOwner = SalveAccessibilityService.getInstance();
+            if (pointerOwner != null) pointerOwner.ocultarPuntero();
         }
     }
 

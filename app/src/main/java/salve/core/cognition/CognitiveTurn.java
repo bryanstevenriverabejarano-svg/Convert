@@ -212,7 +212,7 @@ public final class CognitiveTurn {
             case "sketch.draw": return "dibujar";
             case "cloud.sync": return "sincronizar con pCloud";
             case "runtime.status": return "revisar mi estado";
-            case "TAP": case "ESCRIBIR": return "preparar una acción en el móvil";
+            case "TAP": case "TOCAR": case "ESCRIBIR": return "preparar una acción en el móvil";
             case "DEPLOY_WEB": return "preparar una web";
             case "AVATAR_LIST": case "AVATAR_WEAR": case "AVATAR_CREATE": return "cambiar mi ropa";
             case "SOLVE_CHALLENGE": return "resolver el reto";
