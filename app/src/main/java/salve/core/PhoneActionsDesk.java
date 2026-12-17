@@ -187,9 +187,9 @@ final class PhoneActionsDesk {
                     case MUSIC_SEARCH: {
                         boolean accepted = salve.devices.PhoneActions.searchMusic(m.context, action.target);
                         recordControl(action.type.name(), accepted ? "SEARCH_OPENED" : "FAILED", driving);
-                        m.hablar(accepted ? "Solicité abrir una búsqueda en Spotify para «" + action.target
-                                + "». No he iniciado ninguna canción."
+                        m.hablar(accepted ? "Abrí la búsqueda de «" + action.target + "» en Spotify."
                                 : "No pude abrir la búsqueda en Spotify.");
+                        if (accepted) m.mesaVoz.busquedaDeMusicaAbierta(action.target);
                         break;
                     }
                     case CALL:
