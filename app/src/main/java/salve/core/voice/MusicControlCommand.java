@@ -34,7 +34,10 @@ public final class MusicControlCommand {
     private static final Pattern NOW_PLAYING = Pattern.compile(
             "^(?:que (?:cancion|tema|musica) (?:es|suena|esta sonando|es esta|es esa)|que suena|que esta sonando|"
                     + "como se llama (?:esta|esa) (?:cancion|musica|tema)|(?:lee|leeme|dime) (?:el titulo|que suena|la cancion|que cancion es)"
-                    + "(?: de la cancion| que suena)?|de quien es (?:esta|esa) cancion|quien canta(?: esto| esta cancion)?)$");
+                    + "(?: de la cancion| que suena)?|de quien es (?:esta|esa) cancion|quien canta(?: esto| esta cancion)?"
+                    // «léeme qué canción es», «qué canción hay», y el dictado «qué canción es hay»
+                    + "|(?:lee|leeme|dime) que cancion (?:es|hay|suena|esta sonando)(?: hay| ahora)?"
+                    + "|que cancion (?:hay|es hay|esta puesta|tengo puesta))$");
     private static final Pattern LIST_PLAYLISTS = Pattern.compile(
             "^(?:(?:revisa|lee|leeme|dime|ensename|muestrame|cuales son|que son|abre) )?(?:(?:cuales|que) )?"
                     + "(?:son )?(?:mis|las mias) (?:listas|playlists)(?: de (?:musica|reproduccion|spotify))?(?: de spotify| en spotify)?$"

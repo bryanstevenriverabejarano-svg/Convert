@@ -86,6 +86,7 @@ public class MotorConversacional {
     private final ModuloInterpretacionSemantica moduloInterpretacion;
     final SalveLLM llm;
     private volatile String lastConversationProvider;
+    private volatile String lastDisplayedModelOrigin;
     volatile ModelResult lastConversationResult;
     String cognitiveCore;
     final GeminiService gemini;
@@ -915,8 +916,23 @@ public class MotorConversacional {
         }
         // Clear transport commands must work even when Gemma answers in prose
         // instead of selecting the offered media tool. Ambiguous goals still use the model.
-        String music = modelFirstSelf ? null : mesaVoz.controlMusica(entrada);
-        if (music != null) { hablar(music); return; }
+        // Lo que su modelo de significado entendió con seguridad (cualquier forma de decirlo) se hace
+        // igual con cualquier LLM: se pasa la frase canónica a los mismos reconocedores.
+        if (!modelFirstSelf && salve.core.cognition.LearnedPhrases.isForgetCommand(entrada)) {
+            int n = frasesAprendidas().forgetAll();
+            hablar(n == 0 ? "No tenía ninguna frase aprendida." : "Hecho: he olvidado las " + n + " frases que había aprendido de ti.");
+            return;
+        }
+        // Lo que entiende por significado (E5), por el contexto («dale» con Spotify delante) o porque ya
+        // se lo corregiste una vez: funciona igual con cualquier LLM, porque no depende de él.
+        final String understood = modelFirstSelf ? null : entenderSinModelo(entrada);
+        if (!modelFirstSelf) {
+            String music = mesaVoz.controlMusica(entrada);
+            if (music != null) { aprenderDe(entrada, entrada); hablar(music); return; }
+            if (mesaVoz.leerPantalla(entrada)) { aprenderDe(entrada, entrada); return; }
+            if (understood != null && hacerLoEntendido(understood)) { aprenderDe(entrada, understood); return; }
+            frasesAprendidas().unresolved(entrada, System.currentTimeMillis());
+        }
         String windowResponse = modelFirstSelf ? null : mesaInvestigacion.comandoMiniVentana(entrada);
         if (windowResponse != null) { hablar(windowResponse); return; }
         if (!modelFirstSelf && salve.core.mind.MindMapCommand.matches(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MIND_MAP, entrada)); return; }
@@ -1561,8 +1577,10 @@ public class MotorConversacional {
         final String thinkingContext = thought == null || !thought.active() ? responseContext : thought.brief() + responseContext;
         if (thought != null && thought.active()) {
             if (thought.repeated()) estado("Me lo preguntas otra vez: pienso desde lo que ya te dije…");
+            else if (thought.planning) estado("Modelo el problema antes de planificar…");
             salve.core.trace.ExecutionTrace.note("PENSAMIENTO", thought.repeated()
                     ? "pregunta repetida (" + thought.timesAsked + ".ª vez): parto de " + thought.alreadySaid.size() + " ideas ya dichas"
+                    : thought.planning ? "planificación: modelo el problema (objetivo, estado, acciones, restricciones) antes del plan"
                     : "pregunta profunda: abstraigo antes de responder");
         }
         CognitiveTurn.Outcome cognitive;
@@ -1580,6 +1598,7 @@ public class MotorConversacional {
             if (!creativeOk) live.abandon();
         }
         ModelResult inference = creativeOk ? creativeResult : cognitive.result;
+        ModelResult displayedInference = inference;
         fallbackUsed = !inference.isSuccess();
         respuesta = inference.isSuccess() ? (creativeOk ? salve.core.conversation.CreativeRequest.cutTranscriptLeak(
                 salve.core.conversation.CreativeRequest.stripPreamble(inference.getText()), live.listener) : inference.getText())
@@ -1619,8 +1638,10 @@ public class MotorConversacional {
                                         salve.core.conversation.MemoryRecall.problem(retry.result.getText(), recallTurn, memoryOpen, memoryFound),
                                         salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide()),
                                                 salve.core.reasoning.MathGrounding.problem(entrada, retry.result.getText())))),
-                        review))
+                        review)) {
                     respuesta = retry.result.getText();
+                    displayedInference = retry.result;
+                }
                 String what = review.criticSummary();
                 if (!what.isEmpty()) {
                     registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
@@ -1656,6 +1677,21 @@ public class MotorConversacional {
                 }
                 registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
                         "noté que repetía lo que ya había dicho y lo pensé otra vez desde su idea central");
+            }
+        }
+        // Verificar el plan: si le pidieron planificar y el borrador no trae pasos, una segunda pasada.
+        if (inference.isSuccess() && !creativeOk && thought != null && thought.planning && !thought.repeated()
+                && salve.core.conversation.TurnThought.planLooksIncomplete(respuesta)) {
+            estado("Ordeno el plan en pasos…");
+            CognitiveTurn.Outcome planned = runCognitiveTurn(entrada,
+                    thinkingContext + salve.core.conversation.TurnThought.planRewriteInstruction(),
+                    resumenAccion, entradaPorVoz, evidence, false, objective);
+            if (planned.handedOff) return;
+            if (planned.result.isSuccess() && !salve.core.conversation.TurnThought.planLooksIncomplete(planned.result.getText())) {
+                respuesta = storyTurn ? planned.result.getText()
+                        : salve.core.conversation.ResponseCritic.firstPerson(planned.result.getText());
+                registrarAccion(salve.core.mind.SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada),
+                        "me pidieron un plan, mi borrador no traía pasos y lo reordené en pasos concretos");
             }
         }
         // Muletillas que el modelo pequeño repite aunque el prompt las prohíba, y frases que ya dijo.
@@ -1731,8 +1767,14 @@ public class MotorConversacional {
         }
         boolean spoken = creativeOk && live.finishSpeech();
         if (spoken) spokenWhileWriting.set(true);
-        try { responderYRegistrarCalidad(entrada, respuesta, assessment, visualResponse, entradaPorVoz); }
-        finally { spokenWhileWriting.remove(); }
+        try {
+            // Multi-part stories can use several engines; do not attribute them to only the last one.
+            if (!entradaPorVoz) {
+                lastDisplayedModelOrigin = fallbackUsed || roleLeakDetected || repetitionDetected
+                        || (creativeOk && creativeParts > 1) ? null : displayedInference.responseOrigin();
+            }
+            responderYRegistrarCalidad(entrada, respuesta, assessment, visualResponse, entradaPorVoz);
+        } finally { spokenWhileWriting.remove(); }
         if (inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
     }
 
@@ -1795,9 +1837,13 @@ public class MotorConversacional {
             salve.core.conversation.DialogueFocus.Reading reading = salve.core.conversation.DialogueFocus.read(
                     dialogueFocus, entrada, last.isEmpty() ? null : last.get(0), now);
             lastReading = reading;
+            // ¿Sirvieron las lecciones que entraron en el turno anterior? Si Bryan vuelve a corregirla,
+            // no; si sigue sin corregirla, sí. Así aprende qué lecciones le funcionan de verdad.
+            boolean correction = salve.core.mind.LessonBook.isCorrection(entrada);
+            mind().lessons().observeOutcome(correction);
             // Si Bryan la corrige, aprende: qué hizo y qué esperaba él.
             String learned = "";
-            if (!last.isEmpty() && salve.core.mind.LessonBook.isCorrection(entrada)) {
+            if (!last.isEmpty() && correction) {
                 String did = last.get(0).split("(?<=[.!?…])\\s+")[0];
                 salve.core.mind.LessonBook.Lesson l = mind().lessons().learn("bryan",
                         reading.task.isEmpty() ? lastUserMessageBefore(entrada) : reading.task, did,
@@ -2415,6 +2461,12 @@ public class MotorConversacional {
                     : ". Última respuesta de conversación: " + lastConversationProvider + ".");
     }
 
+    public String getChatModelStatus(String currentStatus) {
+        if (llm == null || !llm.isDistributedEnabled()) return currentStatus;
+        String origin = lastDisplayedModelOrigin;
+        return "Última respuesta: " + (origin == null ? "origen no confirmado" : origin);
+    }
+
     public String getCompactModelStatus() {
         if (llm != null && llm.isDistributedEnabled()) return llm.getComputeStatus();
         if (llm != null && llm.isLocalOnly()) return llm.getCompactStatus();
@@ -2568,6 +2620,55 @@ public class MotorConversacional {
     }
 
 
+
+    private volatile salve.core.cognition.LearnedPhrases learnedPhrases;
+
+    salve.core.cognition.LearnedPhrases frasesAprendidas() {
+        salve.core.cognition.LearnedPhrases phrases = learnedPhrases;
+        if (phrases != null) return phrases;
+        synchronized (this) {
+            if (learnedPhrases == null) {
+                final android.content.SharedPreferences prefs =
+                        context.getSharedPreferences("salve_learned_phrases", android.content.Context.MODE_PRIVATE);
+                learnedPhrases = new salve.core.cognition.LearnedPhrases(new salve.core.cognition.LearnedPhrases.Store() {
+                    @Override public String load() { return prefs.getString("phrases", null); }
+                    @Override public void save(String data) { prefs.edit().putString("phrases", data).apply(); }
+                });
+            }
+            return learnedPhrases;
+        }
+    }
+
+    /** Significado (E5) → contexto → lo aprendido de sus correcciones. Null si nada es seguro. */
+    private String entenderSinModelo(String entrada) {
+        String phrase = salve.core.cognition.UnderstoodAction.directPhrase(salve.core.cognition.ActionMeaning.forTurn(entrada));
+        if (phrase != null) return phrase;
+        salve.services.SalveAccessibilityService eyes = salve.services.SalveAccessibilityService.getInstance();
+        phrase = salve.core.cognition.ContextualIntent.resolve(entrada, conversationSession.snapshot(),
+                eyes == null ? null : eyes.ultimaAppDelUsuario());
+        if (phrase != null) return phrase;
+        return frasesAprendidas().lookup(entrada);
+    }
+
+    /** La frase equivalente pasa por los mismos reconocedores de siempre (música, pantalla, Spotify). */
+    private boolean hacerLoEntendido(String phrase) {
+        String music = mesaVoz.controlMusica(phrase);
+        if (music != null) { hablar(music); return true; }
+        if (mesaVoz.leerPantalla(phrase)) return true;
+        salve.core.devicecontrol.AppActionCommand action = salve.core.devicecontrol.AppActionCommand.parse(phrase);
+        return action != null && (action.type == salve.core.devicecontrol.AppActionCommand.Type.MUSIC
+                || action.type == salve.core.devicecontrol.AppActionCommand.Type.LIKED
+                || action.type == salve.core.devicecontrol.AppActionCommand.Type.PLAYLIST)
+                && mesaAcciones.procesarControlExplicito(phrase);
+    }
+
+    private void aprenderDe(String entrada, String phrase) {
+        String before = frasesAprendidas().resolved(entrada, phrase, System.currentTimeMillis());
+        if (before != null) {
+            salve.core.trace.ExecutionTrace.note("FRASE APRENDIDA", "«" + before + "» ≈ «" + phrase + "»");
+            hablar("Apuntado: la próxima vez que digas «" + before + "» lo haré así a la primera.");
+        }
+    }
 
     public synchronized void hablar(String texto) {
         AvatarMotionProtocol.Result motion = AvatarMotionProtocol.parse(texto);

@@ -36,7 +36,6 @@ public final class RoomAgentStore implements AgentEngine.Store {
                 return existing; // Preserve the original endpoint, grants, progress and terminal state.
             }
             if (dao.pendingCount() >= 20) throw new IllegalArgumentException("Hay 20 planes pendientes; termina o cancela alguno.");
-            dao.prune();
             AgentRun run = new AgentRun(); run.id = id; run.goal = goal.trim();
             run.codeAllowed = code; run.bridge = bridge == null ? "" : bridge; run.createdAt = run.updatedAt = now;
             run.experience = AgentExperience.contextFor(run, learningHistory(), now);
@@ -70,6 +69,13 @@ public final class RoomAgentStore implements AgentEngine.Store {
             for (AgentRun.Observation observation : run.observations) if (!observation.useful()) observation.fingerprint = null;
             dao.resetJournal(id, run.encode()); return true;
         });
+    }
+    public AgentRun resolve(String reference) {
+        if (reference == null || !(reference.equals("ultimo") || reference.matches("[a-f0-9-]{8,36}"))) return null;
+        List<AgentRunEntity> rows = reference.equals("ultimo") ? dao.recent(1) : dao.matching(reference);
+        if (rows.size() != 1) return null;
+        AgentRunEntity row = rows.get(0);
+        return snapshot(row);
     }
     public List<AgentRun> recent() { List<AgentRun> result = new ArrayList<>(); for (AgentRunEntity row : dao.recent(50)) result.add(snapshot(row)); return result; }
     private List<AgentRun> learningHistory() {
@@ -143,6 +149,52 @@ public final class RoomAgentStore implements AgentEngine.Store {
         });
     }
     @Override public void release(String id, String owner, long now) { dao.release(id, owner, now); }
+    /** Portable data only; never export credentials, bridge configuration or executable pending work. */
+    public int exportHistory(java.io.Writer writer) throws java.io.IOException {
+        Gson gson = new Gson();
+        long plansEnd = dao.exportEnd(), tasksEnd = db.researchTaskDao().exportEnd();
+        String cursor = "";
+        int count = 0;
+        writer.write("{\"format\":\"salve-history-1\"}\n");
+        while (true) {
+            List<AgentRunEntity> rows = dao.exportAfter(cursor, plansEnd);
+            if (rows.isEmpty()) break;
+            for (AgentRunEntity row : rows) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                AgentRun plan = snapshot(row);
+                com.google.gson.JsonObject record = new com.google.gson.JsonObject();
+                record.addProperty("plan", row.id);
+                record.addProperty("goal", plan.goal);
+                record.addProperty("status", row.status);
+                record.addProperty("createdAt", row.createdAt);
+                record.addProperty("answer", plan.answer);
+                record.addProperty("verification", plan.goalVerification);
+                record.add("observations", gson.toJsonTree(plan.observations));
+                record.add("evidence", gson.toJsonTree(plan.evidence));
+                writer.write(gson.toJson(record)); writer.write('\n');
+                cursor = row.id; count++;
+            }
+        }
+        cursor = "";
+        while (true) {
+            List<ResearchTaskEntity> rows = db.researchTaskDao().exportAfter(cursor, tasksEnd);
+            if (rows.isEmpty()) break;
+            for (ResearchTaskEntity row : rows) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                com.google.gson.JsonObject record = new com.google.gson.JsonObject();
+                record.addProperty("research", row.id);
+                record.addProperty("question", row.question);
+                record.addProperty("createdAt", row.createdAt);
+                record.addProperty("status", row.status);
+                record.addProperty("receipt", row.receipt);
+                writer.write(gson.toJson(record)); writer.write('\n');
+                cursor = row.id; count++;
+            }
+        }
+        writer.write("{\"complete\":true,\"records\":" + count + "}\n");
+        writer.flush();
+        return count;
+    }
     public String statistics() { return new Gson().toJson(dao.stats()); }
     public AgentSubscriptionEntity subscribe(String goal, String event, long interval, String bridge, long now) {
         if (!Arrays.asList("TIMER", "APP_OPEN", "CHARGING").contains(event) || interval < 3_600_000L || interval > 720L * 3_600_000L

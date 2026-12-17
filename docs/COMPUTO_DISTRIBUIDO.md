@@ -1,5 +1,7 @@
 # Nodos de cómputo de Salve
 
+> **Actualización de seguridad (propuesta):** el modo satélite experimental se suspende. No se busca ni se vincula automáticamente ningún móvil por Wi-Fi; no se programan trabajos satélite ni se aceptan sus rutas en el nodo actualizado. Se conserva el cómputo de texto de los nodos registrados por el dueño, con autenticación y respaldo local. Para que el cambio proteja un PC ya instalado, también debe actualizarse el worker de ese PC.
+
 Salve puede enviar una tarea de texto completa a un equipo propio y recoger su respuesta.
 El móvil mantiene la identidad, memoria, planificación, permisos y ejecución de acciones.
 El nodo es un trabajador de inferencia con un modelo instalado por su propietario.

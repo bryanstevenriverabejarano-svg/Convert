@@ -113,8 +113,7 @@ public final class CognitiveTurn {
                             "Entendí la petición, pero no he ejecutado la herramienta necesaria. "
                             + "Consulta Registro de ejecución o revisa los permisos", receipts);
                 }
-                return new Outcome(ModelResult.success(reply.message, last.getLatencyMillis())
-                        .withProvider(last.getProvider()), false, receipts);
+                return new Outcome(last.withDisplayText(reply.message), false, receipts);
             }
             if (System.nanoTime() >= deadline) return stopped(ModelResult.Status.TIMEOUT, "Me quedé sin tiempo antes de hacerlo, así que no lo hice", receipts);
             Tool tool = tools.get(reply.name);
@@ -213,7 +212,7 @@ public final class CognitiveTurn {
             case "sketch.draw": return "dibujar";
             case "cloud.sync": return "sincronizar con pCloud";
             case "runtime.status": return "revisar mi estado";
-            case "TAP": case "ESCRIBIR": return "preparar una acción en el móvil";
+            case "TAP": case "TOCAR": case "ESCRIBIR": return "preparar una acción en el móvil";
             case "DEPLOY_WEB": return "preparar una web";
             case "AVATAR_LIST": case "AVATAR_WEAR": case "AVATAR_CREATE": return "cambiar mi ropa";
             case "SOLVE_CHALLENGE": return "resolver el reto";

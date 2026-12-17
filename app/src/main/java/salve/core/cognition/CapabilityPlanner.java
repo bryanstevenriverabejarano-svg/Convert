@@ -45,7 +45,7 @@ public final class CapabilityPlanner {
                 "ram", "memoria libre", "temperatura", "bateria", "funcionando");
         boolean sync = has(s, "pcloud", "la nube", "sincroniz", "sube mis recuerdos",
                 "restaura mi memoria", "copia de seguridad");
-        boolean tap = has(s, "toca", "pulsa", "haz clic", "tap");
+        boolean tap = has(s, "toca", "pulsa", "haz clic", "tap", "clic", "pincha", "presiona", "dale al");
         boolean type = has(s, "escribe", "teclea", "rellena");
         boolean solver = has(s, "resuelve", "calcula", "optimiza", "ruta mas corta",
                 "organiza tareas", "algoritmo");
@@ -114,6 +114,7 @@ public final class CapabilityPlanner {
         if (status && !research && !recall) prefer(available, first, "runtime.status");
         if (solver) prefer(available, first, "SOLVE_CHALLENGE");
         if (type) prefer(available, first, "ESCRIBIR");
+        if (tap) prefer(available, first, "TOCAR");
         if (tap) prefer(available, first, "TAP");
         if (has(s, "publica", "despliega") && has(s, "pagina", "web", "sitio"))
             prefer(available, first, "DEPLOY_WEB");

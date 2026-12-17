@@ -364,23 +364,8 @@ class ComputeApplication:
         return 404, {'error': 'unknown_endpoint'}
 
     def handle_satellite(self, method, path, body):
-        """Las rutas de los satélites y las del dueño para repartirles trabajo. Mismo token del nodo."""
-        try:
-            if method == 'POST' and path == '/v1/satellite/register':
-                return self.satellites.register(body)
-            if method == 'POST' and path == '/v1/satellite/heartbeat':
-                return self.satellites.heartbeat(body)
-            if method == 'POST' and path == '/v1/satellite/result':
-                return self.satellites.result(body)
-            if method == 'POST' and path == '/v1/satellite/enqueue':
-                return self.satellites.enqueue(body)
-            if method == 'GET' and path == '/v1/satellite/list':
-                return self.satellites.listing()
-            if method == 'GET' and path.startswith('/v1/satellite/result/'):
-                return self.satellites.result_of(path[len('/v1/satellite/result/'):])
-        except (ValueError, TypeError, UnicodeError):
-            return 400, {'error': 'invalid_satellite_request'}
-        return 404, {'error': 'unknown_endpoint'}
+        """Fail closed: the experimental protocol has no per-device authorization."""
+        return 403, {'error': 'satellite_protocol_disabled'}
 
     def handle(self, method, path, authorization, body=b'', known_location=None):
         if not self.authorized(authorization, path):
@@ -653,12 +638,32 @@ class IpAllowList:
         return any(address in network for network in self.networks)
 
 
+def announce_node(address, port):
+    """Publica solo el endpoint local. Ningún secreto ni nombre personal."""
+    ip = ipaddress.IPv4Address(address)
+    if not any(ip in ipaddress.ip_network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
+        raise ValueError('Usa la IPv4 privada del nodo')
+    from zeroconf import ServiceInfo, Zeroconf
+    kind = '_salvenode._tcp.local.'
+    name = f'Salve-{ip.packed.hex()}-{port}'
+    info = ServiceInfo(kind, name + '.' + kind, addresses=[ip.packed], port=port,
+                       server=name + '.local.', properties={'v': '1', 'n': name, 'u': f'https://{ip}:{port}'})
+    publisher = Zeroconf(interfaces=[str(ip)])
+    try:
+        publisher.register_service(info)
+    except BaseException:
+        publisher.close()
+        raise
+    return publisher
+
+
 def main(argv=None, ready=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--token-file', type=Path, required=True)
     parser.add_argument('--backend', default='http://127.0.0.1:8080',
                         help='Modelo local en loopback; https://127.0.0.1:8080 si llama-server tiene TLS')
     parser.add_argument('--backend-ca', type=Path, help='CA del backend, solo si --backend usa https')
+    parser.add_argument('--announce-ip', help='Anunciar en esta IPv4 privada mediante mDNS (requiere zeroconf)')
     parser.add_argument('--bind', default='0.0.0.0', help='Dirección donde escuchar (por defecto, todas)')
     parser.add_argument('--port', type=int, default=8443)
     parser.add_argument('--tls-cert', type=Path, required=True, help='Certificado del nodo (nodo.pem)')
@@ -709,12 +714,19 @@ def main(argv=None, ready=None):
           + (' Guardián ciego activo.' if args.vault_directory else ''))
     if ready:
         ready(server)
+    publisher = None
     try:
+        if args.announce_ip:
+            if args.bind not in ('0.0.0.0', args.announce_ip):
+                parser.error('La IP anunciada debe coincidir con --bind')
+            publisher = announce_node(args.announce_ip, server.server_port)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        if publisher is not None:
+            publisher.close()
 
 
 if __name__ == '__main__':

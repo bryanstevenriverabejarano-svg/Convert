@@ -35,11 +35,11 @@ public final class ComputeRouterChecks {
         ComputeRouter router = new ComputeRouter(transport, () -> now);
         ModelResult run(boolean enabled, String role, String prompt, ComputeNode... nodes) {
             return router.generate(Arrays.asList(nodes), enabled, role, prompt, stopped::get,
-                    () -> { local++; return ModelResult.success("local", 0); });
+                    () -> { local++; return ModelResult.success("local", 0).withProvider("Gemma local"); });
         }
     }
     private static void check(boolean value, String name) { if (!value) throw new AssertionError(name); }
-    public static void main(String[] args) { run(); System.out.println("Compute router: 19 scenarios passed"); }
+    public static void main(String[] args) { run(); System.out.println("Compute router and response origin: all checks passed"); }
     private static void wantedOnNode() {
         // Un trabajo corto que normalmente se queda en el teléfono va al nodo si quien llama lo pide…
         Case c = new Case();
@@ -59,8 +59,26 @@ public final class ComputeRouterChecks {
         check(e.local == 2 && e.transport.probes == 0, "wanted work keeps role and size limits");
     }
 
+    private static void responseOrigin() {
+        Case c = new Case();
+        check("Móvil".equals(c.run(true, "CONVERSACIONAL", "hola", A).responseOrigin()), "ordinary local route");
+        check("Móvil".equals(c.run(true, "NARRADOR", "cuento").responseOrigin()), "empty registry is ordinary local");
+        ModelResult node = c.run(true, "NARRADOR", "cuento", A);
+        check("Nodo PC / modelo".equals(node.responseOrigin()), "confirmed node");
+        c.transport.failGenerate = true;
+        ModelResult fallback = c.run(true, "NARRADOR", "cuento", A);
+        check("Móvil (nodo no disponible)".equals(fallback.responseOrigin()), "fallback is tied to response");
+        check("Móvil (nodo no disponible)".equals(fallback.withDisplayText("respuesta").responseOrigin()), "display text keeps route");
+        check("Nodo PC / modelo".equals(node.responseOrigin()), "later fallback cannot mutate a previous response");
+        check(ModelResult.success("texto del controlador", 0).responseOrigin() == null, "unverified provider stays unknown");
+        check(ModelResult.failure(ModelResult.Status.ERROR, "error", 0).withPhoneFallback().responseOrigin() == null,
+                "failed fallback never claims a response");
+        check("Gemini Flash".equals(ModelResult.success("ok", 0).withProvider("Gemini Flash").responseOrigin()), "cloud is not the phone");
+    }
+
     public static void run() {
         wantedOnNode();
+        responseOrigin();
         Case c = new Case();
         check(c.run(false, "NARRADOR", "cuento", A).getText().equals("local") && c.transport.probes == 0, "disabled is offline");
         c = new Case(); c.run(true, "CONVERSACIONAL", "hola", A);

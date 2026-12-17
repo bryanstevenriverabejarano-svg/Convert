@@ -50,4 +50,17 @@ public class GgufGpuGuardTest {
         guard.disable();
         assertFalse(new GgufGpuGuard(map(m)).allowed(0));
     }
+
+    @Test public void activatingAModelTriesTheGpuAgainAfterItWasTurnedOff() {
+        Map<String, Integer> m = new HashMap<>();
+        GgufGpuGuard guard = new GgufGpuGuard(map(m));
+        assertTrue(guard.allowed(5));
+        guard.disable();
+        assertFalse("apagada tras un fallo", new GgufGpuGuard(map(m)).allowed(5));
+        new GgufGpuGuard(map(m)).retry();
+        assertTrue("al activar un modelo se vuelve a probar", new GgufGpuGuard(map(m)).allowed(5));
+        GgufGpuGuard crash = new GgufGpuGuard(map(m));
+        crash.trying(); // si el driver tumba la app durante el reintento...
+        assertFalse("...el próximo arranque usa el procesador", new GgufGpuGuard(map(m)).allowed(5));
+    }
 }

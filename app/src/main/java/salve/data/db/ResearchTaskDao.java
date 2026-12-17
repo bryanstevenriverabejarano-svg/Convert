@@ -16,7 +16,11 @@ public interface ResearchTaskDao {
     @Query("SELECT * FROM agent_research_tasks ORDER BY createdAt DESC, id DESC LIMIT :limit") List<ResearchTaskEntity> recent(int limit);
     @Query("SELECT * FROM agent_research_tasks WHERE status IN ('QUEUED','RUNNING','STAGED') ORDER BY createdAt ASC LIMIT 20") List<ResearchTaskEntity> pending();
     @Query("SELECT COUNT(*) FROM agent_research_tasks WHERE status IN ('QUEUED','RUNNING','STAGED')") int pendingCount();
-    @Query("DELETE FROM agent_research_tasks WHERE status IN ('SUCCEEDED','PARTIAL','FAILED','CANCELLED') AND id NOT IN (SELECT id FROM agent_research_tasks ORDER BY createdAt DESC, id DESC LIMIT 50)") void prune();
+    @Query("SELECT * FROM agent_research_tasks WHERE id >= :prefix AND id < :prefix || '~' LIMIT 2")
+    List<ResearchTaskEntity> matching(String prefix);
+    @Query("SELECT * FROM agent_research_tasks WHERE id > :after AND rowid <= :endRow ORDER BY id LIMIT 4")
+    List<ResearchTaskEntity> exportAfter(String after, long endRow);
+    @Query("SELECT COALESCE(MAX(rowid),0) FROM agent_research_tasks") long exportEnd();
     @Query("UPDATE agent_research_tasks SET status = 'RUNNING', owner = :owner, leaseUntil = :until, updatedAt = :now, attempts = attempts + CASE WHEN receipt IS NULL THEN 1 ELSE 0 END WHERE id = :id AND status IN ('QUEUED','RUNNING','STAGED') AND nextAttemptAt <= :now AND (owner = '' OR leaseUntil <= :now) AND (receipt IS NOT NULL OR attempts < 3) AND NOT EXISTS (SELECT 1 FROM agent_control WHERE id = 1 AND paused = 1)")
     int claim(String id, String owner, long now, long until);
     @Query("UPDATE agent_research_tasks SET status = 'FAILED', owner = '', leaseUntil = 0, error = 'Presupuesto de intentos agotado; puedes reanudar la tarea.', updatedAt = :now WHERE id = :id AND status IN ('QUEUED','RUNNING') AND receipt IS NULL AND attempts >= 3 AND (owner = '' OR leaseUntil <= :now)")

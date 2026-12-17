@@ -17,7 +17,10 @@ public final class AppActionCommand {
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[.!?¿¡ ]+$");
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[^0-9]");
     private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?iu)^(?:el|la|los|las)\\s+(?=\\S)");
-    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(?iu)(?:(?:mi|tu|la|algo de|un poco de)\\s+)?(?:m[uú]sica|musiquita|algo|canciones|temas)");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("(?iu)(?:(?:mi|tu|la|algo de|un poco de)\\s+)?(?:m[uú]sica|musiquita|algo|canciones|temas)"
+            + "|(?:una|alguna|cualquier|otra)\\s+(?:canci[oó]n|tema)(?:\\s+(?:cualquiera|que (?:te|me) guste))?");
+    /** «¿Puedes poner…?», «podrías ponerme…»: la misma orden dicha con cortesía. */
+    private static final java.util.regex.Pattern POLITE = java.util.regex.Pattern.compile("(?iu)^(?:me\\s+)?(?:puedes|podr[ií]as)\\s+(poner(?:me|nos)?|reproducir|abrir|llamar|buscar)\\b");
     private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile("(?iu)(?:(?:la|las|los|el|mis)\\s+)?(?:compra|tareas|pendientes|deberes|cosas|invitados|contactos|regalos)\\b.*");
     private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("(?iu).*\\b(?:y|luego|despu[eé]s|que|para)\\b.*");
 
@@ -52,7 +55,7 @@ public final class AppActionCommand {
                     + "(?:\\s+(?:en|de) spotify)?$", FLAGS);
     /** «pon mis me gusta», «pon las canciones que me gustan», «pon mis favoritas». */
     private static final Pattern LIKED = Pattern.compile(
-            "^(?:pon|ponme|reproduce|toca|quiero escuchar)\\s+(mis me gusta|tus me gusta|mis favoritas|mis canciones favoritas|"
+            "^(?:pon|ponme|reproduce|toca|quiero escuchar|entra en|abre|ve a|vete a)\\s+(mis me gusta|tus me gusta|me gusta|los me gusta|mis favoritas|mis canciones favoritas|"
                     + "mis canciones guardadas|(?:mis|las) canciones que me gustan)(?:\\s+(?:en|de) spotify)?$", FLAGS);
     /** «busca Rosalía en Spotify»: enseñar resultados sin poner nada. */
     private static final Pattern MUSIC_SEARCH = Pattern.compile(
@@ -73,6 +76,7 @@ public final class AppActionCommand {
     public static AppActionCommand parse(String input) {
         if (input == null || input.length() > 300 || input.indexOf('\n') >= 0) return null;
         String text = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(AppAliases.normalize(input).trim()).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
+        text = polite(text);
         if (text.isEmpty()) return null;
         AppActionCommand found = match(Type.NAVIGATE, NAVIGATE, text);
         if (found == null) found = match(Type.NAVIGATE, NAVIGATE_MAPS, text);
@@ -86,6 +90,17 @@ public final class AppActionCommand {
         if (found == null) found = match(Type.CALL, CALL, text);
         if (found == null) found = match(Type.OPEN_APP, OPEN_APP, text);
         return found;
+    }
+
+    /** «puedes ponerme X» → «ponme X»; «podrías llamar a…» → «llama a…». */
+    static String polite(String text) {
+        Matcher m = POLITE.matcher(text);
+        if (!m.find()) return text;
+        String verb = m.group(1).toLowerCase(java.util.Locale.ROOT);
+        String imperative = verb.startsWith("poner") ? "pon" + verb.substring(5)
+                : verb.equals("reproducir") ? "reproduce" : verb.equals("abrir") ? "abre"
+                : verb.equals("llamar") ? "llama" : "busca";
+        return imperative + text.substring(m.end());
     }
 
     /** «pon reggaetón», «pon música relajante»: un género, que va a Spotify (no a YouTube). */

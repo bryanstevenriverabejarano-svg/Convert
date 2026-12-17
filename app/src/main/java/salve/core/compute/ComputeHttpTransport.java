@@ -51,7 +51,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
     private Route route(ComputeNode node) throws IOException {
         salve.core.privatefamily.FamilyVault.Credential credential;
         try { credential = vault.read().credentials.get(node.id); }
-        catch (RuntimeException unreadable) { credential = null; }
+        catch (RuntimeException unreadable) { throw new IOException("No se pudo abrir el perfil privado del nodo"); }
         if (credential == null) return new Route(LEGACY, java.util.Collections.singletonList(node.endpoint));
         String key = node.id + "|" + node.endpoint + "|" + credential.remote + "|" + credential.cert.hashCode() + "|" + credential.ca.hashCode();
         Route known = ROUTES.get(key);
@@ -200,7 +200,11 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
             String prompt, BooleanSupplier stopped) throws IOException {
         JsonObject data = new JsonObject(); data.addProperty("protocol", 1); data.addProperty("id", id);
         data.addProperty("role", role);
-        data.addProperty("prompt", CognitivePrompt.withEngine(prompt, "Nodo " + node.name + " / " + health.model, false, null));
+        String completePrompt = CognitivePrompt.withEngine(prompt, "Nodo " + node.name + " / " + health.model, false, null);
+        // La cabecera del motor también cuenta contra el límite anunciado por el equipo.
+        if (completePrompt.length() > health.maxPromptChars || completePrompt.length() > ComputeRouter.MAX_PROMPT_CHARS)
+            throw new IOException("El texto completo supera el límite del nodo");
+        data.addProperty("prompt", completePrompt);
         data.addProperty("max_tokens", Math.min(health.maxOutputTokens, role.equals("NARRADOR") ? 2048 : 1024));
         JsonObject json = request(node, "/v1/generate", data, 50, stopped);
         try {

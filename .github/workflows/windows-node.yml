@@ -51,7 +51,7 @@ jobs:
         working-directory: scripts
         run: >
           pyinstaller --onefile --console --clean --name SalveNodo
-          --collect-submodules qrcode
+          --collect-submodules qrcode --collect-all zeroconf
           --hidden-import salve_compute_node --hidden-import salve_private_network
           --hidden-import salve_private_location --hidden-import salve_node_setup --hidden-import salve_guardian --hidden-import salve_home
           salve_nodo_app.py

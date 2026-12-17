@@ -74,4 +74,15 @@ public class ActionToolExpectationTest {
             ActionMeaning.remember(null, null);
         }
     }
+
+    @Test public void touchFallbackOnlyPreparesTheNamedTarget() {
+        assertEquals("donde pone Clásicos", ActionToolExpectation.directFallbackArguments(
+                "Toca donde pone Clásicos", "TOCAR").get("objetivo").getAsString());
+        assertEquals("Buscar", ActionToolExpectation.directFallbackArguments(
+                "Salve, pulsa en Buscar.", "TOCAR").get("objetivo").getAsString());
+        assertNull(ActionToolExpectation.directFallbackArguments("¿qué ves?", "TOCAR"));
+        java.util.Map<String, CognitiveTurn.Tool> offered = CognitiveToolCatalog.build(
+                "toca donde pone Clásicos", false, true, true, (n, a) -> new CognitiveTurn.Receipt("ok"));
+        assertEquals("TOCAR", ActionToolExpectation.requiredTool("toca donde pone Clásicos", offered));
+    }
 }

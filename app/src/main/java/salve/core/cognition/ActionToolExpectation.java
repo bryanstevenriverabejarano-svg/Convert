@@ -30,7 +30,9 @@ public final class ActionToolExpectation {
     private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(?:ponte|vistete|equipate|cambia)\\b.*\\b(?:traje|ropa|vestido|pijama|vestuario)\\b.*");
     private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile(".*\\b(?:crea|disena|fabrica|inventa)\\b.*\\b(?:traje|vestido|pijama|ropa|vestuario)\\b.*");
     private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile(".*\\b(?:muestra|muestrame|ensename|lista)\\b.*\\b(?:trajes|vestidos|ropa|vestuario)\\b.*");
-    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile(".*\\b(?:toca|pulsa|haz clic)\\b.*");
+    private static final java.util.regex.Pattern TOUCH_TARGET = java.util.regex.Pattern.compile(
+            "(?iu)^(?:salve[,\\s]+)?(?:por favor\\s+)?(?:toca|pulsa|haz clic|haz click|pincha|presiona)\\s+(?:en\\s+)?(.+?)[.!?]*$");
+    private static final java.util.regex.Pattern REGEX_10 = java.util.regex.Pattern.compile(".*\\b(?:toca|pulsa|haz clic|pincha|presiona)\\b.*");
     private static final java.util.regex.Pattern REGEX_11 = java.util.regex.Pattern.compile(".*\\b(?:escribe|teclea|rellena)\\b.*\\b(?:pantalla|teclado|campo)\\b.*");
     private static final java.util.regex.Pattern REGEX_12 = java.util.regex.Pattern.compile(".*\\b(?:publica|despliega)\\b.*\\b(?:web|pagina)\\b.*");
     private static final java.util.regex.Pattern REGEX_13 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
@@ -41,7 +43,7 @@ public final class ActionToolExpectation {
             + "busca|buscame|investiga|investigame|dibuja|dibujame|pinta|"
             + "guarda|crea|haz|prepara|escribe|mandame|envia|"
             + "comprueba|revisa|reproduce|sincroniza|sube|baja|vibra|"
-            + "dime|consulta|lleva|llevame|navega|viste|vistete)\\b.*");
+            + "dime|consulta|lleva|llevame|navega|viste|vistete|toca|pulsa|pincha|presiona)\\b.*");
     private static final Pattern NO_ACTION = Pattern.compile(
             "^(?:no|nunca|jamas|sin|imagina|supongamos|si |"
             + "que|como|por que|por cual|cuando|cual|"
@@ -115,6 +117,8 @@ public final class ActionToolExpectation {
         if (offered.containsKey("AVATAR_LIST")
                 && REGEX_9.matcher(s).matches())
             return "AVATAR_LIST";
+        if (offered.containsKey("TOCAR") && REGEX_10.matcher(s).matches())
+            return "TOCAR";
         if (offered.containsKey("TAP") && REGEX_10.matcher(s).matches())
             return "TAP";
         if (offered.containsKey("ESCRIBIR") && REGEX_11.matcher(s).matches())
@@ -146,6 +150,15 @@ public final class ActionToolExpectation {
                     salve.core.voice.MusicControlCommand.parse(input);
             if (action == null || !MediaActionIntent.offeredExact(input)) return null;
             args.addProperty("action", action.name());
+            return args;
+        }
+        if ("TOCAR".equals(expectedTool)) {
+            // Solo PREPARA el toque: el puntero lo señala y nada se toca sin la tarjeta de revisión.
+            java.util.regex.Matcher m = TOUCH_TARGET.matcher(input.trim());
+            if (!m.matches()) return null;
+            String target = m.group(1).trim();
+            if (target.isEmpty() || target.length() > 160) return null;
+            args.addProperty("objetivo", target);
             return args;
         }
         if (SelfCommandIntent.TOOL.equals(expectedTool)) {

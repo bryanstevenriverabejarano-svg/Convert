@@ -19,6 +19,12 @@ import salve.core.text.FastText;
  * refuerzan en vez de duplicarse, y las relevantes entran en su contexto en cada turno.
  *
  * Datos, no órdenes de terceros: sólo las escriben las correcciones de Bryan y su autocrítica.
+ *
+ * <p>Además aprende QUÉ lecciones le sirven (memoria de experiencia con utilidad, como RetroAgent
+ * —SimUtil-UCB— o ExpGraph, 2026): cuando una lección entra en su contexto y el siguiente mensaje
+ * de Bryan no es otra corrección, cuenta como «aguantó»; si la vuelve a corregir, como «falló».
+ * Las lecciones se ordenan por relevancia + utilidad + un poco de exploración, y la que falla una
+ * y otra vez se le presenta como estrategia que no funciona, para que cambie de enfoque.
  */
 public final class LessonBook {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
@@ -31,6 +37,14 @@ public final class LessonBook {
         /** «bryan» si la corrigió él; «yo» si se pilló ella antes de hablar. */
         public String source;
         public String situation, did, expected;
+        /** Veces que entró en su contexto, que no hubo corrección después y que sí la hubo. */
+        public int shown, held, failedAfter;
+
+        /** Utilidad estimada (media de una Beta(1,1)): 0,5 sin datos. */
+        public double utility() { return (held + 1.0) / (held + failedAfter + 2.0); }
+
+        /** Sigue fallando: se ha aplicado y Bryan ha vuelto a corregirla más veces de las que sirvió. */
+        public boolean notWorking() { return failedAfter >= 2 && failedAfter > held; }
     }
 
     static final class State { int schema = 1; List<Lesson> lessons = new ArrayList<>(); }
@@ -40,6 +54,8 @@ public final class LessonBook {
     private final SelfModelJournal.Store store;
     private final LongSupplier clock;
     private State state;
+    /** Lecciones que entraron en el último turno, pendientes de saber si sirvieron. */
+    private final List<Lesson> pendingOutcome = new ArrayList<>();
 
     public LessonBook(SelfModelJournal.Store store, LongSupplier clock) {
         this.store = store; this.clock = clock;
@@ -88,37 +104,73 @@ public final class LessonBook {
         return l;
     }
 
-    /** Las lecciones que más aplican a este mensaje (por palabras en común y refuerzo). */
+    /**
+     * Las lecciones que más aplican a este mensaje. Solo cuentan las que comparten alguna palabra
+     * con él (antes, una lección muy reforzada entraba aunque no tuviera nada que ver); entre ellas
+     * se ordenan por relevancia, refuerzo, utilidad comprobada y una pequeña exploración (UCB) para
+     * que una lección nueva también tenga ocasión de demostrar si sirve.
+     */
     public synchronized List<Lesson> relevant(String input, int max) {
         Set<String> said = words(input);
-        List<Lesson> scored = new ArrayList<>(state.lessons);
-        scored.sort((a, b) -> Double.compare(score(b, said), score(a, said)));
-        List<Lesson> out = new ArrayList<>();
-        for (Lesson l : scored) if (out.size() < max && score(l, said) > 0.9) out.add(l);
-        return out;
+        int totalShown = 0;
+        for (Lesson l : state.lessons) totalShown += l.shown;
+        final int n = totalShown;
+        List<Lesson> scored = new ArrayList<>();
+        for (Lesson l : state.lessons) if (overlap(l, said) > 0) scored.add(l);
+        scored.sort((a, b) -> Double.compare(score(b, said, n), score(a, said, n)));
+        return scored.size() <= max ? scored : new ArrayList<>(scored.subList(0, Math.max(0, max)));
+    }
+
+    /**
+     * Cierra el aprendizaje del turno anterior: ¿sirvieron las lecciones que se le dieron? Llamar al
+     * llegar el siguiente mensaje de Bryan, antes de {@link #learn}.
+     */
+    public synchronized void observeOutcome(boolean correctedAgain) {
+        if (pendingOutcome.isEmpty()) return;
+        for (Lesson l : pendingOutcome) {
+            if (!state.lessons.contains(l)) continue;
+            if (correctedAgain) l.failedAfter++; else l.held++;
+        }
+        pendingOutcome.clear();
+        save();
     }
 
     public synchronized int size() { return state.lessons.size(); }
 
     /** Bloque para su contexto; vacío si no hay ninguna que aplicar. */
     public String render(String input, int max) {
-        List<Lesson> list = relevant(input, max);
+        List<Lesson> list;
+        synchronized (this) {
+            list = relevant(input, max);
+            pendingOutcome.clear();
+            for (Lesson l : list) { l.shown++; pendingOutcome.add(l); }
+            if (!list.isEmpty()) save();
+        }
         if (list.isEmpty()) return "";
         StringBuilder b = new StringBuilder(" | LECCIONES_APRENDIDAS (de mis errores; aplícalas): ");
         for (Lesson l : list) {
             b.append("• ").append(l.expected);
             if (l.did != null && !l.did.isEmpty()) b.append(" (antes hice: «").append(l.did).append("»)");
             if (l.times > 1) b.append(" ×").append(l.times);
+            if (l.notWorking()) b.append(" [lo que hiciste hasta ahora con esta lección NO funcionó ")
+                    .append(l.failedAfter).append(" veces: cambia de estrategia, no repitas el mismo enfoque]");
             b.append(' ');
         }
         return b.toString().trim();
     }
 
-    private static double score(Lesson l, Set<String> said) {
+    private static int overlap(Lesson l, Set<String> said) {
         Set<String> lw = words((l.situation == null ? "" : l.situation) + " " + l.expected);
         int common = 0;
         for (String w : said) if (lw.contains(w)) common++;
-        return common + Math.min(3, l.times) * 0.5 + ("bryan".equals(l.source) ? 0.5 : 0);
+        return common;
+    }
+
+    /** Relevancia + refuerzo + origen + utilidad comprobada + exploración (UCB1 con peso pequeño). */
+    static double score(Lesson l, Set<String> said, int totalShown) {
+        double explore = 0.3 * Math.sqrt(Math.log(totalShown + 2.0) / (l.shown + 1.0));
+        return overlap(l, said) + Math.min(3, l.times) * 0.5 + ("bryan".equals(l.source) ? 0.5 : 0)
+                + 1.5 * l.utility() + explore;
     }
 
     static boolean similar(String a, String b) {

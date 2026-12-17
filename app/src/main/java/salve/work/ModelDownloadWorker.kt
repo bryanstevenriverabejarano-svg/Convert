@@ -19,55 +19,26 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import salve.core.ModelDownloadEvent
-import salve.core.ModelDownloadRepository
 
 // Keep the standard two-argument constructor: WorkManager instantiates workers via reflection.
 class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        var failure: String? = null
-        var ready: String? = null
-        var notice: String? = null
         try {
             ensureNotificationChannel()
             setForeground(createForegroundInfo("Preparando la descarga…"))
-            val optionalId = inputData.getString(KEY_OPTIONAL_ID)
-            if (optionalId != null) return prepareOptional(optionalId)
-            val jsonBytes = withContext(Dispatchers.IO) {
-                applicationContext.assets.open("config/models.json").use { it.readBytes() }
-            }
-            ModelDownloadRepository().downloadAndPrepareModels(applicationContext, jsonBytes, inputData.getBoolean(KEY_FALLBACK, false)).collect { event ->
-                when (event) {
-                    is ModelDownloadEvent.Status -> updateProgress(event.percent, event.message)
-                    is ModelDownloadEvent.Prepared -> {
-                        failure = null
-                        ready = salve.core.SalveLLM.getInstance(applicationContext).statusDescription + ". Chat en modo local." +
-                            if (event.supportsVision) " Visión declarada por el catálogo; pendiente de probar con una foto." else ""
-                    }
-                    is ModelDownloadEvent.Notice -> notice = event.message
-                    is ModelDownloadEvent.Skipped -> {
-                        failure = null
-                        ready = event.message
-                    }
-                    is ModelDownloadEvent.Error -> {
-                        failure = event.error.message ?: "No se pudo preparar el modelo"
-                        android.util.Log.e("ModelDownloadWorker", "Preparación fallida", event.error)
-                    }
-                }
-            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.e("ModelDownloadWorker", "Preparación fallida", error)
-            failure = error.message ?: "No se pudo iniciar la descarga"
+            return Result.failure(workDataOf(KEY_STATUS to "error", KEY_MESSAGE to (error.message ?: "No se pudo iniciar la descarga")))
         }
-        val errorMessage = failure ?: if (ready == null) "No se confirmó la activación del modelo" else null
-        return if (errorMessage != null) Result.failure(workDataOf(KEY_STATUS to "error", KEY_MESSAGE to errorMessage))
-            else {
-                // Recién preparado E2B en un móvil grande: se encola la mejora a E4B (otro trabajo, solo Wi-Fi).
-                salve.core.AutoModelUpgrade.maybeUpgrade(applicationContext)
-                Result.success(workDataOf(KEY_STATUS to "ready", KEY_MESSAGE to listOfNotNull(ready, notice).joinToString("\n")))
-            }
+        val optionalId = inputData.getString(KEY_OPTIONAL_ID)
+        if (optionalId != null) return prepareOptional(optionalId)
+        // Solo se descargan los dos Gemma sin censura (Bryan, 9/12/2026): el primer arranque, «descarga
+        // el modelo» y cualquier respaldo bajan Gemma 4 E2B sin censura; nunca un modelo normal.
+        val prepared = prepareOptional(salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD)
+        if (prepared is Result.Success) salve.core.AutoModelUpgrade.maybeUpgrade(applicationContext)
+        return prepared
     }
 
     /**

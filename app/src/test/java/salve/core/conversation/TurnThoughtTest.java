@@ -75,4 +75,25 @@ public class TurnThoughtTest {
         assertTrue(instruction.contains("Reescríbelo entero"));
         assertTrue(instruction.contains("Mi historia se forma"));
     }
+
+    @Test public void planningRequestsModelTheProblemBeforeThePlan() {
+        TurnThought t = TurnThought.observe("Ayúdame a organizar la semana para el gym y el trabajo", history());
+        assertTrue(t.planning);
+        assertTrue(t.active());
+        String brief = t.brief();
+        assertTrue(brief.contains("Modelar el problema"));
+        assertTrue(brief.contains("restricciones"));
+        assertTrue(brief.contains("Verificar"));
+        assertTrue(TurnThought.observe("¿Cómo puedo terminar el vídeo antes del viernes?", history()).planning);
+        assertFalse(TurnThought.observe("pon música", history()).planning);
+        assertFalse(TurnThought.observe("hola, ¿qué tal?", history()).planning);
+    }
+
+    @Test public void verifiesThatAPlanHasSteps() {
+        assertTrue(TurnThought.planLooksIncomplete("Tienes que organizarte bien y tener constancia."));
+        assertFalse(TurnThought.planLooksIncomplete("1. Lunes: pierna.\n2. Martes: empuje.\n3. Miércoles: descanso."));
+        assertFalse(TurnThought.planLooksIncomplete("Primero termina las 3 escenas; después exporta en CapCut y por último súbelo."));
+        assertFalse("pedir el dato que falta es válido", TurnThought.planLooksIncomplete("¿Qué días puedes ir al gym?"));
+        assertTrue(TurnThought.planRewriteInstruction().contains("primer paso"));
+    }
 }

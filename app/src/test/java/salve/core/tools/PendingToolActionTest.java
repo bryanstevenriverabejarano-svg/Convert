@@ -28,4 +28,17 @@ public class PendingToolActionTest {
         PendingToolAction action = PendingToolAction.writeText(text.toString(), 0L);
         assertEquals(2_000, action.getPayload().length());
     }
+
+    @Test
+    public void namedTargetsKeepWhatBryanSaid() {
+        PendingToolAction tap = PendingToolAction.tapTarget("  Clásicos ", 0L);
+        assertEquals(PendingToolAction.Type.TAP_TARGET, tap.getType());
+        assertEquals("Clásicos", tap.getTarget());
+        assertEquals("tocar «Clásicos»", tap.describe());
+        PendingToolAction write = PendingToolAction.writeInto("buscador", "Ken-Y", 0L);
+        assertEquals("Ken-Y", write.getPayload());
+        assertTrue(write.describe().contains("«buscador»"));
+        assertTrue(PendingToolAction.writeInto(null, "hola", 0L).describe().contains("el campo de texto"));
+        assertEquals("", PendingToolAction.writeText("hola", 0L).getTarget());
+    }
 }

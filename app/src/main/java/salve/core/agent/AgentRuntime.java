@@ -31,6 +31,7 @@ public final class AgentRuntime {
     private String bridge() { ToolBridgeConfig config = ToolBridgeConfig.load(app); return config == null ? "" : config.endpoint; }
     // These methods touch Room and must be called away from the UI thread.
     public List<AgentRun> recentPlans() { return store.recent(); }
+    public int exportHistory(java.io.Writer writer) throws java.io.IOException { return store.exportHistory(writer); }
     public boolean paused() { return store.paused(); }
     public AgentRun createPlan(String requestId, String goal) {
         AgentRun run = store.createWithId(requestId, goal, false, bridge(), System.currentTimeMillis());
@@ -164,14 +165,7 @@ public final class AgentRuntime {
                 return describe(run);
         }
     }
-    public AgentRun resolve(String reference) {
-        AgentRun result = null;
-        for (AgentRun run : store.recent()) {
-            if (reference.equals("ultimo")) return run;
-            if (run.id.startsWith(reference)) { if (result != null) return null; result = run; }
-        }
-        return result;
-    }
+    public AgentRun resolve(String reference) { return store.resolve(reference); }
     private String describe(AgentRun run) {
         StringBuilder text = new StringBuilder("Plan ").append(shortId(run.id)).append(" · ").append(run.status).append('\n');        text.append(AgentProgressSupervisor.inspect(run).summary()).append('\n');
         if (run.terminal()) {

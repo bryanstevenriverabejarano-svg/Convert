@@ -16,8 +16,17 @@ mkdir -p "$validation_dir/jars" "$validation_dir/classes"
 "${CMAKE:-cmake}" -S app/src/main/cpp -B "$validation_dir/native" \
   -DSALVE_EMBEDDINGS_ONLY=ON -DCMAKE_BUILD_TYPE=Release "$@"
 "${CMAKE:-cmake}" --build "$validation_dir/native" --target salve_sentencepiece --parallel 2
-curl --fail --location --silent --show-error https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar -o "$validation_dir/jars/gson.jar"
-curl --fail --location --silent --show-error https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.24.2/onnxruntime-1.24.2.jar -o "$validation_dir/jars/onnxruntime.jar"
+# Maven Central a veces responde 429 (demasiadas peticiones): reintenta con espera y, si sigue
+# sin responder, usa el espejo oficial de Google de Maven Central.
+fetch_maven_jar() {
+  local path="$1" out="$2"
+  curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 10 \
+       "https://repo.maven.apache.org/maven2/$path" -o "$out" \
+    || curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 10 \
+       "https://maven-central.storage-download.googleapis.com/maven2/$path" -o "$out"
+}
+fetch_maven_jar com/google/code/gson/gson/2.13.2/gson-2.13.2.jar "$validation_dir/jars/gson.jar"
+fetch_maven_jar com/microsoft/onnxruntime/onnxruntime/1.24.2/onnxruntime-1.24.2.jar "$validation_dir/jars/onnxruntime.jar"
 classpath="$validation_dir/jars/gson.jar:$validation_dir/jars/onnxruntime.jar"
 java -m jdk.compiler/com.sun.tools.javac.Main --release 11 -cp "$classpath" -d "$validation_dir/classes" \
   app/src/main/java/salve/core/embeddings/E5Tokenizer.java \

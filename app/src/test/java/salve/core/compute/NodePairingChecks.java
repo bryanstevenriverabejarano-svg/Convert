@@ -28,6 +28,10 @@ public final class NodePairingChecks {
         txt.put("v", b("1")); txt.put("u", b("https://pc.tail1.ts.net")); txt.put("n", b("Torre"));
         NodePairing advert = NodePairing.fromAdvert("servicio", txt);
         check("Torre".equals(advert.name) && advert.token.isEmpty() && advert.fromNetwork, "anuncio sin token");
+        check(advert.matches(new ComputeNode("pc", "Otro", "https://pc.tail1.ts.net/", TOKEN)), "misma URL");
+        check(!advert.matches(new ComputeNode("pc", "Torre", "https://otro", TOKEN)), "nombre clonado");
+        txt.put("t", b(TOKEN));
+        check(NodePairing.fromAdvert("x", txt).token.isEmpty(), "ignora secretos en la red");
         txt.remove("n");
         check("servicio".equals(NodePairing.fromAdvert("servicio", txt).name), "nombre del servicio si falta n");
         txt.put("u", b("http://192.168.1.20:8766"));
