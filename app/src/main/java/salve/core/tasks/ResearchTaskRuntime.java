@@ -88,14 +88,7 @@ public final class ResearchTaskRuntime {
                         + (receipt.providers.isEmpty() ? "sin inferencia; sólo lectura de fuentes" : String.join("; ", receipt.providers));
         }
     }
-    public ResearchTask resolve(String reference) {
-        ResearchTask found = null;
-        for (ResearchTask task : store.recent(50)) {
-            if (reference.equals("ultima")) return task;
-            if (task.id.startsWith(reference)) { if (found != null) return null; found = task; }
-        }
-        return found;
-    }
+    public ResearchTask resolve(String reference) { return store.resolve(reference); }
     /** False means a worker should retry later, preserving the same task id. */
     public boolean run(String id, BooleanSupplier stopped) {
         if (store.paused()) return true;

@@ -23,6 +23,39 @@ final class AgentMultiStepVerifier {
                     + "(https://[^\\s<>\\[\\]{}]+)\\s+y\\s+"
                     + "(https://[^\\s<>\\[\\]{}]+)\\s*$");
 
+    // Only a literal list supplied by the user. Never interpret links in retrieved text as tasks.
+    static List<String> comparison(AgentRun run) {
+        if (run.codeAllowed || run.goal == null) return Collections.emptyList();
+        String[] parts = run.goal.trim().split("\\s+");
+        if (parts.length < 4 || parts.length > 12 ||
+                !(parts[0].equalsIgnoreCase("compara") || parts[0].equalsIgnoreCase("contrasta")))
+            return Collections.emptyList();
+        List<String> urls = new ArrayList<>();
+        for (int i = 1; i < parts.length; i++) {
+            if (i % 2 == 0) {
+                if (!parts[i].equalsIgnoreCase("y") && !parts[i].equalsIgnoreCase("con"))
+                    return Collections.emptyList();
+                continue;
+            }
+            String url = parts[i];
+            if (url.length() > 500 || urls.contains(url) || AgentPolicy.denial(run, "web.read", url) != null)
+                return Collections.emptyList();
+            urls.add(url);
+        }
+        return parts.length % 2 == 0 ? urls : Collections.emptyList();
+    }
+
+    static AgentRun.Observation readReceipt(AgentRun run, String url) {
+        String key = AgentExperience.fingerprint("web.read", url);
+        for (AgentRun.Observation o : run.observations)
+            if ("web.read".equals(o.tool) && key.equals(o.fingerprint)) return o;
+        return null;
+    }
+
+    static boolean usable(AgentRun.Observation o, String url) {
+        return o != null && o.useful() && o.sources.contains(url) && !o.text.trim().isEmpty();
+    }
+
     private AgentMultiStepVerifier() { }
 
     /** Null: objective is outside this limited, independently testable contract. */

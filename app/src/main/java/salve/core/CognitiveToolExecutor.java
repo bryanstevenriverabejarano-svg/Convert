@@ -377,9 +377,23 @@ final class CognitiveToolExecutor {
                         coordinate(args, "y"), System.currentTimeMillis()));
                 return CognitiveTurn.Receipt.handoff();
             }
-            case "ESCRIBIR": {
-                m.prepararAccion(PendingToolAction.writeText(requiredText(args, "texto", 2000),
+            case "TOCAR": {
+                m.prepararAccion(PendingToolAction.tapTarget(requiredText(args, "objetivo", 160),
                         System.currentTimeMillis()));
+                return CognitiveTurn.Receipt.handoff();
+            }
+            case "ESCRIBIR": {
+                String text = requiredText(args, "texto", 2000);
+                if (args.has("campo")) {
+                    m.prepararAccion(PendingToolAction.writeInto(CognitiveReply.string(args, "campo"), text,
+                            System.currentTimeMillis()));
+                    return CognitiveTurn.Receipt.handoff();
+                }
+                // Sin campo con el cursor, se escribe en el único campo visible (señalado por el puntero).
+                SalveAccessibilityService screen = SalveAccessibilityService.getInstance();
+                boolean focused = screen != null && screen.campoEnfocado() != null;
+                m.prepararAccion(focused ? PendingToolAction.writeText(text, System.currentTimeMillis())
+                        : PendingToolAction.writeInto("", text, System.currentTimeMillis()));
                 return CognitiveTurn.Receipt.handoff();
             }
             case "DEPLOY_WEB": {

@@ -522,13 +522,15 @@ public class SalveLLM {
                 catch (IllegalStateException acceleratorFailure) {
                     if (!onGpu && !onNpu) throw acceleratorFailure;
                     // NPU failure retries via the existing GPU/CPU path; GPU failure retries via CPU.
+                    String why = acceleratorFailure.getMessage() == null ? "" : acceleratorFailure.getMessage();
+                    // Agotar el tiempo (Android en segundo plano, otra app usando la gráfica, memoria justa)
+                    // no es un fallo del driver: la gráfica sigue siendo la vía más rápida y no se apaga.
+                    if (why.contains("tiempo")) throw acceleratorFailure;
                     Log.w(TAG, "Falló " + (onNpu ? "Hexagon" : "OpenCL") + "; usando respaldo local", acceleratorFailure);
                     if (onNpu) npuGuard().disable();
                     else gpuGuard().disable();
                     GgufLlm.reset();
                     engineInitialized = false;
-                    String why = acceleratorFailure.getMessage() == null ? "" : acceleratorFailure.getMessage();
-                    if (why.contains("tiempo")) throw acceleratorFailure;
                     // Si ya se oyó parte por la gráfica, el reintento no la repite: llega entera al final.
                     return generateLocalResult(prompt, role, GgufLlm.lastStreamed() ? null : onChunk);
                 }
@@ -676,7 +678,8 @@ public class SalveLLM {
             // incluidas descargas a medias.
             // El Gemma 4 E4B normal también: ahora solo se descargan los dos Gemma sin censura.
             boolean retired = (name.startsWith("Dolphin3.0-") && !dolphinActive) || LocalModelPolicy.isRetiredQwen(name)
-                    || LocalModelPolicy.isRetiredNormalE4b(name);
+                    || LocalModelPolicy.isRetiredNormalE4b(name)
+                    || (LocalModelPolicy.isRetiredNormalE2b(name) && LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(active)));
             if (!retired || file.getAbsolutePath().equals(active)) continue;
             long size = file.length();
             if (file.delete()) freed += size;
@@ -820,6 +823,10 @@ public class SalveLLM {
             BasicLocalLlm.reset();
             LiteRTLlm.reset();
             GgufLlm.reset();
+            // Activar un modelo vuelve a probar la NPU y la gráfica: un apagado antiguo (p. ej. un
+            // tiempo agotado con la app en segundo plano) no deja a Salve en el procesador para siempre.
+            gpuGuard().retry();
+            npuGuard().retry();
             reloadModelInfo(path, supportsVision ? path : null);
             activationInProgress = true;
             installationCancelled = cancelled;

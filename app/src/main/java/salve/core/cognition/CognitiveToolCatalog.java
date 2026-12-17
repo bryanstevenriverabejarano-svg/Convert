@@ -17,7 +17,7 @@ import salve.core.autonomy.ToolRegistry;
 public final class CognitiveToolCatalog {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?s).*(sincroniz|p ?cloud|la nube|sube mis recuerdos|restaura mi memoria).*");
-    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?s).*(pantalla|teclado|pulsa|toca |escribe ).*");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?s).*(pantalla|teclado|pulsa|toca |escribe |clic|click|pincha|presiona|puntero|dale al |dale a ).*");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?s).*(publica|despliega).*(web|pagina|página).*");
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?s).*(avatar|vestuario|ropa|vestido|pijama|armario).*");
 
@@ -186,10 +186,21 @@ public final class CognitiveToolCatalog {
         // text injection. Those are separate high-risk, user-reviewed actions.
         if (!whatsappDraft && !deviceAction && accessibilityReady
                 && REGEX_2.matcher(request).matches()) {
-            add(tools, "TAP", "{x:entero,y:entero}: propone toque; requiere revisión",
+            // Bryan nombra lo que ve; Salve lo localiza en la pantalla y lo señala con su puntero.
+            add(tools, "TOCAR",
+                    "{objetivo:string}: toca el elemento visible que el usuario nombra (texto o icono, p. ej. 'Clásicos', 'Buscar', 'play'); el puntero lo señala y requiere revisión",
+                    dispatch, "objetivo");
+            add(tools, "TAP", "{x:entero,y:entero}: propone toque en coordenadas exactas; requiere revisión",
                     dispatch, "x", "y");
-            add(tools, "ESCRIBIR",
-                    "{texto:string}: propone escritura; requiere revisión", dispatch, "texto");
+            // campo es opcional: sin él, el campo con el cursor (o el único visible).
+            tools.put("ESCRIBIR", new CognitiveTurn.Tool(
+                    "{texto:string,campo?:string}: propone escritura (campo: el que nombra el usuario, p. ej. 'buscador'); requiere revisión",
+                    args -> {
+                        boolean withField = args.size() == 2 && args.has("campo");
+                        if (withField) CognitiveReply.fields(args, "texto", "campo");
+                        else CognitiveReply.fields(args, "texto");
+                        return dispatch.execute("ESCRIBIR", args.deepCopy());
+                    }));
         }
         if (REGEX_3.matcher(request).matches())
             add(tools, "DEPLOY_WEB",

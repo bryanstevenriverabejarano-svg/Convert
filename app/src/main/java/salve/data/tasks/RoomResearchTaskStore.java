@@ -28,7 +28,6 @@ public final class RoomResearchTaskStore implements ResearchTaskEngine.Store {
             throw new IllegalArgumentException("Indica un tema de hasta 2048 caracteres.");
         return db.runInTransaction(() -> {
             if (dao.pendingCount() >= 20) throw new IllegalArgumentException("Hay 20 tareas pendientes; termina o cancela alguna.");
-            dao.prune();
             ResearchTaskEntity entity = new ResearchTaskEntity();
             entity.id = UUID.randomUUID().toString(); entity.question = question.trim();
             entity.createdAt = now; entity.updatedAt = now;
@@ -39,6 +38,13 @@ public final class RoomResearchTaskStore implements ResearchTaskEngine.Store {
     @Override public ResearchTask get(String id) {
         ResearchTaskEntity entity = dao.get(id);
         return entity == null ? null : entity.snapshot();
+    }
+    public ResearchTask resolve(String reference) {
+        if (reference == null || !(reference.equals("ultima") || reference.matches("[a-f0-9-]{8,36}"))) return null;
+        List<ResearchTaskEntity> rows = reference.equals("ultima") ? dao.recent(1) : dao.matching(reference);
+        if (rows.size() != 1) return null;
+        ResearchTaskEntity row = rows.get(0);
+        return row.snapshot();
     }
     public List<ResearchTask> recent(int limit) {
         List<ResearchTask> tasks = new ArrayList<>();

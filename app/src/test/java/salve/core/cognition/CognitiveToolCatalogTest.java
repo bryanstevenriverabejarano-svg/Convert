@@ -153,4 +153,32 @@ public class CognitiveToolCatalogTest {
         assertFalse(CognitiveToolCatalog.build("hola Salve", false, true, false, NO_OP)
                 .containsKey(salve.core.reports.SelfReport.TOOL));
     }
+
+    @Test public void pointerToolsNeedIntentAndAccessibility() {
+        Map<String, CognitiveTurn.Tool> allowed = CognitiveToolCatalog.build(
+                "toca donde pone Clásicos", false, true, true, NO_OP);
+        assertTrue(allowed.containsKey("TOCAR"));
+        assertTrue(CognitiveToolCatalog.build("haz clic en buscar", false, true, true, NO_OP).containsKey("TOCAR"));
+        assertFalse(CognitiveToolCatalog.build("toca donde pone Clásicos",
+                false, true, false, NO_OP).containsKey("TOCAR"));
+        assertFalse(CognitiveToolCatalog.build("¿qué tal estás?", false, true, true, NO_OP).containsKey("TOCAR"));
+    }
+
+    @Test public void writeAcceptsAnOptionalFieldButNothingElse() {
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        CognitiveToolCatalog.Dispatch record = (name, args) -> { seen.add(args.toString()); return new CognitiveTurn.Receipt("ok"); };
+        Map<String, CognitiveTurn.Tool> allowed = CognitiveToolCatalog.build("escribe Ken-Y en el buscador",
+                false, true, true, record);
+        String[] replies = {
+                "{\"texto\":\"Ken-Y\"}",
+                "{\"texto\":\"Ken-Y\",\"campo\":\"buscador\"}",
+                "{\"texto\":\"Ken-Y\",\"oculto\":\"x\"}"};
+        for (String arguments : replies) {
+            String reply = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"ESCRIBIR\",\"arguments\":" + arguments + "}}";
+            CognitiveTurn.run((receipts, repair, left) -> salve.core.ModelResult.success(reply, 0), allowed, () -> false);
+        }
+        assertEquals(2, seen.size());
+        assertTrue(seen.get(1).contains("buscador"));
+        assertFalse(seen.toString().contains("oculto"));
+    }
 }

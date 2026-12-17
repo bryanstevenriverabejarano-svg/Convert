@@ -55,6 +55,9 @@ public final class WakeWordService extends Service {
     private SpeechRecognizer recognizer;
     private int failures;
     private boolean paused;
+    private boolean foreground;
+    /** Foco de audio pedido al despertar: Spotify u otra app se pausan mientras hablamos y vuelven después. */
+    private android.media.AudioFocusRequest wakeFocus;
 
     // ── Control desde la app ────────────────────────────────────────────
 
@@ -98,7 +101,10 @@ public final class WakeWordService extends Service {
     public static void resumeAfterConversation() {
         conversationActive = false;
         WakeWordService service = instance;
-        if (service != null) service.main.postDelayed(service::listen, 800);
+        if (service != null) {
+            service.main.post(service::releaseMusicFocus);
+            service.main.postDelayed(service::listen, 800);
+        }
     }
 
     // ── Servicio ────────────────────────────────────────────────────────
@@ -125,6 +131,7 @@ public final class WakeWordService extends Service {
     @Override public void onDestroy() {
         main.removeCallbacksAndMessages(null);
         release();
+        releaseMusicFocus();
         instance = null;
         super.onDestroy();
     }
@@ -182,8 +189,15 @@ public final class WakeWordService extends Service {
                             stopSelf();
                             return;
                         case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-                            release();
-                            stopSelf();
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                release();
+                                stopSelf();
+                                return;
+                            }
+                            // El permiso sigue concedido: Android cortó el micro un momento (otra app en
+                            // primer plano, multimedia…). Antes esto apagaba la escucha para siempre.
+                            failures = Math.min(failures + 1, 5);
+                            restart(Math.min(30_000L, 1000L << failures));
                             return;
                         default:
                             // Ocupado (otra app usa el micrófono) u otro fallo: espera creciente, hasta 30 s.
@@ -225,6 +239,7 @@ public final class WakeWordService extends Service {
     private void wake(String request) {
         release();
         conversationActive = true;
+        holdMusicFocus();
         Intent open = new Intent(this, salve.presentation.ui.MainActivity.class)
                 .setAction(AssistantLaunch.ACTION_WAKE)
                 .putExtra(AssistantLaunch.EXTRA_REQUEST, request == null ? "" : request)
@@ -238,6 +253,31 @@ public final class WakeWordService extends Service {
         // Si la conversación no llega a abrirse, vuelve a escuchar.
         main.postDelayed(() -> { if (conversationActive && !salve.presentation.ui.LiveVoiceSession.isAnyShowing()) resumeAfterConversation(); },
                 WAKE_GRACE_MS);
+    }
+
+    /** Al oír «Salve» con música sonando, la música se pausa (foco transitorio) para poder oírte. */
+    private void holdMusicFocus() {
+        if (wakeFocus != null) return;
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        if (audio == null) return;
+        android.media.AudioFocusRequest request = new android.media.AudioFocusRequest.Builder(
+                android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener(change -> { }).build();
+        try {
+            if (audio.requestAudioFocus(request) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) wakeFocus = request;
+        } catch (RuntimeException refused) { Log.w(TAG, "Sin foco de audio", refused); }
+        // Si la conversación nunca llega, la música no se queda en pausa para siempre.
+        main.postDelayed(() -> { if (!salve.presentation.ui.LiveVoiceSession.isAnyShowing()) releaseMusicFocus(); }, WAKE_GRACE_MS);
+    }
+
+    private void releaseMusicFocus() {
+        android.media.AudioFocusRequest held = wakeFocus;
+        wakeFocus = null;
+        android.media.AudioManager audio = getSystemService(android.media.AudioManager.class);
+        if (held != null && audio != null) try { audio.abandonAudioFocusRequest(held); } catch (RuntimeException ignored) { }
     }
 
     private void showWakeNotification(Intent open) {
@@ -262,9 +302,16 @@ public final class WakeWordService extends Service {
                 .setContentTitle("Salve te escucha esperando su nombre")
                 .setContentText(text).setContentIntent(open).setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Desactivar", stop).build()).build();
+        if (foreground) {
+            // Ya es servicio en primer plano: solo se cambia el texto. Volver a llamar a startForeground
+            // desde segundo plano puede fallar en Android 14 y antes apagaba la escucha.
+            try { notifications.notify(NOTIFICATION, notification); } catch (RuntimeException ignored) { }
+            return;
+        }
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(NOTIFICATION, notification);
+            foreground = true;
         } catch (RuntimeException notAllowed) {
             Log.w(TAG, "Android no permitió el servicio de micrófono ahora", notAllowed);
             stopSelf();

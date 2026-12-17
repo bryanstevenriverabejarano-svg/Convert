@@ -147,7 +147,10 @@ public final class ActionMeaning {
                 MEDIA = "device.media_control",
                 PLAY_MUSIC = "device.play_music",
                 OPEN_APP = "device.open_app",
-                NAVIGATE = "device.navigate";
+                NAVIGATE = "device.navigate",
+                // Acciones que Salve hace directamente cuando las entiende (UnderstoodAction).
+                SCREEN_READ = "device.read_screen",
+                PLAY_LIKED = "device.play_liked";
         private Ids() { }
     }
 
@@ -237,6 +240,14 @@ public final class ActionMeaning {
                 "canción anterior", "vuelve a la que sonaba antes", "pon otra vez el tema de antes"));
         m.add(new Meaning(Ids.MEDIA, "qué canción suena",
                 "qué canción suena", "¿cómo se llama lo que tengo puesto en Spotify?", "dime el título de la canción que tengo puesta"));
+        // ── Leer lo que Bryan tiene en pantalla (sin la frase exacta: «lee lo que dice en mi pantalla»).
+        m.add(new Meaning(Ids.SCREEN_READ, "léeme la pantalla",
+                "léeme la pantalla", "dime qué pone en la pantalla del móvil", "lee lo que estoy viendo ahora",
+                "¿qué sale escrito en mi pantalla?", "lee en voz alta lo que tengo abierto"));
+        // ── Sus canciones guardadas de Spotify.
+        m.add(new Meaning(Ids.PLAY_LIKED, "pon mis me gusta",
+                "pon mis me gusta", "entra en mis canciones que me gustan", "ponme mis favoritas de Spotify",
+                "abre la lista de canciones guardadas"));
         // ── Música nueva, apps y rutas: el destino lo pone el modelo y el controlador comprueba que
         //    aparece en la frase de Bryan; aquí solo se entiende la clase de acción.
         m.add(new Meaning(Ids.PLAY_MUSIC, "pon música",
@@ -270,7 +281,8 @@ public final class ActionMeaning {
             "investiga sobre los agujeros negros", "cuéntame un cuento nuevo de dragones", "hola, ¿qué tal estás?",
             "buenas noches", "buenos días", "hasta mañana", "te quiero mucho", "¿qué tiempo hace mañana?",
             "dibuja un gato", "hazme una foto", "¿qué ves en esta foto?", "recuérdame una cosa mañana",
-            "¿qué sabes sobre mí?", "explícame cómo funciona un motor", "estoy cansado", "¿qué opinas de esto?"
+            "¿qué sabes sobre mí?", "explícame cómo funciona un motor", "estoy cansado", "¿qué opinas de esto?",
+            "sube el brillo de la pantalla", "haz una captura de pantalla", "léeme un cuento"
     };
 
     /** Vectores de los ejemplos, calculados una vez por proceso. */

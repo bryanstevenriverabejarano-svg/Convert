@@ -33,6 +33,7 @@ public final class AgentCommand {
     public static AgentCommand parse(String input) {
         if (input == null || input.length() > 2400) return null;
         String original = Normalizer.normalize(input.trim(), Normalizer.Form.NFC);
+        if (lessonTopic(original) != null) return command(Action.CREATE, original);
         Matcher objective = OBJECTIVE_PATTERN.matcher(original);
         if (objective.matches()) return command(Action.CREATE, objective.group(1).trim());
         String plain = FastText.stripMarks(Normalizer.normalize(original, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT);
@@ -55,6 +56,16 @@ public final class AgentCommand {
                 : task.group(1).equals("cancela") ? Action.CANCEL : Action.RESUME, task.group(2));
         Matcher stop = STOP_PATTERN.matcher(plain);
         return stop.matches() ? command(Action.UNSUBSCRIBE, stop.group(1)) : null;
+    }
+    private static final Pattern LESSON = Pattern.compile(
+            "(?iu)^(?:salve[, ]+)?(?:ens[eé][ñn]ame|clase)(?: (?:desde cero|avanzada))?(?: con internet)?\\s*:\\s*(\\S.*)$");
+    static String lessonTopic(String goal) {
+        Matcher match = LESSON.matcher(goal);
+        return match.matches() ? match.group(1).trim() : null;
+    }
+    static boolean publicLesson(String goal) {
+        return lessonTopic(goal) != null && goal.substring(0, goal.indexOf(':')).trim()
+                .toLowerCase(Locale.ROOT).endsWith(" con internet");
     }
     private static AgentCommand command(Action action, String arg) { return new AgentCommand(action, arg, "", false, 0); }
 }

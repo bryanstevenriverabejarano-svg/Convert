@@ -108,7 +108,11 @@ public final class PhoneActions {
                 .putExtra(SearchManager.QUERY, "Tus me gusta")
                 .setPackage(SPOTIFY);
         Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:collection:tracks")).setPackage(SPOTIFY);
-        boolean opened = start(context, liked) || start(context, open);
+        // Sin «Acceso a notificaciones» el intent de búsqueda solo deja la búsqueda «Tus me gusta» en
+        // pantalla: mejor abrir la lista de verdad, donde basta un toque al play.
+        boolean opened = MusicController.hasAccess(context)
+                ? start(context, liked) || start(context, open)
+                : start(context, open) || start(context, liked);
         if (opened) playWhenSpotifyIsReady(context, "Tus me gusta", playlistExtras("Tus me gusta"));
         return opened;
     }

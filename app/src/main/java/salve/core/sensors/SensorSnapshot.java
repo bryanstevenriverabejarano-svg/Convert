@@ -10,6 +10,8 @@ public final class SensorSnapshot {
         ACCELERATION("Aceleración total, incluida la gravedad", "m/s²"),
         PROXIMITY("Proximidad", "cm"),
         AMBIENT_TEMPERATURE("Temperatura ambiente", "°C"),
+        PRESSURE("Presión", "hPa"),
+        HUMIDITY("Humedad relativa", "%"),
         BATTERY("Batería", "%");
 
         final String label;
@@ -59,7 +61,8 @@ public final class SensorSnapshot {
 
     private static boolean validValue(Reading reading, double value) {
         if (reading == Reading.AMBIENT_TEMPERATURE) return value >= -273.15;
-        if (reading == Reading.BATTERY) return value >= 0.0 && value <= 100.0;
+        if (reading == Reading.PRESSURE) return value > 0;
+        if (reading == Reading.BATTERY || reading == Reading.HUMIDITY) return value >= 0.0 && value <= 100.0;
         return value >= 0.0;
     }
 

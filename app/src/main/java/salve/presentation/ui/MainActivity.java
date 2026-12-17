@@ -1604,12 +1604,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarAjustesIA() {
-        String downloadLabel = "Descargar o reanudar modelo local";
-        try {
-            ModelCatalog.Entry entry = loadModelCatalog().selectDownload(
-                    java.util.EnumSet.of(ModelCatalog.Capability.TEXT), null);
-            if (entry != null) downloadLabel = "Descargar o reanudar " + entry.name;
-        } catch (Exception error) { Log.w("Salve/ModelCatalog", "Catálogo no disponible", error); }
+        // Solo se descargan los dos Gemma sin censura: E2B (pequeño) y E4B (más listo).
+        String downloadLabel = "Descargar Gemma 4 sin censura (E2B o E4B)";
         new AlertDialog.Builder(this).setTitle("IA y cámara")
                 .setItems(new String[]{downloadLabel, "Usar modelo local",
                         "Probar modelo local", "Importar otro modelo", "Tomar foto y preguntar",
@@ -1860,27 +1856,40 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    /**
+     * Las dos únicas descargas de modelo (Bryan, 9/12/2026): Gemma 4 E2B y E4B sin censura. Los modelos
+     * normales ya no se ofrecen ni se descargan. E2B también se puede bajar con datos móviles.
+     */
     private void mostrarDescargaModeloPrincipal() {
-        final ModelCatalog.Entry entry;
+        final ModelCatalog.Entry e2b, e4b;
         try {
-            entry = loadModelCatalog().selectDownload(java.util.EnumSet.of(ModelCatalog.Capability.TEXT), null);
-            if (entry == null) throw new IllegalArgumentException("No hay un modelo de texto en el catálogo");
+            ModelCatalog catalog = ModelCatalog.read(getAssets().open("config/models_optional.json"));
+            e2b = catalog.findById(salve.core.LocalModelPolicy.UNCENSORED_E2B);
+            e4b = catalog.findById(salve.core.LocalModelPolicy.UNCENSORED);
+            if (e2b == null || e4b == null) throw new IllegalArgumentException("Faltan los modelos sin censura en el catálogo");
         } catch (Exception error) {
             new AlertDialog.Builder(this).setTitle("Catálogo de modelos")
                     .setMessage("No se pudo validar el catálogo de descarga.").setPositiveButton("Cerrar", null).show();
             return;
         }
-        new AlertDialog.Builder(this).setTitle(entry.name + " para Salve")
-                .setMessage(String.format(java.util.Locale.getDefault(), "Descarga de %.2f GB desde Hugging Face. ", entry.sizeBytes / 1_000_000_000.0)
-                        + "El modelo se guarda aparte de la aplicación. Podrás pausarlo y reanudarlo; "
-                        + "se activará después de verificar el archivo y probar una respuesta. "
-                        + "Es el único modelo que descarga Salve (los Dolphin de 6,9 GB se retiraron). Entiende texto y fotos; "
-                        + "Salve comprueba la RAM antes de descargar y al cargar. Los archivos existentes se verifican y reutilizan."
-                        + "\n\n" + SalveLLM.getInstance(this).getMemoryDescription())
-                .setPositiveButton("Descargar por Wi-Fi", (d, which) -> iniciarDescargaModelos())
-                .setNeutralButton("Usar datos móviles", (d, which) -> {
-                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, true).apply();
-                    modelDownloadViewModel.startDownload(true);
+        java.util.Locale es = java.util.Locale.getDefault();
+        String[] options = {
+                String.format(es, "%s · %.2f GB · Wi-Fi (pequeño y rápido)", e2b.id, e2b.sizeBytes / 1_000_000_000.0),
+                String.format(es, "%s · %.2f GB · datos móviles", e2b.id, e2b.sizeBytes / 1_000_000_000.0),
+                String.format(es, "%s · %.2f GB · Wi-Fi (más listo, más RAM)", e4b.id, e4b.sizeBytes / 1_000_000_000.0),
+        };
+        new AlertDialog.Builder(this).setTitle("Modelo de Salve: Gemma 4 sin censura")
+                .setItems(options, (d, which) -> {
+                    switch (which) {
+                        case 0: iniciarDescargaModelos(); break;
+                        case 1:
+                            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, true).apply();
+                            modelDownloadViewModel.startDownload(true);
+                            break;
+                        default:
+                            salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED);
+                            Toast.makeText(this, "Descargaré " + e4b.id + " con Wi-Fi y lo activaré si responde.", Toast.LENGTH_LONG).show();
+                    }
                 })
                 .setNegativeButton("Cerrar", null).show();
     }

@@ -916,8 +916,23 @@ public class MotorConversacional {
         }
         // Clear transport commands must work even when Gemma answers in prose
         // instead of selecting the offered media tool. Ambiguous goals still use the model.
-        String music = modelFirstSelf ? null : mesaVoz.controlMusica(entrada);
-        if (music != null) { hablar(music); return; }
+        // Lo que su modelo de significado entendió con seguridad (cualquier forma de decirlo) se hace
+        // igual con cualquier LLM: se pasa la frase canónica a los mismos reconocedores.
+        if (!modelFirstSelf && salve.core.cognition.LearnedPhrases.isForgetCommand(entrada)) {
+            int n = frasesAprendidas().forgetAll();
+            hablar(n == 0 ? "No tenía ninguna frase aprendida." : "Hecho: he olvidado las " + n + " frases que había aprendido de ti.");
+            return;
+        }
+        // Lo que entiende por significado (E5), por el contexto («dale» con Spotify delante) o porque ya
+        // se lo corregiste una vez: funciona igual con cualquier LLM, porque no depende de él.
+        final String understood = modelFirstSelf ? null : entenderSinModelo(entrada);
+        if (!modelFirstSelf) {
+            String music = mesaVoz.controlMusica(entrada);
+            if (music != null) { aprenderDe(entrada, entrada); hablar(music); return; }
+            if (mesaVoz.leerPantalla(entrada)) { aprenderDe(entrada, entrada); return; }
+            if (understood != null && hacerLoEntendido(understood)) { aprenderDe(entrada, understood); return; }
+            frasesAprendidas().unresolved(entrada, System.currentTimeMillis());
+        }
         String windowResponse = modelFirstSelf ? null : mesaInvestigacion.comandoMiniVentana(entrada);
         if (windowResponse != null) { hablar(windowResponse); return; }
         if (!modelFirstSelf && salve.core.mind.MindMapCommand.matches(entrada)) { hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.MIND_MAP, entrada)); return; }
@@ -2605,6 +2620,55 @@ public class MotorConversacional {
     }
 
 
+
+    private volatile salve.core.cognition.LearnedPhrases learnedPhrases;
+
+    salve.core.cognition.LearnedPhrases frasesAprendidas() {
+        salve.core.cognition.LearnedPhrases phrases = learnedPhrases;
+        if (phrases != null) return phrases;
+        synchronized (this) {
+            if (learnedPhrases == null) {
+                final android.content.SharedPreferences prefs =
+                        context.getSharedPreferences("salve_learned_phrases", android.content.Context.MODE_PRIVATE);
+                learnedPhrases = new salve.core.cognition.LearnedPhrases(new salve.core.cognition.LearnedPhrases.Store() {
+                    @Override public String load() { return prefs.getString("phrases", null); }
+                    @Override public void save(String data) { prefs.edit().putString("phrases", data).apply(); }
+                });
+            }
+            return learnedPhrases;
+        }
+    }
+
+    /** Significado (E5) → contexto → lo aprendido de sus correcciones. Null si nada es seguro. */
+    private String entenderSinModelo(String entrada) {
+        String phrase = salve.core.cognition.UnderstoodAction.directPhrase(salve.core.cognition.ActionMeaning.forTurn(entrada));
+        if (phrase != null) return phrase;
+        salve.services.SalveAccessibilityService eyes = salve.services.SalveAccessibilityService.getInstance();
+        phrase = salve.core.cognition.ContextualIntent.resolve(entrada, conversationSession.snapshot(),
+                eyes == null ? null : eyes.ultimaAppDelUsuario());
+        if (phrase != null) return phrase;
+        return frasesAprendidas().lookup(entrada);
+    }
+
+    /** La frase equivalente pasa por los mismos reconocedores de siempre (música, pantalla, Spotify). */
+    private boolean hacerLoEntendido(String phrase) {
+        String music = mesaVoz.controlMusica(phrase);
+        if (music != null) { hablar(music); return true; }
+        if (mesaVoz.leerPantalla(phrase)) return true;
+        salve.core.devicecontrol.AppActionCommand action = salve.core.devicecontrol.AppActionCommand.parse(phrase);
+        return action != null && (action.type == salve.core.devicecontrol.AppActionCommand.Type.MUSIC
+                || action.type == salve.core.devicecontrol.AppActionCommand.Type.LIKED
+                || action.type == salve.core.devicecontrol.AppActionCommand.Type.PLAYLIST)
+                && mesaAcciones.procesarControlExplicito(phrase);
+    }
+
+    private void aprenderDe(String entrada, String phrase) {
+        String before = frasesAprendidas().resolved(entrada, phrase, System.currentTimeMillis());
+        if (before != null) {
+            salve.core.trace.ExecutionTrace.note("FRASE APRENDIDA", "«" + before + "» ≈ «" + phrase + "»");
+            hablar("Apuntado: la próxima vez que digas «" + before + "» lo haré así a la primera.");
+        }
+    }
 
     public synchronized void hablar(String texto) {
         AvatarMotionProtocol.Result motion = AvatarMotionProtocol.parse(texto);

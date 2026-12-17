@@ -26,6 +26,18 @@ final class VoiceCommandsDesk {
             return "Ya estoy usando " + wanted + ". Me quedo con él hasta que me pidas otro.";
         return cambioASinCensura(wanted);
     }
+    /** «Léeme la pantalla»: Salve lee en voz alta lo que Bryan tiene delante (Accesibilidad). */
+    boolean leerPantalla(String input) {
+        if (!salve.core.voice.ScreenReadCommand.matches(input)) return false;
+        salve.services.SalveAccessibilityService eyes = salve.services.SalveAccessibilityService.getInstance();
+        if (eyes == null || !eyes.isControlEnabled()) {
+            m.hablar("Para ver tu pantalla necesito «Sistema Motor de Salve» activado en Ajustes > Accesibilidad. Actívalo y vuelve a pedírmelo.");
+            return true;
+        }
+        eyes.leerPantallaDelUsuario(text -> m.toolHandler.post(() -> m.hablar(text)));
+        return true;
+    }
+
     /**
      * «Dale play», «pausa la música», «siguiente», «¿qué suena?», «léeme mis listas»: la música de otra
      * app (Spotify). Ver qué suena exige «Acceso a notificaciones»; conduciendo nunca abre ajustes.

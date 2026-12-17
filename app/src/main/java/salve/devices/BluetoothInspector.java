@@ -26,6 +26,12 @@ public final class BluetoothInspector {
 
     private static final UUID BATTERY_SERVICE = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb");
     private static final UUID BATTERY_LEVEL = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb");
+    private static final UUID ENVIRONMENT = UUID.fromString("0000181a-0000-1000-8000-00805f9b34fb");
+    private static final UUID TEMPERATURE = UUID.fromString("00002a6e-0000-1000-8000-00805f9b34fb");
+    private static final UUID HUMIDITY = UUID.fromString("00002a6f-0000-1000-8000-00805f9b34fb");
+    private final java.util.ArrayDeque<BluetoothGattCharacteristic> queue = new java.util.ArrayDeque<>();
+    private final List<String> readings = new ArrayList<>();
+    private UUID waiting;
     private final Context context;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -77,17 +83,11 @@ public final class BluetoothInspector {
                         List<String> services = new ArrayList<>();
                         for (BluetoothGattService service : gatt.getServices()) services.add(service.getUuid().toString());
                         listener.onServices(services);
-                        BluetoothGattService battery = gatt.getService(BATTERY_SERVICE);
-                        BluetoothGattCharacteristic level = battery == null ? null : battery.getCharacteristic(BATTERY_LEVEL);
-                        if (level == null || (level.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0) {
-                            listener.onStatus("Servicios consultados. No ofrece lectura de batería estándar. No se han escrito datos.");
-                            return;
-                        }
-                        try {
-                            if (!gatt.readCharacteristic(level)) { fail("El dispositivo no aceptó la lectura de batería."); return; }
-                            listener.onStatus("Leyendo batería estándar…");
-                            deadline("La lectura de batería agotó el tiempo de espera.", 8_000);
-                        } catch (SecurityException error) { fail("El permiso Bluetooth fue revocado."); }
+                        if (!isCurrent(attempt, gatt) || waiting != null) return;
+                        enqueue(gatt.getService(BATTERY_SERVICE), BATTERY_LEVEL);
+                        enqueue(gatt.getService(ENVIRONMENT), TEMPERATURE);
+                        enqueue(gatt.getService(ENVIRONMENT), HUMIDITY);
+                        readNext(gatt);
                     });
                 }
 
@@ -109,15 +109,55 @@ public final class BluetoothInspector {
         }
     }
 
+    private void enqueue(BluetoothGattService service, UUID id) {
+        BluetoothGattCharacteristic c = service == null ? null : service.getCharacteristic(id);
+        if (c != null && (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0) queue.add(c);
+    }
+
+    private void readNext(BluetoothGatt gatt) {
+        try {
+            while (!queue.isEmpty()) {
+                if (!hasPermission() || gatt.getDevice().getBondState() != BluetoothDevice.BOND_BONDED) {
+                    fail("El dispositivo ya no está autorizado."); return;
+                }
+                BluetoothGattCharacteristic c = queue.removeFirst();
+                waiting = c.getUuid();
+                if (gatt.readCharacteristic(c)) {
+                    listener.onStatus("Consultando lecturas BLE…");
+                    deadline("Se agotó el tiempo de lectura BLE.", 8000);
+                    return;
+                }
+                waiting = null;
+                readings.add("Lectura rechazada");
+            }
+            String summary = readings.isEmpty() ? "Sin batería ni sensores ambientales estándar legibles."
+                    : String.join(" · ", readings);
+            disconnect();
+            listener.onStatus(summary);
+        } catch (RuntimeException revoked) { fail("No se pudo completar la consulta Bluetooth."); }
+    }
+
+    static String decode(UUID id, byte[] value) {
+        if (value == null) return null;
+        if (BATTERY_LEVEL.equals(id))
+            return value.length == 1 && (value[0] & 255) <= 100 ? "Batería: " + (value[0] & 255) + " %" : null;
+        if (value.length != 2) return null;
+        int raw = (value[0] & 255) | ((value[1] & 255) << 8);
+        if (TEMPERATURE.equals(id) && (short) raw >= -27315)
+            return String.format(java.util.Locale.ROOT, "Temperatura: %.2f °C", (short) raw / 100.0);
+        if (HUMIDITY.equals(id) && raw <= 10000)
+            return String.format(java.util.Locale.ROOT, "Humedad: %.2f %%", raw / 100.0);
+        return null;
+    }
+
     private void readResult(int attempt, BluetoothGatt gatt, UUID characteristic, byte[] value, int status) {
         main.post(() -> {
-            if (!isCurrent(attempt, gatt) || !BATTERY_LEVEL.equals(characteristic)) return;
+            if (!isCurrent(attempt, gatt) || !characteristic.equals(waiting)) return;
             cancelDeadline();
-            if (status != BluetoothGatt.GATT_SUCCESS || value == null || value.length != 1 || (value[0] & 0xff) > 100) {
-                listener.onStatus("El dispositivo no devolvió un nivel de batería válido.");
-                return;
-            }
-            listener.onStatus("Batería informada por el dispositivo: " + (value[0] & 0xff) + " %. Conexión de solo lectura activa.");
+            waiting = null;
+            String result = status == BluetoothGatt.GATT_SUCCESS ? decode(characteristic, value) : null;
+            readings.add(result == null ? "Lectura no disponible" : result);
+            readNext(gatt);
         });
     }
 
@@ -143,6 +183,7 @@ public final class BluetoothInspector {
 
     public void disconnect() {
         generation++;
+        waiting = null; queue.clear(); readings.clear();
         cancelDeadline();
         BluetoothGatt previous = current;
         current = null;
