@@ -203,6 +203,37 @@ public class RoomAgentStoreTest {
                 db.syncEventDao().getPending(20).isEmpty());
     }
 
+    @Test public void incompleteReadDraftSurvivesInJournalButNotInMemoryOrSync() {
+        String first = "https://example.org/ficha-sintetica";
+        String second = "https://example.net/ficha-que-falta";
+        AgentRun created = store.create("Lee " + first + " y " + second, false, "", now);
+        AgentEngine.Model model = prompt -> {
+            JsonObject data = JsonParser.parseString(prompt.substring(prompt.indexOf("DATOS=") + 6)).getAsJsonObject();
+            assertFalse("a rejected draft must not go to model review", data.has("respuesta"));
+            com.google.gson.JsonArray observed = data.getAsJsonArray("observaciones");
+            if (observed.isEmpty()) return response("{\"tool\":\"web.read\",\"input\":\"" + first + "\"}");
+            String id = observed.get(0).getAsJsonObject().get("id").getAsString();
+            return response("{\"answer\":\"Leí las dos fichas.\",\"evidence\":[\"" + id + "\"]}");
+        };
+        AgentEngine.Tools singleRead = new AgentEngine.Tools() {
+            @Override public String capabilities(AgentRun run) { return "web.read"; }
+            @Override public AgentRun.Observation execute(AgentRun run, AgentRun.Pending call,
+                                                           java.util.function.BooleanSupplier stopped) {
+                AgentRun.Observation result = new AgentRun.Observation(call.id, call.tool, "SUCCESS", "Ficha sintética");
+                result.sources.add(first);
+                return result;
+            }
+        };
+        AgentRun done = execute(created.id, model, singleRead);
+        assertEquals("PARTIAL", done.status);
+        assertEquals("PARTIAL", done.goalVerification);
+        assertEquals(1, done.observations.size());
+        db.close(); open();
+        assertEquals("Leí las dos fichas.", store.get(created.id).answer);
+        assertEquals(0, memories());
+        assertTrue(db.syncEventDao().getPending(20).isEmpty());
+    }
+
     @Test public void directPublicReadIsIndependentlyVerifiedAndSurvivesRestart() {
         String url = "https://example.org/manual";
         AgentRun created = store.create("Lee " + url, false, "", now);
@@ -427,9 +458,13 @@ public class RoomAgentStoreTest {
         AgentRun r = create(); AtomicInteger reviews = new AtomicInteger(); AgentEngine.Model normal = model();
         AgentEngine.Model corrective = p -> p.contains("\"respuesta\":") && reviews.getAndIncrement() == 0
                 ? response("{\"verdict\":\"revise\",\"issue\":\"indica la fecha\"}") : normal.generate(p);
-        assertEquals("QUEUED", execute(r.id, corrective, tools("SUCCESS")).status);
-        AgentRun done = execute(r.id, corrective, tools("SUCCESS")); assertEquals("SUCCEEDED", done.status);
-        assertEquals(1, done.observations.size()); assertEquals(1, done.revisions);
+        AgentRun done = execute(r.id, corrective, tools("SUCCESS"));
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals(1, done.attempts);
+        assertEquals(1, done.observations.size());
+        assertEquals(1, done.revisions);
+        assertEquals(2, reviews.get());
+        assertEquals(1, memories());
     }
     @Test public void agentReceivesControllerOwnedAutonomousChoiceAtEachStep() {
         AgentRun job = create(); AtomicInteger steps = new AtomicInteger();
