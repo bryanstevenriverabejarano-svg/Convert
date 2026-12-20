@@ -519,8 +519,7 @@ public final class CloudSyncManager {
                 MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
                 CloudMemoryImporter importer = new CloudMemoryImporter(db.recuerdoDao(), db.memorySyncStateDao());
                 List<String> files = new java.util.ArrayList<>(provider.listFilesChecked(ROOT + "/events"));
-                files.removeIf(path -> !path.endsWith(".json") || timestampFromEventPath(path) <= 0);
-                files.sort(java.util.Comparator.comparingLong(CloudSyncManager::timestampFromEventPath).thenComparing(path -> path));
+                CloudMemoryImporter.orderRestorePaths(files);
                 for (String remote : files) {
                     MemorySyncStateEntity receipt = db.memorySyncStateDao().get("remote:" + remote);
                     if (receipt != null) { if (receipt.deleted) invalid++; else verified++; continue; }
@@ -529,7 +528,7 @@ public final class CloudSyncManager {
                     byte[] bytes = provider.downloadBounded(remote, 256 * 1024);
                     if (bytes == null) { errors++; continue; }
                     String payload = new String(bytes, StandardCharsets.UTF_8);
-                    long createdAt = timestampFromEventPath(remote);
+                    long createdAt = CloudMemoryImporter.timestampFromEventPath(remote);
                     try {
                         VisualMemoryRecord photo = visualRecord(payload);
                         if (photo != null) {
@@ -679,18 +678,6 @@ public final class CloudSyncManager {
         } catch (Exception e) {
             Log.e(TAG, "restore error", e);
             return false;
-        }
-    }
-
-    static long timestampFromEventPath(String path) {
-        if (path == null) return 0L;
-        try {
-            String name = path.substring(path.lastIndexOf('/') + 1);
-            int dash = name.indexOf('-');
-            if (dash <= 0) return 0L;
-            return Long.parseLong(name.substring(0, dash));
-        } catch (Exception e) {
-            return 0L;
         }
     }
 

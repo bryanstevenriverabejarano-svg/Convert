@@ -53,3 +53,30 @@ El Client ID es público y está en el código; el Client secret y el token nunc
 9. Confirmar que índice/grafo y eventos vuelven y no se duplican al ejecutar restauración de nuevo.
 
 La prueba remota necesita el token OAuth del dispositivo; CI sólo valida contratos, compilación y lógica local.
+
+## Regresión de restauración por lotes (20 de diciembre de 2026)
+
+En una instalación vacía, el orden ascendente podía recuperar un perfil
+obsoleto en el primer lote y su marca de borrado en un lote posterior. Se
+descargan primero las revisiones más recientes según la fecha del archivo.
+La importación conserva las fechas originales y el desempate de borrado,
+no cambia el formato ni las credenciales, y no vuelve a encolar lo
+descargado. El orden de descarga no cambia qué recuerdo tiene la fecha
+más antigua una vez completada la restauración.
+
+La prueba con un diario sintético hace caber un solo evento en el primer
+lote, reanuda con un recuerdo vigente y una declaración antigua, y repite
+todos los eventos. Con el orden anterior, la primera página publicaba el
+perfil antiguo; con el nuevo, no vuelve y el recuerdo vigente se recupera
+una sola vez. Las 12 pruebas JVM del importador pasaron. La prueba adicional
+de Room reabre la base entre lotes y verifica la búsqueda y el índice;
+requiere la CI Android.
+
+**Límites:** esto prueba eventos válidos y disponibles con fechas distintas.
+Un evento nuevo sin descargar, ilegible o con el mismo sello temporal en
+otro lote sigue mereciendo una prueba aparte; no se garantiza que toda
+restauración incompleta tenga todas las marcas de borrado. Tampoco valida
+los vectores ni exportaciones antiguas, ni sustituye una prueba con pCloud
+y un teléfono de prueba. El backup actual puede restaurar recuerdos y
+resúmenes, pero el historial exportable de planes no equivale a rehidratar
+planes pendientes ni sus autorizaciones en otro móvil.
