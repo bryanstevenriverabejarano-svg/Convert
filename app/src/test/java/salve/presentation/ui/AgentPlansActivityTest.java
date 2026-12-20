@@ -114,6 +114,35 @@ public class AgentPlansActivityTest {
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5));
         assertTrue(work.isEmpty()); // No polling after leaving the screen.
     }
+    @Test public void importedFichaIsOnlyPreviewUntilOwnerCreatesFreshPlan() throws Exception {
+        ActivityController<Screen> controller = Robolectric.buildActivity(Screen.class).setup();
+        Screen screen = controller.get(); drain();
+        draft(screen, "Otro borrador");
+        AgentRun source = new AgentRun();
+        source.id = "original-device"; source.goal = "Resume la ficha de astronomía"; source.status = "RUNNING";
+        source.observations.add(new AgentRun.Observation("receipt", "memory.lookup", "SUCCESS", "Dato no transferido"));
+        salve.core.agent.AgentPlanTransfer transfer = salve.core.agent.AgentPlanTransfer.read(
+                new java.io.ByteArrayInputStream(salve.core.agent.AgentPlanTransfer.encode(source)));
+        screen.showTransferPreview(transfer);
+        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);
+        assertTrue(text(screen, "Otro borrador"));
+        assertTrue(rows.isEmpty());
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        drain();
+        assertTrue(text(screen, source.goal));
+        assertEquals(0, submissions);
+        assertTrue(rows.isEmpty());
+        button(screen, "Crear plan").performClick(); drain();
+        assertEquals(1, submissions);
+        AgentRun created = rows.values().iterator().next();
+        assertNotEquals(source.id, created.id);
+        assertFalse(created.codeAllowed);
+        assertTrue(created.observations.isEmpty());
+        assertNull(created.pending);
+        controller.pause().stop().destroy();
+    }
+
     @Test public void blankDraftDoesNotCreateOrScheduleAPlan() {
         ActivityController<Screen> controller = Robolectric.buildActivity(Screen.class).setup(); drain();
         draft(controller.get(), "   "); button(controller.get(), "Crear plan").performClick(); drain();
