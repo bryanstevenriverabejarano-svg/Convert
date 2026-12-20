@@ -275,6 +275,84 @@ public class AgentIndependentRepairTest {
         }
     }
 
+    @Test public void unavailableModelCompletesExactArithmeticWithOneLocalReceipt() {
+        String goal = "Calcula 18 - (5 * 4)";
+        Journal journal = new Journal(goal);
+        Fixtures tools = new Fixtures();
+        AgentRun result = new AgentEngine(journal, prompt -> unavailable(), tools, () -> 1000)
+                .run("test-run", () -> false);
+        assertEquals("SUCCEEDED", result.status);
+        assertEquals("VERIFIED", result.goalVerification);
+        assertEquals("-2", result.answer);
+        assertEquals(java.util.Collections.singletonList(goal), tools.calls);
+        assertEquals(1, result.observations.size());
+    }
+
+    @Test public void unavailableModelAfterRestartReusesTheExactPublicReadWithoutAnotherCall() {
+        Journal journal = new Journal("Lee " + A);
+        Fixtures tools = new Fixtures();
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        AgentEngine.Model model = prompt -> {
+            if (data(prompt).getAsJsonArray("observaciones").isEmpty()) return tool("web.read", A);
+            stop.set(true);
+            return unavailable();
+        };
+        AgentRun paused = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", stop::get);
+        assertEquals("QUEUED", paused.status);
+        assertEquals(1, paused.observations.size());
+        String originalReceipt = paused.observations.get(0).id;
+        AgentRun done = new AgentEngine(journal, prompt -> unavailable(), tools, () -> 1001)
+                .run("test-run", () -> false);
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals("PUBLIC_READ", done.verificationCriterion);
+        assertEquals(originalReceipt, done.verificationEvidence);
+        assertTrue(done.answer.contains("No generé un resumen"));
+        assertEquals(java.util.Collections.singletonList(A), tools.calls);
+    }
+
+    @Test public void unavailableModelCannotSubstituteFailedUnrelatedOrIncompleteReads() {
+        for (String goal : new String[]{"Lee " + A, "Lee " + A + " y " + B, "Haz un análisis de astronomía"}) {
+            Journal journal = new Journal(goal);
+            AgentRun queued = journal.get("test-run");
+            AgentRun.Observation unrelated = new AgentRun.Observation("receipt", "web.read", "SUCCESS", "Ficha");
+            unrelated.fingerprint = AgentExperience.fingerprint("web.read", B);
+            unrelated.sources.add(B);
+            queued.observations.add(unrelated);
+            AgentRun.Observation partial = new AgentRun.Observation("partial", "web.read", "PARTIAL", "Ficha parcial");
+            partial.fingerprint = AgentExperience.fingerprint("web.read", A);
+            partial.sources.add(A);
+            queued.observations.add(partial);
+            journal.save(queued, 1000);
+            Fixtures tools = new Fixtures();
+            AgentRun done = new AgentEngine(journal, prompt -> unavailable(), tools, () -> 1001)
+                    .run("test-run", () -> false);
+            assertEquals("BLOCKED", done.status);
+            assertNotEquals("VERIFIED", done.goalVerification);
+            assertTrue(tools.calls.isEmpty()); // No new public read during model fallback.
+        }
+    }
+
+    @Test public void unavailableReviewerDoesNotLoseAlreadyCheckedArithmetic() {
+        String goal = "Calcula 18 - (5 * 4)";
+        Journal journal = new Journal(goal);
+        Fixtures tools = new Fixtures();
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            if (input.has("respuesta")) return unavailable();
+            if (receipts.isEmpty()) return tool("math.compute", goal);
+            return answer("-2", receipts);
+        };
+        AgentRun done = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals("VERIFIED", done.goalVerification);
+        assertEquals(java.util.Collections.singletonList(goal), tools.calls);
+    }
+
+    private static ModelResult unavailable() {
+        return ModelResult.failure(ModelResult.Status.ERROR, "modelo de prueba no disponible", 0);
+    }
+
     private static ModelResult revise() {
         return ModelResult.success("{\"verdict\":\"revise\",\"issue\":\"Aclara el resultado.\"}", 0);
     }
