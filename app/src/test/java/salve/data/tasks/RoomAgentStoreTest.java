@@ -458,9 +458,13 @@ public class RoomAgentStoreTest {
         AgentRun r = create(); AtomicInteger reviews = new AtomicInteger(); AgentEngine.Model normal = model();
         AgentEngine.Model corrective = p -> p.contains("\"respuesta\":") && reviews.getAndIncrement() == 0
                 ? response("{\"verdict\":\"revise\",\"issue\":\"indica la fecha\"}") : normal.generate(p);
-        assertEquals("QUEUED", execute(r.id, corrective, tools("SUCCESS")).status);
-        AgentRun done = execute(r.id, corrective, tools("SUCCESS")); assertEquals("SUCCEEDED", done.status);
-        assertEquals(1, done.observations.size()); assertEquals(1, done.revisions);
+        AgentRun done = execute(r.id, corrective, tools("SUCCESS"));
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals(1, done.attempts);
+        assertEquals(1, done.observations.size());
+        assertEquals(1, done.revisions);
+        assertEquals(2, reviews.get());
+        assertEquals(1, memories());
     }
     @Test public void agentReceivesControllerOwnedAutonomousChoiceAtEachStep() {
         AgentRun job = create(); AtomicInteger steps = new AtomicInteger();

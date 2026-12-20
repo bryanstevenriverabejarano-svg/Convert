@@ -57,3 +57,35 @@ ellos. Es cobertura de inventario automatizado, no certificación línea por lí
 
 Estado de este documento: inventario automático y revisión focalizada de
 objetivos verificables. No se declara terminada la auditoría exhaustiva.
+
+## Continuidad después de una revisión (lote 2, 20 de diciembre)
+
+Referencia: combinación de main en `f89249a7` con las comprobaciones del
+PR #427 en `abed8658`.
+
+- **Causa:** `AgentEngine.review` guardaba la corrección pero liberaba el plan.
+  `AgentRuntime.run` devolvía que faltaba trabajo y `AgentWorker.doWork`
+  devolvía `retry` con una espera inicial de 30 segundos. Al reclamar el mismo
+  plan, `RoomAgentStore.claim` sumaba un intento, igual que ante una interrupción.
+- **Corrección:** una revisión incompleta guarda el motivo, descarta el borrador
+  del contexto activo y vuelve al mismo bucle sin reclamar el plan. Si Android
+  sí interrumpe el trabajo, se conserva la corrección y no se repite una
+  consulta cuyo recibo ya estaba guardado. Siguen el máximo de dos correcciones,
+  ocho herramientas y doce inferencias. Se puede reescribir con el cupo de
+  herramientas agotado, pero no ejecutar una novena. Se mantienen los permisos,
+  las comprobaciones de cancelación, el esquema de Room y el trabajo existente.
+- **Evidencia:** tres regresiones reprodujeron el comportamiento anterior
+  (revisión ordinaria, interrupción real y límite de correcciones). Con la
+  corrección, 69 pruebas JVM y 11 de Python pasaron. También se adaptó la prueba
+  de Room para exigir un único intento y un único recuerdo final; requiere la
+  CI de Android. No se midieron latencia, batería ni inferencia real.
+- **Siguiente prueba de producto:** cerrar la app después de guardar un recibo,
+  reabrir el plan y verificar que se conserva el objetivo, el progreso y el
+  origen de los datos. Después, probar la restauración de un perfil sintético
+  en otro dispositivo autorizado: los recuerdos vigentes deben volver y los
+  borrados no deben reaparecer ni en el índice ni en la respuesta. Separar la
+  prueba de restauración de la de respaldo local al perder el nodo de cómputo.
+
+El inventario actualizado detectó 627 archivos de fuente principal, 48
+subsistemas y 237 enlaces estáticos entre subsistemas según el analizador.
+Esto orienta los lotes siguientes; no equivale a una revisión línea por línea.

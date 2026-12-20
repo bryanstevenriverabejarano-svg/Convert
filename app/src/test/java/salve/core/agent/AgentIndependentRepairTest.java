@@ -54,7 +54,7 @@ public class AgentIndependentRepairTest {
                 return new AgentRun.Observation(call.id, call.tool, "SUCCESS", "RESULTADO_ARITMETICO=" + exact);
             }
             AgentRun.Observation observed = new AgentRun.Observation(call.id, call.tool, "SUCCESS", "Ficha sintética");
-            observed.sources.add(call.input);
+            if (call.tool.equals("web.read")) observed.sources.add(call.input);
             return observed;
         }
     }
@@ -173,5 +173,109 @@ public class AgentIndependentRepairTest {
         assertEquals("VERIFIED", done.goalVerification);
         assertEquals(1, done.revisions);
         assertEquals(java.util.Arrays.asList(A, B), tools.calls);
+    }
+
+    @Test public void reviewerCorrectionKeepsLeaseAndUsesExistingReceipt() {
+        Journal journal = new Journal("Resume la ficha local");
+        Fixtures tools = new Fixtures();
+        int[] reviews = {0};
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            if (input.has("respuesta")) {
+                if (reviews[0]++ == 0) return revise();
+                assertEquals("Resumen corregido", input.get("respuesta").getAsString());
+                return pass();
+            }
+            if (receipts.isEmpty()) return tool("memory.lookup", "ficha");
+            String correction = input.get("correccion").getAsString();
+            if (!correction.isEmpty()) assertEquals("Aclara el resultado.", correction);
+            return answer(correction.isEmpty() ? "Primer borrador" : "Resumen corregido", receipts);
+        };
+        AgentRun result = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+        assertEquals("SUCCEEDED", result.status);
+        assertEquals("Resumen corregido", result.answer);
+        assertEquals(1, result.revisions);
+        assertEquals(2, reviews[0]);
+        assertEquals(java.util.Collections.singletonList("ficha"), tools.calls);
+    }
+
+    @Test public void interruptionDuringReviewerCorrectionPreservesFeedbackAndReceipt() {
+        Journal journal = new Journal("Resume la ficha local");
+        Fixtures tools = new Fixtures();
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            if (input.has("respuesta")) return revise();
+            if (receipts.isEmpty()) return tool("memory.lookup", "ficha");
+            if (!input.get("correccion").getAsString().isEmpty()) stop.set(true);
+            return answer("Primer borrador", receipts);
+        };
+        AgentRun paused = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", stop::get);
+        assertTrue(stop.get()); // An actual interruption, not the reviewer giving up the worker.
+        assertEquals("QUEUED", paused.status);
+        assertEquals("Aclara el resultado.", paused.feedback);
+        assertEquals(1, paused.revisions);
+        assertEquals(1, paused.observations.size());
+        assertTrue(paused.answer.isEmpty());
+
+        AgentEngine.Model resume = prompt -> {
+            JsonObject input = data(prompt);
+            if (input.has("respuesta")) return pass();
+            assertEquals("Aclara el resultado.", input.get("correccion").getAsString());
+            return answer("Resumen corregido", input.getAsJsonArray("observaciones"));
+        };
+        AgentRun done = new AgentEngine(journal, resume, tools, () -> 1001).run("test-run", () -> false);
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals("Resumen corregido", done.answer);
+        assertEquals(1, done.revisions);
+        assertEquals(java.util.Collections.singletonList("ficha"), tools.calls);
+    }
+
+    @Test public void persistentReviewerRejectionStopsAfterTwoCorrections() {
+        Journal journal = new Journal("Resume la ficha local");
+        Fixtures tools = new Fixtures();
+        int[] reviews = {0};
+        AgentEngine.Model model = prompt -> {
+            JsonObject input = data(prompt);
+            if (input.has("respuesta")) { reviews[0]++; return revise(); }
+            JsonArray receipts = input.getAsJsonArray("observaciones");
+            return receipts.isEmpty() ? tool("memory.lookup", "ficha") : answer("Borrador", receipts);
+        };
+        AgentRun result = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+        assertEquals("PARTIAL", result.status);
+        assertEquals(2, result.revisions);
+        assertEquals(3, reviews[0]);
+        assertEquals(java.util.Collections.singletonList("ficha"), tools.calls);
+    }
+
+    @Test public void revisionAtToolLimitCanRewriteButCannotRunAnotherTool() {
+        for (boolean triesAnotherTool : new boolean[]{false, true}) {
+            Journal journal = new Journal("Resume la ficha local");
+            AgentRun queued = journal.get("test-run");
+            for (int i = 0; i < AgentEngine.MAX_STEPS; i++)
+                queued.observations.add(new AgentRun.Observation("receipt-" + i, "memory.lookup", "SUCCESS", "Ficha"));
+            journal.save(queued, 1000);
+            Fixtures tools = new Fixtures();
+            int[] reviews = {0};
+            AgentEngine.Model model = prompt -> {
+                JsonObject input = data(prompt);
+                if (input.has("respuesta")) return reviews[0]++ == 0 ? revise() : pass();
+                boolean correcting = !input.get("correccion").getAsString().isEmpty();
+                if (correcting && triesAnotherTool) return tool("memory.lookup", "otra ficha");
+                return answer(correcting ? "Resumen corregido" : "Primer borrador",
+                        input.getAsJsonArray("observaciones"));
+            };
+            AgentRun result = new AgentEngine(journal, model, tools, () -> 1000).run("test-run", () -> false);
+            assertEquals(triesAnotherTool ? "PARTIAL" : "SUCCEEDED", result.status);
+            assertEquals(1, result.revisions);
+            assertEquals(AgentEngine.MAX_STEPS, result.observations.size());
+            assertTrue(tools.calls.isEmpty());
+        }
+    }
+
+    private static ModelResult revise() {
+        return ModelResult.success("{\"verdict\":\"revise\",\"issue\":\"Aclara el resultado.\"}", 0);
     }
 }
