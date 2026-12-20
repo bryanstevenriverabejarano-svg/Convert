@@ -308,7 +308,10 @@ public class AgentPlansActivity extends Activity {
         if (run.pending != null) text(detail, "Pendiente: " + run.pending.tool, 16, MUTED);
         if (!run.outline.isEmpty()) text(detail, "Pasos propuestos\n• " + String.join("\n• ", run.outline), 16, INK);
         if (!run.answer.isEmpty()) {
-            text(detail, run.status.equals("SUCCEEDED") ? "Resultado revisado por el modelo" : "Respuesta disponible · revisión incompleta", 18, INK);
+            String resultLabel = !run.status.equals("SUCCEEDED") ? "Respuesta disponible · revisión incompleta"
+                    : "VERIFIED".equals(run.goalVerification) ? "Resultado con comprobación independiente"
+                    : "Resultado revisado por el modelo";
+            text(detail, resultLabel, 18, INK);
             text(detail, run.answer, 16, INK).setTextIsSelectable(true);
         }
         if (!run.error.isEmpty()) text(detail, run.error, 16, Color.rgb(255, 205, 145));
