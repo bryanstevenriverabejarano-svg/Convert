@@ -37,6 +37,25 @@ public final class CloudMemoryImporter {
         }
     }
 
+    /** Newer revisions (including deletions) must not wait behind old pages. */
+    static void orderRestorePaths(List<String> paths) {
+        paths.removeIf(path -> path == null || !path.endsWith(".json") || timestampFromEventPath(path) <= 0);
+        paths.sort(Comparator.comparingLong(CloudMemoryImporter::timestampFromEventPath)
+                .reversed().thenComparing(path -> path));
+    }
+
+    static long timestampFromEventPath(String path) {
+        if (path == null) return 0L;
+        try {
+            String name = path.substring(path.lastIndexOf('/') + 1);
+            int dash = name.indexOf('-');
+            if (dash <= 0) return 0L;
+            return Long.parseLong(name.substring(0, dash));
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
     public boolean ingest(String payload, long fallbackTime) { return ingest(payload, fallbackTime, true); }
 
     public boolean ingest(String payload, long fallbackTime, boolean fromCloud) {

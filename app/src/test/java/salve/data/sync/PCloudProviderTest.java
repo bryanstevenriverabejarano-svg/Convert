@@ -57,7 +57,7 @@ public class PCloudProviderTest {
     @Test
     public void parsesEventTimestampFromRemoteName() {
         assertEquals(1720000000123L,
-                CloudSyncManager.timestampFromEventPath("/Salve/events/1720000000123-42.json"));
-        assertTrue(CloudSyncManager.timestampFromEventPath("/Salve/events/bad.json") == 0L);
+                CloudMemoryImporter.timestampFromEventPath("/Salve/events/1720000000123-42.json"));
+        assertTrue(CloudMemoryImporter.timestampFromEventPath("/Salve/events/bad.json") == 0L);
     }
 }

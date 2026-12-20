@@ -157,6 +157,23 @@ public class IndexedMemoryIntegrationTest {
         assertFalse(indexed("Ana")); assertFalse(recall("quién soy").hasEvidence());
         assertTrue(db.memorySyncStateDao().get("profile:name").deleted);
     }
+    @Test public void freshDeviceKeepsValidHistoryAfterResumeWithoutReturningDeletedProfile() {
+        String tombstone = "{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":3000}";
+        String prior = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Me llamo Nombreficticio\",\"time_ms\":1000}";
+        String live = "{\"type\":\"user_message\",\"content\":\"Armamos un telescopio\",\"time_ms\":2000}";
+
+        ingest(tombstone);
+        db.close(); open(); // The second batch only arrives after the process restarts.
+        ingest(live); ingest(prior); ingest(live); ingest(tombstone);
+        assertTrue(db.memorySyncStateDao().get("profile:name").deleted);
+        assertEquals(1, db.recuerdoDao().contarTodos());
+        assertFalse(indexed("Nombreficticio"));
+        assertFalse(recall("quién soy").getContext().contains("Nombreficticio"));
+        assertTrue(indexed("telescopio"));
+        assertTrue(recall("tu primer recuerdo conmigo").getDirectAnswer().contains("telescopio"));
+        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+    }
+
     @Test public void rollbackRestoresCanonicalMemoryAndIndexTogether() {
         add("Telescopio único", 1000, "[\"remove_me\"]");
         assertThrows(IllegalStateException.class, () -> db.runInTransaction(() -> {

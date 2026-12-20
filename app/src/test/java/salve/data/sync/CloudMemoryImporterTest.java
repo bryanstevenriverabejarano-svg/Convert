@@ -124,6 +124,40 @@ public class CloudMemoryImporterTest {
         new Store().importer.ingest(event("memory", "Sin fecha", -1), 2000);
     }
 
+    @Test public void initialBatchRestoresADeletionBeforeAnOlderProfileCanAppear() {
+        Store restored = new Store(); // No local history, as on a replacement phone.
+        Map<String, String> archive = new LinkedHashMap<>();
+        String old = "/Salve/events/1000-1.json";
+        String live = "/Salve/events/2000-2.json";
+        String deleted = "/Salve/events/3000-3.json";
+        archive.put(old, event("user_message", "Me llamo NombreFicticio", 1000));
+        archive.put(live, event("user_message", "Construimos un telescopio", 2000));
+        archive.put(deleted, "{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":3000}");
+        List<String> paths = new ArrayList<>(archive.keySet());
+        paths.add("/Salve/events/no-es-un-evento.jpg");
+        CloudMemoryImporter.orderRestorePaths(paths);
+        assertEquals(3, paths.size());
+
+        // Only one file fits in the first batch. No obsolete profile may be published.
+        String first = paths.get(0);
+        assertTrue(restored.importer.ingest(archive.get(first), CloudMemoryImporter.timestampFromEventPath(first)));
+        assertNull(restored.profile("profile:name"));
+        assertTrue(restored.states.get("profile:name").deleted);
+
+        // A reconnect delivers the remaining batch, plus repeat deliveries of old events.
+        for (String path : paths.subList(1, paths.size()))
+            restored.importer.ingest(archive.get(path), CloudMemoryImporter.timestampFromEventPath(path));
+        for (String path : paths)
+            assertFalse(restored.importer.ingest(archive.get(path), CloudMemoryImporter.timestampFromEventPath(path)));
+        assertNull(restored.profile("profile:name"));
+        assertEquals(1, restored.rows.size());
+        assertEquals(2000L, restored.rows.get(0).timestamp);
+
+        ConversationMemoryGrounding memory = new ConversationMemoryGrounding(restored.memories, null, null);
+        assertTrue(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getDirectAnswer().contains("telescopio"));
+        assertFalse(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getContext().contains("NombreFicticio"));
+    }
+
     private static String event(String type, String text, long time) {
         JsonObject event = new JsonObject(); event.addProperty("type", type);
         event.addProperty("content", text); event.addProperty("time_ms", time);
