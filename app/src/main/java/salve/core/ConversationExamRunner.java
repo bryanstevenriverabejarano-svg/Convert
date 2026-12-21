@@ -80,7 +80,7 @@ final class ConversationExamRunner {
         if (stop != null && stop.getAsBoolean()) return null;
         long millis = System.currentTimeMillis() - started;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Double previous = prefs.contains("last_mark") ? (double) prefs.getFloat("last_mark", 0) : null;
+        Double previous = prefs.getInt("exam_version", 1) == 2 && prefs.contains("last_mark") ? (double) prefs.getFloat("last_mark", 0) : null;
         String report = ConversationExam.report(grades, previous, millis);
         double mark = ConversationExam.mark(grades);
         save(context, prefs, mark, report, grades, attempts);
@@ -271,9 +271,10 @@ final class ConversationExamRunner {
         int ok = 0; for (ConversationExam.Grade g : grades) if (g.ok()) ok++;
         entry.addProperty("perfect", ok);
         entry.addProperty("cases", grades.size());
+        entry.addProperty("exam_version", 2);
         history.add(entry);
         while (history.size() > 20) history.remove(0);
-        prefs.edit().putFloat("last_mark", (float) mark).putString("history", history.toString()).apply();
+        prefs.edit().putInt("exam_version", 2).putFloat("last_mark", (float) mark).putString("history", history.toString()).apply();
         try {
             File dir = new File(context.getFilesDir(), "exam");
             if (!dir.isDirectory() && !dir.mkdirs()) return;
@@ -284,6 +285,7 @@ final class ConversationExamRunner {
             JsonObject detail = new JsonObject();
             detail.addProperty("at", System.currentTimeMillis());
             detail.addProperty("mark", mark);
+            detail.addProperty("exam_version", 2);
             JsonArray cases = new JsonArray();
             for (int i = 0; i < grades.size(); i++) {
                 ConversationExam.Grade g = grades.get(i);

@@ -194,4 +194,42 @@ public class SelfModelJournalTest {
         String text = journal.describe();
         assertTrue(text.contains("no prueba de conciencia"));
     }
+
+    @Test public void replacesOnlyTheOldTemplateAndKeepsPersonalHistory() {
+        store.content = "{\"schema\":1,\"narrative\":\"" + SelfModel.LEGACY_DEFAULT + "\"}";
+        assertEquals(SelfModel.DEFAULT_NARRATIVE, MindTestSupport.journal(store, clock).narrative());
+        store.content = "{\"schema\":1,\"narrative\":\"He aprendido a ilustrar cuentos.\"}";
+        SelfModelJournal restored = MindTestSupport.journal(store, clock);
+        assertEquals("He aprendido a ilustrar cuentos.", restored.narrative());
+        assertTrue(restored.forConversation(400, null).contains("sin fuentes verificables"));
+    }
+
+    @Test public void personalContextExcludesUserBeliefsAndPendingProposals() {
+        journal.apply(new MindPatch("registro")
+                .belief("bryan", "Me apasionan los aviones", .8, list("recuerdos:21"))
+                .belief("salve", "He dibujado", .7, list("acciones:a4"))
+                .narrative("Me encanta el cine", "pendiente", list("recuerdos:22")));
+        String s = journal.forConversation(500, listOfActions());
+        assertTrue(s.contains("acciones:a4") && s.contains("Hipótesis") && s.contains("tracé"));
+        assertFalse(s.contains("aviones") || s.contains("cine"));
+        assertTrue(s.length() <= 500);
+    }
+
+    private List<Episode> listOfActions() {
+        return Collections.singletonList(new Episode("acciones:a4", "tracé un árbol", 12L));
+    }
+
+    @Test public void deletionInvalidatesActiveAndReversibleNarrativesAfterRestart() {
+        journal.apply(new MindPatch("historia").narrative("Dibujé un árbol.", "hecho", list("recuerdos:13")));
+        journal.acceptNarrative();
+        journal.apply(new MindPatch("historia").narrative("Ilustré varios cuentos.", "hecho", list("recuerdos:14")));
+        journal.acceptNarrative();
+        SelfModelJournal restored = MindTestSupport.journal(store, clock);
+        assertTrue(restored.referencedSources().contains("recuerdos:13"));
+        assertFalse(SelfModelJournal.snapshotReferencesAvailable(store.content, Collections.singleton(14)));
+        assertEquals(2, restored.forgetSources(new HashSet<>(list("recuerdos:13", "recuerdos:14"))));
+        assertEquals(SelfModel.DEFAULT_NARRATIVE, restored.narrative());
+        assertFalse(restored.restorePreviousNarrative().contains("árbol"));
+        assertFalse(store.content.contains("Ilustré") || store.content.contains("árbol"));
+    }
 }

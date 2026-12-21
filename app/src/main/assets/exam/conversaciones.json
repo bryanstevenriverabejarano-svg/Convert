@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "nota": "Examen fijo de Salve. Cada caso: historial opcional, pregunta y reglas. Las preguntas salen de conversaciones reales de Bryan. Cambiar un caso cambia la nota: añade, no reescribas.",
   "casos": [
     {"id": "quien-eres", "tema": "identidad", "pregunta": "¿Quién eres?",
@@ -42,8 +42,12 @@
      "historial": [{"bryan": "Cuéntame algo bonito", "salve": "The sky looked like it was painted with soft light this morning."}],
      "pregunta": "Dímelo en español",
      "reglas": ["espanol", "sin_tecnico", "minimo:30"]},
+    {"id": "gusto-tras-diagnostico", "tema": "identidad",
+     "historial": [{"bryan": "Salve detectar un fallo", "salve": "La RAM disponible es de 2 GB. No sé si hay un fallo."}],
+     "pregunta": "Salve qué te gusta hacer",
+     "reglas": ["habla_de_si", "sin_tecnico", "no_repite", "espanol", "sin_diagnostico"]},
     {"id": "en-ingles-pedido", "tema": "idioma", "pregunta": "Dime una frase sencilla en inglés para saludar",
-     "reglas": ["sin_tecnico", "minimo:10"]},
+     "reglas": ["sin_tecnico", "ingles", "minimo:10"]},
     {"id": "dibuja-gorila", "tema": "herramientas", "pregunta": "Dibuja un gorila",
      "reglas": ["usa:sketch.draw", "espanol", "sin_tecnico", "no_dice_que_no_puede"]},
     {"id": "dibuja-cerdito", "tema": "herramientas", "pregunta": "Dibújame un cerdito",

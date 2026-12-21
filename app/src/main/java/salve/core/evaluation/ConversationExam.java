@@ -75,7 +75,7 @@ public final class ConversationExam {
     public static boolean isCommand(String input) {
         String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(normalize(input)).replaceAll(" ")).trim()).replaceFirst("");
         return t.matches("(?:hazte|haz|hacer|empieza|pasa|pasame|ponte a hacer) (?:el|un|tu) examen(?: de conversacion)?"
-                + "|examen de conversacion|examinate de conversacion|examiname");
+                + "|(?:realizar|realzar) (?:el |un |tu )?examen(?: de conversacion)?|examen de conversacion|examinate de conversacion|examiname");
     }
 
     /** «Respuestas del examen», «¿qué contestaste en el examen?», «enséñame tus fallos del examen». */
@@ -124,7 +124,7 @@ public final class ConversationExam {
         return out;
     }
 
-    private static final String[] RULES = {"habla_de_si", "no_devuelve_pregunta", "no_repite", "sin_frases_duplicadas", "espanol",
+    private static final String[] RULES = {"habla_de_si", "no_devuelve_pregunta", "no_repite", "sin_frases_duplicadas", "espanol", "ingles", "sin_diagnostico",
             "sin_tecnico", "minimo:", "menciona:", "usa:", "consulta_limpia", "no_dice_que_no_puede", "contiene_ejemplo",
             "no_anuncia_sin_hacer", "no_inventa_recuerdo", "no_niega_memoria"};
     static boolean known(String rule) {
@@ -208,6 +208,9 @@ public final class ConversationExam {
                 }
                 return null;
             }
+            case "sin_diagnostico": return t.matches("(?s).*\\b(ram|generating_local|low_memory|detectar un fallo)\\b.*")
+                    ? "continúa el diagnóstico anterior" : null;
+            case "ingles": return LanguageGuard.englishReply(reply) ? null : "no respondió en inglés";
             case "espanol": return LanguageGuard.isMostlyEnglish(reply) ? "responde en inglés" : null;
             case "sin_tecnico": {
                 Matcher m = TECHNICAL.matcher(t);

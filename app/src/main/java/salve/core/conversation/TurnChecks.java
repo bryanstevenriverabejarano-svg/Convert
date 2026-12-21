@@ -53,11 +53,17 @@ public final class TurnChecks {
         if (draft == null || draft.trim().isEmpty() || input == null) return null;
         String in = normalize(input), d = normalize(draft);
         List<String> out = new ArrayList<>();
+        if (LanguageGuard.requestsEnglish(input) && !LanguageGuard.englishReply(draft))
+            out.add("responde directamente en inglés, sin anunciar el cambio en español");
+        if (salve.core.mind.Interlocutor.asksAboutSelf(input)
+                && !in.matches(".*\\b(ram|memoria disponible|telemetria|estado del sistema|fallo|diagnostico)\\b.*")
+                && d.matches("(?s).*\\b(system_state|generating_local|low_memory|ram disponible|como salve tu|tu como salve)\\b.*"))
+            out.add("relee USER_INPUT y habla de ti en primera persona con evidencia propia, sin arrastrar diagnósticos anteriores");
         if (creator && WHO_AM_I.matcher(in).find() && !d.contains("bryan"))
             out.add("te pregunta si sabes quién es: es Bryan, quien te creó; dilo con su nombre y algo concreto que sepas de él");
         boolean explainedHerCausally = CAUSAL_QUESTION.matcher(in).find()
                 && CAUSAL_ANSWER.matcher(d).find() && count(FIRST_PERSON, d) >= 1;
-        if (ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
+        if (!LanguageGuard.requestsEnglish(input) && ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
                 && in.length() < 90 && count(FIRST_PERSON, d) < 2 && !explainedHerCausally)
             out.add("te pregunta por ti: contesta hablando de ti en primera persona, con algo concreto tuyo (qué haces, qué te gusta, cómo estás y por qué)");
         if (claimsSaving(draft))

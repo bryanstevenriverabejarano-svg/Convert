@@ -40,6 +40,25 @@ public final class LanguageGuard {
         return en >= 4 && en > es * 2;
     }
 
+    /** Un cambio de idioma para este turno. No confundirlo con comentar otro idioma. */
+    public static boolean requestsEnglish(String input) {
+        String q = FastText.foldWords(input, REGEX_2);
+        if (q.matches(".*\\b(no|nunca|por que|en espanol|en castellano)\\b.*")) return false;
+        return q.matches("(salve )?(en ingles|in english)( por favor| please)?")
+                || q.matches(".*\\b(habla|hablame|hablarme|hablar|hablamos|respondeme|responde|responder|"
+                + "contesta|contestame|escribe|escribeme|dimelo|dime una frase|saludame|speak|reply|answer)"
+                + "( solo| ahora| conmigo| me| to me| sencilla| a partir de ahora)* (en ingles|in english)\\b.*");
+    }
+
+    /** El detector normal exige cuatro palabras funcionales. Admitir también saludos cortos. */
+    public static boolean englishReply(String text) {
+        if (isMostlyEnglish(text)) return true;
+        String q = FastText.foldWords(text, REGEX_2);
+        return q.matches("(hello|hi|hey|good (morning|evening|afternoon|night)|nice to meet you|"
+                + "how are you|how s it going|of course|sure|yes|thank you|you re welcome)( [a-z]+){0,5}")
+                && !q.matches(".*\\b(puedo|hablar|ingles|claro|espanol|hola|estoy|como|que|mi|para|en)\\b.*");
+    }
+
     /** «Dímelo en español», «repítelo en español», «tradúcelo», «lo que dijiste en inglés…». */
     public static boolean asksForSpanish(String input) {
         String t = FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();

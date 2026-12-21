@@ -27,4 +27,14 @@ public class TurnChecksTest {
         assertEquals("b", TurnChecks.join(null, "b"));
         assertNull(TurnChecks.join(null, null));
     }
+
+    @Test public void checksLanguageAndOffTopicState() {
+        String q = "salve pues hablarme en inglés";
+        assertNotNull(TurnChecks.problem(q, "Claro, puedo hablarte en inglés.", true));
+        assertNull(TurnChecks.problem(q, "Hello, how are you today?", true));
+        assertFalse(LanguageGuard.requestsEnglish("¿Por qué me hablas en inglés?"));
+        assertFalse(LanguageGuard.requestsEnglish("No me hables en inglés"));
+        assertNotNull(TurnChecks.problem("Salve qué te gusta hacer",
+                "Mi análisis de SYSTEM_STATE indica que tengo RAM disponible.", true));
+    }
 }

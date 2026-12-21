@@ -18,7 +18,7 @@ public final class ModelRuntimeInfo {
         return managed != null ? managed : path == null ? "ningún modelo local" : "Modelo importado: " + new File(path).getName();
     }
     public static String context(String path) {
-        return "DATOS ACTUALES DEL MOTOR (proporcionados por Salve): tu identidad es Salve; "
+        return "DATOS ACTUALES DEL MOTOR (aplicación Salve): "
                 + "el modelo que está generando esta respuesta es " + name(path)
                 + ". Se ejecuta localmente en el teléfono. Estos datos sustituyen cualquier nombre de modelo en el historial.\n"
                 + CAPABILITIES;

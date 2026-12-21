@@ -23,4 +23,10 @@ public class MemoryForgetRequestTest {
         assertTrue(MemoryForgetRequest.looksLikeForgetCommand("Olvida todo"));
         assertFalse(MemoryForgetRequest.looksLikeForgetCommand("Elimina una misión terminada"));
     }
+
+    @Test public void ownNameNeverDeletesTheSpeakersName() {
+        assertEquals("self_name", MemoryForgetRequest.parse("Olvida tu nombre").getCategory());
+        assertEquals("name", MemoryForgetRequest.parse("Olvida mi nombre").getCategory());
+        assertNull(MemoryForgetRequest.parse("Olvida tu nombre y mi nombre"));
+    }
 }

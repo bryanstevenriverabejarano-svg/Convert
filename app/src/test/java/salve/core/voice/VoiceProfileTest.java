@@ -8,6 +8,12 @@ public class VoiceProfileTest {
     private static VoiceSelectionPolicy.Choice voice(String name, String language, String country, boolean network, boolean installed) {
         return new VoiceSelectionPolicy.Choice(name, language, country, network, installed, 300, 200);
     }
+    @Test public void deliveryStyleDoesNotDictateIdentity() {
+        String rules = VoiceProfile.defaults().styleInstruction();
+        assertFalse(rules.contains("curios") || rules.contains("tímida"));
+        assertTrue(rules.contains("idioma pedido"));
+    }
+
     @Test public void defaultsAreOfflineAndUseRestrainedProsody() {
         VoiceProfile value = VoiceProfile.defaults();
         assertFalse(value.allowNetwork); assertEquals(.95f, value.rate, .001f); assertEquals(1.04f, value.pitch, .001f);

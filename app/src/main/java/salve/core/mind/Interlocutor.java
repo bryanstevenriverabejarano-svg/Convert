@@ -122,6 +122,44 @@ public final class Interlocutor {
                 + ". USER en HISTORY es esta persona; si pregunta quién es, responde sobre él, no sobre ti.";
     }
 
+    // La declaración se acepta únicamente como turno completo, nunca dentro de citas o historias.
+    public static final String SELF_NAME = "self_name";
+    private static final Pattern NAME_GIVEN = Pattern.compile(
+            "^(?:salve[, ]+)?(?:recuerda que |guarda que |a partir de ahora )?"
+            + "(?:te llamas|tu nombre es|te puse el nombre de|te di el nombre de) "
+            + "([\\p{L}][\\p{L}\\p{M}'-]{0,31})[.!]?$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    public static String givenName(String input) {
+        if (input == null || input.length() > 150) return null;
+        // Un «te llamas Ana» sin signo de interrogación puede ser una pregunta dictada.
+        if (normalize(input).matches("(salve )?te llamas .*")) return null;
+        Matcher match = NAME_GIVEN.matcher(input.trim());
+        if (!match.matches()) return null;
+        String name = match.group(1);
+        return normalize(name).matches("como|cual|que|asi|ese|otro|yo|tu|mi|el|ella|real|correcto|desconocido")
+                ? null : name;
+    }
+
+    public static boolean asksOwnName(String input) {
+        return normalize(input).matches("(?:salve )?(?:como te llamas(?: tu)?|cual es tu nombre|"
+                + "recuerdas tu nombre|que nombre te (?:puse|di)|sabes como te llamas)");
+    }
+
+    public static boolean asksAboutSelf(String input) {
+        String q = normalize(input);
+        return asksOwnName(input) || q.matches(".*\\b(quien eres|quien es salve|como eres|hablame de ti|"
+                + "sobre ti|de ti misma|tu (identidad|historia|esencia|corazon|anhelo|personalidad|proposito|mision)|"
+                + "tus (gustos|intereses|preferencias|experiencias|recuerdos)|que (te gusta|te interesa|prefieres|"
+                + "quieres|quisieras|te gustaria|has aprendido|has hecho|intereses tienes)|quieras hacer|"
+                + "como te (formas|defines|describes)|que te define|eres consciente|who are you|what do you like)\\b.*");
+    }
+
+    public static String nameAnswer(String declaration) {
+        String name = givenName(declaration);
+        return name == null ? "La aplicación se llama Salve. No tengo a mano un recuerdo confirmado de qué nombre me diste."
+                : "Me llamo " + name + ". Así lo tengo guardado.";
+    }
+
     static String normalize(String value) {
         return FastText.foldWords(value, REGEX_6);
     }

@@ -95,4 +95,37 @@ public class SelfKnowledgeTest {
         assertEquals(MindCommand.Action.IDENTITY_AUTONOMY_ON, MindCommand.parse("toma el control de quién eres"));
         assertEquals(MindCommand.Action.WHAT_I_DID, MindCommand.parse("¿Qué has hecho hoy?"));
     }
+
+    @Test public void manualDiscoverySurvivesItsOwnTurnButHonorsCancellation() {
+        assertFalse(SelfDiscoveryCycle.stopCondition(true, () -> false, () -> true).getAsBoolean());
+        assertTrue(SelfDiscoveryCycle.stopCondition(true, () -> true, () -> true).getAsBoolean());
+        assertTrue(SelfDiscoveryCycle.stopCondition(false, () -> false, () -> true).getAsBoolean());
+        assertFalse(SelfDiscoveryCycle.stopCondition(false, null, () -> false).getAsBoolean());
+    }
+
+    @Test public void recentEvidenceWinsEvenWhenRoomReturnsNewestFirst() {
+        SelfModelJournal journal = new SelfModelJournal(new MemoryStore(), () -> 9);
+        SelfActionLog log = new SelfActionLog(new MemoryStore(), () -> 8);
+        log.record(SelfActionLog.Kind.READ, "un texto", "lectura");
+        java.util.List<Episode> history = new java.util.ArrayList<>();
+        for (int i = 9; i > 0; i--) history.add(new Episode(Episode.memoryId(i), "texto", i));
+        AtomicReference<String> sent = new AtomicReference<>();
+        new SelfDiscoveryCycle(journal, log, p -> { sent.set(p); return "{}"; }, true)
+                .run(history, SelfDiscoveryCycle.stopCondition(true, null, () -> true));
+        assertTrue(sent.get().contains("recuerdos:9"));
+        assertFalse(sent.get().contains("recuerdos:1"));
+    }
+
+    @Test public void priorProposalAndBeliefsCannotBootstrapAutonomousIdentity() {
+        SelfModelJournal journal = new SelfModelJournal(new MemoryStore(), () -> 9);
+        SelfActionLog log = new SelfActionLog(new MemoryStore(), () -> 8);
+        log.record(SelfActionLog.Kind.READ, "un texto", "lectura");
+        journal.apply(new MindPatch("anterior").narrative("Propuesta antigua.", "espera",
+                java.util.Arrays.asList("acciones:a1","recuerdos:2","recuerdos:3")));
+        String duplicate = "{\"question\":\"¿Qué aprendí?\",\"questionSources\":[\"acciones:a1\"],"
+                + "\"narrative\":\"Leo a diario.\",\"narrativeSources\":[\"acciones:a1\",\"acciones:a1\",\"acciones:a1\"]}";
+        assertNull(new SelfDiscoveryCycle(journal, log, p -> duplicate, true).run(null, () -> false).adoptedNarrative);
+        assertEquals(SelfModel.DEFAULT_NARRATIVE, journal.narrative());
+        assertEquals("Propuesta antigua.", journal.pendingNarrative().text);
+    }
 }

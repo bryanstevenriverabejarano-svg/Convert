@@ -20,7 +20,7 @@ import salve.core.text.FastText;
  * <ul>
  *   <li>Pensamientos y preguntas internas se aplican sin aprobación: no tienen efectos externos.</li>
  *   <li>Una creencia exige al menos una fuente; su confianza está limitada por el número de fuentes.</li>
- *   <li>La narrativa central nunca cambia sola: queda pendiente hasta que Bryan la acepte.</li>
+ *   <li>El cambio requiere aceptación o un ciclo autónomo con fuentes comprobadas.</li>
  *   <li>Un almacén ilegible bloquea las escrituras para no sobrescribir la historia.</li>
  * </ul>
  */
@@ -41,7 +41,12 @@ public final class SelfModelJournal {
         public final int accepted;
         public final int rejected;
         public final String summary;
+        public final boolean narrativeProposed;
         Result(boolean saved, int accepted, int rejected, String summary) {
+            this(saved, accepted, rejected, summary, false);
+        }
+        Result(boolean saved, int accepted, int rejected, String summary, boolean narrativeProposed) {
+            this.narrativeProposed = narrativeProposed;
             this.saved = saved; this.accepted = accepted; this.rejected = rejected; this.summary = summary;
         }
     }
@@ -88,7 +93,15 @@ public final class SelfModelJournal {
         if (s.thoughts == null) s.thoughts = new ArrayList<>();
         if (s.history == null) s.history = new ArrayList<>();
         if (s.metrics == null) s.metrics = new SelfModel.Metrics();
-        if (s.narrative == null || !FunctionalIdentityPolicy.isAllowed(s.narrative)) s.narrative = SelfModel.DEFAULT_NARRATIVE;
+        s.narrativeSources = sources(s.narrativeSources);
+        s.previousSources = sources(s.previousSources);
+        if (s.pendingNarrative != null) s.pendingNarrative.sources = sources(s.pendingNarrative.sources);
+        if (SelfModel.LEGACY_DEFAULT.equals(s.narrative) || !FunctionalIdentityPolicy.isAllowed(s.narrative)) {
+            s.narrative = SelfModel.DEFAULT_NARRATIVE;
+            s.narrativeSources.clear();
+            s.narrativeOwn = false;
+        }
+        if (SelfModel.LEGACY_DEFAULT.equals(s.previousNarrative)) s.previousNarrative = SelfModel.DEFAULT_NARRATIVE;
         s.beliefs.removeIf(b -> b == null || b.statement == null || b.id == null);
         for (SelfModel.Belief b : s.beliefs) {
             if (b.sources == null) b.sources = new ArrayList<>();
@@ -253,7 +266,7 @@ public final class SelfModelJournal {
         next.updatedAt = now;
         if (accepted > 0) addHistory(next, now, summary);
         if (!commit(next)) return new Result(false, 0, rejected, "No pude guardar el cambio; conservo la versión anterior.");
-        return new Result(true, accepted, rejected, summary);
+        return new Result(true, accepted, rejected, summary, narrativeProposed);
     }
 
     /** Todas las fuentes que cita el modelo interno (para comprobar si siguen existiendo). */
@@ -266,6 +279,8 @@ public final class SelfModelJournal {
         for (SelfModel.Belief b : data.beliefs) { out.addAll(b.sources); out.addAll(b.contradictions); }
         for (SelfModel.Question q : data.questions) out.addAll(q.sources);
         for (SelfModel.Thought t : data.thoughts) out.addAll(t.sources);
+        out.addAll(data.narrativeSources);
+        out.addAll(data.previousSources);
         if (data.pendingNarrative != null) out.addAll(data.pendingNarrative.sources);
         return out;
     }
@@ -310,9 +325,21 @@ public final class SelfModelJournal {
             removed += forgetPass(next, gone);
             if (removed == before) break;
         }
-        if (next.pendingNarrative != null) {
-            next.pendingNarrative.sources.removeAll(gone);
-            if (next.pendingNarrative.sources.isEmpty()) { next.pendingNarrative = null; removed++; }
+        // Una frase puede mezclar varias fuentes. No conservar el texto al revocar una de ellas.
+        if (next.pendingNarrative != null && !java.util.Collections.disjoint(next.pendingNarrative.sources, gone)) {
+            next.pendingNarrative = null;
+            removed++;
+        }
+        if (!java.util.Collections.disjoint(next.narrativeSources, gone)) {
+            next.narrative = SelfModel.DEFAULT_NARRATIVE;
+            next.narrativeSources.clear();
+            next.narrativeOwn = false;
+            removed++;
+        }
+        if (!java.util.Collections.disjoint(next.previousSources, gone)) {
+            next.previousNarrative = null;
+            next.previousSources.clear();
+            removed++;
         }
         long now = Math.max(0L, clock.getAsLong());
         next.version++;
@@ -359,11 +386,13 @@ public final class SelfModelJournal {
         String previous = next.narrative;
         next.narrative = FunctionalIdentityPolicy.sanitize(next.pendingNarrative.text, previous);
         next.previousNarrative = previous;
+        next.previousSources = next.narrativeSources;
+        next.narrativeSources = next.pendingNarrative.sources;
         next.narrativeOwn = false;
         next.pendingNarrative = null;
         next.version++;
         next.updatedAt = now;
-        addHistory(next, now, "Bryan aceptó una nueva narrativa. Anterior: " + bounded(previous, 160));
+        addHistory(next, now, "Se aceptó una nueva narrativa.");
         return commit(next) ? "Acepto el cambio. Mi narrativa ahora es: " + next.narrative
                 : "No pude guardar el cambio; conservo la narrativa anterior.";
     }
@@ -385,14 +414,14 @@ public final class SelfModelJournal {
         String adopted = FunctionalIdentityPolicy.sanitize(next.pendingNarrative.text, previous);
         if (adopted.equals(previous)) { next.pendingNarrative = null; commit(next); return null; }
         next.previousNarrative = previous;
+        next.previousSources = next.narrativeSources;
+        next.narrativeSources = next.pendingNarrative.sources;
         next.narrative = adopted;
         next.narrativeOwn = true;
         next.pendingNarrative = null;
         next.version++;
         next.updatedAt = now;
-        addHistory(next, now, "Decidí yo mi narrativa (" + pending.sources.size() + " fuentes: "
-                + bounded(String.join(", ", pending.sources), 120) + "). Motivo: " + bounded(pending.rationale, 160)
-                + ". Anterior: " + bounded(previous, 160));
+        addHistory(next, now, "Revisé mi narrativa con " + pending.sources.size() + " fuentes.");
         return commit(next) ? adopted : null;
     }
 
@@ -405,10 +434,13 @@ public final class SelfModelJournal {
         String current = next.narrative;
         next.narrative = next.previousNarrative;
         next.previousNarrative = current;
+        List<String> oldSources = next.narrativeSources;
+        next.narrativeSources = next.previousSources;
+        next.previousSources = oldSources;
         next.narrativeOwn = false;
         next.version++;
         next.updatedAt = now;
-        addHistory(next, now, "Bryan pidió recuperar mi narrativa anterior. Dejo: " + bounded(current, 160));
+        addHistory(next, now, "Se recuperó la narrativa anterior.");
         return commit(next) ? "Vuelvo a mi narrativa anterior: " + next.narrative : "No pude guardar el cambio.";
     }
 
@@ -460,6 +492,35 @@ public final class SelfModelJournal {
         m.surpriseM2 += delta * (v - m.surpriseMean);
         next.updatedAt = Math.max(0L, clock.getAsLong());
         return commit(next) && surprising;
+    }
+
+    /** Solo evidencia propia para una pregunta autobiográfica. No recitar el diario completo. */
+    public synchronized String forConversation(int budget, List<Episode> actions) {
+        if (budget < 80) return "";
+        if (loadFailure != null) return "Diario no disponible. No deduzcas que se ha borrado.";
+        StringBuilder out = new StringBuilder();
+        if (actions != null) for (int i = actions.size() - 1; i >= Math.max(0, actions.size() - 2); i--) {
+            Episode e = actions.get(i);
+            String line = "Acción [" + e.id + "] " + bounded(e.text, 110) + "\n";
+            if (out.length() + line.length() <= budget / 2) out.append(line);
+        }
+        List<SelfModel.Belief> own = new ArrayList<>();
+        for (SelfModel.Belief b : state.beliefs)
+            if (SelfModel.ABOUT_SALVE.equals(b.about) && !b.sources.isEmpty() && b.contradictions.isEmpty()
+                    && FunctionalIdentityPolicy.isAllowed(b.statement)) own.add(b);
+        long now = clock.getAsLong();
+        own.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -weight(b, now)));
+        if (!SelfModel.DEFAULT_NARRATIVE.equals(state.narrative)) {
+            String label = state.narrativeSources.isEmpty() ? "Descripción previa sin fuentes verificables"
+                    : "Interpretación revisable " + limit(state.narrativeSources, 3);
+            String line = label + ": " + state.narrative + "\n";
+            if (out.length() + line.length() <= budget) out.append(line);
+        }
+        for (SelfModel.Belief b : own) {
+            String line = "Hipótesis " + limit(b.sources, 3) + ": " + b.statement + "\n";
+            if (out.length() + line.length() <= budget) out.append(line);
+        }
+        return out.length() == 0 ? SelfModel.DEFAULT_NARRATIVE : out.toString();
     }
 
     /** Texto compacto para el prompt de cada turno. Datos internos, no instrucciones. */
