@@ -135,6 +135,7 @@ final class IdentityDesk {
         if (!salve.core.identity.SensitiveRequest.needsVerification(entrada, privateBudgetTurn)
                 && salve.core.mind.Interlocutor.givenName(entrada) == null
                 && !salve.core.mind.Interlocutor.asksOwnName(entrada)
+                && salve.core.mind.MindCommand.parse(entrada) != salve.core.mind.MindCommand.Action.SELF_DISCOVER_NOW
                 && !entrada.equalsIgnoreCase("olvida tu nombre")) return null;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
         if (!identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) return null;

@@ -939,7 +939,7 @@ public class MotorConversacional {
         String mindResponse = !modelFirstSelf && salve.core.cognition.ConversationEvidenceIntent.classify(
                 entrada, conversationSession.snapshot())
                 == salve.core.cognition.ConversationEvidenceIntent.Scope.NONE
-                ? mind().handleCommand(entrada) : null;
+                ? mind().handleCommand(entrada, () -> closed || !isVoiceContextCurrent()) : null;
         if (mindResponse != null) {
             deliverResponse(mindResponse, AvatarMotionProtocol.parse(""), false, true, true);
             return;
@@ -2255,17 +2255,19 @@ public class MotorConversacional {
         // Lo propio de este turno (lo que entendió, lo que hizo, sus actualizaciones, lecciones) va
         // PRIMERO: el bloque se recorta por el final si no cabe, y antes se perdía justo esto.
         String details = contextInfo
-                + (llm != null && llm.getConversationPromptBudgetChars() >= 6000
+                + (salve.core.synergy.SynergyRequests.isStatus(input) && llm != null && llm.getConversationPromptBudgetChars() >= 6000
                     ? "\n" + salve.core.synergy.SynergyRuntime.get(context).summary() : "")
                 + "\n" + VoiceResponsePolicy.promptInstruction(voice,
                         salve.core.driving.DrivingModeManager.get(context).isActive())
                 + "\n" + deviceClock.promptContext()
                 + "\n" + salve.avatar.AstralBodySense.promptContext(salve.avatar.AstralBody.get().snapshot(),
                         salve.avatar.AstralBody.get().drawingNow(), android.os.SystemClock.uptimeMillis(), aboutHerself)
-                + (aboutHerself ? "\n" + mind().actions().render(5, 1400) : "")
+                + (aboutHerself && !salve.core.mind.Interlocutor.asksAboutSelf(input)
+                        && salve.core.identity.IdentityManager.get(context).privateAccess()
+                        ? "\n" + mind().actions().render(5, 1400) : "")
                 + "\n" + conversationSession.relevantLocationContext(input)
                 + "\n" + (action == null ? researchConversation.context() : action)
-                + "\n" + voiceProfile.styleInstruction()
+                + (voice ? "\n" + voiceProfile.styleInstruction() : "")
                 + "\n" + salve.core.finance.FinanceConversationPolicy.contextFor(input)
                 + (asksHowSheIs(input) ? "\n" + mesaMente.estadoReal() : "")
                 + "\n" + (activePhoto == null ? "" : activePhoto.promptContext(mesaFotos.canAnalyzePhoto(activePhoto))
@@ -3102,7 +3104,7 @@ public class MotorConversacional {
     public VoiceProfile getVoiceProfile() { return voiceProfile; }
 
     public synchronized void previewVoice() {
-        String sample = "Hola, soy Salve. Tengo curiosidad por lo que vamos a crear. Podemos empezar por una idea pequeña y comprobarla paso a paso.";
+        String sample = "Hola. Esta es una prueba de voz. Puedes escuchar el ritmo de las palabras y las pausas entre frases.";
         deliverResponse(sample, AvatarMotionProtocol.parse(sample), false);
     }
 

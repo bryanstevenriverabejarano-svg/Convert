@@ -251,7 +251,13 @@ public final class MindRuntime {
         if (!force && !cycle.shouldRun(last, now)) return "Sin autoexamen pendiente.";
         salve.core.mind.AttentionSchema.get().attend("quién soy, a partir de lo que he hecho",
                 salve.core.mind.AttentionSchema.Source.REFLECTION, now);
-        salve.core.mind.SelfDiscoveryCycle.Outcome outcome = cycle.run(recentEpisodes(6), combined(stopped));
+        // El propio turno manual está activo. Solo una tarea de fondo cede ante una conversación.
+        BooleanSupplier stop = salve.core.mind.SelfDiscoveryCycle.stopCondition(force, stopped,
+                () -> GoalAutonomyRuntime.get(app).hasActiveConversation());
+        List<Episode> personal = recentEpisodes(24);
+        personal.removeIf(e -> !e.text.startsWith("[declaracion_usuario] "));
+        salve.core.mind.SelfDiscoveryCycle.Outcome outcome = cycle.run(personal, stop);
+        if (stop.getAsBoolean() && outcome.adoptedNarrative == null) return outcome.summary;
         prefs.edit().putLong("last_discovery", now).apply();
         if (outcome.adoptedNarrative != null)
             prefs.edit().remove("self_news").remove("self_news_told")
@@ -259,6 +265,7 @@ public final class MindRuntime {
         return outcome.summary + (outcome.adoptedNarrative == null ? "" : " Elegí una nueva forma de describirme: " + outcome.adoptedNarrative);
     }
 
+    /** Inventario que se puede consultar sin deducir gustos ni rasgos. */
     static final String CAPABILITIES = "Capacidades reales: conversar con el modelo local; guardar datos que me cuentas "
             + "y buscarlos en mi memoria; consolidar recuerdos al dormir y pensar entre conversaciones; investigar por mi cuenta "
             + "mis preguntas abiertas cuando estoy sola (y seguir sus hilos), buscar lo que no sé y jugar a inventarme retos; investigar en "
@@ -591,6 +598,10 @@ public final class MindRuntime {
 
     /** Devuelve la respuesta a una orden sobre el estado interno, o null si la entrada no lo es. */
     public String handleCommand(String input) {
+        return handleCommand(input, () -> false);
+    }
+
+    String handleCommand(String input, BooleanSupplier stopped) {
         MindCommand.Action action = MindCommand.parse(input);
         if (action == null) return null;
         if (!salve.core.identity.IdentityManager.get(app).session().isCreatorSide())
@@ -617,7 +628,10 @@ public final class MindRuntime {
                 app.getSharedPreferences(SELF_PREFS, Context.MODE_PRIVATE).edit().putBoolean("identity_autonomy", false).apply();
                 return "Entendido: te propondré los cambios sobre quién soy y tú decidirás si los acepto.";
             case SELF_DISCOVER_NOW: {
-                String result = discoverSelfIfDue(() -> false, true);
+                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
+                if (!identity.privateAccess()) return "Para revisar mi historia necesito que te verifiques.";
+                String result = discoverSelfIfDue(() -> stopped.getAsBoolean() || !identity.privateAccess(), true);
+                if (!identity.privateAccess()) return "La revisión privada se interrumpió.";
                 return result + "\n\n" + journal.describe();
             }
             case WHAT_I_DID: return actions.render(8, 2400);
