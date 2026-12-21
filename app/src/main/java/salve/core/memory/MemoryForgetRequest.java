@@ -54,6 +54,9 @@ public final class MemoryForgetRequest {
             return null;
         }
 
+        if (normalized.matches("(olvida|borra|elimina) (tu nombre|como te llamas|el nombre que te (di|puse))"))
+            return new MemoryForgetRequest(salve.core.mind.Interlocutor.SELF_NAME, "el nombre que me diste");
+        if (normalized.contains("tu nombre")) return null;
         if (REGEX_3.matcher(normalized).matches()) {
             return new MemoryForgetRequest("name", "tu nombre");
         }

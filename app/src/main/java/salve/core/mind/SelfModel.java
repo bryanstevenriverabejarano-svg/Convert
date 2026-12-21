@@ -13,7 +13,9 @@ import java.util.List;
 public final class SelfModel {
     private SelfModel() {}
 
-    public static final String DEFAULT_NARRATIVE =
+    public static final String DEFAULT_NARRATIVE = "Aún no tengo una descripción propia respaldada por mis registros.";
+
+    static final String LEGACY_DEFAULT =
             "Soy Salve. Mi identidad se forma a partir de lo que vivo con Bryan, lo que recuerdo "
                     + "y lo que aprendo; la reviso cuando la evidencia lo pide.";
 
@@ -29,6 +31,8 @@ public final class SelfModel {
         long nextId = 1;
         boolean paused;
         String narrative = DEFAULT_NARRATIVE;
+        List<String> narrativeSources = new ArrayList<>();
+        List<String> previousSources = new ArrayList<>();
         PendingNarrative pendingNarrative;
         /** Narrativa anterior a la última que eligió ella sola (para «recupera tu narrativa anterior»). */
         String previousNarrative;

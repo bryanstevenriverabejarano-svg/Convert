@@ -30,7 +30,8 @@ public class CognitivePromptCacheSplitTest {
         assertNotNull(sb);
         // Mismas reglas aunque cambien la hora y el mensaje: eso es lo que el motor reutiliza.
         assertEquals(sa[0], sb[0]);
-        assertTrue(sa[0].contains("Eres Salve"));
+        assertTrue(sa[0].contains("Atiende USER_INPUT"));
+        assertFalse(sa[0].contains("Eres Salve"));
         // El resto sigue siendo un prompt cognitivo válido, con el estado y los datos completos.
         assertTrue(CognitivePrompt.isCognitive(sa[1]));
         assertFalse(sa[1].contains("Eres Salve"));
@@ -51,6 +52,15 @@ public class CognitivePromptCacheSplitTest {
         String repair = CognitivePrompt.build("", "hola", state, "", "", "", Collections.emptyList(),
                 Collections.emptyMap(), new JsonArray(), true, 0, 7000);
         assertTrue(CognitivePrompt.isFormatRepair(CognitivePrompt.splitStableRules(repair)[1]));
+    }
+
+    @Test public void personalQuestionAndLanguageSwitchUseSeparateTaskHints() {
+        String personal = prompt(1, "Salve qué te gusta hacer", "");
+        assertTrue(personal.contains("acciones e hipótesis propias"));
+        String english = prompt(2, "Salve pues hablarme en inglés", "");
+        assertTrue(english.contains("\"response_language\":\"English\""));
+        assertFalse(english.contains("acciones e hipótesis propias"));
+        assertFalse(english.contains("Tu curiosidad"));
     }
 
     @Test public void otherPromptsAreLeftAlone() {

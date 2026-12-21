@@ -254,23 +254,11 @@ public final class MindRuntime {
         salve.core.mind.SelfDiscoveryCycle.Outcome outcome = cycle.run(recentEpisodes(6), combined(stopped));
         prefs.edit().putLong("last_discovery", now).apply();
         if (outcome.adoptedNarrative != null)
-            prefs.edit().putString("self_news", outcome.adoptedNarrative).putLong("self_news_at", now).apply();
+            prefs.edit().remove("self_news").remove("self_news_told")
+                    .putLong("self_news_at", now).apply();
         return outcome.summary + (outcome.adoptedNarrative == null ? "" : " Elegí una nueva forma de describirme: " + outcome.adoptedNarrative);
     }
 
-    /** Novedad sobre sí misma para contarla una vez a Bryan. */
-    private String selfNewsForPrompt() {
-        android.content.SharedPreferences prefs = app.getSharedPreferences(SELF_PREFS, Context.MODE_PRIVATE);
-        String news = prefs.getString("self_news", null);
-        if (news == null) return "";
-        int told = prefs.getInt("self_news_told", 0);
-        if (told >= 2) { prefs.edit().remove("self_news").remove("self_news_told").apply(); return ""; }
-        prefs.edit().putInt("self_news_told", told + 1).apply();
-        return "\nNOVEDAD_SOBRE_MI: al examinar lo que he hecho, elegí describirme así: «" + news
-                + "». Puedo contárselo a Bryan con mis palabras si viene al caso; si no le gusta, puede decir «recupera tu narrativa anterior».";
-    }
-
-    /** Capacidades que existen de verdad en esta app; evita que el modelo describa las de un chatbot genérico. */
     static final String CAPABILITIES = "Capacidades reales: conversar con el modelo local; guardar datos que me cuentas "
             + "y buscarlos en mi memoria; consolidar recuerdos al dormir y pensar entre conversaciones; investigar por mi cuenta "
             + "mis preguntas abiertas cuando estoy sola (y seguir sus hilos), buscar lo que no sé y jugar a inventarme retos; investigar en "
@@ -314,23 +302,43 @@ public final class MindRuntime {
      * persistente (narrativa, creencias, preguntas y pensamientos).
      */
     public String selfModelForPrompt(int maxChars) {
+        return selfModelForPrompt("", maxChars);
+    }
+
+    /** Turno literal guardado en Room. El nombre del usuario tiene su propia etiqueta. */
+    String nameDeclaration() {
+        RecuerdoEntity row = ownNameRow();
+        return row == null ? null : row.frase;
+    }
+
+    private RecuerdoEntity ownNameRow() {
+        try {
+            if (!salve.core.identity.IdentityManager.get(app).privateAccess()) return null;
+            return memories.ultimoPorEtiqueta("profile:" + Interlocutor.SELF_NAME);
+        } catch (RuntimeException unavailable) { return null; }
+    }
+
+    public String selfModelForPrompt(String input, int maxChars) {
+        if (maxChars <= 0) return "";
         try {
             salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
             salve.core.identity.SessionIdentity session = identity.session();
-            String head = salve.core.identity.IdentityPrompt.render(session, peopleGraph(),
-                    identity.biometricAvailable(), System.currentTimeMillis()) + "\n"
-                    + "MI_MISION (encargo de " + creatorFirstName() + "; úsala si preguntan por mi propósito, con mis palabras): " + MISSION + "\n"
-                    + "MI_HISTORIA: " + biographySentence() + "\n"
-                    + (milestones.all().isEmpty() ? "" : milestones.forPrompt(3) + "\n");
-            // Su yo persistente es lo que la hace Salve: con su creador (verificado o en su
-            // teléfono) va entero. Solo ante otra persona o en duda se guarda lo íntimo.
-            String publicSelf = "YO_PERSISTENTE: " + journal.narrative() + " (mis reflexiones sobre " + creatorFirstName()
-                    + " son privadas con esta persona).";
-            String composed = composeSelfModel(head,
-                    budget -> session.isCreatorSide() ? journal.render(budget) : publicSelf, maxChars);
-            String attention = salve.core.mind.AttentionSchema.get().render(System.currentTimeMillis());
-            return composed + (attention.isEmpty() ? "" : "\n" + attention)
-                    + (session.isCreatorSide() ? curiosityNewsForPrompt() + selfNewsForPrompt() : "");
+            boolean privateAccess = identity.privateAccess();
+            RecuerdoEntity row = privateAccess ? ownNameRow() : null;
+            String name = row == null ? null : Interlocutor.givenName(row.frase);
+            String head = (name == null ? "Aplicación: Salve. Nombre personal sin confirmar en este turno."
+                    : "Mi nombre [" + Episode.memoryId(row.id) + ", declaración]: " + name)
+                    + "\n" + salve.core.identity.IdentityPrompt.render(session, peopleGraph(),
+                    identity.biometricAvailable(), System.currentTimeMillis()) + "\n";
+            StringBuilder out = new StringBuilder(head);
+            if (privateAccess && Interlocutor.asksAboutSelf(input)) {
+                out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
+                out.append("\nMI_HISTORIA: ").append(biographySentence()).append('\n');
+                if (!milestones.all().isEmpty()) out.append(milestones.forPrompt(2)).append('\n');
+            }
+            if (privateAccess && salve.core.text.FastText.foldWords(input).contains("curiosidad"))
+                out.append(curiosityNewsForPrompt());
+            return out.substring(0, Math.min(maxChars, out.length()));
         } catch (RuntimeException failure) { return ""; }
     }
 

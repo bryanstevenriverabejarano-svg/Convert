@@ -98,6 +98,22 @@ final class IdentityDesk {
             m.limpiarContextoConversacional();
             return "De acuerdo, no eres " + first + ". Encantada; ¿cómo te llamas?";
         }
+        String given = salve.core.mind.Interlocutor.givenName(entrada);
+        if (given != null) {
+            if (!identity.privateAccess()) return "Solo puedo cambiar mi nombre con acceso autorizado al perfil.";
+            try {
+                m.memoria.guardarDatoPerfil(entrada, salve.core.mind.Interlocutor.SELF_NAME);
+                if (m.memoria.confirmarPersistenciaPendiente()
+                        && given.equals(salve.core.mind.Interlocutor.givenName(m.mind().nameDeclaration())))
+                    return "He guardado que me llamo " + given + " en este dispositivo.";
+            } catch (RuntimeException unavailable) {
+                // Sin recibo de Room no se afirma que el dato se haya guardado.
+            }
+            return "No pude confirmar que mi nombre quedara guardado.";
+        }
+        if (salve.core.mind.Interlocutor.asksOwnName(entrada))
+            return identity.privateAccess() ? salve.core.mind.Interlocutor.nameAnswer(m.mind().nameDeclaration())
+                    : "La aplicación se llama Salve. Para consultar mis recuerdos necesito verificar quién me habla.";
         if (!VERIFY_REQUEST.matcher(entrada).matches()) return null;
         if (!identity.biometricAvailable())
             return "Este teléfono no tiene huella, rostro ni PIN configurados, así que no puedo verificarte con él. "
@@ -116,7 +132,10 @@ final class IdentityDesk {
      * Sin biometría configurada en el teléfono se mantiene el comportamiento anterior.
      */
     String puntoCriticoPrivado(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn) {
-        if (!salve.core.identity.SensitiveRequest.needsVerification(entrada, privateBudgetTurn)) return null;
+        if (!salve.core.identity.SensitiveRequest.needsVerification(entrada, privateBudgetTurn)
+                && salve.core.mind.Interlocutor.givenName(entrada) == null
+                && !salve.core.mind.Interlocutor.asksOwnName(entrada)
+                && !entrada.equalsIgnoreCase("olvida tu nombre")) return null;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
         if (!identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) return null;
         String first = m.mind().peopleGraph().creator().name.split(" ")[0];

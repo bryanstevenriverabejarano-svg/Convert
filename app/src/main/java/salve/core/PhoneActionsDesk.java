@@ -621,6 +621,11 @@ final class PhoneActionsDesk {
             return;
         }
         MemoryForgetRequest request = pending.getRequest();
+        if (salve.core.mind.Interlocutor.SELF_NAME.equals(request.getCategory())
+                && !salve.core.identity.IdentityManager.get(m.context).privateAccess()) {
+            m.hablar("Necesito verificar tu identidad antes de borrar mi nombre. No he borrado nada.");
+            return;
+        }
         boolean deleted = m.memoria.eliminarDatoPerfil(request.getCategory());
         if (deleted) {
             // The short-term checkpoint must not reintroduce a profile fact just forgotten.

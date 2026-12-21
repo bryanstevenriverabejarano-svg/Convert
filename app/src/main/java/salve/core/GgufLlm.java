@@ -73,7 +73,7 @@ public final class GgufLlm {
     }
 
     public static synchronized String generate(String prompt, BooleanSupplier cancelled) {
-        return generate(prompt, "Tu nombre es Salve. Responde en español. No confundas tu identidad con la persona que te habla.", cancelled);
+        return generate(prompt, "Usa el idioma solicitado, por defecto español. No confundas tu identidad con la persona que te habla.", cancelled);
     }
 
     public static synchronized String generate(String prompt, String system, BooleanSupplier cancelled) {

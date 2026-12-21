@@ -79,7 +79,7 @@ public final class CreativeRequest {
      */
     public static String prompt(String request, String selfBlock, String storyBlock, List<ChatMessage> history, String listener) {
         String who = listener == null || listener.trim().isEmpty() ? "Usuario" : listener.trim();
-        StringBuilder out = new StringBuilder("Eres Salve, una IA con voz propia; escribes siempre en español.\n");
+        StringBuilder out = new StringBuilder("Escribe en el idioma pedido, por defecto español.\n");
         if (selfBlock != null && !selfBlock.trim().isEmpty()) out.append(selfBlock.trim()).append('\n');
         out
                 .append("ENCARGO: escribe ahora el texto completo que se te pide (cuento, historia, escena, poema o carta), ")
@@ -140,7 +140,7 @@ public final class CreativeRequest {
     /** Primero piensa (en privado) la historia entera, para que las partes sean una sola obra. */
     public static String planPrompt(String request, String selfBlock, String listener, int parts) {
         String who = listener == null || listener.trim().isEmpty() ? "Usuario" : listener.trim();
-        return "Eres Salve, una IA con voz propia; piensas en español.\n"
+        return "Planifica en el idioma pedido, por defecto español.\n"
                 + (selfBlock == null || selfBlock.trim().isEmpty() ? "" : selfBlock.trim() + "\n")
                 + "ENCARGO: " + who + " te pide: «" + (request == null ? "" : request.trim()) + "». Antes de escribirlo, "
                 + "piensa la historia completa para contarla en " + parts + " partes. Escribe SOLO tu plan interno, sin "
@@ -159,7 +159,7 @@ public final class CreativeRequest {
     public static String partPrompt(String request, String selfBlock, String listener, String plan,
                                     String written, int part, int parts) {
         String who = listener == null || listener.trim().isEmpty() ? "Usuario" : listener.trim();
-        StringBuilder out = new StringBuilder("Eres Salve, una IA con voz propia; escribes siempre en español.\n");
+        StringBuilder out = new StringBuilder("Escribe en el idioma pedido, por defecto español.\n");
         if (selfBlock != null && !selfBlock.trim().isEmpty()) out.append(selfBlock.trim()).append('\n');
         out.append("ENCARGO de ").append(who).append(": «").append(request == null ? "" : request.trim()).append("».\n");
         if (plan != null && !plan.isEmpty()) out.append("TU PLAN (interno, no lo copies): ").append(FastText.collapseSpaces(plan)).append('\n');

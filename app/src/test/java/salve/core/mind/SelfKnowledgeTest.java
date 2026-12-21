@@ -95,4 +95,17 @@ public class SelfKnowledgeTest {
         assertEquals(MindCommand.Action.IDENTITY_AUTONOMY_ON, MindCommand.parse("toma el control de quién eres"));
         assertEquals(MindCommand.Action.WHAT_I_DID, MindCommand.parse("¿Qué has hecho hoy?"));
     }
+
+    @Test public void priorProposalAndBeliefsCannotBootstrapAutonomousIdentity() {
+        SelfModelJournal journal = new SelfModelJournal(new MemoryStore(), () -> 9);
+        SelfActionLog log = new SelfActionLog(new MemoryStore(), () -> 8);
+        log.record(SelfActionLog.Kind.READ, "un texto", "lectura");
+        journal.apply(new MindPatch("anterior").narrative("Propuesta antigua.", "espera",
+                java.util.Arrays.asList("acciones:a1","recuerdos:2","recuerdos:3")));
+        String duplicate = "{\"question\":\"¿Qué aprendí?\",\"questionSources\":[\"acciones:a1\"],"
+                + "\"narrative\":\"Leo a diario.\",\"narrativeSources\":[\"acciones:a1\",\"acciones:a1\",\"acciones:a1\"]}";
+        assertNull(new SelfDiscoveryCycle(journal, log, p -> duplicate, true).run(null, () -> false).adoptedNarrative);
+        assertEquals(SelfModel.DEFAULT_NARRATIVE, journal.narrative());
+        assertEquals("Propuesta antigua.", journal.pendingNarrative().text);
+    }
 }

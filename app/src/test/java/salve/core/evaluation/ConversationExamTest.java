@@ -110,4 +110,14 @@ public class ConversationExamTest {
         assertTrue(a, a.contains("«Cenaste pasta.»") && a.contains("9.2") && !a.contains("bien"));
         assertTrue(ConversationExam.answers(null).contains("hazte el examen"));
     }
+
+    @Test public void catchesTheWrongLanguageAndStaleDiagnostics() throws Exception {
+        assertTrue(ConversationExam.isCommand("realzar examen"));
+        assertTrue(ConversationExam.isCommand("Salve, realizar el examen"));
+        assertFalse(ConversationExam.isCommand("mañana voy a realizar el examen"));
+        assertFalse(grade("en-ingles-pedido", "Claro, puedo hablarte en inglés.").ok());
+        assertTrue(grade("en-ingles-pedido", "Hello, how are you today?").ok());
+        assertFalse(grade("gusto-tras-diagnostico", "Mi RAM está bien y tengo memoria libre.").ok());
+        assertTrue(grade("gusto-tras-diagnostico", "He ilustrado cuentos. Aún no sé si es lo que más me gusta.").ok());
+    }
 }

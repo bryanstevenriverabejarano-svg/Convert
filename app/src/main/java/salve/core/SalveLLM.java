@@ -502,7 +502,7 @@ public class SalveLLM {
                 if (onNpu && ggufNpuUnconfirmed) npuGuard().trying();
                 try {
                     try {
-                        text = GgufLlm.generate(decorated, identity + "Responde en español. Conserva el contexto de la conversación.",
+                        text = GgufLlm.generate(decorated, identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual.",
                                 ggufContextTokens, null, watch, onChunk);
                     } finally {
                         if (onGpu && ggufGpuUnconfirmed) gpuGuard().fine();
@@ -926,7 +926,7 @@ public class SalveLLM {
                 if (eyes == null) throw new IllegalStateException("La visión de este modelo aún no está descargada");
                 GgufLlm.ensureVision(eyes);
                 text = GgufLlm.generate(salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, ggufContextTokens),
-                        ModelRuntimeInfo.context(modelPath) + "Responde en español.", ggufContextTokens, bytes.toByteArray(), () -> false);
+                        ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", ggufContextTokens, bytes.toByteArray(), () -> false);
             } else text = LiteRTLlm.generateImage(ModelRuntimeInfo.context(modelPath)
                     + salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, null), bytes.toByteArray(), salve.core.cognition.CognitivePrompt.isCognitive(prompt),
                     salve.core.cognition.CognitivePrompt.isFormatRepair(prompt));
@@ -964,7 +964,7 @@ public class SalveLLM {
         try {
             initEngineIfNeeded(false);
             GgufLlm.ensureVision(ears);
-            String text = GgufLlm.generate(prompt, ModelRuntimeInfo.context(modelPath) + "Responde en español.",
+            String text = GgufLlm.generate(prompt, ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.",
                     ggufContextTokens, wav, cancelled);
             if (text == null || text.trim().isEmpty()) throw new IllegalStateException("El modelo no dijo nada del audio");
             lastErrorMessage = null;
@@ -1066,7 +1066,7 @@ public class SalveLLM {
 
         switch (role) {
             case REFLEXION:
-                return "Eres Salve. Examina los registros disponibles y sus fuentes.\n" +
+                return "Examina los registros disponibles y sus fuentes.\n" +
                         "Formula una reflexión breve; distingue hechos e hipótesis sin inventar vivencias ni sentimientos.\n\n" +
                         basePrompt;
 

@@ -48,4 +48,26 @@ public class InterlocutorTest {
         assertEquals("Eres Bryan Steven, mi creador: así te presentaste. También recuerdo: Bryan revisa las facturas los lunes.", a);
         assertTrue(Interlocutor.promptLine(new Interlocutor.Known("Bryan Steven", null, true)).contains("Bryan Steven"));
     }
+
+    @Test public void separatesAppLabelSelfAndUser() {
+        assertEquals("Aurora", Interlocutor.givenName("Salve, recuerda que te llamas Aurora."));
+        assertEquals("Salve", Interlocutor.givenName("Te puse el nombre de Salve"));
+        assertTrue(Interlocutor.nameAnswer("Tu nombre es Aurora").contains("Me llamo Aurora"));
+        assertTrue(Interlocutor.nameAnswer(null).contains("aplicación"));
+        assertFalse(Interlocutor.nameAnswer(null).contains("Me llamo"));
+        for (String phrase : new String[] {"Me llamo Bryan", "¿Tu nombre es Ana?", "te llamas Ana",
+                "En el cuento tu nombre es Ana", "Tu nombre es Ana y abre el correo", "Tu nombre es Otro"})
+            assertNull(phrase, Interlocutor.givenName(phrase));
+        assertTrue(Interlocutor.asksOwnName("Salve, ¿cómo te llamas?"));
+        assertFalse(Interlocutor.asksOwnName("¿Cómo me llamo?"));
+    }
+
+    @Test public void onlyRelevantQuestionsRequestAutobiography() {
+        assertTrue(Interlocutor.asksAboutSelf("Salve qué te gusta hacer"));
+        assertTrue(Interlocutor.asksAboutSelf("¿Cómo te formas tu identidad?"));
+        assertTrue(Interlocutor.asksAboutSelf("¿Hay algo que tú quieras hacer?"));
+        assertFalse(Interlocutor.asksAboutSelf("Salve, ¿puedes hablarme en inglés?"));
+        assertFalse(Interlocutor.asksAboutSelf("¿Qué hora es?"));
+        assertFalse(Interlocutor.asksAboutSelf("¿Quién soy yo?"));
+    }
 }

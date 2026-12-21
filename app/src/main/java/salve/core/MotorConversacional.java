@@ -1339,18 +1339,6 @@ public class MotorConversacional {
             return;
         }
 
-        // 🟢 NUEVO: DETECTOR DE CORAZÓN (Diagnóstico profundo)
-        if (inputLower.contains("qué hay en tu corazón") ||
-            inputLower.contains("cuál es tu anhelo") ||
-            inputLower.contains("háblame de tu esencia")) {
-
-            String respuesta = "Lo que llevo dentro, dicho con mis palabras: " + mind().journal().narrative()
-                    + "\n\nY lo que " + mind().peopleGraph().creator().name.split(" ")[0] + " me encargó: " + MindRuntime.MISSION
-                    + "\n\n" + mind().biographySentence();
-            hablar(respuesta);
-            return;
-        }
-
         // 🟢 NUEVO: DISPARAR INTROSPECCIÓN PROFUNDA MANUAL
         if (inputLower.contains("evoluciona tu corazón") || inputLower.contains("realiza una introspección")) {
             String result = new MotorConcienciaSuperinteligente(context, memoria).prepararPropuesta();
@@ -1559,6 +1547,7 @@ public class MotorConversacional {
         // conserva sólo latencias y backend; no sustituye los registros de dibujo/investigación.
         salve.core.trace.ExecutionTrace.beginConversationMetrics(context);
         LiveWriting live = creativeTurn ? new LiveWriting(creativeParts, storyTurn ? entrada : null) : null;
+        if (live != null) live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
         ModelResult creativeResult = creativeTurn ? generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live) : null;
         boolean creativeOk = creativeUsable(creativeResult);
         if (live != null && !creativeOk) live.abandon();
@@ -1593,6 +1582,7 @@ public class MotorConversacional {
         if (!creativeOk && activePhoto == null && cognitive.result.isSuccess()
                 && salve.core.conversation.CreativeRequest.promisedWithoutDelivering(cognitive.result.getText())) {
             live = new LiveWriting(creativeParts, storyTurn ? entrada : null);
+            live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
             creativeResult = generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live);
             creativeOk = creativeUsable(creativeResult);
             if (!creativeOk) live.abandon();
@@ -2000,13 +1990,14 @@ public class MotorConversacional {
     ModelResult generarTextoCreativo(String entrada, salve.core.conversation.StoryMode.State story,
                                              int parts, LiveWriting live) {
         String self = "";
-        try { self = mind().selfModelForPrompt(1100); } catch (RuntimeException ignored) { }
+        try { self = mind().selfModelForPrompt(entrada, 1100); } catch (RuntimeException ignored) { }
         String listener = live == null ? null : live.listener;
         String storyBlock = story == null ? null : salve.core.conversation.StoryMode.promptBlock(story, entrada);
         java.util.List<salve.core.conversation.ChatMessage> history = conversationSession.snapshot();
         if (parts <= 1) {
             ModelResult result = generarCreativo(salve.core.conversation.CreativeRequest.prompt(entrada, self, storyBlock, history, listener), live);
             if (result.isSuccess() && salve.core.conversation.LanguageGuard.isMostlyEnglish(result.getText())
+                    && !salve.core.conversation.LanguageGuard.requestsEnglish(entrada)
                     && !salve.core.conversation.LanguageGuard.isMostlyEnglish(entrada)) {
                 if (live != null) live.restart();
                 ModelResult spanish = generarCreativo(salve.core.conversation.CreativeRequest.prompt(
@@ -2065,7 +2056,7 @@ public class MotorConversacional {
         private final Long generation;
         private final long avatarTurnId;
         private final boolean voiceAllowed;
-        private volatile boolean muted, abandoned, spoke;
+        private volatile boolean muted, abandoned, spoke, englishRequested;
         private long lastUi;
 
         LiveWriting(int parts, String storyInput) {
@@ -2095,7 +2086,7 @@ public class MotorConversacional {
             if (!voiceAllowed || muted) return;
             String visible = draft.visible();
             // Si se le cruzó el inglés, no se lee: el turno lo rehará en español.
-            if (visible.length() >= salve.core.conversation.LiveDraft.HOLD_CHARS
+            if (!englishRequested && visible.length() >= salve.core.conversation.LiveDraft.HOLD_CHARS
                     && salve.core.conversation.LanguageGuard.isMostlyEnglish(visible)) { muted = true; return; }
             String sentence = draft.nextSpeech(false);
             if (sentence != null && hablarFragmento(sentence, generation, avatarTurnId)) spoke = true;
@@ -2290,7 +2281,7 @@ public class MotorConversacional {
             if (turnPromptBudget > 0 && input != null && input.equals(turnPromptBudgetInput)) budget = Math.min(budget, turnPromptBudget);
             // Con foto, la imagen ocupa contexto (Gemma 4: 4.096 tokens con entrada, imagen y salida).
             if (activePhoto != null && mesaFotos.canAnalyzePhoto(activePhoto)) budget = Math.min(budget, 6000);
-            String prompt = CognitivePrompt.build(mesaMente.cognitiveCore(), input, mesaMente.cognitiveState(), mind().selfModelForPrompt(1700),
+            String prompt = CognitivePrompt.build(mesaMente.cognitiveCore(), input, mesaMente.cognitiveState(), mind().selfModelForPrompt(input, 1700),
                     memory, details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget);
             String engineBefore = GgufLlm.getLastStats();
             long started = System.nanoTime();
