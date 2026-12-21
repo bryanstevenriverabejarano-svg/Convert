@@ -82,6 +82,36 @@ public class VidaActivityTest {
     }
 
     /** Datos de prueba en el almacenamiento del entorno de test (no son datos de Bryan). */
+    @Test public void menuShowsSavedChangeFromConversation() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        int day = LocalDate.now().getDayOfWeek().getValue();
+        salve.core.vida.VidaService vida = VidaRuntime.get(app);
+        vida.update(log -> VidaPlanner.setPlanned(log, day, "cena", "Tortilla de prueba"));
+        String command = "Cambia la cena del " + VidaPlanner.dayName(day) + " por Salmón al limón";
+        assertTrue(vida.handles(command));
+        assertTrue(vida.respond(command).startsWith("Guardado"));
+
+        ActivityController<VidaActivity> c = Robolectric.buildActivity(VidaActivity.class).create().start().resume().visible();
+        try {
+            View root = c.get().findViewById(android.R.id.content);
+            waitFor(root, "Salve te recomienda");
+            View tab = findText(root, "Comidas");
+            assertNotNull(tab);
+            assertTrue(((View) tab.getParent()).performClick());
+            waitFor(root, "Salmón al limón");
+            assertNull(findText(root, "Tortilla de prueba"));
+        } finally { c.pause().stop().destroy(); }
+    }
+
+    private static View findText(View view, String text) {
+        if (view instanceof TextView && ((TextView) view).getText().toString().trim().equals(text)) return view;
+        if (view instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) {
+            View found = findText(((ViewGroup) view).getChildAt(i), text);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     private static void seed() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         LocalDate today = LocalDate.now(), monday = VidaCoach.monday(today);
