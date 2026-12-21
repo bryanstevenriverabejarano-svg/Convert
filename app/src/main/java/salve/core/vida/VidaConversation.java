@@ -6,6 +6,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,6 +39,25 @@ public final class VidaConversation {
             "^(?:anoche |ayer )?me (?:acoste|dormi) a las? (\\d{1,2})(?:[:.](\\d{2})| y (media|cuarto))?(?: de la (?:noche|madrugada|manana))?"
                     + "(?:,)? y me (?:levante|desperte) a las? (\\d{1,2})(?:[:.](\\d{2})| y (media|cuarto))?(?: de la (?:manana|tarde))?$");
     private static final Pattern MEAL = Pattern.compile("^(?:hoy )?(?:he |ya he )?(desayunado|comido|almorzado|merendado|cenado) (.{2,200})$");
+    private static final String MENU_DAY = "(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)";
+    private static final String MENU_SLOT = "(desayuno|comida|almuerzo|merienda|cena)";
+    private static final String MENU_PREFIX = "(?:salve[,:]?\\s+)?";
+    private static final int MENU_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final Pattern MENU_EDIT = Pattern.compile("^" + MENU_PREFIX
+            + "(?:cambia|sustituye|reemplaza) (?:el |la )?([^;!?\\r\\n]{2,100}?) del "
+            + MENU_DAY + " por ([^;!?\\r\\n]{2,120}?)\\.?$", MENU_FLAGS);
+    private static final Pattern MENU_READ = Pattern.compile("^"
+            + MENU_PREFIX + "¿?qu[eé] tengo (?:de " + MENU_SLOT
+            + "|para (desayunar|comer|almorzar|merendar|cenar)) (?:el )?" + MENU_DAY + "[?.]?$", MENU_FLAGS);
+    private static final Pattern MENU_EXTRA_ACTION = Pattern.compile(
+            "\\b(?:y|luego|despu[eé]s|tambi[eé]n)\\s+(?:cambia|pon|a[nñ]ade|quita|borra|sustituye|reemplaza)\\b",
+            MENU_FLAGS);
+
+    private static Matcher menuEdit(String input) {
+        Matcher edit = MENU_EDIT.matcher(input.trim());
+        return edit.matches() && !MENU_EXTRA_ACTION.matcher(edit.group(3)).find() ? edit : null;
+    }
+
     private static final Pattern BLOCK = Pattern.compile(
             "^(?:anade|pon|agrega|mete) (?:al|a mi|en mi) horario (.{2,60}?) (?:los|el|cada) (.+?) a las (\\d{1,2})(?:[:.](\\d{2}))?"
                     + "(?: (?:durante|de|por) (\\d{1,3}) ?(minutos?|min|horas?|h))?$");
@@ -56,7 +76,7 @@ public final class VidaConversation {
     static final String HELP_TEXT = "Módulo Vida: lo guardo en este móvil y, si tienes pCloud conectado, una copia en Salve/vida/vida.tsv.\n"
             + "• Gym: «curl predicador, 15 kilos, 8 reps» o compárteme el CSV que exporta Hevy.\n"
             + "• Sueño: «me acosté a la una y me levanté a las ocho».\n"
-            + "• Comidas: «he comido lentejas con arroz».\n"
+            + "• Comidas: «he comido lentejas con arroz» o «cambia la comida del martes por salmón».\n"
             + "• Horario: «añade al horario gym los lunes, martes y jueves a las 19:00 durante 60 minutos».\n"
             + "• Consultas: «qué tengo hoy», «mi horario», «resumen semanal», «historial de curl predicador».\n"
             + "• «deshaz la última anotación», «recupera mis datos de vida» o «borra mis datos de vida».";
@@ -82,6 +102,7 @@ public final class VidaConversation {
      */
     public static boolean handles(String input, java.util.function.Predicate<String> knownExercise) {
         if (input == null || input.length() > 300) return false;
+        if (menuEdit(input) != null || MENU_READ.matcher(input.trim()).matches()) return true;
         String t = normalize(input);
         if (t.isEmpty()) return false;
         Matcher history = HISTORY.matcher(t);
@@ -99,6 +120,12 @@ public final class VidaConversation {
 
     public Response handle(String input, VidaLog log) {
         if (log == null) throw new IllegalArgumentException("Falta el registro actual.");
+        if (input != null && input.length() <= 300) {
+            Matcher edit = menuEdit(input);
+            if (edit != null) return editMenu(log, edit);
+            Matcher query = MENU_READ.matcher(input.trim());
+            if (query.matches()) return readMenu(log, query);
+        }
         String t = normalize(input);
         LocalDate today = LocalDate.now(clock);
         Matcher m;
@@ -118,6 +145,53 @@ public final class VidaConversation {
     }
 
     // ---------------------------------------------------------------- registros
+
+    private static Response editMenu(VidaLog log, Matcher request) {
+        int day = menuDay(request.group(2));
+        String selector = normalize(request.group(1)), dish = request.group(3).trim();
+        if (dish.length() < 2 || !dish.codePoints().anyMatch(Character::isLetter))
+            return same("No he cambiado el menú. Dime el nombre del plato.");
+        String kind = menuKind(selector);
+        if (kind == null) {
+            String phrase = " " + selector + " ";
+            if (selector.length() < 3)
+                return same("No he cambiado el menú. Dime qué comida del día quieres cambiar.");
+            for (String candidate : VidaPlanner.MEAL_KINDS) {
+                String saved = normalize(VidaPlanner.planned(log, day, candidate));
+                if (!(" " + saved + " ").contains(phrase)) continue;
+                if (kind != null)
+                    return same("Hay más de una coincidencia. Dime qué comida quieres cambiar: desayuno, comida, merienda o cena.");
+                kind = candidate;
+            }
+            if (kind == null)
+                return same("No encontré ese plato el " + menuDayLabel(day) + ". No he cambiado el menú.");
+        }
+        String slot = "el " + menuDayLabel(day) + ", " + kind + ": " + dish;
+        if (dish.equals(VidaPlanner.planned(log, day, kind))) return same("Ya estaba así en tu menú: " + slot + ".");
+        return new Response("Guardado en Vida, Comidas: " + slot + ".",
+                VidaPlanner.setPlanned(log, day, kind, dish), false);
+    }
+
+    private static Response readMenu(VidaLog log, Matcher query) {
+        int day = menuDay(query.group(3));
+        String kind = menuKind(normalize(query.group(1) != null ? query.group(1) : query.group(2)));
+        String dish = VidaPlanner.planned(log, day, kind);
+        if (dish == null) return same("No hay ningún plato previsto para " + kind + " el " + menuDayLabel(day) + ".");
+        return same("El " + menuDayLabel(day) + ", " + kind + ": " + dish + ".");
+    }
+
+    private static int menuDay(String day) { return Arrays.asList(DAYS).indexOf(normalize(day)) + 1; }
+    private static String menuDayLabel(int day) { return VidaPlanner.dayName(day); }
+
+    private static String menuKind(String word) {
+        switch (word) {
+            case "desayuno": case "desayunar": return "desayuno";
+            case "comida": case "almuerzo": case "comer": case "almorzar": return "comida";
+            case "merienda": case "merendar": return "merienda";
+            case "cena": case "cenar": return "cena";
+            default: return null;
+        }
+    }
 
     private Response set(VidaLog log, LocalDate today, Matcher m) {
         String exercise = capitalize(m.group(1).trim());
