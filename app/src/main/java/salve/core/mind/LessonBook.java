@@ -210,6 +210,24 @@ public final class LessonBook {
         return out;
     }
 
+    /** Solo copias literales completas de filas revocadas. Nunca se borra por una coincidencia temática. */
+    static boolean containsRevoked(java.util.Collection<String> originals, String... fields) {
+        for (String raw : originals) {
+            if (raw == null || raw.trim().isEmpty()) continue;
+            String value = raw.trim();
+            for (String field : fields) if (field != null && (value.equals(field.trim())
+                    || field.contains("«" + value + "»") || value.length() >= 12 && field.contains(value))) return true;
+        }
+        return false;
+    }
+
+    public synchronized boolean forgetCopies(java.util.Collection<String> originals) {
+        if (!state.lessons.removeIf(l -> containsRevoked(originals, l.expected, l.did, l.situation))) return true;
+        pendingOutcome.retainAll(state.lessons);
+        try { store.write(GSON.toJson(state)); return true; }
+        catch (Exception failed) { return false; }
+    }
+
     private void save() {
         try { store.write(GSON.toJson(state)); } catch (Exception ignored) { /* aprender nunca bloquea el turno */ }
     }

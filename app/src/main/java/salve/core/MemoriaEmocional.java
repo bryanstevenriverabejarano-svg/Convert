@@ -399,6 +399,7 @@ public class MemoriaEmocional {
         if (categoria == null || categoria.trim().isEmpty()) return false;
         String etiqueta = "profile:" + categoria.trim().toLowerCase(Locale.ROOT);
         try {
+            final java.util.List<salve.data.db.RecuerdoEntity> revokedRows = new java.util.ArrayList<>();
             final java.util.concurrent.atomic.AtomicReference<java.util.List<Integer>> deletedIds =
                     new java.util.concurrent.atomic.AtomicReference<>(java.util.Collections.emptyList());
             boolean deleted = memoryWriteExecutor.submit(() -> {
@@ -416,6 +417,7 @@ public class MemoriaEmocional {
                 final int[] removed = {0};
                 db.runInTransaction(() -> {
                     deletedIds.set(recuerdoDao.idsPorEtiqueta(etiqueta));
+                    if (!deletedIds.get().isEmpty()) revokedRows.addAll(recuerdoDao.porIds(deletedIds.get()));
                     removed[0] = recuerdoDao.eliminarPorEtiqueta(etiqueta);
                     db.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, deletionTime, true));
                     CloudSyncManager.enqueueProfileDeletion(context, categoria.trim().toLowerCase(Locale.ROOT), deletionTime);
@@ -426,7 +428,7 @@ public class MemoriaEmocional {
             // include potentially expensive vector-file I/O. The Future's
             // happens-before relationship makes the exact IDs visible here.
             if (deleted && !deletedIds.get().isEmpty()
-                    && !salve.core.MindRuntime.get(context).revokeMemorySources(deletedIds.get())) {
+                    && !salve.core.MindRuntime.get(context).revokeMemorySources(deletedIds.get(), revokedRows)) {
                 Log.w(TAG, "Room borró el perfil, pero la limpieza de fuentes derivadas no se completó.");
                 salve.core.MindRuntime.get(context).pruneDeletedMemoriesAsync();
             }

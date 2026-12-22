@@ -343,6 +343,7 @@ public final class MindRuntime {
                     + "\n" + salve.core.identity.IdentityPrompt.render(session, peopleGraph(),
                     identity.biometricAvailable(), System.currentTimeMillis()) + "\n";
             StringBuilder out = new StringBuilder(head);
+            if (privateAccess) out.append(journal.caution(input));
             if (privateAccess && Interlocutor.asksAboutSelf(input)) {
                 out.append("El motor de inferencia puede cambiar. Para mi identidad uso el nombre declarado y la historia con fuentes.\n");
                 out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
@@ -611,14 +612,34 @@ public final class MindRuntime {
         return path + "|" + model.length() + "|" + model.lastModified();
     }
 
+    private String continuityCheck() {
+        try {
+            String snapshot = journal.snapshotJson();
+            if (snapshot == null) return "No pude leer el diario.";
+            boolean available = SelfModelJournal.snapshotReferencesAvailable(snapshot, new HashSet<>(memories.todosLosIds()));
+            java.util.Set<String> citations = journal.referencedSources();
+            citations.removeIf(id -> !id.startsWith("acciones:"));
+            for (Episode e : actions.episodes(0, SelfActionLog.MAX_ACTIONS)) citations.remove(e.id);
+            return "Diario v" + journal.version() + ". Nombre declarado " + (ownNameRow() == null ? "pendiente" : "disponible")
+                    + ". Fuentes locales " + (available ? "comprobadas" : "por revisar")
+                    + ". Acciones citadas sin registro local " + citations.size()
+                    + ". Hipótesis retiradas " + journal.retired().size() + ", preguntas abiertas " + journal.questions().size()
+                    + ", lecciones " + lessons.size() + ". Las estrategias experimentales son locales a cada motor.";
+        } catch (RuntimeException unavailable) { return "No pude comprobar la continuidad local."; }
+    }
+
     private String runLaboratory(MindCommand.Action action, BooleanSupplier cancel) {
         SalveLLM llm = SalveLLM.getInstance(app);
         if (action == MindCommand.Action.RESULTS) return reasoning.report(engineKey(llm)) + skills.forecasts();
         if (action == MindCommand.Action.RESET) return reasoning.reset(engineKey(llm));
         if (journal.isPaused()) return "Mi actividad interna está en pausa.";
         long start = System.nanoTime();
-        return reasoning.compare(action == MindCommand.Action.COMPARE_MATH
-                        ? ReasoningLab.Domain.MATH : ReasoningLab.Domain.LOGIC,
+        boolean audit = action == MindCommand.Action.AUDIT;
+        ReasoningLab.Domain domain = audit ? skills.probeForFailures()
+                : ReasoningLab.Domain.valueOf(action.name().substring("COMPARE_".length()));
+        if (domain == null) return skills.failureReport();
+        return (audit ? skills.failureReport() + "\nEnsayo sintético de la dificultad detectada:\n" : "")
+                + reasoning.compare(domain,
                 () -> engineKey(llm), local(SalveLLM.Role.CONVERSACIONAL),
                 () -> cancel.getAsBoolean() || journal.isPaused() || Thread.currentThread().isInterrupted()
                         || System.nanoTime() - start > 120_000_000_000L);
@@ -630,12 +651,16 @@ public final class MindRuntime {
         return reasoning.hint(engineKey(llm), input);
     }
 
-    private String reviewDisputes() {
+    private String reviewDisputes(String reopen, BooleanSupplier cancel) {
         java.util.Set<Integer> ids = new HashSet<>();
-        for (salve.core.mind.SelfModel.Belief b : journal.beliefs()) {
-            if (b.contradictions.isEmpty()) continue;
+        List<salve.core.mind.SelfModel.Belief> review = journal.retired();
+        Collections.reverse(review);
+        review.addAll(journal.beliefs());
+        for (salve.core.mind.SelfModel.Belief b : review) {
+            if ((b.contradictions.isEmpty() && b.revisionSources.isEmpty()) || reopen != null && !reopen.equals(b.id)) continue;
             List<String> refs = new ArrayList<>(b.sources);
             refs.addAll(b.contradictions);
+            refs.addAll(b.reconsider);
             for (String ref : refs) {
                 if (ref == null) continue;
                 java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(ref);
@@ -647,8 +672,10 @@ public final class MindRuntime {
         List<Episode> evidence = actions.episodes(0, SelfActionLog.MAX_ACTIONS);
         try {
             if (!ids.isEmpty()) for (RecuerdoEntity row : memories.porIds(new ArrayList<>(ids))) addEpisode(evidence, row);
+            if (reopen != null) evidence.addAll(recentEpisodes(40));
         } catch (RuntimeException unavailable) { return "No pude comprobar las fuentes locales."; }
-        return journal.reviewDisputes(evidence);
+        if (cancel.getAsBoolean()) return "Revisión interrumpida.";
+        return reopen == null ? journal.reviewDisputes(evidence) : journal.reopen(reopen, evidence);
     }
 
     public String handleCommand(String input) {
@@ -665,7 +692,10 @@ public final class MindRuntime {
             salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
             if (!identity.privateAccess()) return "Necesito que te verifiques para abrir el laboratorio.";
             BooleanSupplier cancel = () -> stopped.getAsBoolean() || !identity.privateAccess();
-            String report = action == MindCommand.Action.DISPUTES ? reviewDisputes()
+            String report = action == MindCommand.Action.DISPUTES || action == MindCommand.Action.REOPEN
+                    ? reviewDisputes(MindCommand.reopenId(input), cancel)
+                    : action == MindCommand.Action.INTERESTS ? actions.interests()
+                    : action == MindCommand.Action.CONTINUITY ? continuityCheck()
                     : runLaboratory(action, cancel);
             return cancel.getAsBoolean() ? "Revisión interrumpida." : report;
         }
@@ -959,16 +989,25 @@ public final class MindRuntime {
      * restored pCloud history. Returns false when journal or vector cleanup fails.
      */
     public boolean revokeMemorySources(java.util.Collection<Integer> removedIds) {
+        return revokeMemorySources(removedIds, Collections.emptyList());
+    }
+
+    public boolean revokeMemorySources(java.util.Collection<Integer> removedIds, List<RecuerdoEntity> originals) {
         if (removedIds == null || removedIds.isEmpty()) return true;
         java.util.Set<String> gone = new HashSet<>();
         for (Integer id : removedIds) if (id != null && id > 0) gone.add("recuerdos:" + id);
         if (gone.isEmpty()) return true;
         try {
+            List<String> texts = new ArrayList<>();
+            for (RecuerdoEntity row : originals) if (removedIds.contains(row.id)) texts.add(row.frase);
+            boolean cleaned = actions.forgetCopies(texts, gone);
+            cleaned &= lessons.forgetCopies(texts);
+            cleaned &= skills.forgetCopies(texts);
             journal.forgetSources(gone);
             for (String ref : journal.referencedSources()) if (gone.contains(ref)) return false;
             for (Integer id : removedIds) if (id != null && id > 0) vectors.remove(id);
             if (vectors.isDirty()) vectors.save(vectorFile);
-            return true;
+            return cleaned;
         } catch (Exception blocked) {
             Log.w(TAG, "No pude completar la revocación de fuentes: "
                     + blocked.getClass().getSimpleName());
@@ -1098,33 +1137,31 @@ public final class MindRuntime {
             return (followThread ? "Seguí el hilo de «" : "Busqué «") + question.text + "», pero no encontré nada claro."
                     + (failures >= 3 && !followThread ? " Dejo esta vía." : " Lo reintentaré.");
         }
+        String host = salve.core.mind.CuriosityCycle.hostOf(finding.url);
+        salve.core.mind.SelfModelJournal.Result saved = journal.apply(salve.core.mind.CuriosityCycle.investigate(question, finding, followThread));
+        salve.core.synergy.SynergyRuntime.get(app).record(saved.saved
+                ? salve.core.synergy.SynergyCore.Event.FOUND
+                : salve.core.synergy.SynergyCore.Event.NO_EVIDENCE);
+        if (!saved.saved) return "Encontré una fuente, pero no pude guardar el hallazgo. La pregunta sigue pendiente.";
         if (!followThread) explored.add(question.id);
         List<String> links = linksByUrl.containsKey(finding.url) ? linksByUrl.get(finding.url) : new ArrayList<>();
         edit.putStringSet("explored", explored).remove("fail_" + question.id)
                 .putString("thread_qid", question.id)
                 .putString("thread_links", String.join("\n", links.size() > 40 ? links.subList(0, 40) : links))
                 .putInt("thread_depth", followThread ? prefs.getInt("thread_depth", 0) + 1 : 0).apply();
-        String host = salve.core.mind.CuriosityCycle.hostOf(finding.url);
-        salve.core.mind.SelfModelJournal.Result saved = journal.apply(salve.core.mind.CuriosityCycle.patch(question, finding, followThread));
-        salve.core.synergy.SynergyRuntime.get(app).record(saved.saved
-                ? salve.core.synergy.SynergyCore.Event.FOUND
-                : salve.core.synergy.SynergyCore.Event.NO_EVIDENCE);
-        if (saved.saved) {
-            // Evita duplicar el texto privado de la pregunta o la URL en el registro de acciones.
-            actions.record(SelfActionLog.Kind.EXPLORE, "investigar en la web",
-                    followThread ? "seguí una referencia de una lectura previa" : "investigué una pregunta abierta",
-                    force ? SelfActionLog.Origin.REQUEST : followThread ? SelfActionLog.Origin.CHOICE
-                            : SelfActionLog.Origin.INDEPENDENT);
-            if (salve.core.mind.CuriosityCycle.pickThread(links, question.text, visited) != null)
-                actions.record(SelfActionLog.Kind.LINK, "otra referencia relevante",
-                        "apareció al leer una página, todavía sin comprobar", SelfActionLog.Origin.DISCOVERY);
-        }
+        // Evita duplicar el texto privado de la pregunta o la URL en el registro de acciones.
+        actions.record(SelfActionLog.Kind.EXPLORE, "investigar en la web",
+                followThread ? "seguí una referencia de una lectura previa" : "investigué una pregunta abierta",
+                force ? SelfActionLog.Origin.REQUEST : followThread ? SelfActionLog.Origin.CHOICE
+                        : SelfActionLog.Origin.INDEPENDENT);
+        if (salve.core.mind.CuriosityCycle.pickThread(links, question.text, visited) != null)
+            actions.record(SelfActionLog.Kind.LINK, "otra referencia relevante",
+                    "apareció al leer una página, todavía sin comprobar", SelfActionLog.Origin.DISCOVERY);
         // Bandeja de novedades: la última se cuenta al volver; no bloquea las siguientes exploraciones.
         prefs.edit().putString("news_question", question.text).putString("news_summary", finding.summary)
                 .putString("news_url", finding.url == null ? "" : finding.url).putLong("news_at", now).putInt("news_told", 0)
                 .putInt("news_unread", prefs.getInt("news_unread", 0) + 1).apply();
-        return "Investigué «" + question.text + "»: " + finding.summary + (host == null ? "" : " (" + host + ")")
-                + (saved.saved ? "" : " (no pude guardarlo en mi mente: " + saved.summary + ")");
+        return "Investigué «" + question.text + "»: " + finding.summary + (host == null ? "" : " (" + host + ")");
     }
 
     private static java.util.Set<String> limitSet(java.util.Set<String> values, int max) {

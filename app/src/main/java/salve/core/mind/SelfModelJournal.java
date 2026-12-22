@@ -88,6 +88,14 @@ public final class SelfModelJournal {
     }
 
     private static void normalizeLoaded(SelfModel.State s) {
+        if (s.retired == null) s.retired = new ArrayList<>();
+        if (s.retired.size() > MAX_BELIEFS) throw new IllegalArgumentException("Archivo de objeciones inválido");
+        for (SelfModel.Belief b : s.retired) {
+            if (b == null || b.statement == null || b.id == null || b.about == null || b.sources == null
+                    || b.contradictions == null || b.contradictions.isEmpty()) throw new IllegalArgumentException();
+            if (b.revisionSources == null) b.revisionSources = new ArrayList<>();
+            if (b.reconsider == null) b.reconsider = new ArrayList<>();
+        }
         if (s.beliefs == null) s.beliefs = new ArrayList<>();
         if (s.questions == null) s.questions = new ArrayList<>();
         if (s.thoughts == null) s.thoughts = new ArrayList<>();
@@ -104,6 +112,7 @@ public final class SelfModelJournal {
         if (SelfModel.LEGACY_DEFAULT.equals(s.previousNarrative)) s.previousNarrative = SelfModel.DEFAULT_NARRATIVE;
         s.beliefs.removeIf(b -> b == null || b.statement == null || b.id == null);
         for (SelfModel.Belief b : s.beliefs) {
+            if (b.revisionSources == null) b.revisionSources = new ArrayList<>();
             if (b.sources == null) b.sources = new ArrayList<>();
             if (b.contradictions == null) b.contradictions = new ArrayList<>();
         }
@@ -140,6 +149,19 @@ public final class SelfModelJournal {
                     || (SelfModel.ABOUT_SALVE.equals(about) && (!FunctionalIdentityPolicy.isAllowed(statement)
                             || SelfActionLog.claimsEngineAsIdentity(statement)))) {
                 rejected++; continue;
+            }
+            SelfModel.Belief veto = retiredMatch(next, about, statement);
+            if (veto != null) {
+                // Solo episodios originales distintos pueden abrir una revisión. Nunca hay readmisión automática.
+                sources.removeAll(veto.sources);
+                sources.removeAll(veto.contradictions);
+                sources.removeAll(veto.reconsider);
+                sources.removeIf(id -> !id.startsWith("recuerdos:") || !REGEX_1.matcher(id.substring("recuerdos:".length())).matches());
+                if (sources.isEmpty() || veto.reconsider.size() >= MAX_SOURCES) { rejected++; continue; }
+                veto.reconsider.addAll(sources);
+                veto.reconsider = limit(veto.reconsider, MAX_SOURCES);
+                accepted++;
+                continue;
             }
             SelfModel.Belief existing = findBelief(next, about, statement);
             if (existing != null) {
@@ -186,11 +208,16 @@ public final class SelfModelJournal {
             target.confidence -= 0.25;
             contradicted++;
             accepted++;
-            if (target.confidence < 0.15) {
+            // Si el archivo se llena, la hipótesis sigue contradicha y fuera del contexto normal.
+            if (target.confidence < 0.15 && next.retired.size() >= MAX_BELIEFS) target.confidence = 0.05;
+            if (target.confidence < 0.15 && next.retired.size() < MAX_BELIEFS) {
                 next.beliefs.remove(target);
+                target.retiredAt = now;
+                target.objection = bounded(c.note, 140);
+                target.confidence = 0;
+                next.retired.add(target);
                 retired++;
-                addHistory(next, now, "Retiré la creencia " + target.id + " por evidencia contraria: "
-                        + bounded(target.statement, 120));
+                addHistory(next, now, "Retiré " + target.id + " por evidencia contraria.");
             }
         }
 
@@ -238,6 +265,7 @@ public final class SelfModelJournal {
         if (patch.narrative != null) {
             String text = bounded(patch.narrative.text, 600);
             if (text.isEmpty() || !FunctionalIdentityPolicy.isAllowed(text)
+                    || retiredMatch(next, SelfModel.ABOUT_SALVE, text) != null
                     || SelfActionLog.claimsEngineAsIdentity(text)
                     || normalize(text).equals(normalize(next.narrative))) {
                 rejected++;
@@ -285,7 +313,10 @@ public final class SelfModelJournal {
 
     private static java.util.Set<String> referencedSources(SelfModel.State data) {
         java.util.Set<String> out = new java.util.HashSet<>();
-        for (SelfModel.Belief b : data.beliefs) { out.addAll(b.sources); out.addAll(b.contradictions); }
+        for (SelfModel.Belief b : data.retired) {
+            out.addAll(b.sources); out.addAll(b.contradictions); out.addAll(b.revisionSources); out.addAll(b.reconsider);
+        }
+        for (SelfModel.Belief b : data.beliefs) { out.addAll(b.sources); out.addAll(b.contradictions); out.addAll(b.revisionSources); }
         for (SelfModel.Question q : data.questions) out.addAll(q.sources);
         for (SelfModel.Thought t : data.thoughts) out.addAll(t.sources);
         out.addAll(data.narrativeSources);
@@ -353,6 +384,7 @@ public final class SelfModelJournal {
         long now = Math.max(0L, clock.getAsLong());
         next.version++;
         next.updatedAt = now;
+        next.history.removeIf(h -> h.summary != null && h.summary.startsWith("Retiré la creencia "));
         if (removed > 0) addHistory(next, now, "Olvido: retiré " + removed + " elementos que dependían de recuerdos borrados.");
         return commit(next) ? removed : 0;
     }
@@ -360,9 +392,22 @@ public final class SelfModelJournal {
     /** Una pasada de olvido; añade a {@code gone} los ids retirados para la siguiente. */
     private static int forgetPass(SelfModel.State next, java.util.Set<String> gone) {
         int removed = 0;
+        java.util.Iterator<SelfModel.Belief> retired = next.retired.iterator();
+        while (retired.hasNext()) {
+            SelfModel.Belief b = retired.next();
+            b.reconsider.removeAll(gone);
+            if (!java.util.Collections.disjoint(b.revisionSources, gone)) b.revisionSources.clear();
+            if (!java.util.Collections.disjoint(b.sources, gone) || !java.util.Collections.disjoint(b.contradictions, gone)) {
+                retired.remove(); gone.add(b.id); removed++;
+            }
+        }
         java.util.Iterator<SelfModel.Belief> beliefs = next.beliefs.iterator();
         while (beliefs.hasNext()) {
             SelfModel.Belief b = beliefs.next();
+            if (!java.util.Collections.disjoint(b.revisionSources, gone)) {
+                b.revisionSources.clear();
+                b.objection = null;
+            }
             boolean had = !b.sources.isEmpty();
             b.sources.removeAll(gone);
             b.contradictions.removeAll(gone);
@@ -504,6 +549,9 @@ public final class SelfModelJournal {
     }
 
     private boolean disputedNarrative() {
+        for (SelfModel.Belief b : state.retired)
+            if (state.narrativeSources.contains(b.id) || !java.util.Collections.disjoint(b.sources, state.narrativeSources)
+                    || normalize(b.statement).equals(normalize(state.narrative))) return true;
         for (SelfModel.Belief b : state.beliefs)
             if (!b.contradictions.isEmpty() && (state.narrativeSources.contains(b.id)
                     || !java.util.Collections.disjoint(b.sources, state.narrativeSources))) return true;
@@ -514,8 +562,24 @@ public final class SelfModelJournal {
     public synchronized String reviewDisputes(List<Episode> originals) {
         if (loadFailure != null) return loadFailure;
         StringBuilder out = new StringBuilder();
-        for (SelfModel.Belief b : state.beliefs) {
+        List<SelfModel.Belief> disputed = new ArrayList<>(state.retired);
+        java.util.Collections.reverse(disputed);
+        disputed.addAll(state.beliefs);
+        for (SelfModel.Belief b : disputed) {
+            if (b.contradictions.isEmpty() && !b.revisionSources.isEmpty()) {
+                out.append(b.id).append(" reabierta con evidencia posterior. Objeción previa: ")
+                        .append(b.objection == null ? "sin detalle" : b.objection).append("\n");
+                appendSources(out, "Nueva evidencia", b.sources, originals);
+                if (out.length() >= 1250) break;
+                continue;
+            }
             if (b.contradictions.isEmpty()) continue;
+            out.append(b.id).append(" ");
+            if (state.retired.contains(b)) {
+                out.append("retirada. Motivo propuesto: ").append(b.objection == null || b.objection.isEmpty()
+                        ? "evidencia contraria" : b.objection).append("\n");
+                appendSources(out, "Para revisar", b.reconsider, originals);
+            }
             out.append("En duda (").append(Math.round(100 * b.confidence)).append("%) «")
                     .append(bounded(b.statement, 160)).append("»\n");
             appendSources(out, "A favor", b.sources, originals);
@@ -644,9 +708,15 @@ public final class SelfModelJournal {
     public synchronized boolean restoreFrom(String json) {
         try {
             SelfModel.State parsed = GSON.fromJson(json, SelfModel.State.class);
-            if (parsed == null || parsed.schema != 1) return false;
+            if (parsed == null || parsed.schema != 1 || json.length() > MAX_STATE_CHARS) return false;
             normalizeLoaded(parsed);
-            boolean localEmpty = state.beliefs.isEmpty() && state.questions.isEmpty() && state.thoughts.isEmpty();
+            // Una copia antigua o de otro dispositivo no debe anular una objeción local.
+            for (SelfModel.Belief b : state.retired) {
+                SelfModel.Belief other = retiredMatch(parsed, b.about, b.statement);
+                if (other == null || !other.contradictions.containsAll(b.contradictions)
+                        || findBelief(parsed, b.about, b.statement) != null) return false;
+            }
+            boolean localEmpty = state.version == 0 && state.retired.isEmpty() && state.beliefs.isEmpty() && state.questions.isEmpty() && state.thoughts.isEmpty();
             if (!localEmpty && parsed.version <= state.version) return false;
             store.write(GSON.toJson(parsed));
             state = parsed;
@@ -722,6 +792,73 @@ public final class SelfModelJournal {
         if (thoughts > 0) parts.add("+" + thoughts + " pensamientos");
         if (narrative) parts.add("narrativa propuesta");
         return origin + ": " + (parts.isEmpty() ? "sin cambios" : String.join(", ", parts));
+    }
+
+    private static SelfModel.Belief retiredMatch(SelfModel.State s, String subject, String text) {
+        String key = normalize(text);
+        for (SelfModel.Belief b : s.retired)
+            if (subject.equals(b.about) && normalize(b.statement).equals(key)) return b;
+        return null;
+    }
+
+    public synchronized List<SelfModel.Belief> retired() {
+        return copyList(state.retired, SelfModel.Belief[].class);
+    }
+
+    /** Orden privada explícita. La revisión vuelve como hipótesis débil con sus evidencias nuevas. */
+    public synchronized String reopen(String id, List<Episode> originals) {
+        if (loadFailure != null || state.paused) return "Diario no disponible.";
+        SelfModel.State next = copy(state, SelfModel.State.class);
+        SelfModel.Belief b = null;
+        for (SelfModel.Belief candidate : next.retired) if (candidate.id.equals(id)) b = candidate;
+        if (b == null) return "No encuentro esa hipótesis retirada.";
+        List<String> fresh = new ArrayList<>();
+        for (Episode e : originals) {
+            if (e.memoryNumber() <= 0 || e.at <= b.retiredAt || e.at > clock.getAsLong()
+                    || b.sources.contains(e.id) || b.contradictions.contains(e.id)
+                    || !e.text.startsWith("[declaracion_usuario] ") || fresh.contains(e.id)) continue;
+            String declaration = normalize(e.text.substring("[declaracion_usuario] ".length()));
+            // Una cita del modelo no basta: la declaración debe afirmar exactamente la propuesta.
+            if (!declaration.equals(normalize(b.statement)) || e.text.contains("?") || e.text.contains("¿")) continue;
+            boolean repeated = false;
+            for (Episode old : originals) if ((b.sources.contains(old.id) || b.contradictions.contains(old.id))
+                    && normalize(old.text).equals(normalize(e.text))) repeated = true;
+            if (!repeated) fresh.add(e.id);
+            if (fresh.size() == MAX_SOURCES) break;
+        }
+        if (fresh.isEmpty()) return "Falta una declaración posterior, distinta y verificable. Sigue retirada.";
+        if (SelfModel.ABOUT_SALVE.equals(b.about) && (SelfActionLog.preference(b.statement)
+                || SelfActionLog.claimsEngineAsIdentity(b.statement) || !FunctionalIdentityPolicy.isAllowed(b.statement)))
+            return "Esa descripción requiere evidencia propia de identidad.";
+        next.retired.remove(b);
+        // Se conserva el cambio de criterio sin usar fuentes antiguas para corroborar la nueva versión.
+        b.revisionSources = new ArrayList<>(b.sources);
+        b.revisionSources.addAll(b.contradictions);
+        b.sources = fresh;
+        b.reconsider.clear();
+        b.contradictions.clear();
+        b.confidence = 0.25;
+        b.confirmedAt = clock.getAsLong();
+        next.beliefs.add(b);
+        enforceCapacity(next, b.confirmedAt);
+        next.version++;
+        next.updatedAt = b.confirmedAt;
+        addHistory(next, b.confirmedAt, "Reabrí " + id + " con evidencia posterior y revisión explícita.");
+        return commit(next) ? "Reabrí " + id + " como hipótesis de baja confianza." : "No se guardó el cambio.";
+    }
+
+    /** Señala desacuerdos pertinentes sin volcar datos del diario al chat general. */
+    public synchronized String caution(String input) {
+        java.util.Set<String> terms = CuriosityCycle.keywords(input);
+        if (terms.size() < 2) return "";
+        for (SelfModel.Belief b : state.retired) {
+            java.util.Set<String> overlap = CuriosityCycle.keywords(b.statement);
+            overlap.retainAll(terms);
+            if (overlap.size() >= 2) return "\nHay una conclusión retirada sobre el tema [" + b.id
+                    + "]. Contrasta la petición con las fuentes disponibles. No des por cierta la premisa. "
+                    + "Si discrepas, explica la evidencia y qué podría cambiar tu criterio.\n";
+        }
+        return "";
     }
 
     private static SelfModel.Belief findBelief(SelfModel.State s, String about, String statement) {

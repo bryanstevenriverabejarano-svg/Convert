@@ -1620,6 +1620,7 @@ public class MotorConversacional {
         // algo, UNA sola reescritura con todas las correcciones; se queda la versión con menos fallos.
         // 6 y no 3: en voz repetía casi palabra por palabra lo que dijo 4 respuestas antes (2/11/2026).
         String repair = null, lesson = null;
+        SkillLab.Forecast revision = null;
         java.util.List<String> recientes = recentAssistantReplies(6);
         if (inference.isSuccess() && !creativeOk) {
             salve.core.conversation.ReplyReviewer.Review review = salve.core.conversation.ReplyReviewer.review(
@@ -1629,6 +1630,9 @@ public class MotorConversacional {
                             salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()),
                                     salve.core.reasoning.MathGrounding.problem(entrada, respuesta))));
             if (review.needsRewrite()) {
+                String issue = review.english || salve.core.conversation.LanguageGuard.requestsEnglish(entrada) ? "idioma"
+                        : review.repeats ? "eco" : salve.core.mind.Interlocutor.asksAboutSelf(entrada) ? "identidad" : "tarea";
+                revision = revisionForecast(issue);
                 estado("Releo mi borrador: no servía así, lo reescribo…");
                 CognitiveTurn.Outcome retry = runCognitiveTurn(entrada, thinkingContext + review.instruction(),
                         resumenAccion, entradaPorVoz, evidence, false, objective);
@@ -1655,6 +1659,7 @@ public class MotorConversacional {
             String draft = salve.core.conversation.ReplyStyle.clean(respuesta, recientes);
             if (salve.core.conversation.TurnThought.filterWouldMutilate(draft,
                     salve.core.conversation.ReplyStyle.dropEchoes(draft, recientes))) {
+                if (revision == null) revision = revisionForecast("eco");
                 estado("Me estaba repitiendo; lo pienso otra vez…");
                 CognitiveTurn.Outcome second = runCognitiveTurn(entrada,
                         thinkingContext + thought.rewriteInstruction(draft, recientes),
@@ -1680,6 +1685,7 @@ public class MotorConversacional {
         // Verificar el plan: si le pidieron planificar y el borrador no trae pasos, una segunda pasada.
         if (inference.isSuccess() && !creativeOk && thought != null && thought.planning && !thought.repeated()
                 && salve.core.conversation.TurnThought.planLooksIncomplete(respuesta)) {
+            if (revision == null) revision = revisionForecast("plan");
             estado("Ordeno el plan en pasos…");
             CognitiveTurn.Outcome planned = runCognitiveTurn(entrada,
                     thinkingContext + salve.core.conversation.TurnThought.planRewriteInstruction(),
@@ -1780,11 +1786,15 @@ public class MotorConversacional {
                     || cognitiveAudit.status == salve.core.conversation.ConversationOutcomeAudit.Status.EVIDENCE_OBSERVED_NOT_VERIFIED);
             skillCoordinator.responseFinished(usable, salve.core.mind.AttentionSchema.topic(entrada));
             mind().lessons().delivered(usable && !creativeOk && !storyTurn);
-            if (usable && repair != null && !salve.core.conversation.ReplyReviewer.review(
+            boolean verifiedRepair = usable && repair != null && !salve.core.conversation.ReplyReviewer.review(
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
                             salve.core.conversation.MemoryRecall.problem(respuesta, recallTurn, memoryOpen, memoryFound),
-                            salve.core.reasoning.MathGrounding.problem(entrada, respuesta))).needsRewrite()) {
+                            salve.core.reasoning.MathGrounding.problem(entrada, respuesta))).needsRewrite();
+            if (revision != null && !closed && isVoiceContextCurrent() && !mind().journal().isPaused()
+                    && salve.core.identity.IdentityManager.get(context).privateAccess())
+                revision.finish(verifiedRepair);
+            if (verifiedRepair) {
                 registrarAccion(SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada), repair);
                 if (lesson != null && !lesson.isEmpty())
                     mind().lessons().learn("yo", lastReading == null ? "" : lastReading.task, null, lesson);
@@ -1811,6 +1821,11 @@ public class MotorConversacional {
                         : salve.core.mind.SelfActionLog.Kind.EXPERIMENT;
                 registrarAccion(kind, decision.skill + " · " + decision.step, decision.why);
             });
+
+    private SkillLab.Forecast revisionForecast(String issue) {
+        if (mind().journal().isPaused() || !salve.core.identity.IdentityManager.get(context).privateAccess()) return null;
+        return mind().skills().forecast(SkillLab.REPAIR, issue);
+    }
 
     private void observarExperiencia(String entrada) {
         salve.core.mind.SkillLab.Feedback verified=skillCoordinator.beginTurn(entrada);
@@ -1860,7 +1875,7 @@ public class MotorConversacional {
                         "Bryan me corrigió: «" + entrada.trim() + "»");
                 if (l != null) {
                     registrarAccion(salve.core.mind.SelfActionLog.Kind.LEARN_LESSON, "corrección de Bryan",
-                            "hice «" + did + "» y él esperaba otra cosa: «" + entrada.trim() + "»" + (l.times > 1 ? " (ya me pasó " + l.times + " veces)" : ""));
+                            "registré una corrección explícita del turno anterior");
                     learned = " | ME_CORRIGE: Bryan te está corrigiendo; reconócelo en una frase sin disculparte en exceso y haz ahora lo que pedía.";
                 }
             }
@@ -3264,13 +3279,34 @@ public class MotorConversacional {
 
 
      void comprobarAppAbierta(long version, String targetPackage, long deadline) {
+        SkillLab.Forecast predicted = null;
+        try {
+            if (!mind().journal().isPaused() && salve.core.identity.IdentityManager.get(context).privateAccess())
+                predicted = mind().skills().forecast(SkillLab.EFFECT, "visible");
+        } catch (RuntimeException unavailable) { /* observación opcional */ }
+        comprobarAppAbierta(version, targetPackage, deadline, predicted);
+    }
+
+    private void comprobarAppAbierta(long version, String targetPackage, long deadline, SkillLab.Forecast predicted) {
         if (version != routineStepVersion || routineStepCompletion == null) return;
         SalveAccessibilityService service = SalveAccessibilityService.getInstance();
         if (closed || activeRoutineEpoch != routineCancellationEpoch.get()
                 || service == null || !service.isControlEnabled()) { terminarPasoRutina(version, false); return; }
-        if (targetPackage.equals(service.getActivePackageName())) { terminarPasoRutina(version, true); return; }
-        if (android.os.SystemClock.elapsedRealtime() >= deadline) { terminarPasoRutina(version, false); return; }
-        toolHandler.postDelayed(() -> comprobarAppAbierta(version, targetPackage, deadline), 200);
+        String visible = service.getActivePackageName();
+        boolean reached = targetPackage.equals(visible);
+        if (reached || android.os.SystemClock.elapsedRealtime() >= deadline) {
+            terminarPasoRutina(version, reached);
+            if (predicted != null && visible != null && !visible.isEmpty()) {
+                try {
+                    conversationExecutor.execute(() -> {
+                        if (!closed && !mind().journal().isPaused()
+                                && salve.core.identity.IdentityManager.get(context).privateAccess()) predicted.finish(reached);
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException closing) { /* sesión cerrada */ }
+            }
+            return;
+        }
+        toolHandler.postDelayed(() -> comprobarAppAbierta(version, targetPackage, deadline, predicted), 200);
     }
 
      void terminarPasoRutina(long version, boolean success) {

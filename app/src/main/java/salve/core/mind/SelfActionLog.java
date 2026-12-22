@@ -158,16 +158,59 @@ public final class SelfActionLog {
     /** Dos elecciones citadas en momentos distintos y del tema indicado. Un encargo no vota. */
     synchronized boolean supported(String text, List<String> citations) {
         if (!preference(text)) return true;
-        Map<Kind, java.util.Set<Long>> choices = new EnumMap<>(Kind.class);
+        Map<String, java.util.Set<Long>> choices = new java.util.HashMap<>();
         java.util.Set<String> topic = CuriosityCycle.keywords(text);
         for (Action a : state.actions) {
             if (!citations.contains(episodeId(a.id))) continue;
             if (a.origin != Origin.INDEPENDENT && a.origin != Origin.CHOICE) continue;
-            if (Collections.disjoint(topic, CuriosityCycle.keywords(a.what + " " + a.kind.label))) continue;
-            if (choices.computeIfAbsent(a.kind, k -> new java.util.HashSet<>()).add(a.at)
-                    && choices.get(a.kind).size() >= 2) return true;
+            if (a.kind == Kind.ADOPT || a.kind == Kind.REVERT || a.kind == Kind.EXPERIMENT) continue;
+            java.util.Set<String> match = CuriosityCycle.keywords(a.what + " " + a.kind.label);
+            match.retainAll(topic);
+            for (String term : match) {
+                String key = a.kind.name() + "/" + term;
+                java.util.Set<Long> times = choices.computeIfAbsent(key, k -> new java.util.HashSet<>());
+                times.add(a.at);
+                if (times.size() >= 2) return true;
+            }
         }
         return false;
+    }
+
+    /** Frecuencia y retorno voluntario, separados de encargos y de decisiones técnicas. */
+    public synchronized String interests() {
+        Map<String, java.util.Set<Long>> days = new java.util.LinkedHashMap<>();
+        Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        int abandoned = 0;
+        for (Action a : state.actions) {
+            if (a.origin == Origin.ABANDONED) { abandoned++; continue; }
+            if (a.origin != Origin.CHOICE && a.origin != Origin.INDEPENDENT) continue;
+            if (a.kind != Kind.EXPLORE && a.kind != Kind.PLAY && a.kind != Kind.DRAW && a.kind != Kind.READ) continue;
+            String topic = a.kind == Kind.PLAY ? "retos de " + a.what : a.kind.label;
+            days.computeIfAbsent(topic, k -> new java.util.HashSet<>()).add(a.at / 86400000L);
+            counts.merge(topic, 1, Integer::sum);
+        }
+        StringBuilder out = new StringBuilder("Patrones de elección en el registro reciente. Vías descartadas: " + abandoned + ".");
+        for (String key : days.keySet()) {
+            int n = days.get(key).size();
+            out.append("\n").append(key).append(" · ").append(counts.get(key)).append(" elecciones en ")
+                    .append(n).append(n == 1 ? " día, evidencia insuficiente." : " días, interés posible.");
+            if (out.length() > 560) break;
+        }
+        if (days.isEmpty()) out.append(" Aún faltan elecciones propias para inferir intereses.");
+        return out.toString();
+    }
+
+    public synchronized boolean forgetCopies(java.util.Collection<String> originals, java.util.Set<String> revoked) {
+        if (readOnly) return false;
+        boolean changed = state.actions.removeIf(a -> {
+            if (!LessonBook.containsRevoked(originals, a.what, a.how)) return false;
+            revoked.add(episodeId(a.id));
+            state.totals.computeIfPresent(a.kind, (kind, n) -> n <= 1 ? null : n - 1);
+            return true;
+        });
+        if (!changed) return true;
+        try { store.write(GSON.toJson(state)); return true; }
+        catch (Exception failed) { return false; }
     }
 
     public synchronized long latestAt() { return state.actions.isEmpty() ? -1 : state.actions.get(state.actions.size() - 1).at; }
