@@ -1,0 +1,128 @@
+package salve.core.memory;
+
+import java.util.*;
+import java.util.regex.*;
+import salve.core.text.FastText;
+import salve.data.db.RecuerdoEntity;
+
+/** Vista efímera del último glosario explícito. Sin índice auxiliar ni copias después de un olvido. */
+public final class LessonVocabulary {
+    public LessonVocabulary() {}
+    public static final String LESSON = "vocabulario_usuario";
+    public static final String PROPOSAL = "vocabulario_propuesto";
+    private static final Pattern DEFINITION = Pattern.compile(
+        "(?iu)(?<![\\p{L}])(?:[«“'\"*]*)([\\p{L}]{2,30})[»”'\"*]*\\s+(?:realmente\\s+)?significa\\s+[«“'\"*]*([\\p{L}][\\p{L} -]{0,110}?)(?=[»”'\"*.,;!?\\n]|$|\\s+y\\s+[«“'\"*]*\\p{L}+[»”'\"*]*\\s+significa\\b)");
+    private static final Pattern ASK = Pattern.compile(".*\\b(idioma|glosario|vocabulario|diccionario|lengua)\\b.*");
+    private static String key(String s) { return FastText.foldWords(s); }
+    private static boolean tagged(RecuerdoEntity r, String t) {
+        return r.etiquetas != null && r.etiquetas.contains("\"" + t + "\"");
+    }
+    private static boolean blocked(String q) {
+        return q.matches(".*\\b(olvida\\w*|borra\\w*|elimina\\w*|no (?:lo |la |las |los )?(?:guard\\w*|recuerd\\w*|memoriz\\w*)|sin guardar|sin memorizar)\\b.*");
+    }
+    public static boolean lesson(String input) {
+        String q = key(input);
+        return input != null && input.length() <= 1500 && !blocked(q) && !q.contains("?")
+            && ASK.matcher(q).matches() && q.matches(".*\\b(invent\\w*|ensen\\w*|creado)\\b.*")
+            && DEFINITION.matcher(input).find();
+    }
+    public static boolean correction(String input) {
+        String q = key(input);
+        return input != null && input.length() <= 500 && !blocked(q) && !q.contains("?")
+            && q.matches(".*\\b(corrige|correccion|me he equivocado|me equivoque|rectifico)\\b.*")
+            && DEFINITION.matcher(input).find();
+    }
+    public static boolean requestToCreate(String input) {
+        String q = key(input);
+        return !blocked(q) && !q.contains("no invent") && !q.contains("no quiero") && q.contains("invent") && q.contains("palabra") && ASK.matcher(q).matches()
+            && q.matches(".*\\b(recuerdes|guardes|guardala|recuerdala)\\b.*");
+    }
+    public static String proposal(String answer) {
+        if (answer == null || key(answer).matches(".*\\b(no se|no puedo|no recuerdo|desconozco|no significa)\\b.*")) return null;
+        Matcher m = DEFINITION.matcher(answer.replaceAll("([»”'\"])\\.\\s+Significa ", "$1 significa "));
+        if (!m.find()) return null;
+        String fact = m.group(1) + " significa " + m.group(2).trim();
+        return m.find() ? null : fact;
+    }
+    public static boolean lookup(String input) {
+        String q = key(input);
+        return !blocked(q) && q.length() <= 600 && !requestToCreate(input)
+            && ((ASK.matcher(q).matches() && q.matches(".*\\b(inventamos|inventado|aprendimos|ensene|palabras|vocabulario|glosario)\\b.*"))
+            || q.matches(".*\\b(que significan?|que significado|quien invento|cual de esas palabras|quien creo|me ha dicho que)\\b.*"));
+    }
+    private static final class Entry {
+        String word, meaning, before;
+        int id;
+        boolean proposed, corrected;
+    }
+    private final Map<String,Entry> entries = new LinkedHashMap<>();
+    private boolean partial;
+    private String sourceTag;
+    public String sourceTag() { return sourceTag; }
+    public void read(List<RecuerdoEntity> rows) {
+        entries.clear();
+        sourceTag = null;
+        partial = rows.size() >= 64;
+        List<RecuerdoEntity> ordered = new ArrayList<>(rows);
+        ordered.sort(Comparator.comparingLong((RecuerdoEntity r) -> r.timestamp).thenComparingInt(r -> r.id));
+        for (RecuerdoEntity r : ordered) {
+            if (r.frase == null || r.frase.length() > 1500) continue;
+            boolean author = tagged(r, LESSON) || tagged(r,"declaracion_directa");
+            boolean proposed = tagged(r,PROPOSAL);
+            if (!author && !proposed) continue;
+            boolean start = author && lesson(r.frase);
+            if (start) {
+                entries.clear();
+                partial = false;
+                sourceTag = "leccion_" + r.timestamp;
+            }
+            if (!start && r.etiquetas != null && r.etiquetas.contains("\"leccion_")
+                    && (sourceTag == null || !tagged(r,sourceTag))) continue;
+            if (!start && !proposed && !correction(r.frase)) continue;
+            if (!start && entries.isEmpty()) continue;
+            Matcher m = DEFINITION.matcher(r.frase);
+            while (m.find()) {
+                String k = key(m.group(1));
+                Entry e = entries.get(k);
+                if (e == null) {
+                    if (!start && !proposed) continue;
+                    if (entries.size() >= 12) { partial = true; break; }
+                    e = new Entry();
+                    e.word = m.group(1);
+                    e.proposed = proposed;
+                    entries.put(k, e);
+                } else if (proposed) continue;
+                if (e.meaning != null && !key(e.meaning).equals(key(m.group(2)))) {
+                    e.before = e.meaning;
+                    e.corrected = true;
+                }
+                e.meaning = m.group(2).trim();
+                e.id = r.id;
+            }
+        }
+    }
+    public boolean matchesCorrection(String input) {
+        if (!correction(input)) return false;
+        Matcher m = DEFINITION.matcher(input);
+        return m.find() && entries.containsKey(key(m.group(1)));
+    }
+    public String answer(String input) {
+        if (!lookup(input) || entries.isEmpty()) return null;
+        String q = key(input);
+        boolean all = (ASK.matcher(q).matches() && !q.contains("que significa")) || q.contains("esas palabras");
+        StringBuilder out = new StringBuilder();
+        boolean own = q.contains("cual de esas palabras") && q.contains("inventaste");
+        for (Map.Entry<String,Entry> item : entries.entrySet()) {
+            Entry e = item.getValue();
+            if (own && !e.proposed) continue;
+            if (!all && !Pattern.compile("\\b"+Pattern.quote(item.getKey())+"\\b").matcher(q).find()) continue;
+            out.append("\n").append(e.word).append(" — ").append(e.meaning)
+               .append(e.proposed ? " (la propuse yo" : " (me la enseñaste tú");
+            if (e.corrected) out.append(", antes «").append(e.before).append("», corregida por ti");
+            out.append(", recuerdos:").append(e.id).append(").");
+        }
+        if (out.length() == 0) return own ? "No he podido acreditar ninguna palabra propuesta por mí en ese vocabulario." : null;
+        return "Del último vocabulario inventado puedo documentar lo siguiente." + out
+                + (partial || !all ? "\nSolo incluyo términos que he podido comprobar." : "");
+    }
+}

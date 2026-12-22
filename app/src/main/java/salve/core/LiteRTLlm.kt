@@ -221,12 +221,14 @@ object LiteRTLlm {
         val mtp = useMtp(speculative, repair)
         // Pensando, el JSON tampoco se fuerza: la restricción se aplicaría también al pensamiento.
         val constrained = structured && !mtp && !think
+        // Solo cuando el motor confirmó un contexto grande. Conserva el presupuesto de reparación y narración.
+        val answerTokens = if (structured && contextTokens >= 7168 && !visionEnabled) 768 else 512
         return ConversationConfig(
         automaticToolCalling = false,
         samplerConfig = if (creative && !structured) SamplerConfig(topK = 64, topP = 0.95, temperature = 0.8)
             else SamplerConfig(topK = 40, topP = 0.9, temperature = 0.3),
         maxOutputToken = if (repair) 256 else if (creative && !structured) CREATIVE_OUTPUT_TOKENS
-            else if (think) 512 + salve.core.reasoning.HardQuestion.THINKING_BUDGET_TOKENS else 512,
+            else if (think) answerTokens + salve.core.reasoning.HardQuestion.THINKING_BUDGET_TOKENS else answerTokens,
         thinkingConfig = ThinkingConfig(enableThinking = think,
             thinkingTokenBudget = if (think) salve.core.reasoning.HardQuestion.THINKING_BUDGET_TOKENS else -1),
         extraContext = mapOf("enable_thinking" to think), enableResponseFormat = constrained,

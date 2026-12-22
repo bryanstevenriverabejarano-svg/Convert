@@ -13,7 +13,7 @@ public class VoiceResponsePolicyTest {
         int text = VoiceResponsePolicy.maxResponseChars(false);
         assertTrue(voice < text);
         assertEquals(420, voice);
-        assertEquals(900, text);
+        assertEquals(3200, text);
     }
 
     @Test
@@ -26,7 +26,7 @@ public class VoiceResponsePolicyTest {
     public void drivingAffectsOnlySpokenLengthAndAddsSafetyInstruction() {
         assertEquals(220, VoiceResponsePolicy.maxResponseChars(true, true));
         assertEquals(420, VoiceResponsePolicy.maxResponseChars(true, false));
-        assertEquals(900, VoiceResponsePolicy.maxResponseChars(false, true));
+        assertEquals(3200, VoiceResponsePolicy.maxResponseChars(false, true));
         assertTrue(VoiceResponsePolicy.promptInstruction(true, true).contains("CONDUCCIÓN"));
         assertTrue(VoiceResponsePolicy.promptInstruction(true, true).contains("estacionado"));
         assertTrue(VoiceResponsePolicy.promptInstruction(false, true).isEmpty());

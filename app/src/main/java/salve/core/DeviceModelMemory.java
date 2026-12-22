@@ -8,6 +8,15 @@ import java.util.function.BooleanSupplier;
 
 public final class DeviceModelMemory {
     private DeviceModelMemory() { }
+    /** Desconocido no equivale a sobrecalentamiento. No inferir temperatura por carga. */
+    public static boolean severeHeat(Context context) {
+        if (android.os.Build.VERSION.SDK_INT < 29 || context == null) return false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_SEVERE;
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
     public static ModelMemoryPolicy.Snapshot read(Context context) {
         try {
             ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);

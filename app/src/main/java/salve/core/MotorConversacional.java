@@ -41,6 +41,8 @@ import salve.core.evaluation.TurnQualityAssessment;
 import salve.core.memory.ConversationMemoryGrounding;
 import salve.core.conversation.DeviceClockContext;
 import salve.core.memory.MemoryWritePolicy;
+import salve.core.memory.LessonVocabulary;
+import salve.core.conversation.TurnFocus;
 import salve.core.memory.MemoryProfileFact;
 import salve.core.memory.MemoryForgetRequest;
 import salve.core.memory.PendingMemoryDeletion;
@@ -1100,6 +1102,18 @@ public class MotorConversacional {
             hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.OPEN_JOURNAL, entrada));
             return;
         }
+        if (!storyTurn && !entradaPorVoz && activePhoto == null && creatorSide()
+                && salve.core.identity.IdentityManager.get(context).privateAccess()
+                && !mind().journal().isPaused()) {
+            String checked = checkedHistoryAnswer(entrada);
+            if (checked != null) {
+                if (!closed && isVoiceContextCurrent() && creatorSide()
+                        && salve.core.identity.IdentityManager.get(context).privateAccess())
+                    deliverResponse(ResponseLimiter.limit(checked, VoiceResponsePolicy.maxResponseChars(false)),
+                            AvatarMotionProtocol.parse(""), true, true, false);
+                return;
+            }
+        }
         AvatarMotionProtocol.Result gestureCommand = avatarSession == null ? null : AvatarMotionProtocol.parseCommand(entrada);
         if (gestureCommand != null) {
             if (gestureCommand.body.requiresCoreArtwork() && !"core".equals(
@@ -1476,7 +1490,7 @@ public class MotorConversacional {
         final boolean recallTurn = !storyTurn && !evidenceRequested
                 && salve.core.conversation.MemoryRecall.isRecallTurn(entrada, hilo);
         final boolean memoryOpen = creatorSide();
-        boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested
+        boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested && !TurnFocus.independent(entrada)
                 && (reasoningPlan.shouldRetrieveLongTermMemory() || recallTurn) && memoryOpen;
         String consultaMemoria = recallTurn ? salve.core.conversation.MemoryRecall.query(entrada, hilo) : entrada;
         if (recordar) estado(recallTurn && !consultaMemoria.equals(entrada)
@@ -1536,6 +1550,11 @@ public class MotorConversacional {
             return;
         }
 
+        if (resumenAccion == null && llm != null && llm.isLocalOnly() && DeviceModelMemory.severeHeat(context)) {
+            salve.core.trace.ExecutionTrace.note("PAUSA TÉRMICA", "Android indica temperatura grave antes de generar.");
+            hablar("Android indica temperatura elevada. He pausado la generación local. Vuelve a intentarlo cuando se enfríe el móvil.");
+            return;
+        }
         // ── GENERACIÓN DE RESPUESTA ──────────────────────────────────────────
         String respuesta = null;
         boolean fallbackUsed = false;
@@ -1631,12 +1650,12 @@ public class MotorConversacional {
                             salve.core.conversation.MemoryRecall.problem(respuesta, recallTurn, memoryOpen, memoryFound),
                             salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()),
                                     salve.core.reasoning.MathGrounding.problem(entrada, respuesta))));
-            if (review.needsRewrite()) {
+            if (review.needsRewrite() && !DeviceModelMemory.severeHeat(context)) {
                 String issue = review.english || salve.core.conversation.LanguageGuard.requestsEnglish(entrada) ? "idioma"
                         : review.repeats ? "eco" : salve.core.mind.Interlocutor.asksAboutSelf(entrada) ? "identidad" : "tarea";
                 revision = revisionForecast(issue);
                 estado("Releo mi borrador: no servía así, lo reescribo…");
-                CognitiveTurn.Outcome retry = runCognitiveTurn(entrada, thinkingContext + review.instruction(),
+                CognitiveTurn.Outcome retry = runCognitiveTurn(entrada, review.instruction() + thinkingContext,
                         resumenAccion, entradaPorVoz, evidence, false, objective);
                 if (retry.handedOff) return;
                 registrarAccion(SelfActionLog.Kind.TRY_REWRITE, "revisión", "comprobé un segundo borrador");
@@ -1657,7 +1676,7 @@ public class MotorConversacional {
         }
         // Revisar: si el filtro de ecos iba a dejar solo restos de una respuesta repetida, Salve lo
         // piensa otra vez sabiendo qué repetía (una segunda pasada) y se queda con la más completa.
-        if (inference.isSuccess() && !creativeOk && thought != null && thought.active()) {
+        if (inference.isSuccess() && !creativeOk && thought != null && thought.active() && !DeviceModelMemory.severeHeat(context)) {
             String draft = salve.core.conversation.ReplyStyle.clean(respuesta, recientes);
             if (salve.core.conversation.TurnThought.filterWouldMutilate(draft,
                     salve.core.conversation.ReplyStyle.dropEchoes(draft, recientes))) {
@@ -1732,10 +1751,15 @@ public class MotorConversacional {
                     salve.core.driving.DrivingModeManager.get(context).isActive());
         if (respuesta.length() > maxResponseChars) {
             truncated = true;
+            salve.core.trace.ExecutionTrace.note("CORTE DE SALIDA", "Caracteres " + respuesta.length() + " / " + maxResponseChars);
             Log.w(TAG, "Respuesta extensa; aplicando límite por frase.");
             respuesta = ResponseLimiter.limit(respuesta, maxResponseChars);
         }
 
+        if (TurnFocus.unfinished(respuesta)) {
+            truncated = true;
+            salve.core.trace.ExecutionTrace.note("LISTA INCOMPLETA", "Último punto pendiente, sin acreditar como respuesta completa.");
+        }
         // 🔴 5. FILTRO ANTI-BUCLE
         if (esBucleRepetitivo(respuesta)) {
             repetitionDetected = true;
@@ -1786,6 +1810,20 @@ public class MotorConversacional {
                     && !truncated && !roleLeakDetected && !repetitionDetected
                     && (cognitiveAudit.status == salve.core.conversation.ConversationOutcomeAudit.Status.RESPONSE_UNVERIFIED
                     || cognitiveAudit.status == salve.core.conversation.ConversationOutcomeAudit.Status.EVIDENCE_OBSERVED_NOT_VERIFIED);
+            if (usable && !storyTurn && !entradaPorVoz && activePhoto == null
+                    && LessonVocabulary.requestToCreate(entrada) && !mind().journal().isPaused()
+                    && salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                String proposal = LessonVocabulary.proposal(respuesta);
+                LessonVocabulary source = proposal == null ? null : memoria.vocabulary();
+                if (source != null && source.sourceTag() != null && creatorSide() && !closed
+                        && salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                    memoria.guardarRecuerdo(proposal, "neutro", 5,
+                            Arrays.asList(LessonVocabulary.PROPOSAL, "sintesis_agente", source.sourceTag()));
+                    salve.core.trace.ExecutionTrace.note("VOCABULARIO", memoria.confirmarPersistenciaPendiente()
+                            ? "Propuesta local de Salve, sin autoridad de declaración del usuario."
+                            : "Escritura de propuesta sin confirmar.");
+                }
+            }
             skillCoordinator.responseFinished(usable, salve.core.mind.AttentionSchema.topic(entrada));
             mind().lessons().delivered(usable && !creativeOk && !storyTurn);
             boolean verifiedRepair = usable && repair != null && !salve.core.conversation.ReplyReviewer.review(
@@ -2294,7 +2332,12 @@ public class MotorConversacional {
         // report failure; never synthesize a success from model prose.
         String requiredAction = photoAnalysis || toolOverride != null ? null
                 : salve.core.cognition.ActionToolExpectation.requiredTool(input, tools);
-        List<salve.core.conversation.ChatMessage> turnHistory = historyOverride;
+        final List<salve.core.conversation.ChatMessage> turnHistory;
+        if (historyOverride != null || photoAnalysis || toolOverride != null || activePhoto != null)
+            turnHistory = historyOverride;
+        else if (objective != null && evidence == null && TurnFocus.independent(input))
+            turnHistory = java.util.Collections.emptyList();
+        else turnHistory = TurnFocus.historyForPrompt(input, evidenceHistory);
         // Sin la herramienta (Bryan aún no verificado) no se le puede decir «usa memory.lookup»: acababa
         // diciendo «no puedo acceder a mis recuerdos de forma automática».
         String memory = evidence == null ? (tools.containsKey("memory.lookup")
@@ -2305,7 +2348,8 @@ public class MotorConversacional {
         boolean aboutHerself = salve.avatar.AstralBodySense.relevant(input);
         // Lo propio de este turno (lo que entendió, lo que hizo, sus actualizaciones, lecciones) va
         // PRIMERO: el bloque se recorta por el final si no cabe, y antes se perdía justo esto.
-        String details = contextInfo
+        String focus = historyOverride == null && !photoAnalysis && toolOverride == null ? TurnFocus.guide(input, evidenceHistory) : "";
+        String details = focus + contextInfo
                 + (salve.core.synergy.SynergyRequests.isStatus(input) && llm != null && llm.getConversationPromptBudgetChars() >= 6000
                     ? "\n" + salve.core.synergy.SynergyRuntime.get(context).summary() : "")
                 + "\n" + VoiceResponsePolicy.promptInstruction(voice,
@@ -3363,6 +3407,39 @@ public class MotorConversacional {
         Log.i(TAG, "Contexto conversacional de corto plazo reiniciado.");
     }
 
+
+    private String checkedHistoryAnswer(String input) {
+        long previous = 0, now = System.currentTimeMillis();
+        for (salve.core.conversation.ChatMessage msg : conversationSession.snapshot()) {
+            if (msg.getRole() == salve.core.conversation.ChatMessage.Role.ASSISTANT) previous = msg.getTimestamp();
+            else now = msg.getTimestamp();
+        }
+        String activity = mind().actions().activity(input, previous, now);
+        if (activity != null) return activity;
+        boolean teach = LessonVocabulary.lesson(input);
+        boolean revise = LessonVocabulary.correction(input);
+        if (!teach && !revise && !LessonVocabulary.lookup(input)) return null;
+        LessonVocabulary view = memoria.vocabulary();
+        if (view == null) return "No pude verificar el vocabulario en el móvil. La lectura sigue pendiente o falló.";
+        if (teach && !salve.core.text.FastText.foldWords(input).matches(".*\\b(guarda\\w*|recuerda\\w*|memoriz\\w*)\\b.*")) return null;
+        if (teach || view.matchesCorrection(input)) {
+            if (closed || !creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess())
+                return "No puedo confirmar acceso a los recuerdos.";
+            memoria.guardarRecuerdo(input, "neutro", 7,
+                    teach ? Arrays.asList(LessonVocabulary.LESSON, "declaracion_directa", "hecho_usuario")
+                            : Arrays.asList(LessonVocabulary.LESSON, "declaracion_directa", "hecho_usuario", view.sourceTag()));
+            if (!memoria.confirmarPersistenciaPendiente()) return "No puedo confirmar que se haya guardado el cambio.";
+            mind().indexNewMemoriesAsync();
+            view = memoria.vocabulary();
+            String summary = view == null ? null : view.answer("¿Recuerdas el vocabulario?");
+            return summary == null ? "La escritura terminó pero no pude reconstruir el vocabulario." : summary;
+        }
+        String answer = view.answer(input);
+        if (answer != null && salve.data.sync.CloudSyncManager.isPCloudConfigured(context)
+                && !salve.data.sync.CloudSyncManager.memoryRestoreComplete(context))
+            answer += "\nLa restauración de pCloud aún está en curso.";
+        return answer;
+    }
 
     private String manejarGuardarRecuerdo(IntentRecognizer.Intent intent, String emocion) {
         String frase = intent.slots.get("frase");

@@ -4,7 +4,7 @@ package salve.core.voice;
 public final class VoiceResponsePolicy {
     private static final int VOICE_MAX_CHARS = 420;
     private static final int DRIVING_VOICE_MAX_CHARS = 220;
-    private static final int TEXT_MAX_CHARS = 900;
+    private static final int TEXT_MAX_CHARS = 3200;
 
     private VoiceResponsePolicy() {}
 

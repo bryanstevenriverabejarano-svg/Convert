@@ -238,6 +238,37 @@ public final class SelfActionLog {
         return b.toString();
     }
 
+    /** Filtra por procedencia registrada. Un encargo o una intención nunca cuentan como iniciativa. */
+    public synchronized String activity(String input, long previousReply, long askedAt) {
+        String q = FastText.foldWords(input);
+        boolean independent = q.matches(".*\\bpor (?:tu )?iniciativa propia\\b.*")
+                && q.matches(".*\\b(has intentado|resolviste|has hecho|has resuelto|hiciste)\\b.*");
+        boolean idle = q.matches(".*\\b(que hiciste|que estuviste haciendo|que has hecho)\\b.*mientras.*\\b(no hablaba|no te hablaba|estaba fuera|no estaba)\\b.*");
+        boolean error = q.contains("tu ultimo error") && q.contains("cambiado");
+        if (!independent && !idle && !error) return null;
+        if (idle && (previousReply <= 0 || previousReply >= askedAt))
+            return "Me falta la hora de mi respuesta anterior para delimitar ese intervalo.";
+        StringBuilder out = new StringBuilder();
+        int shown = 0;
+        for (Action a : recent(MAX_ACTIONS)) {
+            if (a.at <= 0 || a.at >= askedAt) continue;
+            if (idle && a.at <= previousReply) continue;
+            if (independent && a.origin != Origin.INDEPENDENT) continue;
+            if (error && a.kind != Kind.LEARN_LESSON && a.kind != Kind.REVERT && a.kind != Kind.SELF_CORRECT) continue;
+            if (!idle && askedAt-a.at > 7L*86400000L) continue;
+            out.append("\n").append(episodeId(a.id)).append(" · ").append(ago(askedAt-a.at))
+               .append(" · ").append(a.origin.label).append(" · ").append(a.kind.label)
+               .append(" — ").append(bounded(a.what, 85)).append(". ").append(bounded(a.how, 145));
+            if (++shown == (error ? 1 : 3)) break;
+        }
+        if (shown == 0) return idle ? "No puedo acreditar ninguna acción en ese intervalo con los registros disponibles."
+                : error ? "No tengo una corrección registrada en los últimos siete días que permita identificar el error y el cambio."
+                : "No tengo constancia de haber iniciado por mi cuenta una tarea durante los últimos siete días.";
+        return (error ? "Mi última corrección registrada esta semana fue la siguiente. Falta comprobar si evita que el error se repita."
+                : idle ? "Entre mi respuesta anterior y tu pregunta registré estas acciones."
+                : "Durante los últimos siete días inicié por mi cuenta estas tareas.") + out;
+    }
+
     static String ago(long ms) {
         long s = Math.max(0, ms / 1000);
         if (s < 60) return "hace un momento";

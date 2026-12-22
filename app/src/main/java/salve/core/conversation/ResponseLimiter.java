@@ -10,8 +10,9 @@ public final class ResponseLimiter {
 
         int searchFrom = Math.max(0, maxChars / 2);
         int boundary = -1;
-        for (int i = maxChars - 1; i >= searchFrom; i--) {
+        for (int i = maxChars - 2; i >= searchFrom; i--) {
             char c = text.charAt(i);
+            if (c == '.' && i > 0 && Character.isDigit(text.charAt(i-1))) continue;
             if (c == '.' || c == '!' || c == '?' || c == '\n') {
                 boundary = i + 1;
                 break;
@@ -21,6 +22,7 @@ public final class ResponseLimiter {
             boundary = text.lastIndexOf(' ', maxChars - 1);
         }
         if (boundary <= 0) boundary = maxChars - 1;
+        if (boundary > 0 && Character.isHighSurrogate(text.charAt(boundary-1))) boundary--;
         return text.substring(0, boundary).trim() + "…";
     }
 }
