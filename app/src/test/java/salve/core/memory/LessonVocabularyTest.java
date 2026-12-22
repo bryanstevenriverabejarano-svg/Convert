@@ -81,4 +81,28 @@ public class LessonVocabularyTest {
         assertEquals("",v.evidence("Explica la fotosíntesis"));
         assertEquals("",v.evidence("Olvida Kaen y explica por qué"));
     }
+
+    @Test public void revisionMentioningTheLanguageKeepsItsSiblings() {
+        LessonVocabulary v = new LessonVocabulary();
+        String revision = "Corrige el idioma que inventamos. Kaen significa refugio. Guarda el cambio.";
+        assertFalse(LessonVocabulary.lesson(revision));
+        v.read(Arrays.asList(row(1,ORIGINAL,LessonVocabulary.LESSON),row(2,revision,LessonVocabulary.LESSON)));
+        assertEquals("leccion_1",v.sourceTag());
+        assertTrue(v.gloss("¿Qué significa «Kaen Niri» en nuestro idioma?").contains("refugio · recordar"));
+        assertTrue(v.gloss("¿Qué significa «Lume Kaen» utilizando el idioma que te acabo de enseñar?").contains("esperanza · refugio"));
+        String compound = "¿Qué significa ahora «Kaen Niri» y qué error cometimos anteriormente?";
+        assertNull(v.gloss(compound));
+        assertNull(v.answer(compound));
+        assertTrue(v.evidence(compound).contains("camino"));
+    }
+    @Test public void mixedCorrectionsCannotPartiallyRewriteALesson() {
+        LessonVocabulary v = new LessonVocabulary();
+        String mixed = "Corrige esto. Kaen significa mar y Uren significa ola.";
+        v.read(Arrays.asList(row(1,ORIGINAL,LessonVocabulary.LESSON)));
+        assertTrue(v.ambiguousCorrection(mixed));
+        assertFalse(v.ambiguousCorrection("Corrige mi resumen. Tasa significa porcentaje."));
+        assertFalse(v.matchesCorrection(mixed));
+        assertFalse(v.matchesCorrection("Corrige esto. Kaen significa casa. Kaen significa nube."));
+        assertTrue(v.answer("¿Qué significa Kaen?").contains("camino"));
+    }
 }

@@ -22,7 +22,7 @@ public final class LessonVocabulary {
     }
     public static boolean lesson(String input) {
         String q = key(input);
-        return input != null && input.length() <= 1500 && !blocked(q) && !input.contains("?") && !input.contains("¿")
+        return input != null && input.length() <= 1500 && !correction(input) && !blocked(q) && !input.contains("?") && !input.contains("¿")
             && ASK.matcher(q).matches() && q.matches(".*\\b(invent\\w*|ensen\\w*|creado)\\b.*")
             && DEFINITION.matcher(input).find();
     }
@@ -68,8 +68,11 @@ public final class LessonVocabulary {
     }
 
     /** Preserve the actual task when it requires composition, explanation or reasoning. */
+    private static final Pattern QUOTED_PHRASE = Pattern.compile(
+            "[«“'\"]([\\p{L}]+(?: +[\\p{L}]+){1,11})[»”'\"]");
     public static boolean contextual(String input) {
         String q = key(input);
+        if (q.contains("que significa") && QUOTED_PHRASE.matcher(q).find()) return true;
         return q.matches(".*\\b(traduc\\w*|traduccion|frase|oracion|explic\\w*|por que|como evitar\\w*|deduj\\w*|deduc\\w*|ejemplos?|combin\\w*|utiliza\\w*|interpreta\\w*|razon\\w*|desconoc\\w*|opinas|proteger\\w*)\\b.*");
     }
     public static boolean needsEvidence(String input) {
@@ -96,7 +99,16 @@ public final class LessonVocabulary {
         Matcher match = Pattern.compile("(?iu)^(?:traduce|qué significa|que significa)(?: la frase)?[: ]+"
                 + "[«“'\"]?([\\p{L}]+(?: +[\\p{L}]+){1,11})[»”'\"]?[?.]?$")
                 .matcher(input.trim().replaceFirst("^¿", ""));
-        if (!match.matches()) return null;
+        if (!match.matches()) {
+            String q = key(input);
+            if (!q.matches("^¿?que significa (?:ahora )?[«“'\"].+[»”'\"] (?:en|usando|utilizando|segun) (?:el |nuestro |este |ese )?idioma(?: que (?:te acabo de ensenar|inventamos))?[?.]?$"))
+                return null;
+            Matcher phrase = QUOTED_PHRASE.matcher(q);
+            if (!phrase.find()) return null;
+            String words = phrase.group(1);
+            if (phrase.find()) return null;
+            return gloss("Traduce " + words);
+        }
         List<String> words = new ArrayList<>();
         for (String token : match.group(1).split(" +")) {
             Entry e = entries.get(key(token));
@@ -166,10 +178,23 @@ public final class LessonVocabulary {
             }
         }
     }
+    /** Reject ambiguous new writes only inside this glossary. Leave unrelated tasks alone. */
+    public boolean ambiguousCorrection(String input) {
+        if (sourceTag == null || !correction(input) || matchesCorrection(input)) return false;
+        if (ASK.matcher(key(input)).matches()) return true;
+        Matcher m = DEFINITION.matcher(input);
+        while (m.find()) if (entries.containsKey(key(m.group(1)))) return true;
+        return false;
+    }
     public boolean matchesCorrection(String input) {
         if (!correction(input)) return false;
         Matcher m = DEFINITION.matcher(input);
-        return m.find() && entries.containsKey(key(m.group(1)));
+        Set<String> seen = new HashSet<>();
+        while (m.find()) {
+            String word = key(m.group(1));
+            if (!entries.containsKey(word) || !seen.add(word)) return false;
+        }
+        return !seen.isEmpty();
     }
     public String answer(String input) {
         if (contextual(input) || !lookup(input) || entries.isEmpty()) return null;
