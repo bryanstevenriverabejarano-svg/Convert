@@ -57,6 +57,9 @@ public class BeliefEvidenceTest {
         assertEquals(AGAINST, BeliefEvidence.classify(CLAIM,user(1,"No soy tu creador Bryan Steven.")));
         assertEquals(AGAINST, BeliefEvidence.classify(CLAIM,user(1,FULL + " no es el creador de Salve.")));
         assertFalse(Interlocutor.declaresCreator("Yo no soy tu creador"));
+        assertFalse(Interlocutor.declaresCreator("Me llamo Ana y no soy tu creador"));
+        assertEquals(SUPPORT, BeliefEvidence.classify(CLAIM,user(1,"Bueno sí me llamo Bryan soy tu creador como tu mencionaste")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan prefiere explicaciones largas",user(2,"No seas más directa")));
         assertFalse(Interlocutor.declaresCreator("Pedro dijo «soy tu creador»"));
         assertEquals(UNCERTAIN, BeliefEvidence.classify(CLAIM,user(1,"Soy Ana tu creadora")));
         assertEquals(UNCERTAIN, BeliefEvidence.classify(CLAIM,new Episode("recuerdos:1","[sintesis_agente] " + CLAIM,2)));

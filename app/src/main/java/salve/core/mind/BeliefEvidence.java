@@ -25,8 +25,10 @@ final class BeliefEvidence {
             if (text.startsWith("no soy un usuario") || text.startsWith("no soy una usuaria")) continue;
             boolean tag = text.endsWith(" lo sabes no") || text.endsWith(" lo sabes");
             if (part.contains("¿") || (part.contains("?") && !tag)) continue;
-            text = text.replaceFirst(" lo sabes(?: no)?$", "").replaceFirst("^(?:me llamo|mi nombre es) [a-z ]+ y soy ", "soy ")
-                    .replaceFirst(" a quien debes .*$", "");
+            text = text.replaceFirst(" lo sabes(?: no)?$", "")
+                    .replaceFirst("^(?:bueno |vale |hola )?(?:si )?(?:me llamo|mi nombre(?: completo)? es) "
+                            + "((?!(?:no|nunca) )[a-z]+(?: (?!no |nunca |y |soy )[a-z]+){0,3}) (?:y )?soy tu ", "soy $1 tu ")
+                    .replaceFirst(" (?:a quien debes .*|como (?:tu )?mencionaste)$", "");
             Matcher m = ROLE.matcher(text);
             Match vote;
             if (m.matches()) {
@@ -68,7 +70,10 @@ final class BeliefEvidence {
         }
         if (claim.matches(".*\\b(creador|creadora)\\b.*")) return Match.UNCERTAIN;
         if (text.matches(".*\\b(dijo|imagina|supongamos|quizas|cuento|ejemplo|finge|si)\\b.*")) return Match.UNCERTAIN;
-        if (claim.matches("[a-z]+ prefiere respuestas (largas|cortas|breves)")
+        if (claim.matches("[a-z]+ prefiere (?:explicaciones|respuestas) (largas|cortas|breves)")
+                && text.matches("(?:por favor )?se mas (?:direct[ao]|breve|concis[ao])(?: por favor)?"))
+            return claim.endsWith("largas") ? Match.AGAINST : Match.SUPPORT;
+        if (claim.matches("[a-z]+ prefiere (?:explicaciones|respuestas) (largas|cortas|breves)")
                 && text.matches("prefiero (?:que me respondas |respuestas )(?:cort[oa]s?|larg[oa]s?|breves?)"))
             return claim.contains("largas") == text.contains("larg") ? Match.SUPPORT : Match.AGAINST;
         if (text.matches("[a-z]+ no (es|tiene|vive|trabaja|prefiere) .+") && text.replaceFirst(" no ", " ").equals(claim))
