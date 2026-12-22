@@ -66,6 +66,8 @@ public final class TurnChecks {
         if (!LanguageGuard.requestsEnglish(input) && ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
                 && in.length() < 90 && count(FIRST_PERSON, d) < 2 && !explainedHerCausally)
             out.add("te pregunta por ti: contesta hablando de ti en primera persona, con algo concreto tuyo (qué haces, qué te gusta, cómo estás y por qué)");
+        String focusProblem = TurnFocus.problem(input, draft);
+        if (focusProblem != null) out.add(focusProblem);
         if (claimsSaving(draft))
             out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si Bryan quiere guardar un cuento, "
                     + "dile que te diga «guarda ese cuento»");

@@ -458,6 +458,19 @@ public class MemoriaEmocional {
         return out;
     }
 
+    /** Solo para el interlocutor verificado. Recarga las filas vivas tras cada escritura. */
+    salve.core.memory.LessonVocabulary vocabulary() {
+        if (!confirmarPersistenciaPendiente()) return null;
+        try {
+            salve.core.memory.LessonVocabulary view = new salve.core.memory.LessonVocabulary();
+            view.read(recuerdoDao.buscarRecientes("significa", 64));
+            return view;
+        } catch (RuntimeException unavailable) {
+            Log.w(TAG, "No se pudo consultar el vocabulario.");
+            return null;
+        }
+    }
+
     /** Reads after queued writes, including a just-saved fact in this same turn. */
     public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta) {
         try {

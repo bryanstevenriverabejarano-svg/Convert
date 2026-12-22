@@ -1,0 +1,100 @@
+package salve.core.conversation;
+
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import salve.core.text.FastText;
+
+/** Requisitos del turno actual. Nunca transforma el historial en órdenes ni autoriza herramientas. */
+public final class TurnFocus {
+    private TurnFocus() {}
+    private static final Pattern COUNT = Pattern.compile("\\b(dos|tres|cuatro|cinco|[2-5]) (?:ejemplos|motivos|componentes|razones|alternativas|propuestas|diferencias|mejoras|pasos|ideas)\\b");
+    private static final Pattern END = Pattern.compile("(?:^|\\s)([1-9])[.)](?:\\s*\\.*…?)$");
+    private static final Pattern NEXT = Pattern.compile("^[¿ ]*([1-9])\\s*\\?+$");
+    private static final Pattern SELF = Pattern.compile("\\b(tu propia|tu funcionamiento|sobre ti misma|tus propias|puedes hacer|has cambiado|has aprendido|tu desarrollo|tu ultimo error|tu arquitectura|dedujiste tu)\\b");
+    private static int count(String key) {
+        Matcher m = COUNT.matcher(key);
+        if (!m.find()) return 0;
+        switch (m.group(1)) {
+            case "dos": return 2;
+            case "tres": return 3;
+            case "cuatro": return 4;
+            case "cinco": return 5;
+            default: return Integer.parseInt(m.group(1));
+        }
+    }
+
+    public static boolean unfinished(String answer) {
+        if (answer == null) return false;
+        String t = answer.trim();
+        return END.matcher(t).find() && (t.endsWith("…") || t.endsWith("..")
+                || t.matches("(?s).*(?:^|\\s)1[.)]\\s+\\S.*\\s[2-9][.)]"));
+    }
+
+    public static boolean independent(String input) {
+        String q = FastText.foldWords(input);
+        return q.matches(".*\\b(tengo|hay|si tengo|imagina que|supongamos que|un tren|en una isla)\\b.*")
+                && q.matches(".*\\b(cuant[oa]s?|suman|monedas|probabilidad|acertijo|velocidad|kilometros)\\b.*")
+                && !q.matches(".*\\b(antes|anterior|recuerdas|dijiste|mismo|otra vez)\\b.*");
+    }
+
+    public static String guide(String input, List<ChatMessage> history) {
+        if (input == null) return "";
+        String q = FastText.foldWords(input);
+        StringBuilder b = new StringBuilder();
+        Matcher next = NEXT.matcher(input.trim());
+        if (next.matches() && history != null) {
+            for (int i = history.size()-1; i >= 0; i--) {
+                ChatMessage msg = history.get(i);
+                if (i == history.size()-1 && msg.getRole() == ChatMessage.Role.USER && input.equals(msg.getContent())) continue;
+                if (msg.getRole() == ChatMessage.Role.ASSISTANT && unfinished(msg.getContent())
+                        && msg.getContent().trim().matches("(?s).*\\s" + next.group(1) + "[.)]\\.*…?")) {
+                    b.append("Retoma desde el punto ").append(next.group(1))
+                     .append(" de la lista pendiente. Usa la petición anterior del historial, sin repetir el inicio ni ejecutar acciones. ");
+                }
+                break;
+            }
+        }
+        int n = count(q);
+        if (n > 0) b.append("Entrega los ").append(n).append(" apartados numerados, una frase concreta por punto antes de ampliar. ");
+        if (q.contains("sin que") && q.contains("aprendido"))
+            b.append("Distingue observaciones e inferencias, con un ejemplo y una posible interpretación alternativa. ");
+        if (q.contains("desconoces") && q.contains("dedujiste"))
+            b.append("Separa dato enseñado, deducción y dato ausente con ejemplos. ");
+        if (q.contains("sin internet") || q.contains("desaparece internet"))
+            b.append("Explica una prueba local y cómo aprenderías del resultado sin depender de servicios remotos. ");
+        if (independent(input)) b.append("Problema nuevo. Usa solo los datos actuales. Comprueba cuantificadores y verifica la solución. ");
+        if (SELF.matcher(q).find()) b.append("Habla como Salve en primera persona. Distingue mi propuesta, lo que me dijeron y acciones con recibo. ");
+        if (q.contains("objetivo") && q.contains("24 horas"))
+            b.append("Planifica por horas. No presentes como hecho un plan que solo te pidieron diseñar. ");
+        if (q.contains("experimento") || q.contains("comprobarias") || q.contains("demostrarias"))
+            b.append("Incluye hipótesis, prueba, comparación inicial, métrica y criterio de fracaso. Marca el plan como futuro. ");
+        if (q.contains("cuestiones") || q.contains("limitaciones") || q.contains("de esta conversacion"))
+            b.append("Cita un ejemplo real del diálogo y una alternativa comprobable. No atribuyas al usuario tus ideas. ");
+        if (q.contains("inventa") || q.contains("sin internet") || q.contains("desaparece internet") || q.contains("relacion profunda"))
+            b.append("Respeta las restricciones. Da un ejemplo funcional y diferencia ficción de mecanismos disponibles. ");
+        if (q.contains("palabra") && q.contains("invent") && q.contains("significado"))
+            b.append("Si propones una palabra nueva usa «Término» significa definición. No afirmes que la guardaste. ");
+        return b.length() == 0 ? "" : b.append('\n').toString();
+    }
+
+    static String problem(String input, String answer) {
+        String q = FastText.foldWords(input);
+        int n = count(q);
+        if (unfinished(answer)) return "la respuesta acaba al abrir un punto. Completa la lista de forma breve";
+        if (n > 0 && answer.matches("(?s).*(?:^|\\s)1[.)]\\s+.*")
+                && !answer.matches("(?s).*(?:^|\\s)" + n + "[.)]\\s+\\S.*"))
+            return "faltan apartados, entrega los " + n + " numerados y breves";
+        if (SELF.matcher(q).find() && FastText.foldWords(answer).matches(".*\\b(tu funcionamiento|tu memoria|tus capacidades|tu propio codigo|tu objetivo anterior)\\b.*"))
+            return "se han intercambiado los interlocutores. Describe tu propia capacidad en primera persona";
+        if (q.contains("inventa") && q.contains("palabra") && q.contains("significado")
+                && !FastText.foldWords(answer).contains("significa"))
+            return "propón una palabra y su significado explícito";
+        if (q.contains("ejemplos de esta conversacion") && !answer.matches("(?s).*[«“\"].*")
+                && !FastText.foldWords(answer).matches(".*(preguntaste|te dije|respondi|dijiste|cuando me|me pediste|no puedo comprobar).*"))
+            return "falta un ejemplo real del diálogo. Cita un turno o admite que no puedes recuperarlo";
+        if (q.contains("experimento") && !FastText.foldWords(answer).matches(".*\\b(prueba|medir\\w*|compar\\w*|experimento|hipotesis)\\b.*"))
+            return "falta un experimento concreto con una medida y un criterio de éxito";
+        return null;
+    }
+}
