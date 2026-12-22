@@ -39,6 +39,14 @@ public final class CuriosityCycle {
 
     private CuriosityCycle() { }
 
+    public static boolean asksForFindings(String input) {
+        String q = salve.core.text.FastText.foldWords(input).replaceAll("[¿?¡!.,:;]", " ").trim();
+        q = salve.core.text.FastText.collapseSpaces(q);
+        return q.matches("(?:salve )?(?:que has investigado|que investigaste|que has aprendido (?:por tu cuenta|sola|tu sola)|"
+                + "en que has estado (?:pensando|investigando)|que has descubierto)"
+                + "(?: hoy| ayer| ultimamente| recientemente| por tu cuenta| tu sola| sola| en internet| esta semana){0,3}");
+    }
+
     /** La pregunta más saliente que aún no investigó y que puede salir a internet, o null. */
     public static SelfModel.Question choose(List<SelfModel.Question> questions, Set<String> explored,
                                             Collection<String> privateNames) {

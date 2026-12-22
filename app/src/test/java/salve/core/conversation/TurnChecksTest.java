@@ -37,4 +37,13 @@ public class TurnChecksTest {
         assertNotNull(TurnChecks.problem("Salve qué te gusta hacer",
                 "Mi análisis de SYSTEM_STATE indica que tengo RAM disponible.", true));
     }
+
+    @Test public void keepsSpeakerAndDistinguishesUserIdeasFromHypotheses() {
+        String q = "¿Qué has descubierto sobre tus propias limitaciones?";
+        assertTrue(TurnChecks.guidance(q).contains("quién"));
+        assertNotNull(TurnChecks.problem(q,"Tus propias limitaciones son desconocidas.",true));
+        assertNotNull(TurnChecks.problem("Cuestiona mis ideas.","Si asumes que todo funciona...",true));
+        assertTrue(TurnChecks.guidance("Diseña un experimento").contains("mediciones"));
+        assertEquals("",TurnChecks.guidance("Hola"));
+    }
 }

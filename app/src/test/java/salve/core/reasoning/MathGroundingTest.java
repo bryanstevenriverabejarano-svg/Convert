@@ -36,4 +36,18 @@ public class MathGroundingTest {
         assertTrue(MathGrounding.ensureResult("¿cuánto es 17% de 2340?", "Unos 400.").endsWith("= 397,8."));
         assertEquals("Hola.", MathGrounding.ensureResult("hola", "Hola."));
     }
+
+    @Test public void sumAndDifferenceRequireBothConstraintsAndTheRequestedItem() {
+        String q = "Una libreta y un lápiz cuestan 4,80 euros. La libreta cuesta 90 céntimos más que el lápiz. ¿Cuánto cuesta ";
+        assertTrue(MathGrounding.verifiedPair(q+"el lápiz?").startsWith("Cuesta 1,95 €"));
+        assertTrue(MathGrounding.verifiedPair(q+"la libreta?").startsWith("Cuesta 2,85 €"));
+        assertTrue(MathGrounding.verifiedPair("Un bol y una taza cuestan 1.10 €. La taza cuesta un euro más que el bol. ¿Cuánto cuesta el bol?").contains("0,05 €"));
+        assertNull(MathGrounding.verifiedPair(q+"el papel?"));
+        assertNull(MathGrounding.verifiedPair(q.replace("90","91")+"el lápiz?"));
+        assertNull(MathGrounding.verifiedPair(q.replace("90","900")+"el lápiz?"));
+        assertNull(MathGrounding.verifiedPair(q+"el lápiz? Y calcula el descuento."));
+    }
+    @Test public void wrongEquationIsRemovedEvenIfItMentionsTheRightValue() {
+        assertEquals("Resultado exacto: 2+3 = 5.",MathGrounding.ensureResult("2+3","2+3 = 6, o quizás 5."));
+    }
 }

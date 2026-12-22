@@ -1105,7 +1105,8 @@ public class MotorConversacional {
         if (!storyTurn && !entradaPorVoz && activePhoto == null && creatorSide()
                 && salve.core.identity.IdentityManager.get(context).privateAccess()
                 && !mind().journal().isPaused()) {
-            String checked = checkedHistoryAnswer(entrada);
+            String checked = salve.core.reasoning.MathGrounding.verifiedPair(entrada);
+            if (checked == null) checked = checkedHistoryAnswer(entrada);
             if (checked != null) {
                 if (!closed && isVoiceContextCurrent() && creatorSide()
                         && salve.core.identity.IdentityManager.get(context).privateAccess())
@@ -1436,6 +1437,7 @@ public class MotorConversacional {
         ReasoningPlan reasoningPlan = objective.plan();
         String responseContext = intent.type.name() + " | " + objective.toPromptContext()
                 + salve.core.reasoning.MathGrounding.promptBlock(entrada) + sketchContext;
+        if (!storyTurn) responseContext += salve.core.conversation.TurnChecks.guidance(entrada);
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
         // Si quien habla se presenta como otra persona, cambia el estado y no se pisa el perfil de Bryan.
@@ -1513,6 +1515,12 @@ public class MotorConversacional {
                         + "Mantén el origen, la fecha y la incertidumbre de la fuente; no completes huecos imaginando.";
             } else responseContext += "\nMEMORIA_BUSQUEDA_ITERATIVA: se reintentó localmente sin evidencia confirmada. "
                     + "No conviertas una búsqueda vacía en prueba de que nada se guardó.";
+        }
+        if (!storyTurn && !otherSpeaker && !entradaPorVoz && activePhoto == null && memoryOpen
+                && LessonVocabulary.contextual(entrada) && !mind().journal().isPaused()
+                && salve.core.identity.IdentityManager.get(context).privateAccess()) {
+            LessonVocabulary glossary = memoria.vocabulary();
+            if (glossary != null) responseContext += glossary.evidence(entrada);
         }
         if (recallTurn) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
                 evidence != null && evidence.hasEvidence(), consultaMemoria.equals(entrada) ? null : consultaMemoria);
@@ -1813,27 +1821,32 @@ public class MotorConversacional {
             if (usable && !storyTurn && !entradaPorVoz && activePhoto == null
                     && LessonVocabulary.requestToCreate(entrada) && !mind().journal().isPaused()
                     && salve.core.identity.IdentityManager.get(context).privateAccess()) {
-                String proposal = LessonVocabulary.proposal(respuesta);
-                LessonVocabulary source = proposal == null ? null : memoria.vocabulary();
-                if (source != null && source.sourceTag() != null && creatorSide() && !closed
+                LessonVocabulary source = memoria.vocabulary();
+                String proposal = source == null ? null : source.newProposal(respuesta);
+                if (proposal != null && creatorSide() && !closed
                         && salve.core.identity.IdentityManager.get(context).privateAccess()) {
                     memoria.guardarRecuerdo(proposal, "neutro", 5,
                             Arrays.asList(LessonVocabulary.PROPOSAL, "sintesis_agente", source.sourceTag()));
-                    salve.core.trace.ExecutionTrace.note("VOCABULARIO", memoria.confirmarPersistenciaPendiente()
+                    boolean stored = memoria.confirmarPersistenciaPendiente();
+                    if (stored) mind().indexNewMemoriesAsync();
+                    salve.core.trace.ExecutionTrace.note("VOCABULARIO", stored
                             ? "Propuesta local de Salve, sin autoridad de declaración del usuario."
                             : "Escritura de propuesta sin confirmar.");
                 }
             }
             skillCoordinator.responseFinished(usable, salve.core.mind.AttentionSchema.topic(entrada));
             mind().lessons().delivered(usable && !creativeOk && !storyTurn);
-            boolean verifiedRepair = usable && repair != null && !salve.core.conversation.ReplyReviewer.review(
+            boolean checkable = salve.core.reasoning.MathGrounding.requested(entrada) != null;
+            boolean verifiedRepair = usable && repair != null && checkable
+                    && salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()) == null
+                    && !salve.core.conversation.ReplyReviewer.review(
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
                             salve.core.conversation.MemoryRecall.problem(respuesta, recallTurn, memoryOpen, memoryFound),
                             salve.core.reasoning.MathGrounding.problem(entrada, respuesta))).needsRewrite();
             if (revision != null && !closed && isVoiceContextCurrent() && !mind().journal().isPaused()
                     && salve.core.identity.IdentityManager.get(context).privateAccess())
-                revision.finish(verifiedRepair);
+                revision.finish(checkable ? Boolean.valueOf(verifiedRepair) : null);
             if (verifiedRepair) {
                 registrarAccion(SelfActionLog.Kind.SELF_CORRECT, salve.core.mind.AttentionSchema.topic(entrada), repair);
                 if (lesson != null && !lesson.isEmpty())
@@ -3418,8 +3431,10 @@ public class MotorConversacional {
         if (activity != null) return activity;
         boolean teach = LessonVocabulary.lesson(input);
         boolean revise = LessonVocabulary.correction(input);
-        if (!teach && !revise && !LessonVocabulary.lookup(input)) return null;
+        boolean translate = salve.core.text.FastText.foldWords(input).matches("^¿?(traduce|que significa)\\b.*");
+        if (!teach && !revise && !translate && (LessonVocabulary.contextual(input) || !LessonVocabulary.lookup(input))) return null;
         LessonVocabulary view = memoria.vocabulary();
+        if (view == null && !teach && !revise) return null;
         if (view == null) return "No pude verificar el vocabulario en el móvil. La lectura sigue pendiente o falló.";
         if (teach && !salve.core.text.FastText.foldWords(input).matches(".*\\b(guarda\\w*|recuerda\\w*|memoriz\\w*)\\b.*")) return null;
         if (teach || view.matchesCorrection(input)) {
@@ -3434,7 +3449,8 @@ public class MotorConversacional {
             String summary = view == null ? null : view.answer("¿Recuerdas el vocabulario?");
             return summary == null ? "La escritura terminó pero no pude reconstruir el vocabulario." : summary;
         }
-        String answer = view.answer(input);
+        String answer = view.gloss(input);
+        if (answer == null) answer = view.answer(input);
         if (answer != null && salve.data.sync.CloudSyncManager.isPCloudConfigured(context)
                 && !salve.data.sync.CloudSyncManager.memoryRestoreComplete(context))
             answer += "\nLa restauración de pCloud aún está en curso.";

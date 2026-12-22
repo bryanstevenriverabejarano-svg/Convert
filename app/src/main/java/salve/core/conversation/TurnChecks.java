@@ -49,6 +49,27 @@ public final class TurnChecks {
      * La corrección para el modelo, o null si el borrador está bien.
      * @param creator si quien habla es Bryan (solo entonces se le pide decir «Bryan»)
      */
+    private static boolean reflection(String q) {
+        return q.matches(".*\\b(tus (propias )?(limitaciones|errores|fallos)|te equivocaste|sobre ti misma|tu desempeno|que has descubierto de ti)\\b.*");
+    }
+
+    /** Short task-specific constraints. No added history, model calls or tool privileges. */
+    public static String guidance(String input) {
+        String q = normalize(input);
+        StringBuilder rules = new StringBuilder();
+        if (reflection(q) || q.contains("mis ideas") || q.contains("tu desarrollo"))
+            rules.append(" Habla como Salve. Cita un turno concreto y quién lo dijo. Una hipótesis del usuario no expresa necesariamente su opinión. "
+                    + "Distingue lo que ocurrió del cambio propuesto y cómo comprobarlo. Si falta evidencia, dilo.");
+        if (q.matches(".*\\b(inventa|disena|propone|propon|modificarias|experimento|mejorarias)\\b.*"))
+            rules.append(" Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo y una prueba de fallo. "
+                    + "Distingue ficción, metas numéricas y mediciones reales. Comprueba qué pasaría si falta la fuente principal.");
+        if (q.matches(".*\\b(ayer|manana|anteayer|pasado manana|miente|mentira|dice la verdad)\\b.*"))
+            rules.append(" Comprueba cada alternativa contra todas las condiciones. Si varias son posibles, indícalas. Usa hoy como día cero.");
+        if (q.matches(".*\\b(ensenaste|ensene|dedujiste|deduciste|desconoces|inventaste)\\b.*"))
+            rules.append(" Separa lo que aportó el usuario, lo que inferiste tú y lo desconocido. Usa ejemplos con autoría comprobable.");
+        return rules.toString();
+    }
+
     public static String problem(String input, String draft, boolean creator) {
         if (draft == null || draft.trim().isEmpty() || input == null) return null;
         String in = normalize(input), d = normalize(draft);
@@ -66,6 +87,11 @@ public final class TurnChecks {
         if (!LanguageGuard.requestsEnglish(input) && ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
                 && in.length() < 90 && count(FIRST_PERSON, d) < 2 && !explainedHerCausally)
             out.add("te pregunta por ti: contesta hablando de ti en primera persona, con algo concreto tuyo (qué haces, qué te gusta, cómo estás y por qué)");
+        if (reflection(in) && (d.contains("investiga por tu cuenta") ||
+                d.matches(".*\\b(tus propias limitaciones|tu capacidad para|tus propios errores)\\b.*")))
+            out.add("revisa un fallo tuyo con un ejemplo de esta conversación y conserva los roles");
+        if (in.contains("mis ideas") && d.contains("si asumes"))
+            out.add("localiza una afirmación real del usuario antes de cuestionarla o reconoce que te falta");
         String focusProblem = TurnFocus.problem(input, draft);
         if (focusProblem != null) out.add(focusProblem);
         if (claimsSaving(draft))

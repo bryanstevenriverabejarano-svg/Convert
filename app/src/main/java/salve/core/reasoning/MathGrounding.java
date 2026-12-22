@@ -27,6 +27,43 @@ public final class MathGrounding {
 
     private MathGrounding() { }
 
+    // Narrow grammar: two named goods, a total and one explicit price difference.
+    private static final String ITEM = "(?:el|la|un|una) ([\\p{L}]{2,28})";
+    private static final String PRICE = "(\\d{1,8}(?:[.,]\\d{1,2})?|un|dos) *(€|euros?|centimos?)";
+    private static final Pattern PAIR = Pattern.compile("^" + ITEM + " y " + ITEM
+            + " cuestan (?:juntos |juntas |en total )?" + PRICE
+            + "(?: en total)?[.,;] (?:si )?" + ITEM + " cuesta " + PRICE
+            + " mas que " + ITEM + "[.,;]? ¿?cuanto cuesta " + ITEM + "[?.]?$");
+    private static BigDecimal money(String n, String unit) {
+        BigDecimal value = new BigDecimal(n.equals("un") ? "1" : n.equals("dos") ? "2" : n.replace(',', '.'));
+        return unit.startsWith("centimo") ? value.movePointLeft(2) : value;
+    }
+    private static String euros(BigDecimal value) {
+        return value.setScale(2).toPlainString().replace('.', ',') + " €";
+    }
+
+    /** Return a proof only for a complete, unambiguous parse. Otherwise let the ordinary turn run. */
+    public static String verifiedPair(String input) {
+        if (input == null || input.length() > 350) return null;
+        Matcher m = PAIR.matcher(FastText.foldWords(input));
+        if (!m.matches()) return null;
+        String high = m.group(5), low = m.group(8), target = m.group(9);
+        if (high.equals(low) || !(target.equals(high) || target.equals(low))
+                || !(high.equals(m.group(1)) && low.equals(m.group(2))
+                || high.equals(m.group(2)) && low.equals(m.group(1)))) return null;
+        BigDecimal total = money(m.group(3),m.group(4)), difference = money(m.group(6),m.group(7));
+        BigDecimal small = total.subtract(difference).divide(BigDecimal.valueOf(2));
+        BigDecimal large = small.add(difference);
+        if (difference.signum() <= 0 || small.signum() < 0 || small.stripTrailingZeros().scale() > 2
+                || large.stripTrailingZeros().scale() > 2
+                || large.add(small).compareTo(total) != 0 || large.subtract(small).compareTo(difference) != 0) return null;
+        return "Cuesta " + euros(target.equals(low) ? small : large)
+                + ". Al restar la diferencia del total quedan dos importes iguales. ("
+                + euros(total) + " − " + euros(difference) + ") ÷ 2 = " + euros(small)
+                + ". Comprobación: " + euros(large) + " + " + euros(small) + " = " + euros(total)
+                + " y " + euros(large) + " − " + euros(small) + " = " + euros(difference) + ".";
+    }
+
     private static final Pattern CUE = Pattern.compile(
             "^(?:salve[,:]?\\s+)?(?:y\\s+)?(?:cuanto (?:es|son|da|sale|seria|serian)|calcula(?:me)?|calcular|resuelve|"
             + "dime cuanto (?:es|son|da)|cual es el resultado de|resultado de|haz la cuenta(?: de)?|opera)\\s*:?\\s+(.+)$");
@@ -70,8 +107,9 @@ public final class MathGrounding {
     /** Último recurso tras la reescritura: garantiza que el número correcto llega a Bryan. */
     public static String ensureResult(String input, String reply) {
         ExactCalculator.Result r = requested(input);
-        if (r == null || reply == null || mentions(reply, r.value)) return reply;
-        return reply.trim() + (reply.trim().isEmpty() ? "" : "\n\n") + "Resultado exacto: " + r.expression + " = " + r.spanish() + ".";
+        if (r == null || reply == null) return reply;
+        if (mentions(reply, r.value) && falseEquation(reply) == null) return reply;
+        return "Resultado exacto: " + r.expression + " = " + r.spanish() + ".";
     }
 
     /** ¿Aparece el valor en el texto, aunque sea redondeado a los decimales que escribió? */

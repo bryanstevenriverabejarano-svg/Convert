@@ -97,4 +97,11 @@ public class CuriosityCycleTest {
         assertFalse(CuriosityCycle.isWorldQuestion("¿Qué te dije ayer?"));
         assertFalse(CuriosityCycle.isWorldQuestion("Ser mejor eso quiero"));
     }
+
+    @Test public void localReflectionDoesNotConsumeResearchNews() {
+        org.junit.Assert.assertTrue(CuriosityCycle.asksForFindings("¿Qué has descubierto últimamente?"));
+        org.junit.Assert.assertTrue(CuriosityCycle.asksForFindings("Salve, ¿qué investigaste por tu cuenta?"));
+        org.junit.Assert.assertFalse(CuriosityCycle.asksForFindings("¿Qué has descubierto sobre tus propias limitaciones?"));
+        org.junit.Assert.assertFalse(CuriosityCycle.asksForFindings("Explica qué has investigado sobre la memoria."));
+    }
 }
