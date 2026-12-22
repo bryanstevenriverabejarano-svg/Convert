@@ -3437,6 +3437,8 @@ public class MotorConversacional {
         if (view == null && !teach && !revise) return null;
         if (view == null) return "No pude verificar el vocabulario en el móvil. La lectura sigue pendiente o falló.";
         if (teach && !salve.core.text.FastText.foldWords(input).matches(".*\\b(guarda\\w*|recuerda\\w*|memoriz\\w*)\\b.*")) return null;
+        if (revise && view.ambiguousCorrection(input))
+            return "No he aplicado la corrección. Comprueba que cada término figure en el glosario actual y tenga una sola definición.";
         if (teach || view.matchesCorrection(input)) {
             if (closed || !creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess())
                 return "No puedo confirmar acceso a los recuerdos.";
