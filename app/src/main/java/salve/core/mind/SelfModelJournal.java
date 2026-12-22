@@ -127,7 +127,11 @@ public final class SelfModelJournal {
     public synchronized long version() { return state.version; }
     public synchronized String narrative() { return state.narrative; }
     public synchronized SelfModel.PendingNarrative pendingNarrative() { return copy(state.pendingNarrative, SelfModel.PendingNarrative.class); }
-    public synchronized List<SelfModel.Belief> beliefs() { return copyList(state.beliefs, SelfModel.Belief[].class); }
+    public synchronized List<SelfModel.Belief> beliefs() {
+        List<SelfModel.Belief> active = copyList(state.beliefs, SelfModel.Belief[].class);
+        active.removeIf(b -> b.sources.isEmpty());
+        return active;
+    }
     public synchronized List<SelfModel.Question> questions() { return copyList(state.questions, SelfModel.Question[].class); }
     public synchronized List<SelfModel.Thought> thoughts() { return copyList(state.thoughts, SelfModel.Thought[].class); }
     public synchronized SelfModel.Metrics metrics() { return copy(state.metrics, SelfModel.Metrics.class); }
@@ -331,19 +335,44 @@ public final class SelfModelJournal {
      * stale belief visible, even briefly. No network calls or state changes.
      * Unknown external source schemes keep their existing trust rules.
      */
+    public static java.util.Set<Integer> snapshotMemoryIds(String json) {
+        if (json == null || json.length() > MAX_STATE_CHARS) throw new IllegalArgumentException();
+        SelfModel.State candidate = GSON.fromJson(json, SelfModel.State.class);
+        if (candidate == null || candidate.schema != 1) throw new IllegalArgumentException();
+        normalizeLoaded(candidate);
+        java.util.Set<Integer> ids = new java.util.TreeSet<>();
+        for (String source : referencedSources(candidate)) {
+            if (source == null || !source.startsWith("recuerdos:")) continue;
+            String id = source.substring("recuerdos:".length());
+            if (!REGEX_1.matcher(id).matches()) throw new IllegalArgumentException();
+            ids.add(Integer.parseInt(id));
+        }
+        return ids;
+    }
+
+    /** Una restauración puede reutilizar un número local con un texto u origen distinto. */
+    public static String citationDigest(String json, List<Episode> rows) {
+        java.util.Map<String, Episode> byId = new java.util.HashMap<>();
+        for (Episode e : rows) if (byId.put(e.id, e) != null) throw new IllegalArgumentException();
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            for (int id : snapshotMemoryIds(json)) {
+                Episode row = byId.get(Episode.memoryId(id));
+                if (row == null) throw new IllegalArgumentException();
+                byte[] text = row.text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update(java.nio.ByteBuffer.allocate(16).putInt(id).putLong(row.at).putInt(text.length).array());
+                digest.update(text);
+            }
+            return new java.math.BigInteger(1, digest.digest()).toString(16);
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
+        }
+    }
+
     public static boolean snapshotReferencesAvailable(String json, java.util.Set<Integer> existingIds) {
         if (json == null || existingIds == null || json.length() > MAX_STATE_CHARS) return false;
         try {
-            SelfModel.State candidate = GSON.fromJson(json, SelfModel.State.class);
-            if (candidate == null || candidate.schema != 1) return false;
-            normalizeLoaded(candidate);
-            for (String source : referencedSources(candidate)) {
-                if (source == null || !source.startsWith("recuerdos:")) continue;
-                String id = source.substring("recuerdos:".length());
-                if (!REGEX_1.matcher(id).matches() || !existingIds.contains(Integer.parseInt(id)))
-                    return false;
-            }
-            return true;
+            return existingIds.containsAll(snapshotMemoryIds(json));
         } catch (RuntimeException damaged) {
             return false;
         }
@@ -411,7 +440,7 @@ public final class SelfModelJournal {
             boolean had = !b.sources.isEmpty();
             b.sources.removeAll(gone);
             b.contradictions.removeAll(gone);
-            if (had && b.sources.isEmpty()) { beliefs.remove(); removed++; gone.add(b.id); }
+            if ((had || b.revisionSources.isEmpty()) && b.sources.isEmpty()) { beliefs.remove(); removed++; gone.add(b.id); }
             else b.confidence = Math.min(b.confidence, cap(b.sources.size()));
         }
         java.util.Iterator<SelfModel.Question> questions = next.questions.iterator();
@@ -553,12 +582,58 @@ public final class SelfModelJournal {
             if (state.narrativeSources.contains(b.id) || !java.util.Collections.disjoint(b.sources, state.narrativeSources)
                     || normalize(b.statement).equals(normalize(state.narrative))) return true;
         for (SelfModel.Belief b : state.beliefs)
-            if (!b.contradictions.isEmpty() && (state.narrativeSources.contains(b.id)
+            if ((b.sources.isEmpty() || !b.contradictions.isEmpty()) && (state.narrativeSources.contains(b.id)
                     || !java.util.Collections.disjoint(b.sources, state.narrativeSources))) return true;
         return false;
     }
 
     /** Relee las fuentes actuales sin copiarlas a un nuevo recuerdo ni inventar las ausentes. */
+    public synchronized String auditDisputes(List<Episode> originals) {
+        if (loadFailure != null || state.paused) return "Diario no disponible.";
+        SelfModel.State next = copy(state, SelfModel.State.class);
+        int changed = 0, pending = 0;
+        for (SelfModel.Belief b : next.beliefs) {
+            if (b.contradictions.isEmpty() || b.retiredAt > 0) continue;
+            LinkedHashSet<String> refs = new LinkedHashSet<>(b.sources);
+            refs.addAll(b.contradictions);
+            List<String> support = new ArrayList<>(), against = new ArrayList<>(), excluded = new ArrayList<>();
+            boolean incomplete = false;
+            for (String id : refs) {
+                if (id.matches("b[0-9]+")) { excluded.add(id); continue; }
+                Episode source = BeliefEvidence.find(id, originals);
+                if (source == null) { incomplete = true; break; }
+                switch (BeliefEvidence.classify(b.statement, source)) {
+                    case SUPPORT: support.add(id); break;
+                    case AGAINST: against.add(id); break;
+                    case NEUTRAL: excluded.add(id); break;
+                    default: incomplete = true;
+                }
+            }
+            if (incomplete || support.size() > MAX_SOURCES || against.size() > MAX_SOURCES
+                    || (support.isEmpty() && !against.isEmpty())) { pending++; continue; }
+            if (support.equals(b.sources) && against.equals(b.contradictions)) continue;
+            // Solo se modifican enlaces. Se mantienen los identificadores para olvido y trazabilidad.
+            b.sources = support;
+            b.contradictions = against;
+            if (!excluded.isEmpty()) {
+                LinkedHashSet<String> unused = new LinkedHashSet<>(b.revisionSources);
+                unused.addAll(excluded);
+                b.revisionSources = new ArrayList<>(unused);
+            }
+            b.objection = "Reclasifiqué las citas sin aumentar la confianza.";
+            b.confidence = support.isEmpty() ? 0.05 : Math.min(b.confidence, cap(support.size()));
+            changed++;
+        }
+        String receipt = "Revisión de citas. Corregidas " + changed + ". Pendientes de comprobar " + pending + ".";
+        if (changed > 0) {
+            next.version++;
+            next.updatedAt = Math.max(0, clock.getAsLong());
+            addHistory(next, next.updatedAt, receipt);
+            if (!commit(next)) return "No pude guardar la revisión. Conservo el estado anterior.";
+        }
+        return receipt + "\n" + reviewDisputes(originals);
+    }
+
     public synchronized String reviewDisputes(List<Episode> originals) {
         if (loadFailure != null) return loadFailure;
         StringBuilder out = new StringBuilder();
@@ -566,8 +641,12 @@ public final class SelfModelJournal {
         java.util.Collections.reverse(disputed);
         disputed.addAll(state.beliefs);
         for (SelfModel.Belief b : disputed) {
+            if (b.sources.isEmpty() && !b.revisionSources.isEmpty()) {
+                out.append(b.id).append(" sin respaldo suficiente. Apartada hasta tener pruebas.\n");
+                continue;
+            }
             if (b.contradictions.isEmpty() && !b.revisionSources.isEmpty()) {
-                out.append(b.id).append(" reabierta con evidencia posterior. Objeción previa: ")
+                out.append(b.id).append(b.retiredAt == 0 ? " revisada. " : " reabierta con evidencia posterior. Objeción previa: ")
                         .append(b.objection == null ? "sin detalle" : b.objection).append("\n");
                 appendSources(out, "Nueva evidencia", b.sources, originals);
                 if (out.length() >= 1250) break;
@@ -582,8 +661,8 @@ public final class SelfModelJournal {
             }
             out.append("En duda (").append(Math.round(100 * b.confidence)).append("%) «")
                     .append(bounded(b.statement, 160)).append("»\n");
-            appendSources(out, "A favor", b.sources, originals);
-            appendSources(out, "En contra", b.contradictions, originals);
+            appendSources(out, "Antes a favor", b.sources, originals);
+            appendSources(out, "Objeción registrada", b.contradictions, originals);
             if (out.length() >= 1250) break;
         }
         return out.length() == 0 ? "No tengo hipótesis activas con fuentes en conflicto."
@@ -591,11 +670,12 @@ public final class SelfModelJournal {
     }
 
     private static void appendSources(StringBuilder out, String side, List<String> ids, List<Episode> originals) {
-        for (String id : limit(ids, 2)) {
+        for (String id : limit(ids, 6)) {
             Episode source = null;
             for (Episode e : originals) if (e.id.equals(id)) { source = e; break; }
             out.append(side).append(" [").append(id).append("] ");
-            if (source == null) out.append("fuente no disponible");
+            if (id.matches("b[0-9]+")) out.append("hipótesis derivada, no cuenta como prueba independiente");
+            else if (source == null) out.append("fuente no disponible");
             else {
                 if (source.at > 0) out.append(new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
                         .format(new java.util.Date(source.at))).append(" ");
@@ -647,7 +727,7 @@ public final class SelfModelJournal {
                 .append(state.narrative).append('\n');
         if (state.pendingNarrative != null)
             out.append("Cambio de identidad pendiente de Bryan: ").append(bounded(state.pendingNarrative.text, 200)).append('\n');
-        List<SelfModel.Belief> beliefs = new ArrayList<>(state.beliefs);
+        List<SelfModel.Belief> beliefs = beliefs();
         beliefs.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -weight(b, now)));
         if (!beliefs.isEmpty()) out.append("Creencias:\n");
         int shown = 0;

@@ -1442,7 +1442,9 @@ public class MotorConversacional {
                 memoria.guardarDatoPerfil(entrada.trim(), "relation");
             }
             if (profileFact != null) {
-                memoria.guardarDatoPerfil(profileFact.getStatement(), profileFact.getCategory());
+                if (!"name".equals(profileFact.getCategory())
+                        || !salve.core.mind.Interlocutor.keepProfile(mind().interlocutor(), entrada))
+                    memoria.guardarDatoPerfil(profileFact.getStatement(), profileFact.getCategory());
             } else if (MemoryWritePolicy.shouldPersist(entrada)) {
                 memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
                         Arrays.asList("hecho_usuario", "declaracion_directa"));

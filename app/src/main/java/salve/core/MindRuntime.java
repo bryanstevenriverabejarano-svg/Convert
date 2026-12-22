@@ -343,7 +343,12 @@ public final class MindRuntime {
                     + "\n" + salve.core.identity.IdentityPrompt.render(session, peopleGraph(),
                     identity.biometricAvailable(), System.currentTimeMillis()) + "\n";
             StringBuilder out = new StringBuilder(head);
-            if (privateAccess) out.append(journal.caution(input));
+            if (privateAccess) {
+                Interlocutor.Known profile = interlocutor();
+                if (profile.givenNames != null) out.append("Nombres de pila del interlocutor: ")
+                        .append(profile.givenNames).append(". Ambos son suyos. Un homónimo puede ser otra persona.\n");
+                out.append(journal.caution(input));
+            }
             if (privateAccess && Interlocutor.asksAboutSelf(input)) {
                 out.append("El motor de inferencia puede cambiar. Para mi identidad uso el nombre declarado y la historia con fuentes.\n");
                 out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
@@ -526,7 +531,7 @@ public final class MindRuntime {
             boolean creator = (relation != null && Interlocutor.declaresCreator(relation.frase))
                     || (name != null && Interlocutor.declaresCreator(name.frase));
             return new Interlocutor.Known(name == null ? null : Interlocutor.extractName(name.frase),
-                    name == null ? null : Episode.memoryId(name.id), creator);
+                    name == null ? null : Episode.memoryId(name.id), creator, name == null ? null : name.frase);
         } catch (RuntimeException unavailable) {
             return new Interlocutor.Known(null, null, false);
         }
@@ -561,7 +566,8 @@ public final class MindRuntime {
 
     /** Respuesta directa a «¿sabes quién soy?», o null si la entrada no pregunta eso. */
     public String userIdentityAnswer(String input) {
-        if (!Interlocutor.asksWhoUserIs(input)) return null;
+        if (!Interlocutor.asksWhoUserIs(input) && (input == null || !input.trim().endsWith("?")
+                || !Interlocutor.asksPair(interlocutor(), input))) return null;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
         salve.core.identity.SessionIdentity session = identity.session();
         String first = creatorFirstName();
@@ -675,7 +681,7 @@ public final class MindRuntime {
             if (reopen != null) evidence.addAll(recentEpisodes(40));
         } catch (RuntimeException unavailable) { return "No pude comprobar las fuentes locales."; }
         if (cancel.getAsBoolean()) return "Revisión interrumpida.";
-        return reopen == null ? journal.reviewDisputes(evidence) : journal.reopen(reopen, evidence);
+        return reopen == null ? journal.auditDisputes(evidence) : journal.reopen(reopen, evidence);
     }
 
     public String handleCommand(String input) {
@@ -1171,10 +1177,17 @@ public final class MindRuntime {
 
     // ── Respaldo íntegro de la mente ─────────────────────────────────────────────
 
-    /**
-     * Paquete versionado con su modelo de sí misma y su progreso de juego (no incluye credenciales,
-     * acciones pendientes ni permisos). null si su mente no se pudo leer.
-     */
+    private String citationDigest(String self) {
+        List<Integer> ids = new ArrayList<>(salve.core.mind.SelfModelJournal.snapshotMemoryIds(self));
+        List<Episode> rows = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i += 100) {
+            for (RecuerdoEntity r : memories.porIds(ids.subList(i, Math.min(i + 100, ids.size()))))
+                rows.add(new Episode(Episode.memoryId(r.id),
+                        "[" + salve.core.memory.MemoryProvenance.kind(r) + "] " + r.frase, r.timestamp));
+        }
+        return salve.core.mind.SelfModelJournal.citationDigest(self, rows);
+    }
+
     public String exportMindSnapshot() {
         // Do not mutate a partially restored mind solely because some of its
         // episodes are not on this device yet. Fail closed: export only when
@@ -1187,6 +1200,8 @@ public final class MindRuntime {
                     new HashSet<>(memories.todosLosIds()))) return null;
         } catch (RuntimeException inaccessible) { return null; }
         com.google.gson.JsonObject bundle = new com.google.gson.JsonObject();
+        try { bundle.addProperty("citation_digest", citationDigest(self)); }
+        catch (RuntimeException incomplete) { return null; }
         bundle.addProperty("schema", 1);
         bundle.addProperty("exported_at", System.currentTimeMillis());
         bundle.add("self_model", com.google.gson.JsonParser.parseString(self));
@@ -1208,6 +1223,9 @@ public final class MindRuntime {
             String self = bundle.get("self_model").toString();
             if (!salve.core.mind.SelfModelJournal.snapshotReferencesAvailable(self,
                     new HashSet<>(memories.todosLosIds()))) return false;
+            // Copias antiguas conservan el control de IDs. Las nuevas exigen también el contenido.
+            if (bundle.has("citation_digest") && !citationDigest(self).equals(bundle.get("citation_digest").getAsString()))
+                return false;
             boolean restored = journal.restoreFrom(self);
             File play = new File(new File(app.getNoBackupFilesDir(), "mind"), "play.json");
             if (bundle.has("play") && !play.isFile()) restored |= writeAtomically(play, bundle.get("play").toString());

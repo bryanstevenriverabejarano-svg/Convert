@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /** Decide qué mensajes declarativos merecen memoria a largo plazo. */
 public final class MemoryWritePolicy {
     private static final Pattern STABLE_USER_FACT = Pattern.compile(
-            "\\b(mi nombre es|me llamo|vivo en|soy de|trabajo en|prefiero|no me gusta|"
+            "\\b(mi nombre(?: completo)? es|me llamo|vivo en|soy de|trabajo en|prefiero|no me gusta|"
                     + "mi objetivo es|mi cumpleaños es|soy alérgic[oa] a)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
