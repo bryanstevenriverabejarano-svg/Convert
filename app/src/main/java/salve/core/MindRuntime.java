@@ -28,7 +28,7 @@ import salve.core.mind.ReflectionCycle;
 import salve.core.mind.SelfModelJournal;
 import salve.core.mind.SelfActionLog;
 import salve.core.mind.SkillLab;
-import salve.core.autonomy.ReasoningLab;
+import salve.core.mind.ReasoningLab;
 import salve.data.db.MemoriaDatabase;
 import salve.data.db.RecuerdoDao;
 import salve.data.db.RecuerdoEntity;

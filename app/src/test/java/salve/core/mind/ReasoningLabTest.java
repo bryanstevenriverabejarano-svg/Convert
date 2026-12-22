@@ -1,10 +1,8 @@
-package salve.core.autonomy;
+package salve.core.mind;
 
 import org.junit.Test;
 import static org.junit.Assert.*;
-import salve.core.mind.SelfModelJournal;
-import salve.core.mind.MindCommand;
-import static salve.core.autonomy.ReasoningLab.Domain.*;
+import static salve.core.mind.ReasoningLab.Domain.*;
 
 public class ReasoningLabTest {
     static final class Store implements SelfModelJournal.Store {

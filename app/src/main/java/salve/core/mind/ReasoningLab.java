@@ -1,15 +1,15 @@
-package salve.core.autonomy;
+package salve.core.mind;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import salve.core.mind.MindGenerator;
-import salve.core.mind.SelfModelJournal;
+import salve.core.autonomy.VerifiedStrategyPolicy;
+import salve.core.autonomy.ToolProgram;
 import salve.core.text.FastText;
 
 /**
@@ -64,8 +64,14 @@ public final class ReasoningLab {
         } catch (Exception unreadable) { state = null; }
     }
 
+    private static String fingerprint(String value) {
+        JsonObject input = new JsonObject();
+        input.addProperty("value", value);
+        return ToolProgram.sha256(input);
+    }
+
     private static String key(String model, Domain domain) {
-        return domain.name() + ":" + ToolLearningSupport.fingerprint(new JsonPrimitive(model));
+        return domain.name() + ":" + fingerprint(model);
     }
     private List<Round> history(String key) {
         return state.groups.getOrDefault(key, java.util.Collections.emptyList());
@@ -162,7 +168,7 @@ public final class ReasoningLab {
     private static String simplification(Domain domain, List<Round> rows) {
         VerifiedStrategyPolicy policy = new VerifiedStrategyPolicy();
         for (Round r : rows) {
-            String id = ToolLearningSupport.fingerprint(new JsonPrimitive(problem(domain, r.number).question));
+            String id = fingerprint(problem(domain, r.number).question);
             for (Method m : Method.values())
                 policy.observe(domain.name(), id, id, m.name(), r.passed[m.ordinal()], r.chars[m.ordinal()]);
         }
