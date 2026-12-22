@@ -55,4 +55,8 @@ public class LessonVocabularyTest {
         assertNull(v.answer("¿Qué significa Solan?"));
         assertTrue(v.answer("¿Cuál de esas palabras inventaste tú?").contains("No he podido"));
     }
+    @Test public void unrelatedLanguageQuestionDoesNotExposeTheLesson() {
+        assertFalse(LessonVocabulary.lookup("¿Recuerdas el idioma que hablo?"));
+        assertTrue(LessonVocabulary.lookup("¿Recuerdas el idioma que inventamos?"));
+    }
 }

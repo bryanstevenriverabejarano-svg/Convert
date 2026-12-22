@@ -2332,9 +2332,12 @@ public class MotorConversacional {
         // report failure; never synthesize a success from model prose.
         String requiredAction = photoAnalysis || toolOverride != null ? null
                 : salve.core.cognition.ActionToolExpectation.requiredTool(input, tools);
-        List<salve.core.conversation.ChatMessage> turnHistory = historyOverride == null && objective != null
-                && !photoAnalysis && activePhoto == null && toolOverride == null && evidence == null && TurnFocus.independent(input)
-                ? java.util.Collections.emptyList() : historyOverride;
+        final List<salve.core.conversation.ChatMessage> turnHistory;
+        if (historyOverride != null || photoAnalysis || toolOverride != null || activePhoto != null)
+            turnHistory = historyOverride;
+        else if (objective != null && evidence == null && TurnFocus.independent(input))
+            turnHistory = java.util.Collections.emptyList();
+        else turnHistory = TurnFocus.historyForPrompt(input, evidenceHistory);
         // Sin la herramienta (Bryan aún no verificado) no se le puede decir «usa memory.lookup»: acababa
         // diciendo «no puedo acceder a mis recuerdos de forma automática».
         String memory = evidence == null ? (tools.containsKey("memory.lookup")

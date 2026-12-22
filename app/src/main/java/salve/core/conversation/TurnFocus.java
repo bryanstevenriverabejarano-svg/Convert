@@ -38,22 +38,42 @@ public final class TurnFocus {
                 && !q.matches(".*\\b(antes|anterior|recuerdas|dijiste|mismo|otra vez)\\b.*");
     }
 
+    private static int pendingIndex(String input, List<ChatMessage> history) {
+        if (input == null || history == null || history.isEmpty()) return -1;
+        Matcher next = NEXT.matcher(input.trim());
+        if (!next.matches()) return -1;
+        int i = history.size()-1;
+        if (history.get(i).getRole() == ChatMessage.Role.USER && input.equals(history.get(i).getContent())) i--;
+        if (i < 0 || history.get(i).getRole() != ChatMessage.Role.ASSISTANT) return -1;
+        String t = history.get(i).getContent().trim();
+        Matcher end = END.matcher(t);
+        return unfinished(t) && end.find() && next.group(1).equals(end.group(1)) ? i : -1;
+    }
+
+    /** Acorta solo la copia enviada al modelo. El turno real y los permisos quedan intactos. */
+    public static List<ChatMessage> historyForPrompt(String input, List<ChatMessage> history) {
+        int i = pendingIndex(input,history);
+        if (i < 1 || history.get(i-1).getRole() != ChatMessage.Role.USER) return history;
+        ChatMessage answer = history.get(i);
+        String t = answer.getContent();
+        if (t.length() <= 360) return history;
+        int left = t.offsetByCodePoints(0, 60);
+        int right = t.offsetByCodePoints(t.length(), -110);
+        String clipped = t.substring(0,left) + " […] " + t.substring(right);
+        java.util.ArrayList<ChatMessage> copy = new java.util.ArrayList<>(history);
+        copy.set(i, new ChatMessage(answer.getRole(),clipped,answer.getTimestamp()));
+        return copy;
+    }
+
     public static String guide(String input, List<ChatMessage> history) {
         if (input == null) return "";
         String q = FastText.foldWords(input);
         StringBuilder b = new StringBuilder();
-        Matcher next = NEXT.matcher(input.trim());
-        if (next.matches() && history != null) {
-            for (int i = history.size()-1; i >= 0; i--) {
-                ChatMessage msg = history.get(i);
-                if (i == history.size()-1 && msg.getRole() == ChatMessage.Role.USER && input.equals(msg.getContent())) continue;
-                if (msg.getRole() == ChatMessage.Role.ASSISTANT && unfinished(msg.getContent())
-                        && msg.getContent().trim().matches("(?s).*\\s" + next.group(1) + "[.)]\\.*…?")) {
-                    b.append("Retoma desde el punto ").append(next.group(1))
-                     .append(" de la lista pendiente. Usa la petición anterior del historial, sin repetir el inicio ni ejecutar acciones. ");
-                }
-                break;
-            }
+        int pending = pendingIndex(input, history);
+        if (pending >= 0) {
+            Matcher next = NEXT.matcher(input.trim());
+            if (next.matches()) b.append("Retoma desde el punto ").append(next.group(1))
+                .append(" de la lista pendiente. Usa la petición anterior del historial, sin repetir el inicio ni ejecutar acciones. ");
         }
         int n = count(q);
         if (n > 0) b.append("Entrega los ").append(n).append(" apartados numerados, una frase concreta por punto antes de ampliar. ");

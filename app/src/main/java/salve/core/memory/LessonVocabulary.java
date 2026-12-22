@@ -47,7 +47,7 @@ public final class LessonVocabulary {
     public static boolean lookup(String input) {
         String q = key(input);
         return !blocked(q) && q.length() <= 600 && !requestToCreate(input)
-            && ((ASK.matcher(q).matches() && q.matches(".*\\b(recuerdas|inventamos|aprendimos|ensene|palabras)\\b.*"))
+            && ((ASK.matcher(q).matches() && q.matches(".*\\b(inventamos|inventado|aprendimos|ensene|palabras|vocabulario|glosario)\\b.*"))
             || q.matches(".*\\b(que significan?|que significado|quien invento|cual de esas palabras|quien creo|me ha dicho que)\\b.*"));
     }
     private static final class Entry {

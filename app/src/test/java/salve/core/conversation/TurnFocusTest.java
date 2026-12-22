@@ -28,4 +28,16 @@ public class TurnFocusTest {
         assertTrue(TurnFocus.guide("¿Cómo aprenderías sin internet?", Collections.emptyList()).contains("local"));
         assertNotNull(TurnChecks.problem("Utiliza ejemplos de esta conversación", "La memoria es el cimiento.", true));
     }
+    @Test public void keepQuestionAndUnfinishedTailWithoutEditingSession() {
+        String longAnswer = "1. " + String.join("",Collections.nCopies(250,"texto ")) + "2....";
+        List<ChatMessage> history = Arrays.asList(new ChatMessage(ChatMessage.Role.USER,"Dame tres ejemplos",1),
+                new ChatMessage(ChatMessage.Role.ASSISTANT,longAnswer,2),
+                new ChatMessage(ChatMessage.Role.USER,"2?",3));
+        List<ChatMessage> copy = TurnFocus.historyForPrompt("2?",history);
+        assertEquals("Dame tres ejemplos",copy.get(0).getContent());
+        assertTrue(copy.get(1).getContent().length() < 360);
+        assertTrue(copy.get(1).getContent().endsWith("2...."));
+        assertEquals(longAnswer,history.get(1).getContent());
+        assertTrue(history == TurnFocus.historyForPrompt("3?",history));
+    }
 }
