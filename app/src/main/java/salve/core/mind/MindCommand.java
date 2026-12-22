@@ -10,20 +10,30 @@ public final class MindCommand {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^\\s*salve\\s+");
 
-    public enum Action { COMPARE_MATH, COMPARE_LOGIC, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
+    public enum Action { REOPEN, INTERESTS, CONTINUITY, AUDIT, COMPARE_CODE, COMPARE_CREATIVE, COMPARE_RESEARCH, COMPARE_CHAT, COMPARE_DAILY, COMPARE_MATH, COMPARE_LOGIC, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
         RESTORE_NARRATIVE, SELF_DISCOVER_NOW, IDENTITY_AUTONOMY_ON, IDENTITY_AUTONOMY_OFF, WHAT_I_DID }
 
     private MindCommand() {}
 
     public static boolean laboratory(String input) {
         Action a = parse(input);
-        return a == Action.COMPARE_LOGIC || a == Action.COMPARE_MATH || a == Action.RESULTS
+        return a != null && a.name().startsWith("COMPARE_") || a == Action.REOPEN || a == Action.INTERESTS
+                || a == Action.AUDIT || a == Action.CONTINUITY || a == Action.RESULTS
                 || a == Action.RESET || a == Action.DISPUTES;
     }
 
     public static Action parse(String input) {
         String t = normalize(input);
+        if (t.matches("reabre hipotesis b[1-9][0-9]{0,15}")) return Action.REOPEN;
         switch (t) {
+            case "revisa tus intereses": return Action.INTERESTS;
+            case "revisa tu continuidad": return Action.CONTINUITY;
+            case "revisa tus fallos": return Action.AUDIT;
+            case "compara tus estrategias de programacion": return Action.COMPARE_CODE;
+            case "compara tus estrategias de creatividad": return Action.COMPARE_CREATIVE;
+            case "compara tus estrategias de investigacion": return Action.COMPARE_RESEARCH;
+            case "compara tus estrategias de conversacion": return Action.COMPARE_CHAT;
+            case "compara tus estrategias de vida diaria": return Action.COMPARE_DAILY;
             case "compara tus estrategias": case "compara tus estrategias de logica": return Action.COMPARE_LOGIC;
             case "compara tus estrategias de calculo": return Action.COMPARE_MATH;
             case "muestrame tus experimentos": case "resultados del laboratorio": return Action.RESULTS;
@@ -61,6 +71,10 @@ public final class MindCommand {
             default:
                 return null;
         }
+    }
+
+    public static String reopenId(String input) {
+        return parse(input) == Action.REOPEN ? normalize(input).substring("reabre hipotesis ".length()) : null;
     }
 
     static String normalize(String value) {

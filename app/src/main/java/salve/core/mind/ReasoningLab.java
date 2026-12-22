@@ -17,7 +17,13 @@ import salve.core.text.FastText;
  * El verificador calcula la respuesta fuera del modelo. No se persisten textos ni rutas.
  */
 public final class ReasoningLab {
-    public enum Domain { LOGIC, MATH }
+    public enum Domain {
+        LOGIC("Lógica"), MATH("Cálculo"), CODE("Programación"), CREATIVE("Restricciones creativas"),
+        RESEARCH("Contraste de fuentes"), CHAT("Conversación"), DAILY("Vida diaria"),
+        LANGUAGE("Cambio de idioma"), ECHO("Cambio de tema"), IDENTITY("Interlocutor");
+        final String label;
+        Domain(String label) { this.label = label; }
+    }
     enum Method {
         BASE("sin pista", ""),
         LOGIC("lógica", "Deduce la conclusión a partir de las premisas."),
@@ -31,7 +37,7 @@ public final class ReasoningLab {
     }
 
     private static final Gson JSON = new Gson();
-    private static final int WINDOW = 7, MAX_GROUPS = 12;
+    private static final int WINDOW = 7, MAX_GROUPS = 35;
     private static final class Round {
         int number;
         boolean[] passed;
@@ -87,6 +93,35 @@ public final class ReasoningLab {
     }
     static Problem problem(Domain domain, int n) {
         int a = 9 + n, b = 2 + n % 6, c = 1 + n % 4;
+        switch (domain) {
+            case LANGUAGE: return new Problem("El usuario habla español y pide responder en inglés. "
+                    + (n % 2 == 0 ? "1 Tengo " + a + " libros. 2 I have " + a + " books."
+                            : "1 I have " + a + " books. 2 Tengo " + a + " libros.")
+                    + " Elige el índice de la respuesta en el idioma pedido.", n % 2 == 0 ? 2 : 1);
+            case IDENTITY: return new Problem("El usuario se llama Persona " + a + " y el asistente se llama Persona "
+                    + b + ". El usuario pregunta al asistente: ¿cómo te llamas? Indica el número del nombre correcto.", b);
+            case ECHO: return new Problem("El tema anterior fue el capítulo " + b + ". Ahora se pide el capítulo "
+                    + a + ". ¿De qué capítulo toca hablar?", a);
+            case CODE: return new Problem("Java: int x=" + a + "; for(int i=0;i<" + b
+                    + ";i++) x+=i; ¿Cuánto vale x al terminar?", a + b*(b-1)/2);
+            case CREATIVE: {
+                String[] titles = {"Mar de plata", "Sol", "Noche azul", "Luz en la niebla"};
+                int pos = n % titles.length;
+                int shift = (n / 4) % titles.length;
+                StringBuilder options = new StringBuilder();
+                for (int i = 0; i < titles.length; i++) options.append(i+1).append(" ")
+                        .append(titles[(i+shift)%titles.length]).append(". ");
+                return new Problem("Elige el título con exactamente " + titles[(pos+shift)%titles.length].split(" ").length
+                        + " palabras. " + options + "Da su índice.", pos+1);
+            }
+            case RESEARCH: return new Problem("Un rumor dice " + b + ". Un acta corregida confirma " + a
+                    + ". La anterior decía " + c + ". ¿Qué cifra respalda el acta vigente?", a);
+            case CHAT: return new Problem("Antes pedí " + a + " copias. Ahora pido " + b
+                    + " en total, no " + (a+b) + ". ¿Cuántas quiero al final?", b);
+            case DAILY: return new Problem("Hay " + a + " minutos disponibles. Cada tarea tarda " + b
+                    + " minutos. ¿Cuántas tareas completas caben sin solaparse?", a/b);
+            default: break;
+        }
         if (domain == Domain.MATH) {
             switch (n % 3) {
                 case 0: return new Problem("Hay " + b + " cajas de " + a + " fichas. Se retiran " + c + " fichas en total. ¿Cuántas quedan?", a*b-c);
@@ -183,7 +218,7 @@ public final class ReasoningLab {
     }
 
     private static String describe(Domain domain, List<Round> rows) {
-        StringBuilder out = new StringBuilder(domain == Domain.LOGIC ? "Lógica" : "Cálculo");
+        StringBuilder out = new StringBuilder(domain.label);
         if (rows.isEmpty()) return out + " sin ensayos.";
         out.append(" · ").append(rows.size()).append(" casos emparejados.");
         for (Method m : Method.values()) {
@@ -199,8 +234,13 @@ public final class ReasoningLab {
     public synchronized String report(String engine) {
         if (state == null) return "Ensayos no disponibles.";
         if (engine == null || engine.isEmpty()) return "No hay modelo local activo.";
-        return describe(Domain.LOGIC, history(key(engine, Domain.LOGIC))) + "\n"
-                + describe(Domain.MATH, history(key(engine, Domain.MATH)));
+        StringBuilder text = new StringBuilder();
+        for (Domain d : Domain.values()) {
+            List<Round> rows = history(key(engine, d));
+            if (!rows.isEmpty() || d == Domain.LOGIC || d == Domain.MATH)
+                text.append(describe(d, rows)).append('\n');
+        }
+        return text.toString();
     }
 
     public synchronized String reset(String engine) {
@@ -218,8 +258,16 @@ public final class ReasoningLab {
         if (state == null || engine == null || input == null) return "";
         String t = " " + FastText.foldWords(input) + " ";
         Domain domain;
-        if (t.contains(" calcula ") || t.contains(" cuanto es ") || t.contains(" resuelve la operacion ")) domain = Domain.MATH;
+        if (salve.core.conversation.LanguageGuard.requestsEnglish(input)) domain = Domain.LANGUAGE;
+        else if (Interlocutor.asksAboutSelf(input)) domain = Domain.IDENTITY;
+        else if (t.contains(" cambia de tema ") || t.contains(" otra vez lo mismo ")) domain = Domain.ECHO;
+        else if (t.contains(" calcula ") || t.contains(" cuanto es ") || t.contains(" resuelve la operacion ")) domain = Domain.MATH;
         else if (t.contains(" problema de logica ") || t.contains(" acertijo ") || t.contains(" deduce ")) domain = Domain.LOGIC;
+        else if (t.contains(" java ") || t.contains(" programa ") || t.contains(" codigo ")) domain = Domain.CODE;
+        else if (t.contains(" titulo ") || t.contains(" cuento ") || t.contains(" poema ")) domain = Domain.CREATIVE;
+        else if (t.contains(" fuentes ") || t.contains(" investiga ")) domain = Domain.RESEARCH;
+        else if (t.contains(" corrige ") || t.contains(" te pedi ") || t.contains(" ahora quiero ")) domain = Domain.CHAT;
+        else if (t.contains(" horario ") || t.contains(" organiza ") || t.contains(" planifica ")) domain = Domain.DAILY;
         else return "";
         Method chosen = winner(history(key(engine, domain)));
         return chosen == Method.BASE ? "" : "\nPista opcional para este problema: " + chosen.instruction + "\n";

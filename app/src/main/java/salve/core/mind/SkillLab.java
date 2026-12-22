@@ -62,12 +62,15 @@ public final class SkillLab {
 
     public static final String DIBUJAR = "dibujar", REFERENCIAS = "referencias", RESPONDER = "responder";
 
+    public static final String EFFECT = "efecto", REPAIR = "revision";
     public static final String RECEIPT = "recibo", FINDING = "hallazgo", SOLVED = "reto";
 
     /** Habilidades de Salve con pasos que se pueden reparar por separado. */
     public static List<Skill> defaults() {
         List<Skill> out = new ArrayList<>();
         // Eventos observables sin variantes. Nunca se experimenta con la autorización de herramientas.
+        out.add(new Skill(EFFECT, "verificar la aplicación visible tras abrirla"));
+        out.add(new Skill(REPAIR, "corregir un fallo del borrador antes de responder"));
         out.add(new Skill(RECEIPT, "obtener un recibo síncrono del controlador"));
         out.add(new Skill(FINDING, "encontrar una fuente pertinente"));
         out.add(new Skill(SOLVED, "resolver un reto verificado"));
@@ -217,9 +220,56 @@ public final class SkillLab {
     }
 
     public Forecast forecast(String event, String route) {
-        if (!RECEIPT.equals(event) && !FINDING.equals(event) && !SOLVED.equals(event))
+        if (!EFFECT.equals(event) && !REPAIR.equals(event) && !RECEIPT.equals(event) && !FINDING.equals(event) && !SOLVED.equals(event))
             throw new IllegalArgumentException("Evento desconocido");
         return new Forecast(plan(event, route.replace(".", "").replace("_", "").replace("-", "")));
+    }
+
+    /** No conserva mensajes ni atribuye una causa al usuario. */
+    public synchronized boolean forgetCopies(java.util.Collection<String> originals) {
+        pending.removeIf(p -> LessonBook.containsRevoked(originals, p.evidence));
+        boolean changed = false;
+        for (Outcome o : state.history) if (LessonBook.containsRevoked(originals, o.evidence)) {
+            o.evidence = "";
+            changed = true;
+        }
+        if (!changed) return true;
+        try { store.write(GSON.toJson(state)); return true; }
+        catch (Exception failed) { return false; }
+    }
+
+    public synchronized ReasoningLab.Domain probeForFailures() {
+        Map<String, Integer> misses = new LinkedHashMap<>();
+        for (int i = state.history.size() - 1; i >= 0; i--) {
+            Outcome o = state.history.get(i);
+            if (!REPAIR.equals(o.skill) || o.context == null) continue;
+            if (o.ok) { misses.put(o.context, -HISTORY); continue; }
+            if (misses.merge(o.context, 1, Integer::sum) < 2) continue;
+            switch (o.context) {
+                case "idioma": return ReasoningLab.Domain.LANGUAGE;
+                case "identidad": return ReasoningLab.Domain.IDENTITY;
+                case "eco": return ReasoningLab.Domain.ECHO;
+                case "plan": return ReasoningLab.Domain.DAILY;
+                default: return ReasoningLab.Domain.CHAT;
+            }
+        }
+        return null;
+    }
+
+    public synchronized String failureReport() {
+        StringBuilder report = new StringBuilder("Revisiones verificadas del historial reciente.");
+        int total = 0;
+        for (String issue : new String[]{"idioma", "eco", "identidad", "tarea", "plan"}) {
+            int n = 0, fixed = 0;
+            for (Outcome o : state.history) if (REPAIR.equals(o.skill) && issue.equals(o.context)) {
+                n++; if (o.ok) fixed++;
+            }
+            if (n == 0) continue;
+            total += n;
+            report.append("\n").append(issue).append(" · corregidas ").append(fixed).append(" de ").append(n);
+            if (n - fixed >= 2) report.append(". Conviene comparar estrategias de conversación.");
+        }
+        return total == 0 ? "Aún no tengo revisiones verificadas." : report.toString();
     }
 
     public synchronized String forecasts() {
@@ -434,7 +484,7 @@ public final class SkillLab {
             Boolean ok = f == Feedback.CORRECTION ? Boolean.FALSE : f == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
             if (ok == null) continue; // sin evidencia, no aprende
             String verifier = f == Feedback.NONE ? p.verifier : "bryan";
-            Decision d = record(p.plan, ok, null, verifier, f == Feedback.NONE ? p.evidence : "Bryan: «" + bounded(input, 90) + "»");
+            Decision d = record(p.plan, ok, null, verifier, f == Feedback.NONE ? p.evidence : "valoración explícita: " + f.name());
             if (d != null) out.add(d);
         }
         pending.clear();

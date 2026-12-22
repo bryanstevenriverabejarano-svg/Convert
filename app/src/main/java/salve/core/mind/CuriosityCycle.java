@@ -196,6 +196,19 @@ public final class CuriosityCycle {
         return new MindPatch("curiosidad").thought(text, sources);
     }
 
+    /** Solo una pregunta derivada por lectura inicial, sin incorporar texto web a la consulta. */
+    public static MindPatch investigate(SelfModel.Question question, Finding finding, boolean thread) {
+        MindPatch result = patch(question, finding, thread);
+        if (thread || question.id == null || "curiosidad".equals(question.origin)) return result;
+        String subject = query(question.text);
+        if (subject.length() < 5 || subject.length() > 115) return result;
+        List<String> refs = new ArrayList<>();
+        refs.add("q:" + question.id);
+        refs.add(sourceRef(finding.url));
+        return result.question("¿Qué evidencia independiente permite contrastar " + subject + "?",
+                Math.min(0.55, question.salience * 0.75), refs);
+    }
+
     public static String hostOf(String url) {
         if (url == null) return null;
         java.util.regex.Matcher m = HOST_PATTERN.matcher(url);

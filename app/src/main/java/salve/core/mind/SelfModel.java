@@ -38,6 +38,7 @@ public final class SelfModel {
         String previousNarrative;
         /** Si la última narrativa la decidió ella (true) o la aceptó Bryan (false). */
         boolean narrativeOwn;
+        List<Belief> retired = new ArrayList<>();
         List<Belief> beliefs = new ArrayList<>();
         List<Question> questions = new ArrayList<>();
         List<Thought> thoughts = new ArrayList<>();
@@ -54,6 +55,10 @@ public final class SelfModel {
         public List<String> contradictions = new ArrayList<>();
         public long createdAt;
         public long confirmedAt;
+        public long retiredAt;
+        public String objection;
+        public List<String> revisionSources = new ArrayList<>();
+        public List<String> reconsider = new ArrayList<>();
     }
 
     public static final class Question {

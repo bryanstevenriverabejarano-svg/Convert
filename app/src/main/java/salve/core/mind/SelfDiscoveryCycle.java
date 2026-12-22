@@ -133,6 +133,7 @@ public final class SelfDiscoveryCycle {
         }
         data.add("beliefsAboutMe", b);
         data.add("myActions", episodes(acts));
+        data.addProperty("choicePatterns", actions.interests());
         data.add("recentMemories", episodes(memories));
         JsonArray thoughts = new JsonArray();
         List<SelfModel.Thought> previous = journal.thoughts();
