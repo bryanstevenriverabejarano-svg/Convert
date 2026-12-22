@@ -1130,6 +1130,9 @@ public final class MindRuntime {
         android.content.SharedPreferences.Editor edit = prefs.edit().putStringSet("visited", limitSet(visited, 200));
         if (finding == null) {
             salve.core.synergy.SynergyRuntime.get(app).record(salve.core.synergy.SynergyCore.Event.NO_EVIDENCE);
+            actions.record(SelfActionLog.Kind.SEARCH, "búsqueda sin evidencia",
+                    followThread ? "referencia sin resultado verificable" : "pregunta abierta sin resultado verificable",
+                    force ? SelfActionLog.Origin.REQUEST : SelfActionLog.Origin.INDEPENDENT);
             // Un fallo no la descarta: la pregunta se reintenta hasta tres veces en otras salidas.
             int failures = prefs.getInt("fail_" + question.id, 0) + 1;
             edit.putInt("fail_" + question.id, failures);
@@ -1158,7 +1161,7 @@ public final class MindRuntime {
         // Evita duplicar el texto privado de la pregunta o la URL en el registro de acciones.
         actions.record(SelfActionLog.Kind.EXPLORE, "investigar en la web",
                 followThread ? "seguí una referencia de una lectura previa" : "investigué una pregunta abierta",
-                force ? SelfActionLog.Origin.REQUEST : followThread ? SelfActionLog.Origin.CHOICE
+                force ? SelfActionLog.Origin.REQUEST
                         : SelfActionLog.Origin.INDEPENDENT);
         if (salve.core.mind.CuriosityCycle.pickThread(links, question.text, visited) != null)
             actions.record(SelfActionLog.Kind.LINK, "otra referencia relevante",
@@ -1369,9 +1372,7 @@ public final class MindRuntime {
 
     /** «¿Qué has investigado?»: lo último que investigó por su cuenta, literal y con fuente. */
     public String curiosityAnswer(String input) {
-        String t = salve.core.memory.TypoTolerantText.normalize(input);
-        if (!t.matches(".*\\b(que has investigado|que investigaste|que has aprendido (?:por tu cuenta|sola|tu sola)|"
-                + "en que has estado (?:pensando|investigando)|que has descubierto)\\b.*")) return null;
+        if (!salve.core.mind.CuriosityCycle.asksForFindings(input)) return null;
         List<salve.core.mind.SelfModel.Thought> thoughts = journal.thoughts();
         StringBuilder found = new StringBuilder();
         int shown = 0;
@@ -1386,8 +1387,8 @@ public final class MindRuntime {
             return found.toString();
         }
         return journal.questions().isEmpty()
-                ? "Todavía no he investigado nada por mi cuenta: aún no tengo preguntas abiertas propias. Me surgen al reflexionar y al dormir."
-                : "Todavía no he investigado nada por mi cuenta. Lo hago cuando estoy sola y con internet; si quieres que empiece ya, di «investiga por tu cuenta».";
+                ? "No encuentro hallazgos guardados ni preguntas abiertas ahora mismo."
+                : "Tengo preguntas abiertas, pero no encuentro un hallazgo guardado. Puedes pedirme que investigue por mi cuenta.";
     }
 
     public String reflectIfDue(BooleanSupplier stopped) {

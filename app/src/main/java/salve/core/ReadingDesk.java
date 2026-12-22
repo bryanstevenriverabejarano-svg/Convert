@@ -172,7 +172,7 @@ final class ReadingDesk {
             return "Ya lo tenía guardado en mi repertorio como «" + ya.title + "». Dime «repertorio de cuentos» y lo ves con los demás.";
         }
         String title = !pedido.isEmpty() ? pedido : !ultimo[1].isEmpty() ? ultimo[1] : salve.core.reading.ToldStory.fallbackTitle(ultimo[0]);
-        StoryShelf.Story s = guardarContado(title, ultimo[0]);
+        StoryShelf.Story s = guardarContado(title, ultimo[0], true);
         if (s == null) return "No he podido guardar «" + title + "»: falló al escribirlo en el móvil. No está guardado.";
         return "Guardado de verdad: «" + title + "» ya está en mi repertorio de cuentos"
                 + (s.versions() > 1 ? " (es la versión " + s.versions() + "; la anterior también la conservo)" : "")
@@ -190,16 +190,16 @@ final class ReadingDesk {
         String title = salve.core.reading.ToldStory.titleFromRequest(entrada);
         if (title.isEmpty()) title = salve.core.reading.ToldStory.titleFromHistory(historial);
         if (title.isEmpty()) title = salve.core.reading.ToldStory.fallbackTitle(text);
-        guardarContado(title, text);
+        guardarContado(title, text, false);
     }
 
-    private StoryShelf.Story guardarContado(String title, String text) {
+    private StoryShelf.Story guardarContado(String title, String text, boolean requested) {
         String file = guardarTexto(title, text);
         if (file == null) return null;
         StoryShelf.Story s = shelf().addTold(title, salve.core.reading.ToldStory.summary(text), file);
-        m.memoria.guardarRecuerdo("Guardé en mi repertorio el cuento «" + title + "» que le conté a Bryan" + (s.versions() > 1
+        m.memoria.guardarRecuerdo((requested ? "Por petición explícita de Bryan guardé" : "El archivo automático guardó") + " en mi repertorio el cuento «" + title + "» que le conté a Bryan" + (s.versions() > 1
                         ? " (es la versión " + s.versions() + "; las anteriores también las guardo)" : "") + ": " + s.summary,
-                "orgullo", 7, java.util.Arrays.asList("cuento", "mi_cuento"));
+                "neutro", 7, java.util.Arrays.asList("cuento", "mi_cuento", requested ? "guardado_solicitado" : "archivo_automatico"));
         m.mind().indexNewMemoriesAsync();
         m.registrarAccion(salve.core.mind.SelfActionLog.Kind.READ, "«" + title + "»", "guardé en mi repertorio un cuento que conté");
         return s;

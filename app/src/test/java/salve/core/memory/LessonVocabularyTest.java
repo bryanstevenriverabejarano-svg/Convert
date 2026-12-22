@@ -59,4 +59,26 @@ public class LessonVocabularyTest {
         assertFalse(LessonVocabulary.lookup("¿Recuerdas el idioma que hablo?"));
         assertTrue(LessonVocabulary.lookup("¿Recuerdas el idioma que inventamos?"));
     }
+
+    @Test public void proposalUsesOnlyOneNovelDefinition() {
+        LessonVocabulary v = new LessonVocabulary();
+        v.read(Arrays.asList(row(1, ORIGINAL, LessonVocabulary.LESSON)));
+        assertEquals("Zori significa refugio", v.newProposal("Lume significa esperanza. Propongo «Zori», que significa refugio."));
+        assertNull(v.newProposal("Kaen significa otra cosa."));
+        assertNull(v.newProposal("Zori significa refugio. Sora significa viento."));
+        assertNull(v.newProposal("Lume significa esperanza."));
+    }
+    @Test public void glossRespectsOrderAndDoesNotMaskReasoning() {
+        LessonVocabulary v = new LessonVocabulary();
+        v.read(Arrays.asList(row(1,ORIGINAL,LessonVocabulary.LESSON),row(3,CHANGE,LessonVocabulary.LESSON)));
+        assertTrue(v.gloss("Traduce la frase «Niri Kaen Lume».").contains("recordar · hogar · esperanza"));
+        assertNull(v.gloss("Traduce Niri Desconocida"));
+        assertNull(v.gloss("Traduce Kaen y explica tu respuesta"));
+        String why = "¿Qué significado tuvo Kaen y por qué cambió?";
+        assertNull(v.answer(why));
+        assertTrue(v.evidence(why).contains("origen recuerdos:1"));
+        assertTrue(v.evidence(why).contains("recuerdos:3"));
+        assertEquals("",v.evidence("Explica la fotosíntesis"));
+        assertEquals("",v.evidence("Olvida Kaen y explica por qué"));
+    }
 }

@@ -37,4 +37,23 @@ public class TurnChecksTest {
         assertNotNull(TurnChecks.problem("Salve qué te gusta hacer",
                 "Mi análisis de SYSTEM_STATE indica que tengo RAM disponible.", true));
     }
+
+    @Test public void keepsSpeakerAndDistinguishesUserIdeasFromHypotheses() {
+        String q = "¿Qué has descubierto sobre tus propias limitaciones?";
+        assertTrue(TurnFocus.guide(q, null).contains("quién"));
+        assertNotNull(TurnChecks.problem(q,"Tus propias limitaciones son desconocidas.",true));
+        assertNotNull(TurnChecks.problem("Cuestiona mis ideas.","Si asumes que todo funciona...",true));
+        assertTrue(TurnFocus.guide("Diseña un experimento", null).contains("mediciones"));
+        assertEquals("",TurnFocus.guide("Hola", null));
+    }
+
+    @Test public void rechecksOnlyActualPairsAndDoesNotCopyDraftText() {
+        String q = "¿Cuáles son tus errores recientes?";
+        ChatMessage request = new ChatMessage(ChatMessage.Role.USER,"24*3",1);
+        ChatMessage draft = new ChatMessage(ChatMessage.Role.ASSISTANT,"Son 77. Texto privado.",2);
+        String guide = TurnFocus.guide(q,java.util.Arrays.asList(request,draft));
+        assertTrue(guide.contains("72"));
+        assertFalse(guide.contains("privado"));
+        assertFalse(TurnFocus.guide(q,java.util.Arrays.asList(draft,request)).contains("72"));
+    }
 }
