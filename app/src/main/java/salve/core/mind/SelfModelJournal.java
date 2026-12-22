@@ -137,17 +137,21 @@ public final class SelfModelJournal {
             List<String> sources = sources(nb.sources);
             String about = about(nb.about);
             if (statement.isEmpty() || sources.isEmpty()
-                    || (SelfModel.ABOUT_SALVE.equals(about) && !FunctionalIdentityPolicy.isAllowed(statement))) {
+                    || (SelfModel.ABOUT_SALVE.equals(about) && (!FunctionalIdentityPolicy.isAllowed(statement)
+                            || SelfActionLog.claimsEngineAsIdentity(statement)))) {
                 rejected++; continue;
             }
-            SelfModel.Belief existing = findBelief(next, statement);
+            SelfModel.Belief existing = findBelief(next, about, statement);
             if (existing != null) {
                 LinkedHashSet<String> merged = new LinkedHashSet<>(existing.sources);
                 int before = merged.size();
+                sources.removeAll(existing.contradictions);
                 merged.addAll(sources);
                 existing.sources = limit(new ArrayList<>(merged), MAX_SOURCES);
                 // Repetir la misma evidencia no la hace más cierta: solo una fuente nueva sube la confianza.
-                if (merged.size() > before)
+
+                if (existing.sources.size() <= before) { rejected++; continue; }
+                if (existing.contradictions.isEmpty())
                     existing.confidence = Math.min(cap(existing.sources.size()),
                             Math.max(existing.confidence, clampConfidence(nb.confidence)) + 0.05);
                 existing.confirmedAt = now;
@@ -172,6 +176,10 @@ public final class SelfModelJournal {
             for (SelfModel.Belief b : next.beliefs) if (b.id.equals(c.beliefId)) target = b;
             List<String> sources = sources(c.sources);
             if (target == null || sources.isEmpty()) { rejected++; continue; }
+            sources.removeAll(target.sources);
+            sources.removeAll(target.contradictions);
+            sources.remove(target.id);
+            if (sources.isEmpty() || target.contradictions.size() >= MAX_SOURCES) { rejected++; continue; }
             LinkedHashSet<String> merged = new LinkedHashSet<>(target.contradictions);
             merged.addAll(sources);
             target.contradictions = limit(new ArrayList<>(merged), MAX_SOURCES);
@@ -230,6 +238,7 @@ public final class SelfModelJournal {
         if (patch.narrative != null) {
             String text = bounded(patch.narrative.text, 600);
             if (text.isEmpty() || !FunctionalIdentityPolicy.isAllowed(text)
+                    || SelfActionLog.claimsEngineAsIdentity(text)
                     || normalize(text).equals(normalize(next.narrative))) {
                 rejected++;
             } else {
@@ -494,6 +503,44 @@ public final class SelfModelJournal {
         return commit(next) && surprising;
     }
 
+    private boolean disputedNarrative() {
+        for (SelfModel.Belief b : state.beliefs)
+            if (!b.contradictions.isEmpty() && (state.narrativeSources.contains(b.id)
+                    || !java.util.Collections.disjoint(b.sources, state.narrativeSources))) return true;
+        return false;
+    }
+
+    /** Relee las fuentes actuales sin copiarlas a un nuevo recuerdo ni inventar las ausentes. */
+    public synchronized String reviewDisputes(List<Episode> originals) {
+        if (loadFailure != null) return loadFailure;
+        StringBuilder out = new StringBuilder();
+        for (SelfModel.Belief b : state.beliefs) {
+            if (b.contradictions.isEmpty()) continue;
+            out.append("En duda (").append(Math.round(100 * b.confidence)).append("%) «")
+                    .append(bounded(b.statement, 160)).append("»\n");
+            appendSources(out, "A favor", b.sources, originals);
+            appendSources(out, "En contra", b.contradictions, originals);
+            if (out.length() >= 1250) break;
+        }
+        return out.length() == 0 ? "No tengo hipótesis activas con fuentes en conflicto."
+                : out + "¿Qué sigue siendo válido hoy y qué ha cambiado?";
+    }
+
+    private static void appendSources(StringBuilder out, String side, List<String> ids, List<Episode> originals) {
+        for (String id : limit(ids, 2)) {
+            Episode source = null;
+            for (Episode e : originals) if (e.id.equals(id)) { source = e; break; }
+            out.append(side).append(" [").append(id).append("] ");
+            if (source == null) out.append("fuente no disponible");
+            else {
+                if (source.at > 0) out.append(new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
+                        .format(new java.util.Date(source.at))).append(" ");
+                out.append(bounded(source.text, 115));
+            }
+            out.append('\n');
+        }
+    }
+
     /** Solo evidencia propia para una pregunta autobiográfica. No recitar el diario completo. */
     public synchronized String forConversation(int budget, List<Episode> actions) {
         if (budget < 80) return "";
@@ -507,10 +554,11 @@ public final class SelfModelJournal {
         List<SelfModel.Belief> own = new ArrayList<>();
         for (SelfModel.Belief b : state.beliefs)
             if (SelfModel.ABOUT_SALVE.equals(b.about) && !b.sources.isEmpty() && b.contradictions.isEmpty()
-                    && FunctionalIdentityPolicy.isAllowed(b.statement)) own.add(b);
+                    && FunctionalIdentityPolicy.isAllowed(b.statement) && !SelfActionLog.claimsEngineAsIdentity(b.statement)) own.add(b);
         long now = clock.getAsLong();
         own.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -weight(b, now)));
-        if (!SelfModel.DEFAULT_NARRATIVE.equals(state.narrative)) {
+        if (!SelfModel.DEFAULT_NARRATIVE.equals(state.narrative) && !disputedNarrative()
+                && !SelfActionLog.claimsEngineAsIdentity(state.narrative)) {
             String label = state.narrativeSources.isEmpty() ? "Descripción previa sin fuentes verificables"
                     : "Interpretación revisable " + limit(state.narrativeSources, 3);
             String line = label + ": " + state.narrative + "\n";
@@ -676,9 +724,9 @@ public final class SelfModelJournal {
         return origin + ": " + (parts.isEmpty() ? "sin cambios" : String.join(", ", parts));
     }
 
-    private static SelfModel.Belief findBelief(SelfModel.State s, String statement) {
+    private static SelfModel.Belief findBelief(SelfModel.State s, String about, String statement) {
         String key = normalize(statement);
-        for (SelfModel.Belief b : s.beliefs) if (normalize(b.statement).equals(key)) return b;
+        for (SelfModel.Belief b : s.beliefs) if (about.equals(b.about) && normalize(b.statement).equals(key)) return b;
         return null;
     }
 

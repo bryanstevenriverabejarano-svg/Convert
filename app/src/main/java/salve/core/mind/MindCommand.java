@@ -10,14 +10,25 @@ public final class MindCommand {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^\\s*salve\\s+");
 
-    public enum Action { DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
+    public enum Action { COMPARE_MATH, COMPARE_LOGIC, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
         RESTORE_NARRATIVE, SELF_DISCOVER_NOW, IDENTITY_AUTONOMY_ON, IDENTITY_AUTONOMY_OFF, WHAT_I_DID }
 
     private MindCommand() {}
 
+    public static boolean laboratory(String input) {
+        Action a = parse(input);
+        return a == Action.COMPARE_LOGIC || a == Action.COMPARE_MATH || a == Action.RESULTS
+                || a == Action.RESET || a == Action.DISPUTES;
+    }
+
     public static Action parse(String input) {
         String t = normalize(input);
         switch (t) {
+            case "compara tus estrategias": case "compara tus estrategias de logica": return Action.COMPARE_LOGIC;
+            case "compara tus estrategias de calculo": return Action.COMPARE_MATH;
+            case "muestrame tus experimentos": case "resultados del laboratorio": return Action.RESULTS;
+            case "restablece tus estrategias de razonamiento": return Action.RESET;
+            case "revisa tus contradicciones": return Action.DISPUTES;
             case "tu mente": case "estado de tu mente": case "que hay en tu mente": case "en que has pensado":
             case "que has pensado": case "que has estado pensando": case "que crees de ti": case "que crees sobre ti":
             case "muestrame tu mente": case "tu modelo interno":

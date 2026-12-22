@@ -21,8 +21,8 @@ import salve.core.text.FastText;
  * Datos, no órdenes de terceros: sólo las escriben las correcciones de Bryan y su autocrítica.
  *
  * <p>Además aprende QUÉ lecciones le sirven (memoria de experiencia con utilidad, como RetroAgent
- * —SimUtil-UCB— o ExpGraph, 2026): cuando una lección entra en su contexto y el siguiente mensaje
- * de Bryan no es otra corrección, cuenta como «aguantó»; si la vuelve a corregir, como «falló».
+ * —SimUtil-UCB— o ExpGraph, 2026). Solo una valoración explícita del turno entregado
+ * afecta a la utilidad. Cambiar de tema cierra la observación sin puntuar.
  * Las lecciones se ordenan por relevancia + utilidad + un poco de exploración, y la que falla una
  * y otra vez se le presenta como estrategia que no funciona, para que cambie de enfoque.
  */
@@ -37,7 +37,7 @@ public final class LessonBook {
         /** «bryan» si la corrigió él; «yo» si se pilló ella antes de hablar. */
         public String source;
         public String situation, did, expected;
-        /** Veces que entró en su contexto, que no hubo corrección después y que sí la hubo. */
+        /** Veces que entró en su contexto, aprobaciones y correcciones explícitas. */
         public int shown, held, failedAfter;
 
         /** Utilidad estimada (media de una Beta(1,1)): 0,5 sin datos. */
@@ -55,6 +55,7 @@ public final class LessonBook {
     private final LongSupplier clock;
     private State state;
     /** Lecciones que entraron en el último turno, pendientes de saber si sirvieron. */
+    private long deliveredAt = -1;
     private final List<Lesson> pendingOutcome = new ArrayList<>();
 
     public LessonBook(SelfModelJournal.Store store, LongSupplier clock) {
@@ -125,7 +126,24 @@ public final class LessonBook {
      * Cierra el aprendizaje del turno anterior: ¿sirvieron las lecciones que se le dieron? Llamar al
      * llegar el siguiente mensaje de Bryan, antes de {@link #learn}.
      */
+    public synchronized void delivered(boolean eligible) {
+        if (!eligible) pendingOutcome.clear();
+        deliveredAt = eligible && !pendingOutcome.isEmpty() ? clock.getAsLong() : -1;
+    }
+
+    public synchronized void observeFeedback(SkillLab.Feedback feedback) {
+        long elapsed = clock.getAsLong() - deliveredAt;
+        if (deliveredAt < 0 || elapsed < 0 || elapsed > SkillLab.PENDING_MS
+                || feedback == null || feedback == SkillLab.Feedback.NONE) {
+            delivered(false);
+            return;
+        }
+        observeOutcome(feedback == SkillLab.Feedback.CORRECTION);
+    }
+
+    /** Exclusivamente para un resultado binario ya comprobado. */
     public synchronized void observeOutcome(boolean correctedAgain) {
+        deliveredAt = -1;
         if (pendingOutcome.isEmpty()) return;
         for (Lesson l : pendingOutcome) {
             if (!state.lessons.contains(l)) continue;
@@ -141,6 +159,7 @@ public final class LessonBook {
     public String render(String input, int max) {
         List<Lesson> list;
         synchronized (this) {
+            deliveredAt = -1;
             list = relevant(input, max);
             pendingOutcome.clear();
             for (Lesson l : list) { l.shown++; pendingOutcome.add(l); }

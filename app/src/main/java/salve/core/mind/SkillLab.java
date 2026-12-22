@@ -62,9 +62,15 @@ public final class SkillLab {
 
     public static final String DIBUJAR = "dibujar", REFERENCIAS = "referencias", RESPONDER = "responder";
 
+    public static final String RECEIPT = "recibo", FINDING = "hallazgo", SOLVED = "reto";
+
     /** Habilidades de Salve con pasos que se pueden reparar por separado. */
     public static List<Skill> defaults() {
         List<Skill> out = new ArrayList<>();
+        // Eventos observables sin variantes. Nunca se experimenta con la autorización de herramientas.
+        out.add(new Skill(RECEIPT, "obtener un recibo síncrono del controlador"));
+        out.add(new Skill(FINDING, "encontrar una fuente pertinente"));
+        out.add(new Skill(SOLVED, "resolver un reto verificado"));
         out.add(new Skill(DIBUJAR, "dibujar algo nuevo",
                 new Step("estrategia", "qué intento primero", "referencia_primero", "imaginar_primero", "icono_primero")));
         out.add(new Skill(REFERENCIAS, "buscar imágenes de referencia",
@@ -192,10 +198,42 @@ public final class SkillLab {
         }
         // Predicción: su historial reciente en este contexto (o en general si aún no hay bastante).
         Stat local = state.stats.get(key(skill, "*", "*", ctx)), global = state.stats.get(key(skill, "*", "*", ""));
-        Stat basis = local != null && local.recent.length() >= 3 ? local : global;
+        Stat basis = s.steps.isEmpty() || local != null && local.recent.length() >= 3 ? local : global;
         int n = basis == null ? 0 : basis.recent.length(), ok = basis == null ? 0 : count(basis.recent);
         float predicted = (ok + 1f) / (n + 2f);
         return new Plan(skill, ctx, chosen, predicted, n, trialStep);
+    }
+
+    /** Una predicción se observa una vez. Ausencia de recibo, cancelación y delegación son desconocidas. */
+    public final class Forecast {
+        public final Plan plan;
+        private boolean closed;
+        private Forecast(Plan plan) { this.plan = plan; }
+        public synchronized void finish(Boolean observed) {
+            if (closed) return;
+            closed = true;
+            if (observed != null) record(plan, observed, null, "controlador", observed ? "observado" : "no_observado");
+        }
+    }
+
+    public Forecast forecast(String event, String route) {
+        if (!RECEIPT.equals(event) && !FINDING.equals(event) && !SOLVED.equals(event))
+            throw new IllegalArgumentException("Evento desconocido");
+        return new Forecast(plan(event, route.replace(".", "").replace("_", "").replace("-", "")));
+    }
+
+    public synchronized String forecasts() {
+        StringBuilder text = new StringBuilder();
+        int shown = 0;
+        for (int i = state.history.size() - 1; i >= 0 && shown < 4; i--) {
+            Outcome o = state.history.get(i);
+            if (!"controlador".equals(o.verifier)) continue;
+            text.append("\n").append(o.skill).append(" (").append(o.context).append(") ")
+                    .append(Math.round(o.predicted * 100)).append("% → ").append(o.ok ? "sí" : "no")
+                    .append(", próxima estimación ").append(Math.round(plan(o.skill, o.context).predicted * 100)).append("%");
+            shown++;
+        }
+        return shown == 0 ? "" : "\nPredicciones recientes. Un recibo solo indica respuesta del controlador." + text;
     }
 
     private String champion(Skill s, Step step, String ctx) {
@@ -356,9 +394,12 @@ public final class SkillLab {
 
     public enum Feedback { NONE, PRAISE, CORRECTION }
 
+    // Una frase sobre gustos o una pregunta que contiene «bien» no evalúa el turno anterior.
     private static final Pattern PRAISE = Pattern.compile(
-            "\\b(me gusta|me encanta|que bonito|que bonita|precioso|preciosa|perfecto|genial|muy bien|asi si|eso es|exacto|"
-            + "me sirve|esta bien|bien hecho|chulo|chula|guay|increible|buenisimo|gracias)\\b");
+            "^(?:salve )?(?:(?:me gusta|me encanta)(?: asi| tu respuesta| como quedo| el dibujo)?|"
+            + "que bonit[oa]|precios[oa]|perfecto|genial|muy bien|asi si|eso es|exacto|excelente|"
+            + "me sirve|me sirvio|esta bien|bien hecho|chul[oa]|guay|increible|buenisimo|gracias)"
+            + "(?: gracias| asi si| me sirvio| muy bien| perfecto| salve)*$");
 
     /** Only explicit feedback on a still-pending experiment can count. */
     public synchronized boolean hasPendingFeedback(String input) {
@@ -371,11 +412,13 @@ public final class SkillLab {
 
     /** Lo que dice Bryan sobre lo último que ella hizo. */
     public static Feedback feedback(String input) {
-        if (LessonBook.isCorrection(input)) return Feedback.CORRECTION;
         String t = normalize(input);
+        if (t.equals("no gracias") || t.equals("no hace falta") || t.equals("no")) return Feedback.NONE;
+        if (LessonBook.isCorrection(input)) return Feedback.CORRECTION;
         if (REGEX_1.matcher(t).matches() || REGEX_2.matcher(t).matches())
             return Feedback.CORRECTION;
-        return PRAISE.matcher(t).find() ? Feedback.PRAISE : Feedback.NONE;
+        return input != null && !input.contains("?") && !input.contains("¿") && PRAISE.matcher(t).matches()
+                ? Feedback.PRAISE : Feedback.NONE;
     }
 
     /**
@@ -387,7 +430,7 @@ public final class SkillLab {
         Feedback f = feedback(input);
         List<Decision> out = new ArrayList<>();
         for (Pending p : new ArrayList<>(pending)) {
-            if (now - p.at > PENDING_MS) continue; // demasiado tarde: ya no se sabe a qué reacciona
+            if (now < p.at || now - p.at > PENDING_MS) continue; // demasiado tarde: ya no se sabe a qué reacciona
             Boolean ok = f == Feedback.CORRECTION ? Boolean.FALSE : f == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
             if (ok == null) continue; // sin evidencia, no aprende
             String verifier = f == Feedback.NONE ? p.verifier : "bryan";

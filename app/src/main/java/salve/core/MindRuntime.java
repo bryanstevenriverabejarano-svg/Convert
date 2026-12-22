@@ -26,6 +26,9 @@ import salve.core.mind.MindGenerator;
 import salve.core.mind.PredictionLoop;
 import salve.core.mind.ReflectionCycle;
 import salve.core.mind.SelfModelJournal;
+import salve.core.mind.SelfActionLog;
+import salve.core.mind.SkillLab;
+import salve.core.mind.ReasoningLab;
 import salve.data.db.MemoriaDatabase;
 import salve.data.db.RecuerdoDao;
 import salve.data.db.RecuerdoEntity;
@@ -58,6 +61,7 @@ public final class MindRuntime {
     private final salve.core.mind.SelfActionLog actions;
     private final salve.core.mind.LessonBook lessons;
     private final salve.core.mind.SkillLab skills;
+    private final ReasoningLab reasoning;
     private final File vectorFile;
     private final MemoryVectorStore vectors;
     private final ExecutorService background = Executors.newSingleThreadExecutor(r -> {
@@ -80,6 +84,7 @@ public final class MindRuntime {
         journal = new SelfModelJournal(new MindFileStore(new File(dir, "self_model.json")), System::currentTimeMillis);
         actions = new salve.core.mind.SelfActionLog(new MindFileStore(new File(dir, "actions.json")), System::currentTimeMillis);
         lessons = new salve.core.mind.LessonBook(new MindFileStore(new File(dir, "lessons.json")), System::currentTimeMillis);
+        reasoning = new ReasoningLab(new MindFileStore(new File(dir, "reasoning_trials.json")));
         skills = new salve.core.mind.SkillLab(new MindFileStore(new File(dir, "skills.json")), System::currentTimeMillis);
         biography = new salve.core.mind.Biography(new MindFileStore(new File(dir, "biography.json")), System::currentTimeMillis);
         people = new salve.core.mind.PersonFamiliarity(new MindFileStore(new File(dir, "people.json")), System::currentTimeMillis);
@@ -339,6 +344,7 @@ public final class MindRuntime {
                     identity.biometricAvailable(), System.currentTimeMillis()) + "\n";
             StringBuilder out = new StringBuilder(head);
             if (privateAccess && Interlocutor.asksAboutSelf(input)) {
+                out.append("El motor de inferencia puede cambiar. Para mi identidad uso el nombre declarado y la historia con fuentes.\n");
                 out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
                 out.append("\nMI_HISTORIA: ").append(biographySentence()).append('\n');
                 if (!milestones.all().isEmpty()) out.append(milestones.forPrompt(2)).append('\n');
@@ -597,6 +603,54 @@ public final class MindRuntime {
     // ── Órdenes de Bryan ────────────────────────────────────────────────────────
 
     /** Devuelve la respuesta a una orden sobre el estado interno, o null si la entrada no lo es. */
+    /** La clave técnica solo separa ensayos. El nombre, los recuerdos y el diario no dependen de ella. */
+    private static String engineKey(SalveLLM llm) {
+        String path = llm.activeModelPath();
+        if (path == null || path.isEmpty()) return null;
+        File model = new File(path);
+        return path + "|" + model.length() + "|" + model.lastModified();
+    }
+
+    private String runLaboratory(MindCommand.Action action, BooleanSupplier cancel) {
+        SalveLLM llm = SalveLLM.getInstance(app);
+        if (action == MindCommand.Action.RESULTS) return reasoning.report(engineKey(llm)) + skills.forecasts();
+        if (action == MindCommand.Action.RESET) return reasoning.reset(engineKey(llm));
+        if (journal.isPaused()) return "Mi actividad interna está en pausa.";
+        long start = System.nanoTime();
+        return reasoning.compare(action == MindCommand.Action.COMPARE_MATH
+                        ? ReasoningLab.Domain.MATH : ReasoningLab.Domain.LOGIC,
+                () -> engineKey(llm), local(SalveLLM.Role.CONVERSACIONAL),
+                () -> cancel.getAsBoolean() || journal.isPaused() || Thread.currentThread().isInterrupted()
+                        || System.nanoTime() - start > 120_000_000_000L);
+    }
+
+    String reasoningHint(SalveLLM llm, String input) {
+        if (journal.isPaused() || llm == null || !llm.isLocalOnly()
+                || !salve.core.identity.IdentityManager.get(app).privateAccess()) return "";
+        return reasoning.hint(engineKey(llm), input);
+    }
+
+    private String reviewDisputes() {
+        java.util.Set<Integer> ids = new HashSet<>();
+        for (salve.core.mind.SelfModel.Belief b : journal.beliefs()) {
+            if (b.contradictions.isEmpty()) continue;
+            List<String> refs = new ArrayList<>(b.sources);
+            refs.addAll(b.contradictions);
+            for (String ref : refs) {
+                if (ref == null) continue;
+                java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(ref);
+                if (m.matches() && ids.size() < 80) {
+                    try { ids.add(Integer.parseInt(m.group(1))); } catch (NumberFormatException ignored) { }
+                }
+            }
+        }
+        List<Episode> evidence = actions.episodes(0, SelfActionLog.MAX_ACTIONS);
+        try {
+            if (!ids.isEmpty()) for (RecuerdoEntity row : memories.porIds(new ArrayList<>(ids))) addEpisode(evidence, row);
+        } catch (RuntimeException unavailable) { return "No pude comprobar las fuentes locales."; }
+        return journal.reviewDisputes(evidence);
+    }
+
     public String handleCommand(String input) {
         return handleCommand(input, () -> false);
     }
@@ -607,6 +661,14 @@ public final class MindRuntime {
         if (!salve.core.identity.IdentityManager.get(app).session().isCreatorSide())
             return "Mi mente guarda reflexiones sobre " + creatorFirstName() + "; solo la abro con él. "
                     + "Si eres " + creatorFirstName() + ", di «verifícame».";
+        if (MindCommand.laboratory(input)) {
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
+            if (!identity.privateAccess()) return "Necesito que te verifiques para abrir el laboratorio.";
+            BooleanSupplier cancel = () -> stopped.getAsBoolean() || !identity.privateAccess();
+            String report = action == MindCommand.Action.DISPUTES ? reviewDisputes()
+                    : runLaboratory(action, cancel);
+            return cancel.getAsBoolean() ? "Revisión interrumpida." : report;
+        }
         switch (action) {
             case DESCRIBE: {
                 EmbeddingCalibration.Result c = calibration;
@@ -1001,6 +1063,7 @@ public final class MindRuntime {
         List<String> texts = new ArrayList<>();
         List<String> urls = new ArrayList<>();
         java.util.Map<String, List<String>> linksByUrl = new java.util.HashMap<>();
+        SkillLab.Forecast forecast = skills.forecast(SkillLab.FINDING, followThread ? "enlace" : "consulta");
         if (followThread) {
             visited.add(threadLink);
             try {
@@ -1018,15 +1081,22 @@ public final class MindRuntime {
         if (journal.isPaused() || (stopped != null && stopped.getAsBoolean())) return "Exploración interrumpida; la retomaré.";
         // El extracto y su URL salen juntos de la misma página (antes podían no coincidir).
         salve.core.mind.CuriosityCycle.Finding finding = salve.core.mind.CuriosityCycle.summarize(texts, urls, question.text);
+        forecast.finish(finding != null);
         android.content.SharedPreferences.Editor edit = prefs.edit().putStringSet("visited", limitSet(visited, 200));
         if (finding == null) {
             salve.core.synergy.SynergyRuntime.get(app).record(salve.core.synergy.SynergyCore.Event.NO_EVIDENCE);
             // Un fallo no la descarta: la pregunta se reintenta hasta tres veces en otras salidas.
             int failures = prefs.getInt("fail_" + question.id, 0) + 1;
             edit.putInt("fail_" + question.id, failures);
-            if (failures >= 3 && !followThread) { explored.add(question.id); edit.putStringSet("explored", explored); }
+            if (failures >= 3 && !followThread) {
+                explored.add(question.id);
+                edit.putStringSet("explored", explored);
+                actions.record(SelfActionLog.Kind.STOP, "búsqueda sin evidencia",
+                        "dejé esta vía tras tres búsquedas sin resultado", SelfActionLog.Origin.ABANDONED);
+            }
             edit.apply();
-            return (followThread ? "Seguí el hilo de «" : "Busqué «") + question.text + "», pero no encontré nada claro; lo reintentaré.";
+            return (followThread ? "Seguí el hilo de «" : "Busqué «") + question.text + "», pero no encontré nada claro."
+                    + (failures >= 3 && !followThread ? " Dejo esta vía." : " Lo reintentaré.");
         }
         if (!followThread) explored.add(question.id);
         List<String> links = linksByUrl.containsKey(finding.url) ? linksByUrl.get(finding.url) : new ArrayList<>();
@@ -1039,6 +1109,16 @@ public final class MindRuntime {
         salve.core.synergy.SynergyRuntime.get(app).record(saved.saved
                 ? salve.core.synergy.SynergyCore.Event.FOUND
                 : salve.core.synergy.SynergyCore.Event.NO_EVIDENCE);
+        if (saved.saved) {
+            // Evita duplicar el texto privado de la pregunta o la URL en el registro de acciones.
+            actions.record(SelfActionLog.Kind.EXPLORE, "investigar en la web",
+                    followThread ? "seguí una referencia de una lectura previa" : "investigué una pregunta abierta",
+                    force ? SelfActionLog.Origin.REQUEST : followThread ? SelfActionLog.Origin.CHOICE
+                            : SelfActionLog.Origin.INDEPENDENT);
+            if (salve.core.mind.CuriosityCycle.pickThread(links, question.text, visited) != null)
+                actions.record(SelfActionLog.Kind.LINK, "otra referencia relevante",
+                        "apareció al leer una página, todavía sin comprobar", SelfActionLog.Origin.DISCOVERY);
+        }
         // Bandeja de novedades: la última se cuenta al volver; no bloquea las siguientes exploraciones.
         prefs.edit().putString("news_question", question.text).putString("news_summary", finding.summary)
                 .putString("news_url", finding.url == null ? "" : finding.url).putLong("news_at", now).putInt("news_told", 0)
@@ -1126,14 +1206,21 @@ public final class MindRuntime {
                 if ((stopped != null && stopped.getAsBoolean()) || journal.isPaused()) break;
                 String family = salve.core.autonomy.PlayCycle.choose(state, random);
                 int level = state.of(family).level;
+                SkillLab.Forecast prediction = skills.forecast(SkillLab.SOLVED, family + level);
                 com.google.gson.JsonObject report;
                 try {
                     report = salve.core.AutonomousToolRuntime.get(app).play(salve.core.autonomy.PlayCycle.invent(
                             family, level, random, "juego-" + Long.toString(System.currentTimeMillis(), 36) + "-" + i), stopped);
                 } catch (Exception unavailable) { break; }
-                if (report == null) break;
+                if (report == null || journal.isPaused() || (stopped != null && stopped.getAsBoolean())) break;
                 salve.core.autonomy.PlayCycle.Outcome outcome =
                         salve.core.autonomy.PlayCycle.record(state, family, report, System.currentTimeMillis());
+                prediction.finish(report.has("verified") && report.get("verified").isJsonPrimitive()
+                        && report.get("verified").getAsJsonPrimitive().isBoolean() ? outcome.solved : null);
+                if (played == 0) actions.record(SelfActionLog.Kind.PLAY,
+                        salve.core.autonomy.PlayCycle.displayName(family),
+                        "seleccioné la familia por progreso y exploración, nivel " + level,
+                        SelfActionLog.Origin.CHOICE);
                 played++;
                 if (outcome.solved) solved++;
                 String note = salve.core.autonomy.PlayCycle.reflection(family, outcome);
