@@ -68,6 +68,7 @@ public final class DreamCycle {
             lastMemory = Math.max(lastMemory, e.memoryNumber());
         }
         MindPatch patch = toPatch(parsed, episodeIds, journal).asDream(lastMemory);
+        BeliefEvidence.filter(patch, batch, journal.beliefs());
         SelfModelJournal.Result result = journal.apply(patch);
         if (!result.saved) return "No guardé el sueño: " + result.summary;
         return "Sueño completado sobre " + batch.size() + " experiencias. " + result.summary

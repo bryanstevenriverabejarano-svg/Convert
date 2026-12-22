@@ -157,12 +157,18 @@ final class IdentityDesk {
     boolean registrarIdentidadDeclarada(String entrada) {
         if (entrada == null || entrada.trim().endsWith("?")) return !m.creatorSide();
         String declared = salve.core.mind.Interlocutor.extractName(entrada);
-        String known = m.mind().interlocutor().name;
+        salve.core.mind.Interlocutor.Known profile = m.mind().interlocutor();
+        String known = profile.name;
         salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(m.context).session();
         boolean wasCreator = session.isCreatorSide();
         if (declared != null && (known != null || !session.isCreatorSide())) {
             salve.core.identity.PeopleGraph graph = m.mind().peopleGraph();
-            session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), System.currentTimeMillis());
+            long now = System.currentTimeMillis();
+            session.expire(now);
+            // Solo una sesión ya verificada puede abreviar el nombre sin cambiar de interlocutor.
+            boolean sameSpeaker = session.state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
+                    && profile.givenNames != null && salve.core.mind.Interlocutor.shortForm(profile, declared);
+            if (!sameSpeaker) session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), now);
         }
         if (wasCreator && !session.isCreatorSide()) {
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
@@ -197,8 +203,22 @@ final class IdentityDesk {
     String aprenderDatosPersonales(String entrada, MemoryProfileFact profileFact) {
         if (entrada == null || entrada.trim().endsWith("?")) return null;
         salve.core.mind.Interlocutor.Known before = m.mind().interlocutor();
+        String update = salve.core.mind.Interlocutor.pairUpdate(before, entrada);
+        if (update != null) {
+            m.memoria.guardarDatoPerfil(update, "name");
+            return "Entendido. " + salve.core.mind.Interlocutor.confirmedPair(before.name, update)
+                    + " son tus dos nombres. Tu nombre completo sigue siendo " + before.name + ".";
+        }
         String name = salve.core.mind.Interlocutor.extractName(entrada);
+        if (salve.core.mind.Interlocutor.shortForm(before, name)) name = null;
+        String pair = salve.core.mind.Interlocutor.confirmedPair(name, entrada);
         boolean nameIsNew = name != null && !name.equalsIgnoreCase(before.name == null ? "" : before.name);
+        if (pair != null) {
+            if (profileFact == null || !"name".equals(profileFact.getCategory()))
+                m.memoria.guardarDatoPerfil(entrada.trim(), "name");
+            return "Entendido, tu nombre completo es " + name + ". " + pair
+                    + " son tus dos nombres y te llaman de ambas formas.";
+        }
         if (nameIsNew && (profileFact == null || !"name".equals(profileFact.getCategory())))
             m.memoria.guardarDatoPerfil("Me llamo " + name + ".", "name");
         java.util.List<salve.core.mind.FamilyFacts.Member> family = salve.core.mind.FamilyFacts.parse(entrada);

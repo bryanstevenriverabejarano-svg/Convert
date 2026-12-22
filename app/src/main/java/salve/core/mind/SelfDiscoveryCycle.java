@@ -105,6 +105,7 @@ public final class SelfDiscoveryCycle {
         if (narrative != null && actions.supported(narrative, narrativeSources) && narrativeSources.size() >= NARRATIVE_MIN_SOURCES
                 && narrativeSources.stream().anyMatch(id -> id.startsWith("acciones:")))
             patch.narrative(narrative, MindJson.text(parsed, "rationale", SelfModelJournal.MAX_STATEMENT, false), narrativeSources);
+        BeliefEvidence.filter(patch, mem, beliefs);
         if (patch.isEmpty()) return new Outcome("No saqué conclusiones nuevas sobre mí.", null);
         synchronized (journal) {
             SelfModelJournal.Result result = journal.apply(patch);

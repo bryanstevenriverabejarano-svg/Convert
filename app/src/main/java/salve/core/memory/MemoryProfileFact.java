@@ -15,7 +15,7 @@ public final class MemoryProfileFact {
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[.!]+$");
 
     private static final Pattern FIXED_FACT = Pattern.compile(
-            "^(mi nombre es|me llamo|vivo en|soy de|trabajo en|mi objetivo es|mi cumpleanos es)\\s+(.+)$");
+            "^(mi nombre completo es|mi nombre es|me llamo|vivo en|soy de|trabajo en|mi objetivo es|mi cumpleanos es)\\s+(.+)$");
     private static final Pattern PREFERENCE = Pattern.compile(
             "^(prefiero|no me gusta)\\s+(.+)$");
 
@@ -47,6 +47,7 @@ public final class MemoryProfileFact {
         if (fixed.matches()) {
             String category;
             switch (fixed.group(1)) {
+                case "mi nombre completo es":
                 case "mi nombre es":
                 case "me llamo": category = "name"; break;
                 case "vivo en": category = "residence"; break;
@@ -55,6 +56,7 @@ public final class MemoryProfileFact {
                 case "mi objetivo es": category = "goal"; break;
                 default: category = "birthday";
             }
+            if ("name".equals(category) && (input.contains("?") || input.contains("¿"))) return null;
             return new MemoryProfileFact(category, input.trim());
         }
 

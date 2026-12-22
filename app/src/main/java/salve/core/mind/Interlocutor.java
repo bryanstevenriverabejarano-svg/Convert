@@ -28,9 +28,9 @@ public final class Interlocutor {
             "\\b(sabes quien soy|quien soy yo|me conoces|me reconoces|sabes con quien (estas )?hablando|"
                     + "con quien (estas )?hablando|con quien hablas|sabes quien te habla|quien te habla|"
                     + "sabes como me llamo|como me llamo|recuerdas mi nombre|te acuerdas de mi|sabes mi nombre|"
-                    + "y yo quien soy|quien soy)\\b");
+                    + "y yo quien soy|quien soy|cual es mi nombre(?: completo)?|cuales son mis (?:dos )?nombres|como me llaman|cual es mi segundo nombre)\\b");
     private static final Pattern NAME = Pattern.compile(
-            "\\b(?:me llamo|mi nombre es)\\s+([\\p{L}][\\p{L}'\\-]*(?:\\s+[\\p{L}][\\p{L}'\\-]*){0,3})");
+            "\\b(?:me llamo|mi nombre(?: completo)? es)\\s+([\\p{L}][\\p{L}'\\-]*(?:\\s+[\\p{L}][\\p{L}'\\-]*){0,3})");
     /** «Soy X» solo cuenta como nombre si X va en mayúscula («soy Bryan», no «soy programador»). */
     private static final Pattern SOY_NAME = Pattern.compile(
             "\\b[Ss]oy\\s+(\\p{Lu}[\\p{L}'\\-]*(?:\\s+\\p{Lu}[\\p{L}'\\-]*){0,3})");
@@ -38,16 +38,19 @@ public final class Interlocutor {
             "\\s+(?:y|e|pero|que|porque|aunque|tu|tú|te|me|el|la|de|del|a|en|con|para|por|como|soy|estoy|vivo|tengo|quiero|"
                     + "trabajo|ya|si|sí|no|tu creador|creador)\\b.*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern CREATOR = Pattern.compile(
-            "\\b(soy tu creador|soy quien te creo|soy quien te ha creado|yo te cree|te cree yo|soy tu programador|soy tu desarrollador)\\b");
-
     /** Lo que consta del usuario en esta instalación. */
     public static final class Known {
         public final String name;
         public final String nameSource;
         public final boolean declaredCreator;
+        public final String givenNames;
 
         public Known(String name, String nameSource, boolean declaredCreator) {
+            this(name, nameSource, declaredCreator, null);
+        }
+
+        public Known(String name, String nameSource, boolean declaredCreator, String declaration) {
+            this.givenNames = confirmedPair(name, declaration);
             this.name = name;
             this.nameSource = nameSource;
             this.declaredCreator = declaredCreator;
@@ -55,6 +58,53 @@ public final class Interlocutor {
     }
 
     private Interlocutor() {}
+
+    // Solo se vinculan los dos nombres que el hablante identifica como propios.
+    // No deducir nombres de pila contando apellidos, ni usar esto para autenticar.
+    public static String confirmedPair(String name, String declaration) {
+        if (name == null || declaration == null || declaration.length() > 700
+                || declaration.matches("(?s).*[¿?«»\"“”].*")) return null;
+        String[] parts = name.trim().split(" +");
+        if (parts.length < 2) return null;
+        String a = normalize(parts[0]), b = normalize(parts[1]);
+        if (a.isEmpty() || b.isEmpty() || a.equals(b)) return null;
+        String text = normalize(declaration);
+        String pair = "(?:" + a + " (?:y|o|u|y otras?|otras?|y otros?|otros?|y otras? me llaman|y otros? me llaman) " + b
+                + "|" + b + " (?:y|o|u|y otras?|otras?|y otros?|otros?|y otras? me llaman|y otros? me llaman) " + a + ")";
+        if (!text.matches("(?:salve )?(?:mi nombre(?: completo)? es|me llamo|soy) " + normalize(name)
+                + "(?: completo)? (?:(?:algunas personas|algunos|unas personas|unos|tambien|a veces) me llaman |me llaman |mis (?:dos )?nombres son )"
+                + pair + "(?: (?:ambos son mis nombres(?: y se refieren a mi)?|tengo dos nombres|twngo dos nombres))?")) return null;
+        return parts[0] + " y " + parts[1];
+    }
+
+    public static String pairUpdate(Known known, String input) {
+        if (known == null || known.name == null || input == null || input.length() > 320) return null;
+        String combined = "Mi nombre completo es " + known.name + ". " + input.trim();
+        return confirmedPair(known.name, combined) == null ? null : combined;
+    }
+
+    public static boolean keepProfile(Known known, String input) {
+        String name = extractName(input);
+        return name == null || shortForm(known, name)
+                || (known != null && known.givenNames != null && name.equalsIgnoreCase(known.name)
+                    && confirmedPair(name, input) == null);
+    }
+
+    public static boolean shortForm(Known known, String name) {
+        if (known == null || name == null || known.name == null || name.trim().isEmpty()) return false;
+        String n = normalize(name);
+        return normalize(known.name).startsWith(n + " ") || (known.givenNames != null
+                && java.util.Arrays.asList(normalize(known.givenNames).split(" y ")).contains(n));
+    }
+
+    public static boolean asksPair(Known known, String input) {
+        if (known == null || known.givenNames == null) return false;
+        String[] pair = normalize(known.givenNames).split(" y ");
+        if (pair.length != 2) return false;
+        return normalize(input).matches("(?:salve )?(?:(?:soy|me llamo|me llaman) (?:"
+                + pair[0] + " [oy] " + pair[1] + "|" + pair[1] + " [oy] " + pair[0] + ")|"
+                + "(?:" + pair[0] + " y " + pair[1] + "|" + pair[1] + " y " + pair[0] + ") son (?:la )?misma persona)");
+    }
 
     /** Pregunta breve sobre quién es el usuario (no sobre quién es Salve). */
     public static boolean asksWhoUserIs(String input) {
@@ -91,7 +141,7 @@ public final class Interlocutor {
     }
 
     public static boolean declaresCreator(String statement) {
-        return CREATOR.matcher(normalize(statement)).find();
+        return BeliefEvidence.creator(statement, "") == BeliefEvidence.Match.SUPPORT;
     }
 
     /** Respuesta directa, sin pasar por el modelo, a «¿sabes quién soy?». */
@@ -104,6 +154,8 @@ public final class Interlocutor {
         StringBuilder out = new StringBuilder("Eres ").append(known.name);
         if (known.declaredCreator) out.append(", mi creador: así te presentaste");
         out.append('.');
+        if (known.givenNames != null) out.append(" Tus dos nombres son ").append(known.givenNames)
+                .append(". Te llaman de las dos formas.");
         int shown = 0;
         if (aboutUser != null) for (SelfModel.Belief b : aboutUser) {
             out.append(shown == 0 ? " También recuerdo: " : "; ");
@@ -119,6 +171,8 @@ public final class Interlocutor {
         if (known == null || known.name == null)
             return "Interlocutor: no identificado en esta instalación; si surge con naturalidad, pregúntale su nombre. Si pregunta quién es él, no hables de ti.";
         return "Interlocutor: " + known.name + (known.declaredCreator ? " (se presentó como tu creador)" : "")
+                + (known.givenNames == null ? "" : ". Sus nombres de pila son " + known.givenNames
+                        + ". Ambos se refieren a esta persona cuando habla de sí misma")
                 + ". USER en HISTORY es esta persona; si pregunta quién es, responde sobre él, no sobre ti.";
     }
 
