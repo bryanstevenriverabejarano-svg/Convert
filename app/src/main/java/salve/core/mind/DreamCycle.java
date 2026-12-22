@@ -85,6 +85,8 @@ public final class DreamCycle {
             JsonObject o = new JsonObject();
             o.addProperty("id", b.id);
             o.addProperty("about", b.about);
+            o.add("support", GSON.toJsonTree(b.sources));
+            o.add("disputes", GSON.toJsonTree(b.contradictions));
             o.addProperty("statement", b.statement);
             o.addProperty("confidence", Math.round(b.confidence * 100) / 100.0);
             beliefs.add(o);
@@ -118,7 +120,7 @@ public final class DreamCycle {
                 + "- confidence entre 0 y 1: baja si la evidencia es indirecta.\n"
                 + "- about: \"bryan\", \"salve\" o \"mundo\". Sobre Salve, describe capacidades, hábitos o aprendizajes observables; "
                 + "no afirmes ni niegues experiencia subjetiva.\n"
-                + "- Si una experiencia contradice una creencia existente, añádela a contradictions con su beliefId.\n"
+                + "- Contrasta las fechas y quién lo dijo. Solo una fuente nueva e independiente puede contradecir una creencia. Cítala en contradictions junto con beliefId. Si hay dudas, propón una pregunta.\n"
                 + "- Formula hasta 3 preguntas abiertas sobre lo que no entiendes; marca en resolved los id de preguntas que estas experiencias respondan.\n"
                 + "- narrative solo si la evidencia cambia claramente quién es Salve; si no, null. Bryan decidirá si la acepta.\n"
                 + "Devuelve exclusivamente un objeto JSON con esta forma:\n"
@@ -143,7 +145,10 @@ public final class DreamCycle {
         for (JsonObject b : MindJson.objects(parsed, "beliefs", 5)) {
             String statement = MindJson.text(b, "statement", SelfModelJournal.MAX_STATEMENT, false);
             if (statement == null) continue;
-            patch.belief(MindJson.text(b, "about", 16, false), statement,
+            String about = MindJson.text(b, "about", 16, false);
+            // Los recuerdos del sueño no acreditan elecciones autónomas. Las evalúa SelfDiscoveryCycle.
+            if (SelfModel.ABOUT_SALVE.equalsIgnoreCase(about) && SelfActionLog.preference(statement)) continue;
+            patch.belief(about, statement,
                     MindJson.number(b, "confidence", 0.5, 0, 1), valid(MindJson.strings(b, "sources", 8, 64), episodeIds));
         }
         for (JsonObject c : MindJson.objects(parsed, "contradictions", 3)) {
@@ -163,7 +168,7 @@ public final class DreamCycle {
             JsonObject n = parsed.getAsJsonObject("narrative");
             String text = MindJson.text(n, "text", 600, false);
             List<String> sources = valid(MindJson.strings(n, "sources", 8, 64), episodeIds);
-            if (text != null && !sources.isEmpty()) patch.narrative(text, MindJson.text(n, "rationale", 300, false), sources);
+            if (text != null && !sources.isEmpty() && !SelfActionLog.preference(text)) patch.narrative(text, MindJson.text(n, "rationale", 300, false), sources);
         }
         return patch;
     }

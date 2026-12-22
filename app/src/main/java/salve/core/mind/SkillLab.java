@@ -62,9 +62,15 @@ public final class SkillLab {
 
     public static final String DIBUJAR = "dibujar", REFERENCIAS = "referencias", RESPONDER = "responder";
 
+    public static final String RECEIPT = "recibo", FINDING = "hallazgo", SOLVED = "reto";
+
     /** Habilidades de Salve con pasos que se pueden reparar por separado. */
     public static List<Skill> defaults() {
         List<Skill> out = new ArrayList<>();
+        // Eventos observables sin variantes. Nunca se experimenta con la autorización de herramientas.
+        out.add(new Skill(RECEIPT, "obtener un recibo síncrono del controlador"));
+        out.add(new Skill(FINDING, "encontrar una fuente pertinente"));
+        out.add(new Skill(SOLVED, "resolver un reto verificado"));
         out.add(new Skill(DIBUJAR, "dibujar algo nuevo",
                 new Step("estrategia", "qué intento primero", "referencia_primero", "imaginar_primero", "icono_primero")));
         out.add(new Skill(REFERENCIAS, "buscar imágenes de referencia",
@@ -192,10 +198,42 @@ public final class SkillLab {
         }
         // Predicción: su historial reciente en este contexto (o en general si aún no hay bastante).
         Stat local = state.stats.get(key(skill, "*", "*", ctx)), global = state.stats.get(key(skill, "*", "*", ""));
-        Stat basis = local != null && local.recent.length() >= 3 ? local : global;
+        Stat basis = s.steps.isEmpty() || local != null && local.recent.length() >= 3 ? local : global;
         int n = basis == null ? 0 : basis.recent.length(), ok = basis == null ? 0 : count(basis.recent);
         float predicted = (ok + 1f) / (n + 2f);
         return new Plan(skill, ctx, chosen, predicted, n, trialStep);
+    }
+
+    /** Una predicción se observa una vez. Ausencia de recibo, cancelación y delegación son desconocidas. */
+    public final class Forecast {
+        public final Plan plan;
+        private boolean closed;
+        private Forecast(Plan plan) { this.plan = plan; }
+        public synchronized void finish(Boolean observed) {
+            if (closed) return;
+            closed = true;
+            if (observed != null) record(plan, observed, null, "controlador", observed ? "observado" : "no_observado");
+        }
+    }
+
+    public Forecast forecast(String event, String route) {
+        if (!RECEIPT.equals(event) && !FINDING.equals(event) && !SOLVED.equals(event))
+            throw new IllegalArgumentException("Evento desconocido");
+        return new Forecast(plan(event, route.replace(".", "").replace("_", "").replace("-", "")));
+    }
+
+    public synchronized String forecasts() {
+        StringBuilder text = new StringBuilder();
+        int shown = 0;
+        for (int i = state.history.size() - 1; i >= 0 && shown < 4; i--) {
+            Outcome o = state.history.get(i);
+            if (!"controlador".equals(o.verifier)) continue;
+            text.append("\n").append(o.skill).append(" (").append(o.context).append(") ")
+                    .append(Math.round(o.predicted * 100)).append("% → ").append(o.ok ? "sí" : "no")
+                    .append(", próxima estimación ").append(Math.round(plan(o.skill, o.context).predicted * 100)).append("%");
+            shown++;
+        }
+        return shown == 0 ? "" : "\nPredicciones recientes. Un recibo solo indica respuesta del controlador." + text;
     }
 
     private String champion(Skill s, Step step, String ctx) {

@@ -60,6 +60,7 @@ public final class ReflectionCycle {
         Set<String> allowed = new HashSet<>();
         for (Episode e : episodes) allowed.add(e.id);
         List<SelfModel.Belief> beliefs = journal.beliefs();
+        beliefs.removeIf(b -> !b.contradictions.isEmpty());
         beliefs.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -b.confidence));
         if (beliefs.size() > 10) beliefs = new ArrayList<>(beliefs.subList(0, 10));
         for (SelfModel.Belief b : beliefs) allowed.add(b.id);
