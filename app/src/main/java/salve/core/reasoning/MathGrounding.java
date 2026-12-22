@@ -14,7 +14,7 @@ import salve.core.text.FastText;
  *   <li>Antes de generar: si Bryan pide una cuenta, el resultado exacto entra en el contexto.</li>
  *   <li>Al revisar el borrador: si falta el resultado o una igualdad «a op b = c» es falsa, se pide
  *       reescribir (verificación con herramienta, como en T1, Kang et al. 2025).</li>
- *   <li>Último recurso: si la reescritura sigue sin el número correcto, se añade el resultado exacto.</li>
+ *   <li>Último recurso: si la reescritura sigue sin el número correcto, se entrega el resultado exacto.</li>
  * </ol>
  * Los modelos pequeños calculan peor de lo que parece y, sobre todo, no detectan sus propios errores
  * aritméticos («validation gap», Bertolazzi et al. 2025): por eso la comprobación es externa y determinista.
@@ -26,6 +26,36 @@ public final class MathGrounding {
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(?:el resultado de|la cuenta|el)\\s+");
 
     private MathGrounding() { }
+
+    private static final String RELATIVE = "(anteayer|antes de ayer|ayer|hoy|manana|pasado manana)";
+    private static final Pattern WEEK = Pattern.compile("^si " + RELATIVE
+            + " (?:fue|es|sera|era) (lunes|martes|miercoles|jueves|viernes|sabado|domingo),? "
+            + "¿?que dia(?: de la semana)? (?:fue|es|sera|era) " + RELATIVE + "[?.]?$");
+
+    private static int offset(String day) {
+        switch (day) {
+            case "anteayer": case "antes de ayer": return -2;
+            case "ayer": return -1;
+            case "manana": return 1;
+            case "pasado manana": return 2;
+            default: return 0;
+        }
+    }
+
+    /** Relative calendar puzzles use only their own premise, never the device date. */
+    public static String verifiedWeekday(String input) {
+        if (input == null || input.length() > 160) return null;
+        Matcher m = WEEK.matcher(FastText.foldWords(input));
+        if (!m.matches()) return null;
+        String[] days = {"lunes","martes","miércoles","jueves","viernes","sábado","domingo"};
+        int anchor = 0;
+        while (anchor < days.length && !FastText.fold(days[anchor]).equals(m.group(2))) anchor++;
+        if (anchor == days.length) return null;
+        int today = Math.floorMod(anchor - offset(m.group(1)),7);
+        int target = Math.floorMod(today + offset(m.group(3)),7);
+        if (Math.floorMod(today + offset(m.group(1)),7) != anchor) return null;
+        return "Según la premisa, hoy es " + days[today] + ". El día que preguntas es " + days[target] + ".";
+    }
 
     // Narrow grammar: two named goods, a total and one explicit price difference.
     private static final String ITEM = "(?:el|la|un|una) ([\\p{L}]{2,28})";

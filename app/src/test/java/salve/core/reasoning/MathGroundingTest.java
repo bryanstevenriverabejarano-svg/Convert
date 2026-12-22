@@ -50,4 +50,11 @@ public class MathGroundingTest {
     @Test public void wrongEquationIsRemovedEvenIfItMentionsTheRightValue() {
         assertEquals("Resultado exacto: 2+3 = 5.",MathGrounding.ensureResult("2+3","2+3 = 6, o quizás 5."));
     }
+
+    @Test public void calendarWrapsBothWaysAndRejectsExtraPremises() {
+        assertTrue(MathGrounding.verifiedWeekday("Si anteayer fue sábado, ¿qué día será mañana?").endsWith("martes."));
+        assertTrue(MathGrounding.verifiedWeekday("Si mañana es lunes, ¿qué día fue anteayer?").endsWith("viernes."));
+        assertNull(MathGrounding.verifiedWeekday("Si mañana es lunes y Juan miente, ¿qué día es hoy?"));
+        assertNull(MathGrounding.verifiedWeekday("¿Qué día será mañana?"));
+    }
 }

@@ -72,9 +72,15 @@ public final class LessonVocabulary {
         String q = key(input);
         return q.matches(".*\\b(traduc\\w*|traduccion|frase|oracion|explic\\w*|por que|como evitar\\w*|deduj\\w*|deduc\\w*|ejemplos?|combin\\w*|utiliza\\w*|interpreta\\w*|razon\\w*|desconoc\\w*|opinas|proteger\\w*)\\b.*");
     }
+    public static boolean needsEvidence(String input) {
+        if (input == null || input.length() > 600 || !contextual(input)) return false;
+        String q = key(input);
+        return !blocked(q) && (lookup(input) || ASK.matcher(q).matches()
+                || q.matches(".*\\b(traduc\\w*|palabras?|terminos?|significados?|correccion|definicion)\\b.*"));
+    }
     public String evidence(String input) {
         String q = key(input);
-        if (!contextual(input) || blocked(q) || entries.isEmpty()) return "";
+        if (!needsEvidence(input) || entries.isEmpty()) return "";
         boolean relevant = ASK.matcher(q).matches();
         for (String word : entries.keySet())
             relevant |= Pattern.compile("\\b"+Pattern.quote(word)+"\\b").matcher(q).find();

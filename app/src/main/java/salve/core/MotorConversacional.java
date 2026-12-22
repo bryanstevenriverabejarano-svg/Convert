@@ -1106,6 +1106,7 @@ public class MotorConversacional {
                 && salve.core.identity.IdentityManager.get(context).privateAccess()
                 && !mind().journal().isPaused()) {
             String checked = salve.core.reasoning.MathGrounding.verifiedPair(entrada);
+            if (checked == null) checked = salve.core.reasoning.MathGrounding.verifiedWeekday(entrada);
             if (checked == null) checked = checkedHistoryAnswer(entrada);
             if (checked != null) {
                 if (!closed && isVoiceContextCurrent() && creatorSide()
@@ -1437,7 +1438,6 @@ public class MotorConversacional {
         ReasoningPlan reasoningPlan = objective.plan();
         String responseContext = intent.type.name() + " | " + objective.toPromptContext()
                 + salve.core.reasoning.MathGrounding.promptBlock(entrada) + sketchContext;
-        if (!storyTurn) responseContext += salve.core.conversation.TurnChecks.guidance(entrada);
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
         // Si quien habla se presenta como otra persona, cambia el estado y no se pisa el perfil de Bryan.
@@ -1517,7 +1517,7 @@ public class MotorConversacional {
                     + "No conviertas una búsqueda vacía en prueba de que nada se guardó.";
         }
         if (!storyTurn && !otherSpeaker && !entradaPorVoz && activePhoto == null && memoryOpen
-                && LessonVocabulary.contextual(entrada) && !mind().journal().isPaused()
+                && LessonVocabulary.needsEvidence(entrada) && !mind().journal().isPaused()
                 && salve.core.identity.IdentityManager.get(context).privateAccess()) {
             LessonVocabulary glossary = memoria.vocabulary();
             if (glossary != null) responseContext += glossary.evidence(entrada);
