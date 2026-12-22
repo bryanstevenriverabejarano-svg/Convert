@@ -680,10 +680,12 @@ public class MotorConversacional {
         turnSketchStatus = null;
         turnSketchSubject = null;
         estado("Leyendo lo que me dices…");
-        // Consume exactamente el turno anterior, también cuando el nuevo va a una ruta directa.
-        mind().lessons().observeFeedback(creatorSide() ? SkillLab.feedback(entrada) : SkillLab.Feedback.NONE);
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
+        // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
+        String feedback = creatorSide() ? entrada : "";
+        mind().lessons().observeFeedback(SkillLab.feedback(feedback));
+        observarExperiencia(feedback);
         turnFeatureOffer.set(null); // una oferta de un turno anterior nunca se cuela en este
         String featureAnswer = mesaFunciones.respuestaOfertaPropia(entrada);
         if (featureAnswer != null) { hablar(featureAnswer); return; }
@@ -1114,7 +1116,6 @@ public class MotorConversacional {
             return;
         }
         // Dibujo con epiciclos: empieza a trazar YA, mientras piensa qué decir.
-        String experienceContext = observarExperiencia(entrada);
         String drawingContext = dibujo.prepararDibujo(entrada);
         String factualDrawing = literalDrawingReply.get();
         if (factualDrawing != null && !storyTurn) {
@@ -1124,7 +1125,7 @@ public class MotorConversacional {
             deliverResponse(salve.sketch.SketchProtocol.literalText(factualDrawing), AvatarMotionProtocol.parse(""), true);
             return;
         }
-        String sketchContext = experienceContext + drawingContext + mesaNube.nubeContexto() + entenderHilo(entrada)
+        String sketchContext = drawingContext + mesaNube.nubeContexto() + entenderHilo(entrada)
                 + mesaFunciones.conocimientoPropio(entrada)
                 + estrategiaRespuesta() + mesaFunciones.misActualizaciones(entrada) + misHabilidades(entrada)
                 + mesaVoz.tonoOido();
@@ -1773,7 +1774,7 @@ public class MotorConversacional {
                         || (creativeOk && creativeParts > 1) ? null : displayedInference.responseOrigin();
             }
             responderYRegistrarCalidad(entrada, respuesta, assessment, visualResponse, entradaPorVoz);
-            boolean usable = creatorSide() && !closed && isVoiceContextCurrent() && !fallbackUsed
+            boolean usable = assessment.passed() && creatorSide() && !closed && isVoiceContextCurrent() && !fallbackUsed
                     && !truncated && !roleLeakDetected && !repetitionDetected
                     && (cognitiveAudit.status == salve.core.conversation.ConversationOutcomeAudit.Status.RESPONSE_UNVERIFIED
                     || cognitiveAudit.status == salve.core.conversation.ConversationOutcomeAudit.Status.EVIDENCE_OBSERVED_NOT_VERIFIED);
@@ -1811,7 +1812,7 @@ public class MotorConversacional {
                 registrarAccion(kind, decision.skill + " · " + decision.step, decision.why);
             });
 
-    private String observarExperiencia(String entrada) {
+    private void observarExperiencia(String entrada) {
         salve.core.mind.SkillLab.Feedback verified=skillCoordinator.beginTurn(entrada);
         // Only explicit feedback on a truly pending skill experiment updates
         // verified learning; merely delivering a model response never does.
@@ -1821,11 +1822,7 @@ public class MotorConversacional {
                     ? salve.core.synergy.SynergyCore.Event.VERIFIED
                     : salve.core.synergy.SynergyCore.Event.REJECTED);
         }
-        return "";
     }
-
-
-
 
     private String estrategiaRespuesta() {
         return skillCoordinator.responseStrategy(lastReading);
@@ -1852,7 +1849,8 @@ public class MotorConversacional {
                     dialogueFocus, entrada, last.isEmpty() ? null : last.get(0), now);
             lastReading = reading;
             if (!creatorSide()) return reading.prompt();
-            boolean correction = salve.core.mind.LessonBook.isCorrection(entrada);
+            boolean correction = SkillLab.feedback(entrada) == SkillLab.Feedback.CORRECTION
+                    && salve.core.mind.LessonBook.isCorrection(entrada);
             // Si Bryan la corrige, aprende: qué hizo y qué esperaba él.
             String learned = "";
             if (!last.isEmpty() && correction) {

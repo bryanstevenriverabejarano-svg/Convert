@@ -394,9 +394,12 @@ public final class SkillLab {
 
     public enum Feedback { NONE, PRAISE, CORRECTION }
 
+    // Una frase sobre gustos o una pregunta que contiene «bien» no evalúa el turno anterior.
     private static final Pattern PRAISE = Pattern.compile(
-            "\\b(me gusta|me encanta|que bonito|que bonita|precioso|preciosa|perfecto|genial|muy bien|asi si|eso es|exacto|"
-            + "me sirve|esta bien|bien hecho|chulo|chula|guay|increible|buenisimo|gracias)\\b");
+            "^(?:salve )?(?:(?:me gusta|me encanta)(?: asi| tu respuesta| como quedo| el dibujo)?|"
+            + "que bonit[oa]|precios[oa]|perfecto|genial|muy bien|asi si|eso es|exacto|excelente|"
+            + "me sirve|me sirvio|esta bien|bien hecho|chul[oa]|guay|increible|buenisimo|gracias)"
+            + "(?: gracias| asi si| me sirvio| muy bien| perfecto| salve)*$");
 
     /** Only explicit feedback on a still-pending experiment can count. */
     public synchronized boolean hasPendingFeedback(String input) {
@@ -409,11 +412,13 @@ public final class SkillLab {
 
     /** Lo que dice Bryan sobre lo último que ella hizo. */
     public static Feedback feedback(String input) {
-        if (LessonBook.isCorrection(input)) return Feedback.CORRECTION;
         String t = normalize(input);
+        if (t.equals("no gracias") || t.equals("no hace falta") || t.equals("no")) return Feedback.NONE;
+        if (LessonBook.isCorrection(input)) return Feedback.CORRECTION;
         if (REGEX_1.matcher(t).matches() || REGEX_2.matcher(t).matches())
             return Feedback.CORRECTION;
-        return PRAISE.matcher(t).find() ? Feedback.PRAISE : Feedback.NONE;
+        return input != null && !input.contains("?") && !input.contains("¿") && PRAISE.matcher(t).matches()
+                ? Feedback.PRAISE : Feedback.NONE;
     }
 
     /**
@@ -425,7 +430,7 @@ public final class SkillLab {
         Feedback f = feedback(input);
         List<Decision> out = new ArrayList<>();
         for (Pending p : new ArrayList<>(pending)) {
-            if (now - p.at > PENDING_MS) continue; // demasiado tarde: ya no se sabe a qué reacciona
+            if (now < p.at || now - p.at > PENDING_MS) continue; // demasiado tarde: ya no se sabe a qué reacciona
             Boolean ok = f == Feedback.CORRECTION ? Boolean.FALSE : f == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
             if (ok == null) continue; // sin evidencia, no aprende
             String verifier = f == Feedback.NONE ? p.verifier : "bryan";

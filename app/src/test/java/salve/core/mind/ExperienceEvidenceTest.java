@@ -15,6 +15,14 @@ public class ExperienceEvidenceTest {
     long now = 100;
     final SelfModelJournal journal = new SelfModelJournal(disk, () -> now);
 
+    @Test public void preferenceOrPoliteRefusalDoesNotGradeAPreviousReply() {
+        for (String phrase : asList("Me gusta la música", "Me encanta cocinar", "¿Está bien?",
+                "No, gracias", "No hace falta", "¿Cómo se dice gracias en inglés?", "Me gusta, pero está mal"))
+            assertEquals(phrase, SkillLab.Feedback.NONE, SkillLab.feedback(phrase));
+        assertEquals(SkillLab.Feedback.PRAISE, SkillLab.feedback("Perfecto, gracias"));
+        assertEquals(SkillLab.Feedback.CORRECTION, SkillLab.feedback("No te pedí eso"));
+    }
+
     @Test public void feedbackNeedsDeliveryExplicitEvidenceAndFreshness() {
         LessonBook b = new LessonBook(disk, () -> now);
         LessonBook.Lesson l = b.learn("yo", "música", "", "revisar canción");
