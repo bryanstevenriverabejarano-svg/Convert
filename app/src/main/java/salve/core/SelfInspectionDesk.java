@@ -191,9 +191,7 @@ final class SelfInspectionDesk {
             case STORY_SHELF:
                 return m.creatorSide() ? m.lectura.abrirRepertorio() : "Mis cuentos guardados son de Bryan: te los enseño cuando se verifique.";
             case CHESS_START:
-                m.jugandoAjedrez = true;
-                m.gestorAjedrez.iniciarJuego();
-                return "¡Me encanta la idea! He inicializado mi tablero interno de ajedrez. Tú juegas con las piezas blancas. Dime tu primer movimiento, por ejemplo: 'peón a e4'. ¡A ver si puedes ganarme!";
+                return m.gestorAjedrez.abrirTablero();
             default:
                 return "No tengo esa función.";
         }

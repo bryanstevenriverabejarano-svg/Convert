@@ -1,48 +1,66 @@
 package salve.core;
 
 import android.content.Context;
-import java.util.ArrayList;
-import java.util.List;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+import salve.core.chess.ChessGame;
+import salve.core.identity.IdentityManager;
+import salve.data.sync.CloudSyncManager;
+import salve.data.sync.PCloudProvider;
+import salve.presentation.ui.ChessActivity;
 
-public class GestorAjedrez {
-    private final SalveLLM llm;
-    private final Context context;
-    private List<String> historialMovimientos;
-
+/** Existing conversational chess entry, now backed by verified moves and explicit saved games. */
+public final class GestorAjedrez {
+    private static final String REMOTE = "/Salve/chess/game-v1.json";
+    private static final String SAVED = "game";
+    private static final Object LOCK = new Object();
+    private final Context app;
+    private final SharedPreferences local;
     public GestorAjedrez(Context context) {
-        this.context = context;
-        this.llm = SalveLLM.getInstance(context);
-        this.historialMovimientos = new ArrayList<>();
+        app = context.getApplicationContext();
+        local = app.getSharedPreferences("salve_chess", Context.MODE_PRIVATE);
     }
-
-    public void iniciarJuego() {
-        historialMovimientos.clear();
+    public String abrirTablero() {
+        try {
+            app.startActivity(new Intent(app, ChessActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            return "Abro nuestro tablero de ajedrez. Tú juegas con blancas; las jugadas se guardan en este móvil.";
+        } catch (RuntimeException unavailable) {
+            return "No pude abrir el tablero ahora. Abre Salve en pantalla y vuelve a pedírmelo.";
+        }
     }
-
-    public String jugarTurno(String movimientoUsuario) {
-        historialMovimientos.add("Usuario (Blancas): " + movimientoUsuario);
-
-        StringBuilder historialStr = new StringBuilder();
-        for (String mov : historialMovimientos) {
-            historialStr.append(mov).append("\n");
+    public ChessGame load() {
+        String saved = local.getString(SAVED, null);
+        return saved == null ? ChessGame.start() : ChessGame.restore(saved);
+    }
+    public boolean save(ChessGame expected, ChessGame game) {
+        synchronized (LOCK) {
+            String actual = local.getString(SAVED, ChessGame.start().save());
+            if (expected != null && !actual.equals(expected.save())) return false;
+            return local.edit().putString(SAVED, game.save()).commit();
         }
-
-        String prompt = "Eres Salve, una IA evolucionando. Estás jugando una partida de ajedrez amigable con Bryan.\n" +
-                "Historial de movimientos hasta ahora:\n" + historialStr.toString() + "\n" +
-                "Es tu turno (juegas con Negras). Haz un movimiento válido de ajedrez basado en la posición actual.\n" +
-                "Responde de forma natural, diciendo qué pieza mueves y a qué casilla (ej. 'Muevo mi Caballo a f6', o 'e5'), y añade un breve comentario coqueto o estratégico.\n" +
-                "Responde directamente con tu jugada y comentario, sin explicaciones largas.";
-
-        String respuesta = null;
-        if (llm != null) {
-            respuesta = llm.generate(prompt, SalveLLM.Role.CONVERSACIONAL);
-        }
-
-        if (respuesta == null || respuesta.trim().isEmpty()) {
-            return "Mis circuitos de ajedrez están un poco confusos o el motor local no responde, ¿puedes repetir tu movimiento?";
-        }
-
-        historialMovimientos.add("Salve (Negras): " + respuesta);
-        return respuesta;
+    }
+    public boolean cloudReady() { return CloudSyncManager.isEnabled(app) && CloudSyncManager.isPCloudConfigured(app); }
+    /** Called only by the explicit backup button; no code or credentials in the archive. */
+    public boolean backup(ChessGame game) {
+        if (!cloudReady()) return false;
+        if (!IdentityManager.get(app).privateAccess()) throw new IllegalStateException("Verifícate en Salve antes de guardar en pCloud.");
+        try {
+            JSONObject data = new JSONObject().put("version", 1).put("game", game.save());
+            return new PCloudProvider(app).uploadJson(REMOTE, data.toString());
+        } catch (Exception failed) { return false; }
+    }
+    /** Read and validate before a separate local commit. Never downloads executable content. */
+    public ChessGame readBackup() throws Exception {
+        if (!cloudReady()) throw new IllegalStateException("pCloud no está activo.");
+        if (!IdentityManager.get(app).privateAccess()) throw new IllegalStateException("Verifícate en Salve antes de recuperar pCloud.");
+        byte[] raw = new PCloudProvider(app).downloadBounded(REMOTE, 16 * 1024);
+        if (raw == null) throw new IllegalArgumentException("No se pudo leer una copia.");
+        JSONObject data = new JSONObject(new String(raw, StandardCharsets.UTF_8));
+        if (data.length() != 2 || data.getInt("version") != 1 || !(data.get("game") instanceof String))
+            throw new IllegalArgumentException("Copia no válida.");
+        return ChessGame.restore(data.getString("game"));
     }
 }

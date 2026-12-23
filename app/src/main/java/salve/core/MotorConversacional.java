@@ -103,7 +103,6 @@ public class MotorConversacional {
     private ReasoningEngine motorRazonamiento;
     salve.core.reasoning.CausalMemory memoriaCausal;
 
-    boolean jugandoAjedrez = false;
     GestorAjedrez gestorAjedrez;
 
     private int mensajesEnSesion = 0;
@@ -1185,18 +1184,6 @@ public class MotorConversacional {
         // 🟢 NUEVO: JUGAR AJEDREZ
         if (!modelFirstSelf && (inputLower.contains("jugar al ajedrez") || inputLower.contains("juguemos ajedrez") || inputLower.contains("jugar ajedrez"))) {
             hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.CHESS_START, entrada));
-            return;
-        }
-
-        if (inputLower.contains("dejar de jugar") || inputLower.contains("terminar ajedrez") || inputLower.contains("me rindo")) {
-            jugandoAjedrez = false;
-            hablar("Partida terminada. Me ha gustado mucho jugar ajedrez contigo, Bryan. Cuando quieras la revancha, solo tienes que pedírmelo.");
-            return;
-        }
-
-        if (jugandoAjedrez) {
-            String respuestaAjedrez = gestorAjedrez.jugarTurno(entrada);
-            hablar(respuestaAjedrez);
             return;
         }
 
