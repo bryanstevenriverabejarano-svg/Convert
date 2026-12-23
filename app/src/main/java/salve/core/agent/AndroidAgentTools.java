@@ -23,12 +23,17 @@ public final class AndroidAgentTools implements AgentEngine.Tools {
         return "math.compute: " + (!run.codeAllowed && AgentArithmeticTask.parse(run.goal) != null
                 ? "cálculo local exacto del objetivo literal" : "no disponible")
                 + "; memory.lookup: " + (run.codeAllowed ? "no autorizada" : "memoria local")
-                + "; web.search: objetivo literal, buscador configurado/puente; web.read/api.get: URL pública autorizada; "
+                + "; web.search: " + (AgentPolicy.publicSearchQuery(run) == null ? "sin consulta pública explícita" : "consulta pública autorizada") + "; web.read/api.get: URL pública autorizada; "
                 + "browser.render: " + (run.bridge.isEmpty() ? "sin configurar" : "puente configurado, disponibilidad por comprobar")
                 + "; code.python: " + (run.codeAllowed && !run.bridge.isEmpty() ? "autorizado, requiere sandbox disponible" : "no disponible")
                 + ". Contadores observados (no prueban verdad): " + metrics.substring(0, Math.min(280, metrics.length()));
     }
     @Override public AgentRun.Observation execute(AgentRun run, AgentRun.Pending call, BooleanSupplier stopped) throws Exception {
+        String denial = AgentPolicy.denial(run, call.tool, call.input);
+        if (denial != null) return new AgentRun.Observation(call.id, call.tool, "BLOCKED", denial);
+        // Keep the original journal fingerprint, but send only the authorized public fragment.
+        if (call.tool.equals("web.search"))
+            call = new AgentRun.Pending(call.id, call.tool, AgentPolicy.publicSearchQuery(run));
         if (call.tool.equals("math.compute")) {
             if (run.codeAllowed || !run.goal.equals(call.input) || AgentArithmeticTask.parse(run.goal) == null)
                 return new AgentRun.Observation(call.id, call.tool, "BLOCKED",

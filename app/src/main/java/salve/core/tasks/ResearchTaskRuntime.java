@@ -3,7 +3,6 @@ package salve.core.tasks;
 import android.content.Context;
 import java.util.List;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import salve.core.GoalAutonomyRuntime;
 import salve.core.ModelResult;
@@ -22,7 +21,6 @@ public final class ResearchTaskRuntime {
     private static volatile ResearchTaskRuntime instance;
     private final Context app;
     private final RoomResearchTaskStore store;
-    private final AtomicBoolean running = new AtomicBoolean();
     private ResearchTaskRuntime(Context context) {
         app = context.getApplicationContext();
         store = new RoomResearchTaskStore(MemoriaDatabase.getInstance(app), () -> CloudSyncManager.isEnabled(app));
@@ -36,6 +34,8 @@ public final class ResearchTaskRuntime {
     }
     public RoomResearchTaskStore store() { return store; }
     public void pause(boolean paused) {
+        if (!paused && !salve.core.identity.IdentityManager.get(app).privateAccess())
+            throw new IllegalStateException("Verifica al propietario para reanudar investigaciones.");
         store.pause(paused, System.currentTimeMillis());
         if (!paused) recover(true);
     }
@@ -52,6 +52,9 @@ public final class ResearchTaskRuntime {
         } catch (RuntimeException unavailable) { return false; }
     }
     public String respond(TaskCommand command) {
+        if (command.action != TaskCommand.Action.CANCEL && command.action != TaskCommand.Action.PAUSE_ALL
+                && !salve.core.identity.IdentityManager.get(app).privateAccess())
+            return "Necesito verificar al propietario antes de acceder a sus investigaciones.";
         switch (command.action) {
             case CREATE:
                 ResearchTask created = store.create(command.argument, System.currentTimeMillis());
@@ -70,7 +73,7 @@ public final class ResearchTaskRuntime {
             case PAUSE_ALL: pause(true); return "Tareas pausadas; se conservan sus resultados y puntos de recuperación.";
             case RESUME_ALL: pause(false); salve.core.agent.AgentRuntime.get(app).pause(false); return "Tareas reanudadas; continuarán cuando Android permita ejecutarlas.";
             default:
-                ResearchTask task = resolve(command.argument);
+                ResearchTask task = store.resolve(command.argument);
                 if (task == null) return "No encuentro una tarea única con ese identificador. Consulta ‘mis tareas’.";
                 if (command.action == TaskCommand.Action.CANCEL) return store.cancel(task.id, System.currentTimeMillis())
                         ? "Tarea cancelada. Los resultados tardíos no se guardarán." : "La tarea ya terminó; su resultado se conserva.";
@@ -88,11 +91,15 @@ public final class ResearchTaskRuntime {
                         + (receipt.providers.isEmpty() ? "sin inferencia; sólo lectura de fuentes" : String.join("; ", receipt.providers));
         }
     }
-    public ResearchTask resolve(String reference) { return store.resolve(reference); }
+    public ResearchTask resolve(String reference) {
+        if (!salve.core.identity.IdentityManager.get(app).privateAccess()) return null;
+        return store.resolve(reference);
+    }
     /** False means a worker should retry later, preserving the same task id. */
     public boolean run(String id, BooleanSupplier stopped) {
         if (store.paused()) return true;
-        if (GoalAutonomyRuntime.get(app).hasActiveConversation() || !running.compareAndSet(false, true)) return false;
+        GoalAutonomyRuntime arbiter = GoalAutonomyRuntime.get(app);
+        if (!arbiter.tryBackground()) return false;
         try {
             ResearchTask task = new ResearchTaskEngine(store, this::research, System::currentTimeMillis)
                     .run(id, () -> stopped.getAsBoolean() || GoalAutonomyRuntime.get(app).hasActiveConversation());
@@ -103,7 +110,7 @@ public final class ResearchTaskRuntime {
                 return true;
             }
             return task == null || store.paused();
-        } finally { running.set(false); }
+        } finally { arbiter.endBackground(); }
     }
     private ResearchReceipt research(String question, BooleanSupplier stopped) throws Exception {
         SalveLLM llm = SalveLLM.getInstance(app);
@@ -112,7 +119,7 @@ public final class ResearchTaskRuntime {
                 new salve.core.WebResearchClient(app, question)::researchResult,
                 (phase, prompt) -> {
                     if (stopped.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Interrumpido", 0);
-                    ModelResult generated = llm.generateResult(prompt, SalveLLM.Role.EVALUADOR);
+                    ModelResult generated = llm.generateLocalResult(prompt, SalveLLM.Role.EVALUADOR, null);
                     String provider = generated.getProvider() == null ? "proveedor local no confirmado" : generated.getProvider();
                     String trace = phase + ": " + provider + " · " + generated.getStatus() + " · " + generated.getLatencyMillis() + " ms";
                     receipt.providers.add(trace.substring(0, Math.min(240, trace.length())));

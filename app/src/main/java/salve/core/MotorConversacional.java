@@ -727,7 +727,7 @@ public class MotorConversacional {
                 if (agentCommand.action == salve.core.agent.AgentCommand.Action.RESULT) {
                     salve.core.agent.AgentRun run = runtime.resolve(agentCommand.argument);
                     if (run != null && !run.answer.isEmpty()) {
-                        researchConversation.complete(run.goal, run.answer);
+                        if (run.archivable()) researchConversation.complete(run.goal, run.answer);
                         conversationSession.addUser(entrada); conversationSession.addAssistant(response);
                     }
                 }

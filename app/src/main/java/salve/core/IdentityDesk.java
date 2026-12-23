@@ -139,7 +139,18 @@ final class IdentityDesk {
                 && salve.core.mind.MindCommand.parse(entrada) != salve.core.mind.MindCommand.Action.SELF_DISCOVER_NOW
                 && !entrada.equalsIgnoreCase("olvida tu nombre")) return null;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        if (!identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) return null;
+        salve.core.agent.AgentCommand plan = salve.core.agent.AgentCommand.parse(entrada);
+        salve.core.tasks.TaskCommand task = salve.core.tasks.TaskCommand.parse(entrada);
+        boolean privateWork = Boolean.FALSE.equals(salve.core.tasks.TaskCommand.globalAutonomyPause(entrada)) || plan != null && plan.requiresOwner() || task != null
+                && task.action != salve.core.tasks.TaskCommand.Action.CANCEL
+                && task.action != salve.core.tasks.TaskCommand.Action.PAUSE_ALL;
+        if (privateWork && !identity.privateAccess() && !identity.biometricAvailable())
+            return "No puedo verificar al propietario. Configura el bloqueo de pantalla de Android para abrir sus planes.";
+        if (!identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) {
+            if (privateWork && !identity.privateAccess())
+                return "Los planes son privados. El propietario puede decir «verifícame» para acceder.";
+            return null;
+        }
         String first = m.mind().peopleGraph().creator().name.split(" ")[0];
         identity.requestVerification("Para hablar de algo privado de " + first, ok -> m.toolHandler.post(() -> {
             if (m.closed) return;

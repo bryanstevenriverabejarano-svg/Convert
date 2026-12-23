@@ -48,8 +48,8 @@ public final class AgentChoiceFrame {
             if ("SUCCESS".equals(o.status) || "PARTIAL".equals(o.status)) useful++;
             else if ("ERROR".equals(o.status) || "BLOCKED".equals(o.status)) failures++;
         }
-        int tools = Math.max(0, AgentEngine.MAX_STEPS - run.observations.size());
-        int calls = Math.max(0, AgentEngine.MAX_MODEL_CALLS - run.modelCalls);
+        int tools = Math.max(0, AgentEngine.MAX_STEPS - run.stageObservations());
+        int calls = Math.max(0, AgentEngine.MAX_MODEL_CALLS - run.stageModelCalls());
         Next next;
         if (tools == 0 || calls <= 1 || "NEEDS_REVIEW".equals(run.replanState))
             next = Next.REPORT_LIMITS;
