@@ -88,6 +88,25 @@ public class ChessActivityTest {
         assertTrue(manager.learningSummary().contains("0 jugadas evaluadas"));
     }
 
+    @Test public void actualSessionIsArchivedOnceAndRestoredPrefixIsNotNewExperience() {
+        Application app=RuntimeEnvironment.getApplication();
+        GestorAjedrez manager=new GestorAjedrez(app);
+        ChessGame start=ChessGame.start();
+        assertTrue(manager.save(null,start));
+        ChessGame first=manager.playTurn(start,"e2e4");
+        assertTrue(manager.save(first,start));
+        android.content.SharedPreferences prefs=app.getSharedPreferences("salve_chess",0);
+        salve.core.chess.ChessExperience.Archive archived=salve.core.chess.ChessExperience.Archive.decode(prefs.getString("experience_v1",null));
+        assertEquals(1,archived.size());
+        assertEquals(first.save(),archived.recent().get(0).saved);
+        assertEquals(0,archived.recent().get(0).firstPly);
+        // Restore a board but make no new move, then start a new one: no duplicate receipt.
+        assertTrue(manager.save(start,first));
+        assertTrue(manager.save(first,start));
+        assertEquals(1,salve.core.chess.ChessExperience.Archive.decode(prefs.getString("experience_v1",null)).size());
+        assertTrue(manager.load().history().isEmpty());
+    }
+
     private static View waitFor(View root, String description) throws InterruptedException {
         for (int i = 0; i < 400; i++) {
             ShadowLooper.idleMainLooper();

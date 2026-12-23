@@ -141,7 +141,24 @@ public final class CloudSyncManager {
         // Existing symbolic skill files are backed up as immutable snapshots,
         // never downloaded into the live autonomy/ registry by a network worker.
         moved += syncVerifiedSkillArchives(ctx, provider);
+        // Same opt-in worker, immutable chess evidence, never personal Room facts or training on restore.
+        moved += new salve.core.GestorAjedrez(ctx).syncExperiences(provider);
+        moved += syncChessResearch(ctx,provider);
         return moved;
+    }
+
+    /** Trial evidence is archived by content hash, never installed as an active strategy. */
+    private static int syncChessResearch(Context ctx,PCloudProvider provider) {
+        if (!isEnabled(ctx) || !isPCloudConfigured(ctx)) return 0;
+        try {
+            String payload=salve.core.MindRuntime.get(ctx).exportChessResearch();
+            if(payload==null || payload.getBytes(StandardCharsets.UTF_8).length>65536) return 0;
+            String folder=ROOT+"/mind/chess-experiments";
+            String path=folder+"/"+SkillCloudArchive.sha256(payload)+".json";
+            java.util.List<String> files=provider.listFilesChecked(folder);
+            if(files==null || files.size()>4096 || files.contains(path)) return 0;
+            return isEnabled(ctx) && isPCloudConfigured(ctx) && provider.uploadJson(path,payload) ? 1 : 0;
+        } catch(Exception unavailable) { return 0; }
     }
 
     /**
