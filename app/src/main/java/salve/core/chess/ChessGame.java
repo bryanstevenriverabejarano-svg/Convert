@@ -61,7 +61,7 @@ public final class ChessGame {
             default: return false;
         }
     }
-    private boolean attacked(int target, boolean byWhite) {
+    boolean attacked(int target, boolean byWhite) {
         for (int i = 0; i < 64; i++) if (sameSide(board[i], byWhite) && attacks(i, target)) return true;
         return false;
     }
@@ -199,39 +199,13 @@ public final class ChessGame {
         for (String move : moves) g = g.play(move);
         return g;
     }
-    /** Offline opponent: validate every candidate, prefer material and avoid immediate recaptures. */
-    public String blackReply() {
-        if (white || !result().isEmpty()) return null;
-        String best = null; int score = Integer.MIN_VALUE;
-        for (String m : legalMoves()) {
-            int from = square(m.substring(0,2)), to = square(m.substring(2,4));
-            ChessGame n = next(from, to, m.length() == 5 ? m.charAt(4) : 0);
-            List<String> replies = n.legalMoves();
-            int value;
-            if (replies.isEmpty()) value = n.inCheck(true) ? 100000 : 0;
-            else {
-                int worst = Integer.MAX_VALUE;
-                for (String reply : replies) {
-                    int rf = square(reply.substring(0,2)), rt = square(reply.substring(2,4));
-                    worst = Math.min(worst, n.next(rf, rt, reply.length() == 5 ? reply.charAt(4) : 0).material());
-                }
-                int centre = 7 - Math.abs(7 - 2*col(to))/2 - Math.abs(7 - 2*row(to))/2;
-                value = 10 * worst + centre + (n.inCheck(true) ? 3 : 0);
-            }
-            if (value > score) { score = value; best = m; }
-        }
-        return best;
+    /** A legal candidate's visible board only, no speculative opponent reply. */
+    ChessGame candidate(String move) {
+        return next(square(move.substring(0, 2)), square(move.substring(2, 4)),
+                move.length() == 5 ? move.charAt(4) : 0);
     }
-    private int material() {
-        int sum = 0;
-        for (char p : board) {
-            int v;
-            switch (Character.toLowerCase(p)) {
-                case 'p': v=100; break; case 'n': v=320; break; case 'b': v=330; break;
-                case 'r': v=500; break; case 'q': v=900; break; default: v=0;
-            }
-            sum += Character.isUpperCase(p) ? -v : v;
-        }
-        return sum;
+    /** Stateless neutral policy for callers without a persisted learner. */
+    public String blackReply() {
+        return new ChessLearning().choose(this, new java.util.Random());
     }
 }

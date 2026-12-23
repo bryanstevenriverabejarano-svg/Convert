@@ -34,9 +34,9 @@ public final class ChessActivity extends Activity {
     private GestorAjedrez chess;
     private ChessGame game;
     private final TextView[] squares = new TextView[64];
-    private TextView status, log;
+    private TextView status, log, learning;
     private EditText notation;
-    private Button submit, reset, backup, restore;
+    private Button submit, reset, backup, restore, resetLearning;
     private boolean busy, closed;
     private int selected = -1;
     private List<String> legal = new ArrayList<>();
@@ -89,6 +89,15 @@ public final class ChessActivity extends Activity {
             else play(notation.getText().toString());
         });
         log = label("", 14); page.addView(log);
+        learning = label("", 13); page.addView(learning);
+        resetLearning = button(page, "Reiniciar aprendizaje");
+        resetLearning.setOnClickListener(v -> confirm("Reiniciar aprendizaje", "¿Olvidar la experiencia de ajedrez sin borrar el tablero?", () -> {
+            ChessGame current = game;
+            perform(() -> {
+                if (!chess.resetLearning(current)) throw new IllegalStateException("No se pudo reiniciar el aprendizaje.");
+                return current;
+            }, "Aprendizaje reiniciado.");
+        }));
         reset = button(page, "Nueva partida");
         reset.setOnClickListener(v -> confirm("Nueva partida", "¿Reemplazar la partida guardada en este móvil?", () -> {
             ChessGame expected = game;
@@ -143,27 +152,12 @@ public final class ChessActivity extends Activity {
     private void play(String move) {
         if (busy || game == null || !game.whiteToMove()) return;
         ChessGame current = game;
-        perform(() -> {
-            ChessGame next = current.play(move);
-            // The opponent uses a bounded local evaluator, not free-form model text.
-            if (next.result().isEmpty()) {
-                String reply = next.blackReply();
-                if (reply != null) next = next.play(reply);
-            }
-            if (!chess.save(current, next)) throw new IllegalStateException("La partida cambió o no pudo guardarse.");
-            return next;
-        }, "");
+        perform(() -> chess.playTurn(current, move), "");
     }
     private void runBlack() {
         if (busy || game == null || game.whiteToMove()) return;
         ChessGame current = game;
-        perform(() -> {
-            String reply = current.blackReply();
-            if (reply == null) return current;
-            ChessGame next = current.play(reply);
-            if (!chess.save(current, next)) throw new IllegalStateException("No se pudo guardar la jugada de Salve.");
-            return next;
-        }, "");
+        perform(() -> chess.playTurn(current, null), "");
     }
 
     private interface Work { ChessGame run() throws Exception; }
@@ -217,6 +211,8 @@ public final class ChessActivity extends Activity {
         log.setText(last + (n == 0 ? "" : "\n") + "Movimientos registrados: " + n);
         submit.setText(game != null && !game.whiteToMove() ? "Turno de Salve" : "Jugar");
         submit.setEnabled(!busy && playable); notation.setEnabled(!busy && playable && game.whiteToMove());
+        learning.setText(chess.learningSummary());
+        resetLearning.setEnabled(!busy && game != null);
         reset.setEnabled(!busy); backup.setEnabled(!busy && game != null && chess.cloudReady());
         restore.setEnabled(!busy && chess.cloudReady());
     }
