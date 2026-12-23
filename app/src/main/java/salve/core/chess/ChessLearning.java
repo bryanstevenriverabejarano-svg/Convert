@@ -53,6 +53,9 @@ public final class ChessLearning {
 
     /** At most one scan of legal candidates, 15% exploration, random ties. */
     public String choose(ChessGame board, Random random) {
+        return choose(board, random, null);
+    }
+    public String choose(ChessGame board, Random random, ChessExperience.Memory memory) {
         if (board.whiteToMove() || !board.result().isEmpty()) return null;
         List<String> legal = board.legalMoves();
         if (random.nextDouble() < .15) return legal.get(random.nextInt(legal.size()));
@@ -60,7 +63,7 @@ public final class ChessLearning {
         String chosen = null;
         int ties = 0;
         for (String m : legal) {
-            double value = score(board, m);
+            double value = score(board, m) + (memory == null ? 0 : memory.recall(board,m,false).score);
             if (value > best + 1e-10) { best = value; chosen = m; ties = 1; }
             else if (Math.abs(value-best) <= 1e-10 && random.nextInt(++ties) == 0) chosen = m;
         }

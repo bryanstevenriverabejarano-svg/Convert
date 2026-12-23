@@ -143,6 +143,7 @@ public final class MindRuntime {
     public salve.core.mind.LessonBook lessons() { return lessons; }
     /** Su laboratorio de habilidades: estrategias verificadas, experimentos y calibración. */
     public salve.core.mind.SkillLab skills() { return skills; }
+    public String exportChessResearch() { return reasoning.exportChessEvidence(); }
 
     /**
      * Read-only cross-layer context. The original Room evidence is authoritative;
@@ -636,7 +637,17 @@ public final class MindRuntime {
 
     private String runLaboratory(MindCommand.Action action, BooleanSupplier cancel) {
         SalveLLM llm = SalveLLM.getInstance(app);
-        if (action == MindCommand.Action.RESULTS) return reasoning.report(engineKey(llm)) + skills.forecasts();
+        if (action == MindCommand.Action.CHESS_REPORT) {
+            try { return new GestorAjedrez(app).experienceReport().text() + "\n" + reasoning.report(engineKey(llm)); }
+            catch(RuntimeException unavailable) { return "No pude leer las partidas para revisarlas."; }
+        }
+        if (action == MindCommand.Action.CHESS_TRANSFER) return studyChess(cancel, true);
+        if (action == MindCommand.Action.RESULTS) {
+            String chess;
+            try { chess = new GestorAjedrez(app).experienceReport().text(); }
+            catch(RuntimeException unavailable) { chess = "Archivo de ajedrez no disponible."; }
+            return reasoning.report(engineKey(llm)) + skills.forecasts() + "\n" + chess;
+        }
         if (action == MindCommand.Action.RESET) return reasoning.reset(engineKey(llm));
         if (journal.isPaused()) return "Mi actividad interna está en pausa.";
         long start = System.nanoTime();
@@ -649,6 +660,39 @@ public final class MindRuntime {
                 () -> engineKey(llm), local(SalveLLM.Role.CONVERSACIONAL),
                 () -> cancel.getAsBoolean() || journal.isPaused() || Thread.currentThread().isInterrupted()
                         || System.nanoTime() - start > 120_000_000_000L);
+    }
+
+    /** One bounded local experiment inside the existing dream cycle, never training from a cloud replay. */
+    private String studyChess(BooleanSupplier stopped, boolean explicit) {
+        try {
+            if (journal.isPaused() || stopped.getAsBoolean()) return "";
+            GestorAjedrez chess = new GestorAjedrez(app);
+            if (!chess.episodesEnabled()) return explicit ? "El uso de partidas anteriores está desactivado." : "";
+            salve.core.chess.ChessExperience.Report evidence = chess.experienceForStudy();
+            if (!evidence.hypothesis()) return explicit ? evidence.text() : "";
+            SalveLLM llm = SalveLLM.getInstance(app);
+            String engine = engineKey(llm);
+            if (engine == null || !llm.isLocalOnly()) return explicit ? "Necesito un modelo local activo para el ensayo; no envío partidas a un proveedor." : "";
+            ReasoningLab.Domain domain = reasoning.nextChessDomain(engine,skills.probeForFailures(),evidence.evidence);
+            if (domain == null) return explicit ? "Los ensayos emparejados de transferencia disponibles ya se realizaron. Revisa los resultados del laboratorio." : "";
+            // A dream may run automatically, but only one round per day and with the same cancellation gates.
+            android.content.SharedPreferences prefs = app.getSharedPreferences("salve_chess_study", Context.MODE_PRIVATE);
+            long now=System.currentTimeMillis();
+            if (!explicit && now-prefs.getLong("last_attempt_at",0)<24L*60*60*1000) return "";
+            if (!explicit) prefs.edit().putLong("last_attempt_at",now).apply();
+            long start=System.nanoTime();
+            String result=reasoning.compareFromChess(domain,evidence.evidence,evidence.text(), ()->engineKey(llm),
+                    local(SalveLLM.Role.CONVERSACIONAL), ()-> stopped.getAsBoolean() || journal.isPaused()
+                            || !chess.episodesEnabled() || Thread.currentThread().isInterrupted()
+                            || System.nanoTime()-start>120_000_000_000L);
+            if (salve.data.sync.CloudSyncManager.isEnabled(app)
+                    && salve.data.sync.CloudSyncManager.isPCloudConfigured(app))
+                try { salve.data.sync.SyncWorker.enqueueWhenOnline(app); }
+                catch(RuntimeException pending) { /* Existing periodic sync remains available. */ }
+            return explicit ? evidence.text()+"\n"+result : result;
+        } catch(RuntimeException unavailable) {
+            return explicit ? "No pude completar el ensayo de transferencia." : "";
+        }
     }
 
     String reasoningHint(SalveLLM llm, String input) {
@@ -1051,7 +1095,8 @@ public final class MindRuntime {
         if (episodes.isEmpty() && maxId > cursor) {
             // Solo había registros de configuración: avanzar el cursor para no quedarse atascada.
             journal.apply(new salve.core.mind.MindPatch("sueño").asDream(maxId));
-            return "Sin experiencias personales nuevas que consolidar.";
+            String study = studyChess(stop, false);
+            return "Sin experiencias personales nuevas que consolidar." + (study.isEmpty() ? "" : "\n"+study);
         }
         String result = new DreamCycle(journal, local(SalveLLM.Role.SINTETIZADOR)).run(episodes, stop);
         // Al soñar también ancla los conceptos que quedaron pendientes (como mucho 3 por sueño).
@@ -1066,7 +1111,8 @@ public final class MindRuntime {
         }
         if (anchored > 0) result = (result == null ? "" : result + " ") + "Anclé " + anchored + (anchored == 1 ? " concepto" : " conceptos") + " a sus esquemas.";
         Log.i(TAG, "Sueño: indexados=" + indexed + " podados=" + pruned + " conceptos=" + anchored);
-        return result;
+        String study = studyChess(stop, false);
+        return study.isEmpty() ? result : (result == null ? study : result+"\n"+study);
     }
 
     // ── Curiosidad propia ───────────────────────────────────────────────────────

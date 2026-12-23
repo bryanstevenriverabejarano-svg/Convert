@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import salve.core.GestorAjedrez;
 import salve.core.chess.ChessGame;
+import salve.core.chess.ChessExperience;
 import salve.sketch.SketchAnimation;
 import salve.sketch.SketchPainter;
 import salve.sketch.SketchScene;
@@ -36,7 +37,7 @@ public final class ChessActivity extends Activity {
     private final TextView[] squares = new TextView[64];
     private TextView status, log, learning;
     private EditText notation;
-    private Button submit, reset, backup, restore, resetLearning;
+    private Button submit, reset, backup, restore, resetLearning, episodes, history;
     private boolean busy, closed;
     private int selected = -1;
     private List<String> legal = new ArrayList<>();
@@ -91,13 +92,20 @@ public final class ChessActivity extends Activity {
         log = label("", 14); page.addView(log);
         learning = label("", 13); page.addView(learning);
         resetLearning = button(page, "Reiniciar aprendizaje");
-        resetLearning.setOnClickListener(v -> confirm("Reiniciar aprendizaje", "¿Olvidar la experiencia de ajedrez sin borrar el tablero?", () -> {
+        resetLearning.setOnClickListener(v -> confirm("Reiniciar aprendizaje", "¿Reiniciar los pesos y desactivar el uso de partidas anteriores? Se conservan el tablero y el historial.", () -> {
             ChessGame current = game;
             perform(() -> {
                 if (!chess.resetLearning(current)) throw new IllegalStateException("No se pudo reiniciar el aprendizaje.");
                 return current;
             }, "Aprendizaje reiniciado.");
         }));
+        episodes = button(page, "");
+        episodes.setOnClickListener(v -> {
+            chess.setEpisodesEnabled(!chess.episodesEnabled());
+            render("");
+        });
+        history = button(page, "Historial de partidas");
+        history.setOnClickListener(v -> showHistory());
         reset = button(page, "Nueva partida");
         reset.setOnClickListener(v -> confirm("Nueva partida", "¿Reemplazar la partida guardada en este móvil?", () -> {
             ChessGame expected = game;
@@ -128,6 +136,32 @@ public final class ChessActivity extends Activity {
         button(page, "Volver a Salve").setOnClickListener(v -> finish());
         setContentView(scroll);
         perform(chess::load, "");
+    }
+
+    private void showHistory() {
+        if (busy) return;
+        try {
+            List<ChessExperience.Receipt> records = chess.historyEntries();
+            if (records.isEmpty()) {
+                new AlertDialog.Builder(this).setTitle("Historial").setMessage("Las partidas terminadas o reemplazadas se guardarán aquí.").setPositiveButton("Cerrar",null).show();
+                return;
+            }
+            java.util.Collections.reverse(records);
+            String[] labels = new String[records.size()];
+            java.text.DateFormat time = java.text.DateFormat.getDateTimeInstance();
+            for(int i=0;i<records.size();i++) {
+                ChessExperience.Receipt r=records.get(i);
+                labels[i]=time.format(new java.util.Date(r.at)) + " · " + r.id.substring(0,8);
+            }
+            new AlertDialog.Builder(this).setTitle("Partidas archivadas").setItems(labels,(d,i)-> {
+                ChessExperience.Receipt r=records.get(i);
+                new AlertDialog.Builder(this).setTitle(labels[i])
+                        .setMessage(r.saved.substring("SALVE-CHESS-1\n".length()) + "\n\nExperiencia registrada desde la media jugada "+(r.firstPly+1))
+                        .setPositiveButton("Cerrar",null).show();
+            }).setNegativeButton("Cerrar",null).show();
+        } catch(RuntimeException denied) {
+            new AlertDialog.Builder(this).setTitle("Historial").setMessage("Verifícate en Salve o revisa el estado del archivo de partidas.").setPositiveButton("Cerrar",null).show();
+        }
     }
 
     private void confirm(String title, String message, Runnable task) {
@@ -211,7 +245,10 @@ public final class ChessActivity extends Activity {
         log.setText(last + (n == 0 ? "" : "\n") + "Movimientos registrados: " + n);
         submit.setText(game != null && !game.whiteToMove() ? "Turno de Salve" : "Jugar");
         submit.setEnabled(!busy && playable); notation.setEnabled(!busy && playable && game.whiteToMove());
-        learning.setText(chess.learningSummary());
+        String recall=chess.recallSummary();
+        learning.setText(chess.learningSummary() + (recall.isEmpty() ? "" : "\n" + recall));
+        episodes.setText(chess.episodesEnabled() ? "Desactivar recuerdos de partidas" : "Activar recuerdos de partidas");
+        episodes.setEnabled(!busy); history.setEnabled(!busy);
         resetLearning.setEnabled(!busy && game != null);
         reset.setEnabled(!busy); backup.setEnabled(!busy && game != null && chess.cloudReady());
         restore.setEnabled(!busy && chess.cloudReady());
