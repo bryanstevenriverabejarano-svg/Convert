@@ -35,7 +35,14 @@ public final class SensitiveRequest {
      */
     public static boolean needsVerification(String input, boolean privateBudgetTurn) {
         if (privateBudgetTurn) return true;
-        if (input == null || input.trim().isEmpty() || input.length() > 2000) return false;
+        if (input == null || input.trim().isEmpty()) return false;
+        salve.core.agent.AgentCommand plan = salve.core.agent.AgentCommand.parse(input);
+        if (plan != null && plan.requiresOwner()) return true;
+        salve.core.tasks.TaskCommand task = salve.core.tasks.TaskCommand.parse(input);
+        if (task != null && task.action != salve.core.tasks.TaskCommand.Action.CANCEL
+                && task.action != salve.core.tasks.TaskCommand.Action.PAUSE_ALL) return true;
+        if (Boolean.FALSE.equals(salve.core.tasks.TaskCommand.globalAutonomyPause(input))) return true;
+        if (input.length() > 2000) return false;
         String text = SessionIdentity.normalize(input);
         if (SELF.matcher(text).find()) return true;
         if (!PRIVATE_TOPIC.matcher(text).find()) return false;

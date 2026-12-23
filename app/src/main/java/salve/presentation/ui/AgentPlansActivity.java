@@ -24,7 +24,7 @@ import salve.core.agent.AgentPlanTransfer;
 import salve.core.agent.AgentRuntime;
 
 /** A view of the durable agent journal. All Room/scheduler operations run off the main thread. */
-public class AgentPlansActivity extends Activity {
+public class AgentPlansActivity extends androidx.fragment.app.FragmentActivity {
     private static final int EXPORT_TRANSFER = 705, IMPORT_TRANSFER = 706;
     public static final String EXTRA_PLAN_ID = "salve.plan_id";
     private static final int INK = Color.rgb(233, 241, 247), MUTED = Color.rgb(170, 190, 201);
@@ -65,9 +65,21 @@ public class AgentPlansActivity extends Activity {
             }
         };
     }
+    protected boolean ownerAccess() { return salve.core.identity.IdentityManager.get(this).privateAccess(); }
+    private boolean guard() {
+        if (ownerAccess()) { if (goal != null) goal.setVisibility(View.VISIBLE); return true; }
+        if (goal != null) goal.setVisibility(View.INVISIBLE);
+        if (notice != null) notice.setText("");
+        if (list != null) list.removeAllViews();
+        if (detail != null) detail.removeAllViews();
+        signature = "";
+        if (summary != null) summary.setText("Planes privados: verifica tu identidad.");
+        return false;
+    }
     protected Executor workExecutor() { return worker; }
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         backend = createBackend();
         if (saved != null) {
             selected = saved.getString("selected", "");
@@ -97,20 +109,25 @@ public class AgentPlansActivity extends Activity {
         goal.setContentDescription("Objetivo del nuevo plan"); page.addView(goal);
         if (saved != null) goal.setText(saved.getString("draft", ""));
         create = button(page, "Crear plan", this::submit);
-        text(page, "Usa el modelo local y las herramientas configuradas. Android puede aplazar el trabajo en segundo plano.", 14, MUTED);
+        text(page, "Usa el modelo local. Para buscar información pública, escribe «busca en internet: tema público». Android puede aplazar el trabajo.", 14, MUTED);
         notice = text(page, "", 15, INK); notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         pause = button(page, "Pausar planes y búsquedas", () -> {}); pause.setEnabled(false);
         text(page, "Para estudiar: «Enséñame desde cero: tema» consulta la memoria. «Clase con internet: tema» busca fuentes públicas.", 14, MUTED);
-        button(page, "Exportar historial…", () -> new android.app.AlertDialog.Builder(this)
+        button(page, "Exportar historial…", () -> { if (!guard()) return; new android.app.AlertDialog.Builder(this)
                 .setTitle("Exportar planes e investigaciones")
                 .setMessage("Incluye objetivos, respuestas y lecturas que pueden ser privadas. Se guardará una copia sin cifrar en el destino que elijas. No borra los originales.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Elegir destino", (dialog, which) -> {
+                    if (!guard()) return;
                     Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "Salve-historial.jsonl");
                     try { startActivityForResult(pick, 704); }
                     catch (android.content.ActivityNotFoundException missing) { notice.setText("No hay selector de archivos disponible."); }
-                }).show());
+                }).show(); });
+        button(page, "Verificar propietario", () -> {
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+            identity.attach(this); identity.requestVerification("Planes y resultados privados", ok -> { if (ok) refresh(); });
+        });
         button(page, "Abrir plan de otro móvil…", () -> chooseTransfer(false));
         detail = column(); page.addView(detail);
         text(page, "Planes recientes", 22, INK);
@@ -119,6 +136,7 @@ public class AgentPlansActivity extends Activity {
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (!guard()) { transferToSave = null; return; }
         if (request == EXPORT_TRANSFER || request == IMPORT_TRANSFER) {
             byte[] toSave = request == EXPORT_TRANSFER ? transferToSave : null;
             if (request == EXPORT_TRANSFER) transferToSave = null;
@@ -147,6 +165,7 @@ public class AgentPlansActivity extends Activity {
         });
     }
     private void chooseTransfer(boolean save) {
+        if (!guard()) return;
         Intent pick = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType(save ? "application/json" : "*/*");
         if (save) pick.putExtra(Intent.EXTRA_TITLE, "Salve-plan.json");
@@ -158,11 +177,13 @@ public class AgentPlansActivity extends Activity {
     }
 
     private void exportTransfer(AgentRun run) {
+        if (!guard()) return;
         new android.app.AlertDialog.Builder(this).setTitle("Guardar una ficha del plan")
                 .setMessage("La copia no está cifrada. Incluye el objetivo y el esquema, que pueden ser privados. "
                         + "No incluye permisos ni permite que otro móvil ejecute este plan automáticamente.")
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Elegir destino", (dialog, which) -> {
+                    if (!guard()) return;
                     try {
                         transferToSave = AgentPlanTransfer.encode(run);
                         chooseTransfer(true);
@@ -221,8 +242,8 @@ public class AgentPlansActivity extends Activity {
     }
 
     @Override protected void onResume() { super.onResume(); visible = true; refresh(); }
-    @Override protected void onPause() { visible = false; main.removeCallbacks(poll); super.onPause(); }
-    @Override protected void onDestroy() { main.removeCallbacks(poll); worker.shutdown(); super.onDestroy(); }
+    @Override protected void onPause() { visible = false; main.removeCallbacks(poll); list.removeAllViews(); detail.removeAllViews(); signature = ""; super.onPause(); }
+    @Override protected void onDestroy() { main.removeCallbacks(poll); salve.core.identity.IdentityManager.get(this).detach(this); worker.shutdown(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected", selected); state.putString("draft", goal.getText().toString());
         state.putString("request", requestId); state.putString("requestGoal", requestGoal);
@@ -233,7 +254,7 @@ public class AgentPlansActivity extends Activity {
         main.post(() -> { if (!isFinishing() && !isDestroyed()) action.run(); });
     }
     private void submit() {
-        if (submitting) return;
+        if (submitting || !guard()) return;
         String value = goal.getText().toString().trim();
         if (value.isEmpty()) { goal.setError("Escribe el objetivo que quieres resolver."); return; }
         if (!requestGoal.isEmpty() && !requestGoal.equals(value)) requestId = UUID.randomUUID().toString();
@@ -259,6 +280,7 @@ public class AgentPlansActivity extends Activity {
     private void refresh() {
         main.removeCallbacks(poll);
         if (loading || isFinishing() || isDestroyed()) return;
+        if (!guard()) { if (visible) main.postDelayed(poll, 2000); return; }
         loading = true;
         workExecutor().execute(() -> {
             try {
@@ -276,6 +298,7 @@ public class AgentPlansActivity extends Activity {
         });
     }
     private void render(List<AgentRun> runs, boolean paused) {
+        if (!visible || !guard()) return;
         long pending = runs.stream().filter(r -> !r.terminal()).count();
         summary.setText((paused ? "Planes y búsquedas en pausa" : "Trabajo en segundo plano habilitado")
                 + " · " + pending + " planes pendientes");
@@ -294,15 +317,16 @@ public class AgentPlansActivity extends Activity {
         if (chosen != null) renderDetail(chosen);
         else if (!selected.isEmpty()) text(detail, "Este plan ya no está en el historial reciente.", 16, MUTED);
         if (runs.isEmpty()) text(list, "Aún no hay planes. Crea el primero arriba o di: «trabaja en este objetivo: …».", 16, MUTED);
-        for (AgentRun run : runs) button(list, status(run.status) + " · " + run.id.substring(0, 8) + "\n" + run.goal,
+        for (AgentRun run : runs) button(list, status(run.displayStatus()) + " · " + run.id.substring(0, 8) + "\n" + run.goal,
                 () -> { selected = run.id; signature = ""; render(runs, paused); scroll.post(() -> scroll.smoothScrollTo(0, detail.getTop())); });
     }
     private void renderDetail(AgentRun run) {
         text(detail, "Tu objetivo", 22, INK);
         text(detail, run.goal, 18, INK);
-        text(detail, status(run.status) + " · " + run.id.substring(0, 8), 16, MUTED);
-        text(detail, run.observations.size() + "/" + AgentEngine.MAX_STEPS + " intentos de herramientas · "
-                + run.modelCalls + "/" + AgentEngine.MAX_MODEL_CALLS + " consultas al modelo", 14, MUTED);
+        if (run.journalUnavailable) { text(detail, run.error, 16, MUTED); return; }
+        text(detail, status(run.displayStatus()) + " · " + run.id.substring(0, 8), 16, MUTED);
+        text(detail, "Etapa " + (run.stage + 1) + "/" + AgentRun.MAX_STAGES + " · " + run.stageObservations() + "/" + AgentEngine.MAX_STEPS + " intentos de herramientas · "
+                + run.stageModelCalls() + "/" + AgentEngine.MAX_MODEL_CALLS + " consultas al modelo", 14, MUTED);
         if (run.skippedRepeats > 0) text(detail, "Llamadas repetidas evitadas: " + run.skippedRepeats, 15, MUTED);
         if (!run.experience.isEmpty()) text(detail, salve.core.agent.AgentExperience.describe(run.experience), 15, MUTED);
         if (run.pending != null) text(detail, "Pendiente: " + run.pending.tool, 16, MUTED);
@@ -322,17 +346,18 @@ public class AgentPlansActivity extends Activity {
         }
         if (!run.providers.isEmpty()) text(detail, "Motor y respuesta de cada consulta\n" + String.join("\n", run.providers), 14, MUTED);
         if (!run.answer.isEmpty()) button(detail, "Llevar resultado al chat", () -> {
+            if (!guard()) return;
             setResult(RESULT_OK, new Intent().putExtra(EXTRA_PLAN_ID, run.id)); finish();
         });
         button(detail, "Guardar ficha para otro móvil…", () -> exportTransfer(run));
         if (!run.terminal() || run.status.equals("BLOCKED")) button(detail, "Cancelar este plan",
                 () -> change(() -> backend.cancel(run.id), "Plan cancelado. Su historial se conserva."));
-        if ((run.status.equals("CANCELLED") || run.status.equals("BLOCKED")) && run.modelCalls < AgentEngine.MAX_MODEL_CALLS)
+        if (run.canResume())
             button(detail, "Continuar este plan", () -> change(() -> backend.resume(run.id), "Plan preparado para continuar; si hay una pausa, reanuda arriba."));
     }
     private interface Change { boolean apply(); }
     private void change(Change action, String success) {
-        if (changing) return; changing = true; pause.setEnabled(false);
+        if (changing || !guard()) return; changing = true; pause.setEnabled(false);
         workExecutor().execute(() -> {
             String result;
             try { result = action.apply() ? success : "El estado del plan cambió. Revisa el resultado actualizado."; }

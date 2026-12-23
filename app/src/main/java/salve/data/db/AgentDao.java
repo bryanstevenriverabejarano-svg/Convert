@@ -19,7 +19,7 @@ public interface AgentDao {
     int save(String id, String owner, String journal, String status, long now, long until);
     @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND owner=:owner AND status='RUNNING'") int release(String id, String owner, long now);
     @Query("UPDATE agent_runs SET status='CANCELLED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND status IN ('QUEUED','RUNNING','BLOCKED')") int cancel(String id, long now);
-    @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND status IN ('CANCELLED','BLOCKED')") int resume(String id, long now);
+    @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND status IN ('CANCELLED','BLOCKED','PARTIAL')") int resume(String id, long now);
     @Query("UPDATE agent_runs SET journal=:journal WHERE id=:id AND status='QUEUED' AND owner=''") void resetJournal(String id, String journal);
     @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE status='RUNNING'") void fence(long now);
     @Query("SELECT * FROM agent_runs WHERE id >= :prefix AND id < :prefix || '~' LIMIT 2")

@@ -2,7 +2,6 @@ package salve.core.agent;
 
 import android.content.Context;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import salve.core.GoalAutonomyRuntime;
 import salve.core.SalveLLM;
@@ -19,7 +18,6 @@ public final class AgentRuntime {
     private static volatile AgentRuntime instance;
     private final Context app;
     private final RoomAgentStore store;
-    private final AtomicBoolean running = new AtomicBoolean();
     private AgentRuntime(Context context) {
         app = context.getApplicationContext(); ResearchTaskRuntime.get(app); // Inherit persisted pause once.
         store = new RoomAgentStore(MemoriaDatabase.getInstance(app), () -> CloudSyncManager.isEnabled(app));
@@ -30,21 +28,27 @@ public final class AgentRuntime {
     }
     private String bridge() { ToolBridgeConfig config = ToolBridgeConfig.load(app); return config == null ? "" : config.endpoint; }
     // These methods touch Room and must be called away from the UI thread.
-    public List<AgentRun> recentPlans() { return store.recent(); }
-    public int exportHistory(java.io.Writer writer) throws java.io.IOException { return store.exportHistory(writer); }
+    private void requireOwner() {
+        if (!salve.core.identity.IdentityManager.get(app).privateAccess())
+            throw new IllegalStateException("Verifica al propietario antes de acceder a planes privados.");
+    }
+    public List<AgentRun> recentPlans() { requireOwner(); return store.recent(); }
+    public int exportHistory(java.io.Writer writer) throws java.io.IOException { requireOwner(); return store.exportHistory(writer); }
     public boolean paused() { return store.paused(); }
     public AgentRun createPlan(String requestId, String goal) {
+        requireOwner();
         AgentRun run = store.createWithId(requestId, goal, false, bridge(), System.currentTimeMillis());
         if (!store.paused() && !run.terminal()) schedule(run, false);
         return run;
     }
     public boolean cancelPlan(String id) { return store.cancel(id, System.currentTimeMillis()); }
     public boolean resumePlan(String id) {
+        requireOwner();
         boolean resumed = store.resume(id, System.currentTimeMillis());
         if (resumed) recover(true);
         return resumed;
     }
-    public void pause(boolean paused) { store.pause(paused, System.currentTimeMillis()); if (!paused) recover(true); }
+    public void pause(boolean paused) { if (!paused) requireOwner(); store.pause(paused, System.currentTimeMillis()); if (!paused) recover(true); }
     public void recover() { recover(false); }
     private void recover(boolean append) {
         if (!store.paused()) for (AgentRun run : store.pending()) schedule(run, append);
@@ -60,11 +64,12 @@ public final class AgentRuntime {
     }
     public boolean run(String id, BooleanSupplier stopped) {
         if (store.paused()) return true;
-        if (GoalAutonomyRuntime.get(app).hasActiveConversation() || !running.compareAndSet(false, true)) return false;
+        GoalAutonomyRuntime arbiter = GoalAutonomyRuntime.get(app);
+        if (!arbiter.tryBackground()) return false;
         try {
             SalveLLM llm = SalveLLM.getInstance(app);
             AgentRun result = new AgentEngine(store, new AgentEngine.Model() {
-                        public salve.core.ModelResult generate(String prompt) { return llm.generateResult(prompt, SalveLLM.Role.EVALUADOR); }
+                        public salve.core.ModelResult generate(String prompt) { return llm.generateLocalResult(prompt, SalveLLM.Role.EVALUADOR, null); }
                         public int promptBudget() { return llm.getConversationPromptBudgetChars(); }
                     },
                     new AndroidAgentTools(app, store::statistics), System::currentTimeMillis)
@@ -82,7 +87,7 @@ public final class AgentRuntime {
                 try { SyncWorker.enqueueWhenOnline(app); } catch (RuntimeException ignored) { }
             }
             return result == null || result.terminal() || store.paused();
-        } finally { running.set(false); }
+        } finally { arbiter.endBackground(); }
     }
     /**
      * A single read-only view across the existing autonomous runtimes.
@@ -103,6 +108,8 @@ public final class AgentRuntime {
     }
 
     public String respond(AgentCommand command) {
+        if (command.requiresOwner() && !salve.core.identity.IdentityManager.get(app).privateAccess())
+            return "Necesito verificar al propietario antes de acceder o cambiar sus planes.";
         switch (command.action) {
             case CONFIGURE:
                 app.startActivity(new android.content.Intent(app, salve.presentation.ui.ToolBridgeActivity.class)
@@ -143,7 +150,7 @@ public final class AgentRuntime {
                 StringBuilder list = new StringBuilder(store.paused() ? "Planes pausados:\n" : "Planes:\n");
                 List<AgentRun> all = store.recent();
                 for (int i = 0; i < Math.min(10, all.size()); i++) {
-                    AgentRun r = all.get(i); list.append(shortId(r.id)).append(" · ").append(r.status)
+                    AgentRun r = all.get(i); list.append(shortId(r.id)).append(" · ").append(r.displayStatus())
                             .append(r.terminal() ? " · verificación " + r.goalVerification : "")
                             .append(" · supervisor ").append(AgentProgressSupervisor.inspect(r).phase)
                             .append(" · ")
@@ -154,7 +161,7 @@ public final class AgentRuntime {
                         .append('\n').append(salve.core.AutonomousToolRuntime.get(app).pendingSkillSuggestion())
                         .toString();
             default:
-                AgentRun run = resolve(command.argument);
+                AgentRun run = store.resolve(command.argument);
                 if (run == null) return "No encuentro un plan único con ese identificador.";
                 if (command.action == AgentCommand.Action.CANCEL) return store.cancel(run.id, System.currentTimeMillis())
                         ? "Plan cancelado; las respuestas tardías no se archivarán." : "El plan ya terminó.";
@@ -165,9 +172,9 @@ public final class AgentRuntime {
                 return describe(run);
         }
     }
-    public AgentRun resolve(String reference) { return store.resolve(reference); }
+    public AgentRun resolve(String reference) { requireOwner(); return store.resolve(reference); }
     private String describe(AgentRun run) {
-        StringBuilder text = new StringBuilder("Plan ").append(shortId(run.id)).append(" · ").append(run.status).append('\n');        text.append(AgentProgressSupervisor.inspect(run).summary()).append('\n');
+        StringBuilder text = new StringBuilder("Plan ").append(shortId(run.id)).append(" · ").append(run.displayStatus()).append('\n');        text.append(AgentProgressSupervisor.inspect(run).summary()).append('\n');
         if (run.terminal()) {
             text.append("Comprobación independiente: ").append(run.goalVerification)
                     .append(" (criterio ").append(run.verificationCriterion).append(").\n");
