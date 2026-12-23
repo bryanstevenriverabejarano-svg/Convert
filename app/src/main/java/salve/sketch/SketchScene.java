@@ -30,6 +30,18 @@ public final class SketchScene {
         this.cacheKey = key + "#" + Integer.toHexString(hash);
     }
 
+    /** Regular playable chess grid, in the same Fourier coordinate system as other drawings. */
+    public static SketchScene chessGrid() {
+        List<float[]> lines = new ArrayList<>();
+        for (int i = 0; i <= 8; i++) {
+            float at = i * 100f;
+            lines.add(new float[]{at, 0, at, 800});
+            lines.add(new float[]{0, at, 800, at});
+        }
+        return new SketchScene("chess-grid", "Tablero de ajedrez", 800, 800,
+                lines, Collections.emptyList(), Collections.emptyList());
+    }
+
     /** Clave + huella de las líneas: si vuelve a aprender «mueble», no reutiliza el trazado viejo. */
     public final String cacheKey;
 
