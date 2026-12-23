@@ -19,10 +19,10 @@ public class ModelMemoryPolicyTest {
         ModelMemoryPolicy.Snapshot s24 = new ModelMemoryPolicy.Snapshot(2900L * ModelMemoryPolicy.MIB, 11080L * ModelMemoryPolicy.MIB, 0, false);
         assertFalse("la regla estricta nunca lo dejaría", ModelMemoryPolicy.canLoad(id, s24, false));
         assertEquals("regla de móvil grande: contexto ampliado de 7k", GgufContextPolicy.EXTENDED, ModelMemoryPolicy.selectContext(id, s24, false));
-        // 7k obligatorio en el móvil grande aunque la RAM «disponible» parezca llena (apps en caché).
+        // Actual low-memory warning always wins over total-device capacity.
         ModelMemoryPolicy.Snapshot full = new ModelMemoryPolicy.Snapshot(600L * ModelMemoryPolicy.MIB, 11080L * ModelMemoryPolicy.MIB, 0, true);
-        assertEquals(GgufContextPolicy.EXTENDED, ModelMemoryPolicy.selectContext(id, full, true));
-        assertTrue("y se piden las apps en segundo plano", ModelMemoryPolicy.shouldFreeForExtended(id, full, true));
+        assertEquals(0, ModelMemoryPolicy.selectContext(id, full, true));
+        assertTrue("la medición indica presión, no permiso para cerrar apps", ModelMemoryPolicy.shouldFreeForExtended(id, full, true));
         assertFalse("con sitio de sobra no se cierra nada", ModelMemoryPolicy.shouldFreeForExtended(id,
                 new ModelMemoryPolicy.Snapshot(6L * gib, 11080L * ModelMemoryPolicy.MIB, 0, false), true));
         // Dolphin y el resto no cambian: 7k es solo para Gemma sin censura.

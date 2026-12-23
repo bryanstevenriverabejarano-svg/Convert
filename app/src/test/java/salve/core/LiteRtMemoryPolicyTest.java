@@ -45,12 +45,16 @@ public class LiteRtMemoryPolicyTest {
         ModelMemoryPolicy.Snapshot small = new ModelMemoryPolicy.Snapshot(
                 (long) (2.71 * GIB), 4L * GIB, 768 * ModelMemoryPolicy.MIB, false);
         assertEquals("4 GiB en total: no hay caché que liberar", 0, ModelMemoryPolicy.admitLiteRt(id, small, false, false));
-        // En el móvil grande ya no se rechaza por la RAM «disponible» ni por el aviso de memoria baja:
-        // Bryan pidió 7.000 siempre (13/11/2026); Salve cierra las apps en caché y, si una carga se
-        // cerrara, LiteRtContextGuard baja un escalón la siguiente vez.
+        // El aviso de memoria baja prevalece incluso en un Galaxy grande; 7k es preferencia,
+        // no permiso para cerrar otras aplicaciones ni arriesgar la estabilidad del proceso.
         ModelMemoryPolicy.Snapshot low = new ModelMemoryPolicy.Snapshot(
                 (long) (2.71 * GIB), (long) (10.82 * GIB), 768 * ModelMemoryPolicy.MIB, true);
-        assertEquals(ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(id, low, false, false));
+        assertEquals("Android ya avisa de memoria baja", 0, ModelMemoryPolicy.admitLiteRt(id, low, false, false));
+        // Misma presión en ambos Gemma actuales (GGUF): ni siquiera se intenta cargar.
+        for (String gemma : new String[]{LocalModelPolicy.UNCENSORED, LocalModelPolicy.UNCENSORED_E2B}) {
+            assertEquals(0, ModelMemoryPolicy.selectContext(gemma, low, false));
+            assertEquals(0, ModelMemoryPolicy.selectContext(gemma, low, true));
+        }
         // En un móvil de 8 GiB (sin 3 GiB de margen total) sigue la regla de siempre.
         ModelMemoryPolicy.Snapshot mid = new ModelMemoryPolicy.Snapshot(
                 (long) (2.71 * GIB), 8L * GIB, 768 * ModelMemoryPolicy.MIB, true);

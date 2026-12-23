@@ -33,9 +33,10 @@ public final class AutoModelUpgrade {
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String active = LocalModelPolicy.idForPath(SalveLLM.getInstance(context).activeModelPath());
-            if (shouldGetUncensored(totalRam(context), active, prefs.getBoolean(UNCENSORED_KEY, false))) {
-                prefs.edit().putBoolean(UNCENSORED_KEY, true).putBoolean(ATTEMPTED_KEY, true).apply();
+            if (!prefs.getBoolean(DECLINED_KEY, false) && ModelSelectionIntent.current(context).isEmpty()
+                    && shouldGetUncensored(totalRam(context), active, prefs.getBoolean(UNCENSORED_KEY, false))) {
                 salve.work.ModelDownloadWorker.enqueueOptionalAfterCurrent(context, LocalModelPolicy.UNCENSORED);
+                prefs.edit().putBoolean(UNCENSORED_KEY, true).putBoolean(ATTEMPTED_KEY, true).apply();
             }
             // Voz neuronal (Bryan la pidió): se descarga sola si el APK trae el motor y no la ha desactivado.
             if (salve.core.voice.NeuralVoice.packaged(context) && salve.core.voice.NeuralVoice.enabled(context)

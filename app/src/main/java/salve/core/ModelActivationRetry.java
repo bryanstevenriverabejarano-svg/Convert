@@ -31,19 +31,24 @@ public final class ModelActivationRetry {
         return run(attempt, ATTEMPTS, PAUSE_MS, cancelled, Thread::sleep);
     }
 
+    private static boolean stopped(BooleanSupplier cancelled) { return Thread.currentThread().isInterrupted() || cancelled.getAsBoolean(); }
+    private static ModelResult cancelled() { return ModelResult.failure(ModelResult.Status.CANCELLED, "Activación cancelada", 0); }
+
     public static ModelResult run(Supplier<ModelResult> attempt, int attempts, long pauseMs,
                                   BooleanSupplier cancelled, Sleeper sleeper) {
         ModelResult last = null;
-        for (int i = 0; i < Math.max(1, attempts); i++) {
+        for (int i = 0; i < Math.min(ATTEMPTS, Math.max(1, attempts)); i++) {
+            if (stopped(cancelled)) return cancelled();
             if (i > 0) {
-                if (cancelled.getAsBoolean()) break;
                 Runtime.getRuntime().gc(); // lo único que Salve puede soltar: su propia memoria
                 try { sleeper.sleep(pauseMs); }
-                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return cancelled(); }
             }
+            if (stopped(cancelled)) return cancelled();
             last = attempt.get();
+            if (stopped(cancelled)) return cancelled();
             if (last == null) continue;
-            if (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED || cancelled.getAsBoolean()) return last;
+            if (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED) return last;
             // Solo la falta de memoria se arregla esperando: un modelo que tarda demasiado o que no
             // responde fallaría igual otra vez (antes se reintentaba y Bryan esperaba varios minutos).
             if (!memoryProblem(last)) return last;

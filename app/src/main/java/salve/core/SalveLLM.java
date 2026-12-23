@@ -59,6 +59,7 @@ public class SalveLLM {
     private static final String KEY_VISION_PATH = "llm_vision_model_path";
     private static final String KEY_LOCAL_ONLY = "local_inference_only";
     private static final String LARGE_BUSY_KEY = "dolphin_8b_native_in_progress";
+    private static final String GEMMA_BUSY_KEY = "gemma_e4b_native_in_progress";
 
     // Nombre del config de MLC dentro de la carpeta del modelo
     private static final String MODEL_CONFIG_FILENAME = "mlc-chat-config.json";
@@ -77,8 +78,9 @@ public class SalveLLM {
     private volatile int ggufContextTokens = GgufContextPolicy.STANDARD;
     /** Lo más que el motor llegó a reservar en esta carga (baja solo si 7k o 4k fallaron de verdad). */
     private volatile int ggufContextCeiling = GgufContextPolicy.EXTENDED;
-    private boolean activationInProgress;
+    private volatile boolean activationInProgress;
     private boolean fallbackRequested;
+    private String cachedFallbackAttemptedFor = "";
     private volatile long selectionVersion;
     private volatile String runtimeStatus = "Local: sin modelo cargado";
     private java.util.function.BooleanSupplier installationCancelled = () -> false;
@@ -119,6 +121,14 @@ public class SalveLLM {
             try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); }
             catch (Exception e) { Log.w(TAG, "Respaldo pendiente tras interrupción", e); }
         }
+        if (startupPrefs.getBoolean(GEMMA_BUSY_KEY, false)) {
+            startupPrefs.edit().remove(GEMMA_BUSY_KEY).commit();
+            if (LocalModelPolicy.UNCENSORED.equals(LocalModelPolicy.idForPath(startupPrefs.getString(KEY_MODEL_PATH, null)))
+                    && ModelSelectionIntent.activeIntentCurrent(appContext)) {
+                recordModelFailure(LocalModelPolicy.UNCENSORED, "La ejecución previa de E4B se interrumpió; respaldo E2B pendiente.");
+                try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); } catch (RuntimeException ignored) { }
+            }
+        }
         // Validate the selected files. Native loading runs with the first worker request.
         try {
             reloadModelInfoFromPrefs();
@@ -136,9 +146,9 @@ public class SalveLLM {
             lastErrorMessage = e.getMessage();
             SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String selected = prefs.getString(KEY_MODEL_PATH, null);
-            if (LocalModelPolicy.isDolphin(selected) && !prefs.contains(LocalModelPolicy.FAILURE_KEY)) {
+            if (LocalModelPolicy.downloadFallback(LocalModelPolicy.idForPath(selected)) != null && getPendingFallbackFrom() == null) {
                 modelPath = selected;
-                requestDolphinFallback(e);
+                requestModelFallback(e);
             }
         }
     }
@@ -329,7 +339,7 @@ public class SalveLLM {
         } else DeviceModelMemory.require(appContext, modelPath, false);
         publishStatus("cargando");
         if (isGguf) {
-            boolean large = LocalModelPolicy.isLarge(modelPath);
+            boolean large = LocalModelPolicy.isLarge(modelPath) || LocalModelPolicy.UNCENSORED.equals(LocalModelPolicy.idForPath(modelPath));
             DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext, installationCancelled);
             if (large) markLargeOperation(true);
             GgufGpuGuard gpuGuard = gpuGuard();
@@ -434,15 +444,18 @@ public class SalveLLM {
      * Como {@link #generateResult(String, Role)}, entregando el texto por fragmentos según se
      * escribe (LiteRT). Otros motores lo entregan de una vez al final.
      */
-    public synchronized ModelResult generateResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
+    public ModelResult generateResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
+        final long dispatchStarted = System.nanoTime();
+        final Role chosen = role == null ? Role.CONVERSACIONAL : role;
         if (!activationInProgress && !isLocalOnly() && distributed.enabled()) {
-            ModelResult result = distributed.generate(decoratePrompt(prompt, role == null ? Role.CONVERSACIONAL : role), role == null ? "CONVERSACIONAL" : role.name(),
-                    () -> generateLocalResult(prompt, role, onChunk));
-            if (result.isSuccess() && result.getProvider() != null && result.getProvider().startsWith("Nodo ") && onChunk != null)
+            ModelResult result = distributed.generate(decoratePrompt(prompt, chosen), chosen.name(),
+                    () -> generateLocalResult(prompt, chosen, onChunk));
+            if (result.isSuccess() && result.getProvider() != null && result.getProvider().startsWith("Nodo ") && onChunk != null
+                    && !salve.core.cognition.CognitivePrompt.isCognitive(prompt))
                 onChunk.accept(result.getText());
-            return result;
+            return result.withEndToEndLatency((System.nanoTime()-dispatchStarted)/1_000_000L);
         }
-        return generateLocalResult(prompt, role, onChunk);
+        return generateLocalResult(prompt, chosen, onChunk).withEndToEndLatency((System.nanoTime()-dispatchStarted)/1_000_000L);
     }
 
     /**
@@ -459,13 +472,14 @@ public class SalveLLM {
     /** Explicit phone-only entry point for activation, diagnostics and fallback. Never contacts nodes. */
     public synchronized ModelResult generateLocalResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
         long start = System.nanoTime();
+        if (role == null) role = Role.CONVERSACIONAL;
         if (Thread.currentThread().isInterrupted()) return ModelResult.failure(
                 ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
         if (prompt == null || prompt.trim().isEmpty()) return ModelResult.failure(
                 ModelResult.Status.ERROR, "Prompt vacío", 0L);
         if (!activationInProgress && (LocalModelPolicy.idForPath(modelPath) != null || !modelAvailable)
-                && getPendingFallbackFrom() != null) {
-            if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
+                && ModelSelectionIntent.activeIntentCurrent(appContext) && getPendingFallbackFrom() != null) {
+            if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk).withEndToEndLatency((System.nanoTime()-start)/1_000_000L);
             if (Thread.currentThread().isInterrupted()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
             try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); } catch (Exception ignored) { SafeLog.w(TAG, "No se pudo encolar la descarga de respaldo", ignored); }
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
@@ -492,7 +506,7 @@ public class SalveLLM {
                 ggufContextTokens = Math.min(ggufContextCeiling, DeviceModelMemory.contextFor(appContext, modelPath, true));
                 decorated = salve.core.cognition.CognitivePrompt.withEngine(decorated,
                         ModelRuntimeInfo.name(modelPath), true, ggufContextTokens);
-                boolean large = LocalModelPolicy.isLarge(modelPath);
+                boolean large = LocalModelPolicy.isLarge(modelPath) || LocalModelPolicy.UNCENSORED.equals(LocalModelPolicy.idForPath(modelPath));
                 DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext, installationCancelled);
                 if (large) markLargeOperation(true);
                 boolean onGpu = GgufLlm.usesGpu();
@@ -511,7 +525,8 @@ public class SalveLLM {
                     if (onGpu) ggufGpuUnconfirmed = false;
                     if (onNpu) ggufNpuUnconfirmed = false;
                     // Si ya llegó por trozos según se escribía, no se entrega otra vez entera.
-                    if (onChunk != null && text != null && !GgufLlm.lastStreamed()) onChunk.accept(text);
+                    if (onChunk != null && text != null && !GgufLlm.lastStreamed()
+                            && !salve.core.cognition.CognitivePrompt.isCognitive(decorated)) onChunk.accept(text);
                 }
                 catch (java.util.concurrent.CancellationException e) {
                     if (watch.hadPressure() && !installationCancelled.getAsBoolean() && !Thread.currentThread().isInterrupted())
@@ -532,7 +547,7 @@ public class SalveLLM {
                     GgufLlm.reset();
                     engineInitialized = false;
                     // Si ya se oyó parte por la gráfica, el reintento no la repite: llega entera al final.
-                    return generateLocalResult(prompt, role, GgufLlm.lastStreamed() ? null : onChunk);
+                    return generateLocalResult(prompt, role, GgufLlm.lastStreamed() ? null : onChunk).withEndToEndLatency((System.nanoTime()-start)/1_000_000L);
                 }
                 finally {
                     int used = GgufLlm.getContextTokens();
@@ -550,7 +565,14 @@ public class SalveLLM {
             }
             long latency = (System.nanoTime() - start) / 1_000_000L;
             if (text == null || text.trim().isEmpty()) {
-                throw new IllegalStateException("El modelo local no devolvió texto");
+                // A completed decode with no public text is not an accelerator/weight failure.
+                // Keep the loaded model and let the bounded conversational loop repair once.
+                recordInference(ModelCatalog.Capability.TEXT, false);
+                if (confirming) { contextUnconfirmed = false; contextGuard().loaded(); }
+                ModelResult empty = ModelResult.success(text, latency).withProvider(ModelRuntimeInfo.name(modelPath));
+                lastErrorMessage = empty.getError();
+                publishStatus("respuesta vacía");
+                return empty;
             }
             recordInference(ModelCatalog.Capability.TEXT, true);
             if (confirming) { contextUnconfirmed = false; contextGuard().loaded(); }
@@ -558,6 +580,11 @@ public class SalveLLM {
             Log.i(TAG, "provider=local runtime=" + (isGguf ? "llama.cpp " + GgufLlm.backendName() : isLiteRT ? LiteRTLlm.getBackendName() : "mlc") + " latency_ms=" + latency);
             publishStatus(activationInProgress ? "comprobando activación" : "activo");
             return ModelResult.success(text, latency).withProvider(ModelRuntimeInfo.name(modelPath));
+        } catch (ModelResult.Incomplete incomplete) {
+            if (confirming) contextGuard().loaded();
+            publishStatus("respuesta incompleta");
+            return ModelResult.partial(incomplete.partialText, incomplete.getMessage(), (System.nanoTime()-start)/1_000_000L)
+                    .withProvider(ModelRuntimeInfo.name(modelPath));
         } catch (java.util.concurrent.CancellationException e) {
             if (confirming) contextGuard().loaded();
             return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
@@ -573,12 +600,12 @@ public class SalveLLM {
             lastErrorMessage = e.getMessage();
             Log.e(TAG, "Falló la inferencia local", e);
             boolean fallback = !activationInProgress && !Thread.currentThread().isInterrupted()
-                    && requestDolphinFallback(e);
-            if (fallback && tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
+                    && !DeviceModelMemory.severeHeat(appContext) && requestModelFallback(e);
+            if (fallback && tryCachedFallback()) return generateLocalResult(prompt, role, onChunk).withEndToEndLatency((System.nanoTime()-start)/1_000_000L);
             publishStatus("no disponible; consulta el respaldo");
             return ModelResult.failure(Thread.currentThread().isInterrupted()
                     ? ModelResult.Status.CANCELLED : ModelResult.Status.ERROR,
-                    activationInProgress && e.getMessage() != null ? e.getMessage() : fallback ? "Preparando el siguiente modelo local (8B → 3B → Gemma). Consulta el progreso de descarga."
+                    activationInProgress && e.getMessage() != null ? e.getMessage() : fallback ? "Preparando el respaldo Gemma E2B. Consulta el progreso de descarga."
                             : "El modelo local no pudo completar la inferencia. Revisa su formato y el runtime.",
                     (System.nanoTime() - start) / 1_000_000L);
         }
@@ -586,7 +613,10 @@ public class SalveLLM {
 
     private void markLargeOperation(boolean busy) {
         // A process killed by Android cannot run catch/finally. On the next launch avoid an 8B crash loop.
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(LARGE_BUSY_KEY, busy).commit();
+        if (LocalModelPolicy.UNCENSORED.equals(LocalModelPolicy.idForPath(modelPath))) {
+            if (activationInProgress) return; // a candidate is not yet a committed model
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(GEMMA_BUSY_KEY, busy).commit();
+        } else appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(LARGE_BUSY_KEY, busy).commit();
     }
 
     public long getSelectionVersion() { return selectionVersion; }
@@ -596,7 +626,7 @@ public class SalveLLM {
     }
 
     public synchronized void recordModelFailure(String id, String reason) {
-        if (LocalModelPolicy.next(id) == null) return;
+        if (LocalModelPolicy.downloadFallback(id) == null) return;
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putString(LocalModelPolicy.failureKey(id), reason)
                 .putString(LocalModelPolicy.PENDING_KEY, id)
@@ -612,15 +642,14 @@ public class SalveLLM {
                 && prefs.contains(LocalModelPolicy.FAILURE_KEY) ? LocalModelPolicy.LIGHT : null;
     }
 
-    private boolean requestDolphinFallback(Throwable failure) {
-        if (!LocalModelPolicy.isDolphin(modelPath) || fallbackRequested) return false;
+    private boolean requestModelFallback(Throwable failure) {
+        if (LocalModelPolicy.downloadFallback(LocalModelPolicy.idForPath(modelPath)) == null || fallbackRequested
+                || !ModelSelectionIntent.activeIntentCurrent(appContext)) return false;
         fallbackRequested = true;
         String id = LocalModelPolicy.idForPath(modelPath);
         recordModelFailure(id, failure.getMessage() == null ? "Falló " + id : failure.getMessage());
-        GgufLlm.reset();
-        engineInitialized = false;
-        clearModelSnapshot();
-        publishStatus("liberado; preparando " + LocalModelPolicy.next(id));
+        // Preserve the selected model; release its runtime only if the alternate is actually activated.
+        publishStatus("preparando " + LocalModelPolicy.downloadFallback(id));
         try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); }
         catch (Exception e) { Log.e(TAG, "No se pudo programar el respaldo", e); }
         return true; // cached recovery remains possible even if scheduling fails
@@ -629,14 +658,20 @@ public class SalveLLM {
     /** Runs only on inference/worker threads, under this instance's monitor. Never downloads here. */
     private boolean tryCachedFallback() {
         try {
-            ModelCatalog catalog = ModelCatalog.read(appContext.getAssets().open("config/models.json"));
-            for (int attempts = 0; attempts < 2; attempts++) {
-                String candidate = LocalModelPolicy.next(getPendingFallbackFrom());
+            ModelCatalog catalog = ModelCatalog.read(appContext.getAssets().open("config/models_optional.json"));
+            for (int attempts = 0; attempts < 1; attempts++) {
+                String pending = getPendingFallbackFrom();
+                String candidate = LocalModelPolicy.downloadFallback(pending);
                 if (candidate == null) return false;
                 ModelCatalog.Entry entry = catalog.findById(candidate);
                 if (entry == null) return false;
                 File cached = new File(ModelStore.dir(appContext), entry.filename);
-                if (!cached.isFile()) return false; // the worker resumes/downloads it; do not bypass 3B
+                if (!cached.isFile()) return false;
+                if (DeviceModelMemory.severeHeat(appContext)
+                        || ModelMemoryPolicy.selectContext(candidate, DeviceModelMemory.read(appContext), false) == 0) return false;
+                String attemptKey = pending + ":" + ModelSelectionIntent.current(appContext);
+                if (attemptKey.equals(cachedFallbackAttemptedFor)) return false;
+                cachedFallbackAttemptedFor = attemptKey;
                 try {
                     if (!VerifiedModelFile.verifyExisting(cached, entry.sizeBytes, entry.sha256,
                             () -> Thread.currentThread().isInterrupted()))
@@ -649,8 +684,8 @@ public class SalveLLM {
                 } catch (LocalModelPolicy.SupersededFallbackException stale) { return false; }
                 catch (Exception | LinkageError failure) {
                     if (Thread.currentThread().isInterrupted()) return false;
-                    recordModelFailure(candidate, failure.getMessage() == null ? "Falló " + candidate : failure.getMessage());
-                    if (LocalModelPolicy.FALLBACK.equals(candidate)) return false;
+                    // One cached attempt per call; preserve the pending choice for a bounded worker retry.
+                    return false;
                 }
             }
         } catch (Exception failure) { Log.w(TAG, "No se pudo preparar el respaldo guardado", failure); }
@@ -666,7 +701,7 @@ public class SalveLLM {
      * Borra del almacenamiento los Dolphin retirados (hasta 6,9 GB) si el motor activo no es uno de
      * ellos. Nunca toca el modelo en uso. Devuelve los bytes liberados.
      */
-    public long removeRetiredModels() {
+    public synchronized long removeRetiredModels() {
         String active = modelPath;
         if (active == null) return 0;
         boolean dolphinActive = LocalModelPolicy.isDolphin(active);
@@ -792,7 +827,28 @@ public class SalveLLM {
     }
 
     private void clearModelSnapshot() {
+        GenerationSpeed.clear();
         modelSnapshot = new ModelCatalog.RuntimeSnapshot(null, java.util.Collections.emptySet());
+    }
+
+    /** Explicit in-app battery of synthetic tasks; no personal history or node routing. */
+    public synchronized String evaluateActiveModel(java.util.function.BooleanSupplier cancelled) {
+        if (activationInProgress || !modelAvailable) return "Modelo no disponible para las pruebas.";
+        String original = modelPath;
+        String intent = ModelSelectionIntent.current(appContext);
+        java.util.function.BooleanSupplier stopped = () -> cancelled.getAsBoolean()
+                || !ModelSelectionIntent.matches(appContext, intent) || !java.util.Objects.equals(original, modelPath);
+        activationInProgress = true; // probe exactly this model, never auto-switch to make it pass
+        installationCancelled = stopped;
+        try {
+            return ModelActivationCheck.evaluate(prompt -> {
+                if (stopped.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Modelo cambiado o prueba cancelada", 0);
+                return generateLocalResult(prompt, Role.CONVERSACIONAL, null);
+            }, stopped, ModelRuntimeInfo.name(original)) + "\n" + getDiagnosticDescription();
+        } finally {
+            activationInProgress = false; installationCancelled = () -> false;
+            publishStatus(engineInitialized ? "cargado; consulta la evaluación" : "no disponible");
+        }
     }
 
     /** Recheck under the same monitor as reload/generation, even if a fallback download began earlier. */
@@ -800,25 +856,34 @@ public class SalveLLM {
             java.util.function.BooleanSupplier cancelled) {
         if (!LocalModelPolicy.fallbackAllowed(LocalModelPolicy.idForPath(path), getPendingFallbackFrom()))
             throw new LocalModelPolicy.SupersededFallbackException();
-        return activateDownloadedModel(path, supportsVision, cancelled);
+        return activateDownloadedModel(path, supportsVision, cancelled, ModelSelectionIntent.current(appContext));
     }
 
     /** Activate a verified download or an explicitly imported file only after inference succeeds. */
     public synchronized ModelResult activateDownloadedModel(String path, boolean supportsVision,
                                                             java.util.function.BooleanSupplier cancelled) {
+        return activateDownloadedModel(path, supportsVision, cancelled, ModelSelectionIntent.reserve(appContext));
+    }
+
+    public synchronized ModelResult activateDownloadedModel(String path, boolean supportsVision,
+            java.util.function.BooleanSupplier cancelled, String intent) {
+        if (!ModelSelectionIntent.matches(appContext, intent) || cancelled.getAsBoolean())
+            return ModelResult.failure(ModelResult.Status.CANCELLED, "Selección sustituida o cancelada", 0);
+        java.util.function.BooleanSupplier stopped = () -> cancelled.getAsBoolean() || !ModelSelectionIntent.matches(appContext, intent);
         SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String previousPath = prefs.getString(KEY_MODEL_PATH, null);
         String previousVisionPath = prefs.getString(KEY_VISION_PATH, null);
         String previousFailure = prefs.getString(LocalModelPolicy.FAILURE_KEY, null);
         String previousLargeFailure = prefs.getString(LocalModelPolicy.LARGE_FAILURE_KEY, null);
         String previousPending = prefs.getString(LocalModelPolicy.PENDING_KEY, null);
+        String previousGemmaFailure = prefs.getString(LocalModelPolicy.GEMMA_FAILURE_KEY, null);
         String previousReason = prefs.getString(LocalModelPolicy.REASON_KEY, null);
         boolean hadLocalOnlyPreference = prefs.contains(KEY_LOCAL_ONLY);
         boolean previousLocalOnly = prefs.getBoolean(KEY_LOCAL_ONLY, false);
         boolean preferenceWriteAttempted = false;
         ModelResult result;
         try {
-            if (cancelled.getAsBoolean()) throw new java.io.InterruptedIOException("Instalación pausada");
+            if (stopped.getAsBoolean()) throw new java.io.InterruptedIOException("Instalación pausada");
             clearModelSnapshot();
             BasicLocalLlm.reset();
             LiteRTLlm.reset();
@@ -829,29 +894,41 @@ public class SalveLLM {
             npuGuard().retry();
             reloadModelInfo(path, supportsVision ? path : null);
             activationInProgress = true;
-            installationCancelled = cancelled;
+            installationCancelled = stopped;
             modelAvailable = true;
             engineInitialized = false;
             try {
-                result = generateResult("Responde únicamente con un saludo breve en español.", Role.CONVERSACIONAL);
+                if (LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(path))) {
+                    result = generateLocalResult(ModelActivationCheck.TEXT_PROMPT, Role.CONVERSACIONAL, null);
+                    if (result.isSuccess() && !ModelActivationCheck.textPass(result))
+                        result = ModelResult.failure(ModelResult.Status.ERROR, "La prueba de texto no coincidió", result.getLatencyMillis());
+                    if (result.isSuccess() && !stopped.getAsBoolean()) {
+                        result = generateLocalResult(ModelActivationCheck.JSON_PROMPT, Role.CONVERSACIONAL, null);
+                        if (result.isSuccess() && !ModelActivationCheck.jsonPass(result))
+                            result = ModelResult.failure(ModelResult.Status.ERROR, "La prueba JSON no coincidió", result.getLatencyMillis());
+                    }
+                } else result = generateLocalResult("Responde únicamente con un saludo breve en español.", Role.CONVERSACIONAL, null);
             } finally {
                 activationInProgress = false;
                 installationCancelled = () -> false;
             }
-            if (result.isSuccess() && !cancelled.getAsBoolean() && !Thread.currentThread().isInterrupted()) {
+            if (result.isSuccess() && !stopped.getAsBoolean() && !Thread.currentThread().isInterrupted()) {
                 preferenceWriteAttempted = true;
                 SharedPreferences.Editor selection = prefs.edit()
                         .putString(KEY_MODEL_PATH, path).putString(KEY_VISION_PATH, supportsVision ? path : null)
                         .putBoolean(KEY_LOCAL_ONLY, previousLocalOnly || !distributed.enabled());
-                selection.remove(LocalModelPolicy.PENDING_KEY);
+                selection.remove(LocalModelPolicy.PENDING_KEY).remove(LocalModelPolicy.GEMMA_FAILURE_KEY);
+                if (LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(path)))
+                    selection.remove(LocalModelPolicy.FAILURE_KEY).remove(LocalModelPolicy.LARGE_FAILURE_KEY).remove(LocalModelPolicy.REASON_KEY);
                 if (LocalModelPolicy.isDolphin(path)) selection.remove(LocalModelPolicy.FAILURE_KEY);
                 if (LocalModelPolicy.LIGHT.equals(LocalModelPolicy.idForPath(path)))
                     selection.putString(LocalModelPolicy.REASON_KEY, prefs.getString(LocalModelPolicy.LARGE_FAILURE_KEY, null));
                 if (LocalModelPolicy.isLarge(path) || LocalModelPolicy.idForPath(path) == null)
                     selection.remove(LocalModelPolicy.LARGE_FAILURE_KEY).remove(LocalModelPolicy.REASON_KEY);
-                boolean saved = selection.commit();
+                boolean saved = !stopped.getAsBoolean() && ModelSelectionIntent.commit(appContext, intent, selection);
                 if (saved) {
                     fallbackRequested = false;
+                    cachedFallbackAttemptedFor = "";
                     selectionVersion++;
                     publishStatus("activo");
                     return result;
@@ -863,12 +940,12 @@ public class SalveLLM {
         } catch (Exception | LinkageError | OutOfMemoryError e) {
             activationInProgress = false;
             installationCancelled = () -> false;
-            result = ModelResult.failure(cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()
+            result = ModelResult.failure(stopped.getAsBoolean() || Thread.currentThread().isInterrupted()
                     ? ModelResult.Status.CANCELLED : ModelResult.Status.ERROR,
                     e.getMessage() == null ? "No se pudo activar el modelo descargado" : e.getMessage(), 0L);
             Log.e(TAG, "Fallo activando el modelo", e);
         }
-        if (preferenceWriteAttempted) {
+        if (preferenceWriteAttempted && ModelSelectionIntent.matches(appContext, intent)) {
             // commit() updates memory before writing disk, even when it returns false.
             try {
                 SharedPreferences.Editor restore = prefs.edit()
@@ -877,6 +954,7 @@ public class SalveLLM {
                         .putString(LocalModelPolicy.FAILURE_KEY, previousFailure)
                         .putString(LocalModelPolicy.LARGE_FAILURE_KEY, previousLargeFailure)
                         .putString(LocalModelPolicy.PENDING_KEY, previousPending)
+                        .putString(LocalModelPolicy.GEMMA_FAILURE_KEY, previousGemmaFailure)
                         .putString(LocalModelPolicy.REASON_KEY, previousReason);
                 if (hadLocalOnlyPreference) restore.putBoolean(KEY_LOCAL_ONLY, previousLocalOnly);
                 else restore.remove(KEY_LOCAL_ONLY);
@@ -893,6 +971,7 @@ public class SalveLLM {
         try { reloadModelInfo(previousPath, previousVisionPath); modelAvailable = true; }
         catch (Exception e) { modelPath = null; visionModel = false; }
         lastErrorMessage = result.getError();
+        if (modelAvailable) ModelSelectionIntent.retainPrevious(appContext, intent);
         publishStatus(modelAvailable ? "seleccionado, pendiente de cargar" : "no disponible");
         return result;
     }
@@ -904,6 +983,8 @@ public class SalveLLM {
         if (image == null || image.isRecycled()) return ModelResult.failure(ModelResult.Status.ERROR, "Foto no válida", 0L);
         try {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            if (ModelMemoryPolicy.underPressure(DeviceModelMemory.read(appContext)) || DeviceModelMemory.severeHeat(appContext))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Espera a que baje la presión de memoria o temperatura", 0);
             // GGUF: el modelo de texto sirve tal cual; sus ojos se cargan aparte (GgufLlm.ensureVision).
             initEngineIfNeeded(!isGguf);
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -924,19 +1005,27 @@ public class SalveLLM {
                 // Gemma sin censura: la foto entra por su mmproj (se carga la primera vez que llega una).
                 String eyes = ggufVisionPath();
                 if (eyes == null) throw new IllegalStateException("La visión de este modelo aún no está descargada");
+                if (!DeviceModelMemory.permitsMultimodal(appContext, GgufLlm.hasVision()))
+                    return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "No hay margen RAM para visión", 0);
                 GgufLlm.ensureVision(eyes);
+                ggufContextTokens = Math.min(ggufContextCeiling, DeviceModelMemory.contextFor(appContext, modelPath, true));
                 text = GgufLlm.generate(salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, ggufContextTokens),
-                        ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", ggufContextTokens, bytes.toByteArray(), () -> false);
+                        ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", ggufContextTokens, bytes.toByteArray(), new DeviceModelMemory.Watch(appContext, () -> false));
             } else text = LiteRTLlm.generateImage(ModelRuntimeInfo.context(modelPath)
                     + salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, null), bytes.toByteArray(), salve.core.cognition.CognitivePrompt.isCognitive(prompt),
                     salve.core.cognition.CognitivePrompt.isFormatRepair(prompt));
             ModelResult result = ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L)
                     .withProvider(ModelRuntimeInfo.name(modelPath));
             recordInference(ModelCatalog.Capability.VISION, result.isSuccess());
-            lastErrorMessage = null;
-            publishStatus("activo");
+            lastErrorMessage = result.getError();
+            if (result.isSuccess()) publishStatus("activo");
             return result;
-        } catch (Exception | LinkageError e) {
+        } catch (ModelResult.Incomplete incomplete) {
+            recordInference(ModelCatalog.Capability.VISION, false);
+            return ModelResult.partial(incomplete.partialText, incomplete.getMessage(), (System.nanoTime()-start)/1_000_000L);
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            return ModelResult.failure(ModelResult.Status.CANCELLED, "Visión cancelada o presión del dispositivo", 0);
+        } catch (Exception | LinkageError | OutOfMemoryError e) {
             recordInference(ModelCatalog.Capability.VISION, false);
             engineInitialized = isGguf ? GgufLlm.isInitialized() : LiteRTLlm.isInitialized();
             lastErrorMessage = e.getMessage();
@@ -960,19 +1049,31 @@ public class SalveLLM {
         String ears = ggufVisionPath();
         if (!modelAvailable || ears == null) return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
                 "Para oír necesito uno de los Gemma 4 sin censura con su archivo de visión y audio descargado.", 0L);
-        if (wav == null || wav.length <= 44) return ModelResult.failure(ModelResult.Status.ERROR, "No llegó sonido del micrófono", 0L);
+        if (wav == null || wav.length <= 44 || wav.length > 4_000_000) return ModelResult.failure(ModelResult.Status.ERROR, "No llegó sonido del micrófono", 0L);
         try {
+            if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted())
+                return ModelResult.failure(ModelResult.Status.CANCELLED, "Audio cancelado", 0);
+            if (ModelMemoryPolicy.underPressure(DeviceModelMemory.read(appContext)) || DeviceModelMemory.severeHeat(appContext))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Espera a que baje la presión de memoria o temperatura", 0);
             initEngineIfNeeded(false);
+            if (!DeviceModelMemory.permitsMultimodal(appContext, GgufLlm.hasVision()))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "No hay margen RAM para audio", 0);
             GgufLlm.ensureVision(ears);
+            ggufContextTokens = Math.min(ggufContextCeiling, DeviceModelMemory.contextFor(appContext, modelPath, true));
             String text = GgufLlm.generate(prompt, ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.",
-                    ggufContextTokens, wav, cancelled);
-            if (text == null || text.trim().isEmpty()) throw new IllegalStateException("El modelo no dijo nada del audio");
-            lastErrorMessage = null;
-            publishStatus("activo");
-            return ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L).withProvider(ModelRuntimeInfo.name(modelPath));
+                    ggufContextTokens, wav, new DeviceModelMemory.Watch(appContext, cancelled));
+            ModelResult result = ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L).withProvider(ModelRuntimeInfo.name(modelPath));
+            lastErrorMessage = result.getError();
+            publishStatus(result.isSuccess() ? "activo" : "respuesta de audio vacía");
+            recordInference(ModelCatalog.Capability.AUDIO, result.isSuccess());
+            return result;
+        } catch (ModelResult.Incomplete incomplete) {
+            recordInference(ModelCatalog.Capability.AUDIO, false);
+            return ModelResult.partial(incomplete.partialText, incomplete.getMessage(), (System.nanoTime()-start)/1_000_000L);
         } catch (java.util.concurrent.CancellationException e) {
             return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
-        } catch (Exception | LinkageError e) {
+        } catch (Exception | LinkageError | OutOfMemoryError e) {
+            recordInference(ModelCatalog.Capability.AUDIO, false);
             engineInitialized = GgufLlm.isInitialized();
             lastErrorMessage = e.getMessage();
             Log.e(TAG, "Fallo de audio local", e);
@@ -1124,6 +1225,7 @@ public class SalveLLM {
         engineInitialized = false;
         modelAvailable = false;
         fallbackRequested = false;
+        cachedFallbackAttemptedFor = "";
         clearModelSnapshot();
 
         // Resetear motores para que puedan reinicializarse con un nuevo modelo.
@@ -1171,7 +1273,7 @@ public class SalveLLM {
             Log.i(TAG, "forceReloadModel OK — modelo cargado: " + modelPath);
         } catch (Exception | LinkageError | OutOfMemoryError e) {
             Log.e(TAG, "Error al recargar modelo en forceReloadModel()", e);
-            if (!Thread.currentThread().isInterrupted() && !(e instanceof java.util.concurrent.CancellationException)) requestDolphinFallback(e);
+            if (!Thread.currentThread().isInterrupted() && !(e instanceof java.util.concurrent.CancellationException)) requestModelFallback(e);
             if (!Thread.currentThread().isInterrupted() && !(e instanceof java.util.concurrent.CancellationException)
                     && tryCachedFallback()) return;
             publishStatus("no disponible; respaldo pendiente");

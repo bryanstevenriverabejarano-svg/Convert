@@ -37,6 +37,7 @@ object LocalModelPolicy {
     @JvmStatic fun isVisionCompanion(id: String?): Boolean = id == UNCENSORED_VISION || id == UNCENSORED_E2B_VISION
     const val FAILURE_KEY = "dolphin_failure" // preserved for upgrades from the 3B-only app
     const val LARGE_FAILURE_KEY = "dolphin_8b_failure"
+    const val GEMMA_FAILURE_KEY = "gemma_e4b_failure"
     const val PENDING_KEY = "local_fallback_from"
     const val REASON_KEY = "local_model_selection_reason"
     const val DOWNLOAD_VERSION_KEY = "dolphin_8b_download_requested"
@@ -68,10 +69,14 @@ object LocalModelPolicy {
     @JvmStatic fun isRetiredQwen(name: String?): Boolean =
         name != null && name.startsWith("Qwen3.5-") && name.contains("Uncensored-HauhauCS")
     @JvmStatic fun isLarge(path: String?): Boolean = idForPath(path) == PRIMARY
-    @JvmStatic fun failureKey(id: String): String = if (id == PRIMARY) LARGE_FAILURE_KEY else FAILURE_KEY
-    @JvmStatic fun next(id: String?): String? = when (id) { PRIMARY -> LIGHT; LIGHT -> FALLBACK; else -> null }
+    @JvmStatic fun failureKey(id: String): String = when (id) { PRIMARY -> LARGE_FAILURE_KEY; UNCENSORED -> GEMMA_FAILURE_KEY; else -> FAILURE_KEY }
+    @JvmStatic fun next(id: String?): String? = when (id) { UNCENSORED -> UNCENSORED_E2B; PRIMARY -> LIGHT; LIGHT -> FALLBACK; else -> null }
+    /** The worker never downloads retired models; legacy pending migrations use the supported E2B. */
+    @JvmStatic fun downloadFallback(id: String?): String? = when (id) {
+        UNCENSORED, PRIMARY, LIGHT -> UNCENSORED_E2B; else -> null
+    }
     @JvmStatic fun fallbackAllowed(candidate: String?, pending: String?): Boolean =
-        candidate != null && pending != null && next(pending) == candidate
+        candidate != null && pending != null && (next(pending) == candidate || downloadFallback(pending) == candidate)
 
     @JvmStatic fun confirmRecovery(probe: java.util.function.Supplier<ModelResult>, onRecovered: Runnable): ModelResult {
         val result = probe.get()

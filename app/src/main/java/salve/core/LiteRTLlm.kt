@@ -173,7 +173,7 @@ object LiteRTLlm {
     fun generateStreaming(prompt: String, structured: Boolean, repair: Boolean, creative: Boolean,
                           onChunk: java.util.function.Consumer<String>?): String {
         check(initialized) { "El modelo local no está inicializado" }
-        legacy?.let { model -> return model.generateResponse(prompt).also { onChunk?.accept(it) } }
+        legacy?.let { model -> return ThinkingFilter.strip(model.generateResponse(prompt)).also { onChunk?.accept(it) } }
         return respond(Contents.of(prompt), structured, repair, creative && !structured, onChunk)
     }
 
@@ -186,9 +186,7 @@ object LiteRTLlm {
     /** Read text only. Private channels and tool arguments never enter chat or TTS. */
     /** Si el pensamiento llegara mezclado con el texto (sin canal), se quita: lo pensado no se dice. */
     @JvmStatic
-    fun stripThoughts(text: String): String = text
-        .replace(Regex("(?s)<think>.*?</think>"), "")
-        .replace(Regex("(?s)<\\|channel>thought.*?<channel\\|>"), "")
+    fun stripThoughts(text: String): String = ThinkingFilter.strip(text)
 
     @JvmStatic
     fun publicText(message: Message): String = message.contents.contents
@@ -263,8 +261,7 @@ object LiteRTLlm {
                     if (chunk.isEmpty()) return
                     firstTokenAt.compareAndSet(0L, System.currentTimeMillis())
                     text.append(chunk)
-                    // A slow UI/TTS consumer must never break generation.
-                    try { onChunk?.accept(chunk) } catch (consumer: RuntimeException) { Log.w(TAG, "Fallo al mostrar el flujo", consumer) }
+                    // Buffer until all private channel markers can be classified.
                 }
                 override fun onDone() { done.countDown() }
                 override fun onError(throwable: Throwable) { error.set(throwable); done.countDown() }
@@ -278,7 +275,7 @@ object LiteRTLlm {
                     conversation.cancelProcess()
                     if (GenerationWatchdog.keepPartial(structured, text.length)) {
                         Log.w(TAG, "Generación detenida ($verdict); se entrega el texto escrito")
-                        return text.toString().trim()
+                        throw ModelResult.Incomplete(stripThoughts(text.toString()).trim(), "Generación LiteRT incompleta ($verdict)")
                     }
                     throw java.util.concurrent.TimeoutException("El modelo local dejó de responder ($verdict)")
                 }
@@ -289,14 +286,16 @@ object LiteRTLlm {
             }
             error.get()?.let { throw IllegalStateException("Falló la generación LiteRT-LM", it) }
             val finished = stripThoughts(text.toString()).trim()
+            if (finished.isNotEmpty() && !structured) try { onChunk?.accept(finished) } catch (consumer: RuntimeException) { Log.w(TAG, "Fallo al mostrar respuesta", consumer) }
             // Velocidad medida en el propio móvil: lectura del prompt (1ª palabra) y escritura (palabras/s).
             // Cuántos tokens leyó y escribió: dice si la primera palabra tarda por un prompt demasiado largo.
             val tokenCount = try { conversation.getTokenCount() } catch (unavailable: Exception) { -1 }
             val speed = GenerationSpeed.measure(sentAt, firstTokenAt.get(), System.currentTimeMillis(), finished,
-                backendName + (if (repair) " · reparación" else "")).withTokens(tokenCount)
+                (loadedPath?.substringAfterLast('/') ?: "modelo") + " / " + backendName + " / " + contextTokens + " tokens" + (if (repair) " · reparación" else "")).withTokens(tokenCount)
             GenerationSpeed.record(speed)
             salve.core.trace.ExecutionTrace.note("VELOCIDAD", speed.describe())
-            return finished.also { check(it.isNotEmpty()) { "El modelo no devolvió una respuesta pública" } }
+            // Let SalveLLM classify a completed but empty decode as EMPTY, not a runtime failure.
+            return finished
         }
     }
 }

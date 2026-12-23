@@ -22,6 +22,12 @@ public final class ComputeNodesDialog {
     public static void show(Activity activity) {
         ComputeNodeStore store = new ComputeNodeStore(activity);
         SalveLLM engine = SalveLLM.getInstance(activity);
+        if (!store.registryReadable()) {
+            new AlertDialog.Builder(activity).setTitle("Registro de nodos inaccesible")
+                    .setMessage("Se conservó el registro cifrado. No se puede editar hasta recuperar el acceso.")
+                    .setPositiveButton("Cerrar", null).show();
+            return;
+        }
         List<ComputeNode> nodes = store.load();
         List<String> labels = new ArrayList<>();
         labels.add(engine.isDistributedEnabled() ? "Desactivar: usar solo el móvil" : "Activar nodos propios");

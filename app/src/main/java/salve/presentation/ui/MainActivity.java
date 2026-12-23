@@ -1881,10 +1881,9 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this).setTitle("Modelo de Salve: Gemma 4 sin censura")
                 .setItems(options, (d, which) -> {
                     switch (which) {
-                        case 0: iniciarDescargaModelos(); break;
+                        case 0: salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED_E2B); break;
                         case 1:
-                            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, true).apply();
-                            modelDownloadViewModel.startDownload(true);
+                            salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED_E2B, true);
                             break;
                         default:
                             salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED);
@@ -1895,7 +1894,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private ModelCatalog loadModelCatalog() throws java.io.IOException {
-        return ModelCatalog.read(getAssets().open("config/models.json"));
+        return ModelCatalog.read(getAssets().open("config/models_optional.json"));
     }
 
     private void mostrarRegistroModelos() {
@@ -1912,7 +1911,9 @@ public class MainActivity extends AppCompatActivity {
                 description.append(entry.name).append("\nRevisión: ").append(entry.revision)
                         .append("\nArchivo: ").append(artifact.isFile() && artifact.length() == entry.sizeBytes
                                 ? "presente; la presencia no prueba inferencia" : "no instalado o incompleto")
-                        .append("\nCapacidades declaradas: texto").append(entry.supportsVision ? ", visión" : "")
+                        .append("\nTipo: ").append(entry.artifactKind)
+                        .append("\nCapacidades declaradas: ").append(entry.declaredCapabilities)
+                        .append("\nCapacidades comprobadas: ").append(verified.getOrDefault(entry.id, java.util.Collections.emptySet()))
                         .append("\nProveedor: ").append(entry.provider == null ? "desconocido" : entry.provider)
                         .append("\nContexto: ").append(entry.contextTokens == null ? "desconocido" : entry.contextTokens)
                         .append("\nLicencia declarada: ").append(entry.license == null ? "desconocida" : entry.license)
@@ -1920,10 +1921,11 @@ public class MainActivity extends AppCompatActivity {
             }
             for (ModelCatalog.Capability capability : ModelCatalog.Capability.values()) {
                 ModelCatalog.Entry selected = catalog.selectReady(java.util.EnumSet.of(capability), verified, null);
-                description.append(capability == ModelCatalog.Capability.TEXT ? "Selección para texto: " : "Selección para visión: ")
+                description.append(capability == ModelCatalog.Capability.TEXT ? "Selección para texto: "
+                        : capability == ModelCatalog.Capability.VISION ? "Selección para visión: " : "Selección para audio: ")
                         .append(selected == null ? "ningún modelo del catálogo verificado en esta sesión" : selected.name).append(".\n");
             }
-            description.append("Los modelos importados y Gemini conservan su configuración separada.");
+            description.append("Los modelos importados y Gemini conservan su configuración separada; la voz y mmproj son archivos auxiliares.");
             report = description.toString();
         } catch (Exception error) { report = "No se pudo validar el catálogo de modelos."; }
         new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
@@ -1931,6 +1933,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void importarModeloLocal(Uri uri) {
+        String intent = salve.core.ModelSelectionIntent.reserve(this);
         AlertDialog status = new AlertDialog.Builder(this).setTitle("Modelo local")
                 .setMessage("Copiando el archivo seleccionado…").setPositiveButton("Cerrar", null).show();
         inferenceChecks.execute(() -> {
@@ -1965,7 +1968,7 @@ public class MainActivity extends AppCompatActivity {
                 staging = null;
                 SalveLLM engine = SalveLLM.getInstance(getApplicationContext());
                 ModelResult activation = engine.activateDownloadedModel(imported.getAbsolutePath(), false,
-                        () -> Thread.currentThread().isInterrupted());
+                        () -> Thread.currentThread().isInterrupted(), intent);
                 stored = activation.isSuccess();
                 report = stored
                         ? engine.getStatusDescription() + ". Respuesta comprobada en " + activation.getLatencyMillis() + " ms."
@@ -1984,14 +1987,17 @@ public class MainActivity extends AppCompatActivity {
     private void probarModelo(boolean local) {
         AlertDialog status = new AlertDialog.Builder(this).setTitle(local ? "Prueba local" : "Prueba Gemini")
                 .setMessage("Solicitando una respuesta al modelo…").setPositiveButton("Cerrar", null).show();
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        status.setOnDismissListener(dialog -> cancelled.set(true));
         inferenceChecks.execute(() -> {
             ModelResult result;
             try {
                 String prompt = "Responde con un saludo breve en español.";
                 if (local) {
                     SalveLLM engine = SalveLLM.getInstance(getApplicationContext());
-                    engine.forceReloadModel();
-                    result = engine.generateLocalResult(prompt, SalveLLM.Role.CONVERSACIONAL, null);
+                    String evaluated = engine.evaluateActiveModel(() -> cancelled.get() || Thread.currentThread().isInterrupted());
+                    runOnUiThread(() -> { if (!isFinishing() && !isDestroyed() && status.isShowing()) status.setMessage(evaluated); });
+                    return;
                 } else {
                     result = GeminiService.getInstance(getApplicationContext()).generateResultSync(prompt, null);
                 }

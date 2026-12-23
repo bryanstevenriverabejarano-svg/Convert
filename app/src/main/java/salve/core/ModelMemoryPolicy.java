@@ -40,7 +40,7 @@ public final class ModelMemoryPolicy {
         if (contextTokens == GgufContextPolicy.EXTENDED) overhead += EXTENDED_CONTEXT_OVERHEAD;
         if (contextTokens == GgufContextPolicy.COMPACT) {
             if (LocalModelPolicy.PRIMARY.equals(id)) overhead = 768 * MIB;
-            else if (LocalModelPolicy.LIGHT.equals(id)) overhead = 384 * MIB;
+            else if (LocalModelPolicy.LIGHT.equals(id) || isUncensored(id)) overhead = 384 * MIB;
         }
         return (loaded ? 0 : weights) + overhead + Math.max(RESERVE, threshold);
     }
@@ -121,10 +121,11 @@ public final class ModelMemoryPolicy {
      * Sigue exigiendo libre todo lo que no son pesos (motor, visión y reserva de Android).
      */
     public static int admitLiteRt(String id, Snapshot ram, boolean weightsResident, boolean vision) {
-        // Móvil grande: 7.000 SIEMPRE (Bryan, 13/11/2026), como con GGUF. La RAM «disponible» casi siempre
-        // parece llena por apps en caché que Android cierra al pedirla. Si una carga se cerrara,
-        // LiteRtContextGuard baja un escalón la próxima vez.
-        if (alwaysLiteRtLong(id, ram, vision)) return LITERT_LONG;
+        // Large devices may use mmap admission, but measured pressure wins over total RAM.
+        if (!ram.known() || ram.low) return 0;
+        if (alwaysLiteRtLong(id, ram, vision)
+                && ram.available >= requiredLiteRt(id, weightsResident || ram.total >= LARGE_PHONE_TOTAL,
+                        ram.threshold, vision, LITERT_LONG)) return LITERT_LONG;
         int strict = selectLiteRtContext(id, ram, weightsResident, vision);
         int large = largePhoneContext(id, ram, weightsResident, vision);
         if (Math.max(strict, large) != 0) return Math.max(strict, large);
@@ -163,11 +164,11 @@ public final class ModelMemoryPolicy {
     }
     /** Choose the largest budget that fits. Reducing context never removes the weight/reserve cost. */
     public static int selectContext(String id, Snapshot ram, boolean loaded) {
-        // Gemma sin censura en un móvil grande: 7k SIEMPRE (Bryan, 13/11/2026). Su RAM «disponible» casi
-        // siempre parece llena por las apps en caché, que Android cierra cuando Salve pide memoria; y lo
-        // que cuesta pasar de 4k a 7k (~384 MiB) es poco frente a los pesos, que hacen falta igual.
-        // Si aun así no se pudiera reservar, GgufContextPolicy baja a 4k en ese turno.
-        if (alwaysExtended(id, ram)) return GgufContextPolicy.EXTENDED;
+        // Prefer extended context only when measured non-weight overhead and headroom fit;
+        // allocation failures still step down in GgufContextPolicy.
+        if (!ram.known() || ram.low || underPressure(ram)) return 0;
+        if (alwaysExtended(id, ram) && (fits(id, ram, loaded, GgufContextPolicy.EXTENDED)
+                || largePhoneGguf(id, ram, loaded, GgufContextPolicy.EXTENDED))) return GgufContextPolicy.EXTENDED;
         // En otros móviles: 7k siempre que quepa (núcleo de identidad completo); si no, 4k como antes.
         if (isUncensored(id) && (fits(id, ram, loaded, GgufContextPolicy.EXTENDED)
                 || largePhoneGguf(id, ram, loaded, GgufContextPolicy.EXTENDED))) return GgufContextPolicy.EXTENDED;
@@ -176,7 +177,7 @@ public final class ModelMemoryPolicy {
         if ((LocalModelPolicy.PRIMARY.equals(id) || LocalModelPolicy.LIGHT.equals(id)) && ram.known() && !ram.low
                 && ram.available >= required(id, loaded, ram.threshold, GgufContextPolicy.COMPACT)) return GgufContextPolicy.COMPACT;
         // Sin censura: si no cabe ni con la regla de móvil grande, se intenta con contexto compacto antes de rendirse.
-        if (isUncensored(id) && ram.known() && ram.total >= LARGE_PHONE_TOTAL
+        if (isUncensored(id) && ram.known() && !ram.low && ram.total >= LARGE_PHONE_TOTAL
                 && ram.available >= required(id, true, ram.threshold, GgufContextPolicy.COMPACT)
                 && ram.total >= required(id, false, ram.threshold, GgufContextPolicy.COMPACT) + LARGE_PHONE_HEADROOM)
             return GgufContextPolicy.COMPACT;

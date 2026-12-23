@@ -18,7 +18,7 @@ public final class DistributedCompute {
     }
     public boolean enabled() { return store.enabled(); }
     public void setEnabled(boolean enabled) { store.setEnabled(enabled); }
-    public String status() { return enabled() ? router.status() : "Nodos desactivados"; }
+    public String status() { return enabled() ? (!store.registryReadable() ? "Registro de nodos inaccesible; conservado" : router.status()) : "Nodos desactivados"; }
     /**
      * Solo en un nodo, o nada: sin satélites ni modelo del teléfono. Para trabajos que se plantean de otra
      * forma si hay un modelo grande disponible (una ventana de código mayor, por ejemplo); quien llama
@@ -30,13 +30,15 @@ public final class DistributedCompute {
         long revision = store.revision();
         java.util.function.BooleanSupplier stopped =
                 () -> Thread.currentThread().isInterrupted() || !store.enabled() || store.revision() != revision;
-        return router.generateOnNode(store.loadActive(), role, prompt, stopped, () -> none);
+        try { return router.generateOnNode(store.loadActive(), role, prompt, stopped, () -> none); }
+        catch (IllegalStateException inaccessible) { return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Registro de nodos inaccesible", 0); }
     }
 
     public ModelResult generate(String prompt, String role, Supplier<ModelResult> local) {
         if (!enabled() || Looper.myLooper() == Looper.getMainLooper()) return local.get();
         long revision = store.revision();
-        List<ComputeNode> nodes = store.loadActive(); // los nodos pausados por el dueño no reciben tareas
+        List<ComputeNode> nodes;
+        try { nodes = store.loadActive(); } catch (IllegalStateException inaccessible) { return local.get().withPhoneFallback(); }
         java.util.function.BooleanSupplier stopped =
                 () -> Thread.currentThread().isInterrupted() || !store.enabled() || store.revision() != revision;
         // Solo nodos registrados; el respaldo nunca deriva tareas a un satélite experimental.
