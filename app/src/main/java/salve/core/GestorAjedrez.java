@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import salve.core.chess.ChessGame;
+import salve.core.chess.ChessLearning;
+import java.util.Random;
 import salve.core.identity.IdentityManager;
 import salve.data.sync.CloudSyncManager;
 import salve.data.sync.PCloudProvider;
@@ -15,6 +17,7 @@ import salve.presentation.ui.ChessActivity;
 public final class GestorAjedrez {
     private static final String REMOTE = "/Salve/chess/game-v1.json";
     private static final String SAVED = "game";
+    private static final String LEARNING = "learning_v1";
     private static final Object LOCK = new Object();
     private final Context app;
     private final SharedPreferences local;
@@ -39,7 +42,44 @@ public final class GestorAjedrez {
         synchronized (LOCK) {
             String actual = local.getString(SAVED, ChessGame.start().save());
             if (expected != null && !actual.equals(expected.save())) return false;
-            return local.edit().putString(SAVED, game.save()).commit();
+            // New/restored boards are not experience; never credit an old pending move.
+            ChessLearning learner = learning();
+            learner.clearPending();
+            return local.edit().putString(SAVED, game.save()).putString(LEARNING, learner.encode()).commit();
+        }
+    }
+    private ChessLearning learning() {
+        return ChessLearning.decode(local.getString(LEARNING, null));
+    }
+    public String learningSummary() {
+        try { return learning().summary(); }
+        catch (IllegalArgumentException invalid) { return "Aprendizaje local no legible. Puedes reiniciarlo."; }
+    }
+    public boolean resetLearning(ChessGame expected) {
+        synchronized (LOCK) {
+            String actual = local.getString(SAVED, ChessGame.start().save());
+            if (expected == null || !actual.equals(expected.save())) return false;
+            return local.edit().remove(LEARNING).commit();
+        }
+    }
+    /** Save board and observed reward together; never train on a rejected or stale move. */
+    public ChessGame playTurn(ChessGame expected, String whiteMove) {
+        synchronized (LOCK) {
+            String actual = local.getString(SAVED, ChessGame.start().save());
+            if (expected == null || !actual.equals(expected.save()))
+                throw new IllegalStateException("La partida cambió. Vuelve a abrir el tablero.");
+            ChessLearning learner = learning();
+            ChessGame next = expected;
+            if (next.whiteToMove()) next = learner.white(next, whiteMove);
+            else if (whiteMove != null) throw new IllegalArgumentException("No es tu turno.");
+            if (!next.result().isEmpty() && next == expected) return expected;
+            if (next.result().isEmpty() && !next.whiteToMove()) {
+                String reply = learner.choose(next, new Random());
+                if (reply != null) next = learner.black(next, reply);
+            }
+            if (!local.edit().putString(SAVED, next.save()).putString(LEARNING, learner.encode()).commit())
+                throw new IllegalStateException("No se pudo guardar la partida y el aprendizaje.");
+            return next;
         }
     }
     public boolean cloudReady() { return CloudSyncManager.isEnabled(app) && CloudSyncManager.isPCloudConfigured(app); }

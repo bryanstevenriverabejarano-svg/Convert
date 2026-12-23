@@ -58,6 +58,36 @@ public class ChessActivityTest {
         assertEquals(next.save(), manager.load().save());
     }
 
+    @Test public void actualTurnsPersistLearningAndNewGameDoesNotReplayIt() {
+        Application app = RuntimeEnvironment.getApplication();
+        GestorAjedrez manager = new GestorAjedrez(app);
+        ChessGame start = ChessGame.start();
+        assertTrue(manager.save(null, start));
+        assertTrue(manager.resetLearning(start));
+        ChessGame first = manager.playTurn(start, "e2e4");
+        assertTrue(manager.learningSummary().contains("0 jugadas evaluadas"));
+        GestorAjedrez reopened = new GestorAjedrez(app);
+        assertEquals(first.save(), reopened.load().save());
+        String illegalSummary = reopened.learningSummary();
+        try { reopened.playTurn(first, "e4e8"); fail(); }
+        catch (IllegalArgumentException expected) {}
+        assertEquals(illegalSummary, reopened.learningSummary());
+        assertEquals(first.save(), reopened.load().save());
+        ChessGame second = reopened.playTurn(first, first.legalMoves().get(0));
+        assertTrue(reopened.learningSummary().contains("1 jugadas evaluadas"));
+        try { manager.playTurn(first, first.legalMoves().get(0)); fail(); }
+        catch (IllegalStateException expected) {}
+        assertEquals(second.save(), manager.load().save());
+        assertTrue(manager.learningSummary().contains("1 jugadas evaluadas"));
+        assertTrue(manager.save(second, start));
+        assertTrue(manager.learningSummary().contains("1 jugadas evaluadas"));
+        ChessGame again = manager.playTurn(start, "d2d4");
+        assertTrue(manager.learningSummary().contains("1 jugadas evaluadas"));
+        assertTrue(manager.resetLearning(again));
+        assertEquals(again.save(), manager.load().save());
+        assertTrue(manager.learningSummary().contains("0 jugadas evaluadas"));
+    }
+
     private static View waitFor(View root, String description) throws InterruptedException {
         for (int i = 0; i < 400; i++) {
             ShadowLooper.idleMainLooper();
