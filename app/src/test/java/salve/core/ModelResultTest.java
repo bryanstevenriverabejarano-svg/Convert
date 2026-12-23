@@ -16,6 +16,18 @@ public class ModelResultTest {
     }
 
     @Test
+    public void emptyAndPendingAreNeitherSuccessNorRuntimeFailure() {
+        ModelResult empty = ModelResult.success("  ", 12).withProvider("Gemma");
+        assertFalse(empty.isSuccess());
+        assertEquals(ModelResult.Status.EMPTY, empty.getStatus());
+        assertEquals("Gemma", empty.getProvider());
+        ModelResult pending = ModelResult.pending(7);
+        assertFalse(pending.isSuccess());
+        assertEquals(ModelResult.Status.PENDING, pending.getStatus());
+        assertEquals(7, pending.getLatencyMillis());
+    }
+
+    @Test
     public void representsFailureSeparately() {
         ModelResult result = ModelResult.failure(ModelResult.Status.TIMEOUT, "tardó demasiado", 45L);
         assertFalse(result.isSuccess());

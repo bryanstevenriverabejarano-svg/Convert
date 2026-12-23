@@ -565,7 +565,14 @@ public class SalveLLM {
             }
             long latency = (System.nanoTime() - start) / 1_000_000L;
             if (text == null || text.trim().isEmpty()) {
-                throw new IllegalStateException("El modelo local no devolvió texto");
+                // A completed decode with no public text is not an accelerator/weight failure.
+                // Keep the loaded model and let the bounded conversational loop repair once.
+                recordInference(ModelCatalog.Capability.TEXT, false);
+                if (confirming) { contextUnconfirmed = false; contextGuard().loaded(); }
+                ModelResult empty = ModelResult.success(text, latency).withProvider(ModelRuntimeInfo.name(modelPath));
+                lastErrorMessage = empty.getError();
+                publishStatus("respuesta vacía");
+                return empty;
             }
             recordInference(ModelCatalog.Capability.TEXT, true);
             if (confirming) { contextUnconfirmed = false; contextGuard().loaded(); }
@@ -1055,10 +1062,9 @@ public class SalveLLM {
             ggufContextTokens = Math.min(ggufContextCeiling, DeviceModelMemory.contextFor(appContext, modelPath, true));
             String text = GgufLlm.generate(prompt, ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.",
                     ggufContextTokens, wav, new DeviceModelMemory.Watch(appContext, cancelled));
-            if (text == null || text.trim().isEmpty()) throw new IllegalStateException("El modelo no dijo nada del audio");
-            lastErrorMessage = null;
-            publishStatus("activo");
             ModelResult result = ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L).withProvider(ModelRuntimeInfo.name(modelPath));
+            lastErrorMessage = result.getError();
+            publishStatus(result.isSuccess() ? "activo" : "respuesta de audio vacía");
             recordInference(ModelCatalog.Capability.AUDIO, result.isSuccess());
             return result;
         } catch (ModelResult.Incomplete incomplete) {

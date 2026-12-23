@@ -51,7 +51,7 @@ public final class CognitiveTurn {
             receipt.addProperty("status", "handoff");
             receipt.addProperty("data", "Pendiente de resultado externo.");
             receipts.add(receipt);
-            return new Outcome(ModelResult.success("", 0), true, receipts);
+            return new Outcome(ModelResult.pending(0), true, receipts);
         }
     }
     private CognitiveTurn() { }
@@ -85,6 +85,13 @@ public final class CognitiveTurn {
             try { last = model.generate(receipts.deepCopy(), repair, toolsClosed ? 0 : MAX_TOOLS - actions); }
             catch (RuntimeException unavailable) { return stopped(ModelResult.Status.ERROR, "Mi modelo no pudo terminar de pensar esta respuesta", receipts); }
             if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) return stopped(ModelResult.Status.CANCELLED, "Turno cancelado", receipts);
+            // Empty output is invalid, but it is repairable once. Unlike a timeout,
+            // cancelled generation or runtime failure, it does not imply a broken model.
+            if (last.getStatus() == ModelResult.Status.EMPTY && !repaired && call < MAX_INFERENCES - 1) {
+                repaired = true;
+                repair = true;
+                continue;
+            }
             if (!last.isSuccess()) return new Outcome(last, false, receipts);
             CognitiveReply reply;
             try { reply = CognitiveReply.parseForConversation(last.getText()); }
@@ -158,7 +165,7 @@ public final class CognitiveTurn {
                     receipt.addProperty("status", "handoff");
                     receipt.addProperty("data", "Pendiente de aprobación o resultado externo.");
                     receipts.add(receipt);
-                    return new Outcome(ModelResult.success("", last.getLatencyMillis()), true, receipts);
+                    return new Outcome(ModelResult.pending(last.getLatencyMillis()), true, receipts);
                 }
                 receipt.addProperty("status", "completed");
                 receipt.addProperty("data", result.data);

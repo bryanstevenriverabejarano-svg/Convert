@@ -294,7 +294,8 @@ object LiteRTLlm {
                 (loadedPath?.substringAfterLast('/') ?: "modelo") + " / " + backendName + " / " + contextTokens + " tokens" + (if (repair) " · reparación" else "")).withTokens(tokenCount)
             GenerationSpeed.record(speed)
             salve.core.trace.ExecutionTrace.note("VELOCIDAD", speed.describe())
-            return finished.also { check(it.isNotEmpty()) { "El modelo no devolvió una respuesta pública" } }
+            // Let SalveLLM classify a completed but empty decode as EMPTY, not a runtime failure.
+            return finished
         }
     }
 }

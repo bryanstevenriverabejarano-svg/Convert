@@ -2,7 +2,7 @@ package salve.core;
 
 /** Resultado tipado de una inferencia; evita tratar mensajes de error como respuestas. */
 public final class ModelResult {
-    public enum Status { SUCCESS, PARTIAL, UNAVAILABLE, TIMEOUT, CANCELLED, ERROR }
+    public enum Status { SUCCESS, PARTIAL, UNAVAILABLE, TIMEOUT, CANCELLED, ERROR, EMPTY, PENDING }
 
     private final Status status;
     private final String text;
@@ -27,8 +27,13 @@ public final class ModelResult {
     }
 
     public static ModelResult success(String text, long latencyMillis) {
-        if (text == null || text.trim().isEmpty()) return failure(Status.ERROR, "El modelo no devolvió texto público", latencyMillis);
+        if (text == null || text.trim().isEmpty()) return failure(Status.EMPTY, "El modelo no devolvió texto público", latencyMillis);
         return new ModelResult(Status.SUCCESS, text, null, latencyMillis);
+    }
+
+    /** A controller has handed the action to the approval or result UI, not completed it. */
+    public static ModelResult pending(long latencyMillis) {
+        return new ModelResult(Status.PENDING, null, null, latencyMillis);
     }
 
     public static ModelResult partial(String text, String reason, long latencyMillis) {
@@ -50,7 +55,7 @@ public final class ModelResult {
     public ModelResult withDisplayText(String displayText) {
         if (!isSuccess()) throw new IllegalStateException("No hay respuesta para mostrar");
         if (displayText == null || displayText.trim().isEmpty())
-            return failure(Status.ERROR, "La respuesta pública quedó vacía", latencyMillis).withProvider(provider);
+            return new ModelResult(Status.EMPTY, null, "La respuesta pública quedó vacía", latencyMillis, provider, phoneFallback, inferenceMillis);
         return new ModelResult(status, displayText, null, latencyMillis, provider, phoneFallback, inferenceMillis);
     }
 
