@@ -68,15 +68,18 @@ public final class GenerationSpeed {
     /** «Velocidad (media de 5): primera palabra 1,4 s · 21,3 palabras/s»; vacío si aún no hay medidas. */
     public static synchronized String summary() {
         if (recent.isEmpty()) return "";
-        long first = 0; double speed = 0; int speedSamples = 0;
+        String engine = recent.peekLast().engine;
+        long first = 0; double speed = 0; int speedSamples = 0, sameEngine = 0;
         for (Sample s : recent) {
+            if (!engine.equals(s.engine)) continue;
+            sameEngine++;
             first += s.firstWordMs;
             if (s.wordsPerSecond() > 0) { speed += s.wordsPerSecond(); speedSamples++; }
         }
         long tokens = 0; int tokenSamples = 0;
-        for (Sample s : recent) if (s.tokens > 0) { tokens += s.tokens; tokenSamples++; }
-        String out = String.format(Locale.ROOT, "Velocidad (media de %d): primera palabra %.1f s", recent.size(),
-                first / 1000.0 / recent.size());
+        for (Sample s : recent) if (engine.equals(s.engine) && s.tokens > 0) { tokens += s.tokens; tokenSamples++; }
+        String out = String.format(Locale.ROOT, "Velocidad (media de %d): primera palabra %.1f s", sameEngine,
+                first / 1000.0 / sameEngine);
         if (speedSamples > 0) out += String.format(Locale.ROOT, " · %.1f palabras/s", speed / speedSamples);
         if (tokenSamples > 0) out += " · " + (tokens / tokenSamples) + " tokens por mensaje";
         return out.replace('.', ',');

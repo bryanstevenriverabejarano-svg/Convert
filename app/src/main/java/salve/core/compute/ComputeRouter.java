@@ -49,6 +49,8 @@ public final class ComputeRouter {
     private final Transport transport;
     private final LongSupplier clock;
     private final Map<String, Long> retryAfter = new HashMap<>();
+    private final Map<String, Long> measured = new HashMap<>();
+    private static final long PROBE_BUDGET_MS = 6_000;
     private volatile String status = "Nodos: sin tareas delegadas";
     public ComputeRouter(Transport transport, LongSupplier clock) { this.transport = transport; this.clock = clock; }
     public String status() { return status; }
@@ -77,19 +79,29 @@ public final class ComputeRouter {
         if (!enabled || !ROLES.contains(role) || prompt == null || prompt.trim().isEmpty()
                 || !(wanted || heavy(role, prompt.length())) || prompt.length() > MAX_PROMPT_CHARS) return local.get();
         retryAfter.keySet().retainAll(nodeIds(nodes));
+        measured.keySet().removeIf(k -> !nodeIds(nodes).contains(k.split("/",2)[0]));
+        final long probeDeadline = start + PROBE_BUDGET_MS;
         ComputeNode selected = null; Health selectedHealth = null;
+        java.util.concurrent.atomic.AtomicBoolean deadlineExpired = new java.util.concurrent.atomic.AtomicBoolean();
         try {
             int visited = 0;
             for (ComputeNode node : nodes) {
                 if (stopped.getAsBoolean()) throw new CancellationException();
-                if (++visited > MAX_NODES) break;
+                if (++visited > MAX_NODES || clock.getAsLong() >= probeDeadline) break;
                 if (retryAfter.getOrDefault(node.id, 0L) > clock.getAsLong()) continue;
                 try {
-                    Health health = transport.health(node, stopped);
-                    if (health.freeSlots > 0 && prompt.length() <= health.maxPromptChars
-                            && (selectedHealth == null || health.freeSlots > selectedHealth.freeSlots)) {
+                    Health health = transport.health(node, () -> stopped.getAsBoolean() || clock.getAsLong() >= probeDeadline);
+                    Long current = measured.get(node.id + "/" + role);
+                    Long incumbent = selected == null ? null : measured.get(selected.id + "/" + role);
+                    boolean preferred = selectedHealth == null || (current != null && incumbent != null
+                            ? current < incumbent : health.freeSlots > selectedHealth.freeSlots);
+                    if (health.freeSlots > 0 && prompt.length() <= health.maxPromptChars && preferred) {
                         selected = node; selectedHealth = health;
                     }
+                } catch (CancellationException budget) {
+                    if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) throw budget;
+                    if (clock.getAsLong() >= probeDeadline) break;
+                    throw budget;
                 } catch (IOException | IllegalArgumentException unavailable) {
                     retryAfter.put(node.id, clock.getAsLong() + 60_000);
                 }
@@ -97,21 +109,35 @@ public final class ComputeRouter {
             if (selected != null) {
                 if (stopped.getAsBoolean()) throw new CancellationException();
                 status = "Nodo: " + selected.name + " · procesando";
-                String text = transport.generate(selected, selectedHealth, UUID.randomUUID().toString(), role, prompt, stopped);
-                if (stopped.getAsBoolean()) throw new CancellationException();
+                long inferenceStart = clock.getAsLong();
+                final long responseDeadline = inferenceStart + 50_000;
+                String text = transport.generate(selected, selectedHealth, UUID.randomUUID().toString(), role, prompt,
+                        () -> {
+                            if (stopped.getAsBoolean()) return true;
+                            if (clock.getAsLong() >= responseDeadline) { deadlineExpired.set(true); return true; }
+                            return false;
+                        });
+                measured.put(selected.id + "/" + role, Math.max(0, clock.getAsLong()-inferenceStart));
+                if (clock.getAsLong() >= responseDeadline) deadlineExpired.set(true);
+                if (stopped.getAsBoolean() || deadlineExpired.get()) throw new CancellationException();
+                text = salve.core.ThinkingFilter.strip(text);
                 if (text == null || text.trim().isEmpty() || text.length() > 64000) throw new IOException("Respuesta inválida");
                 status = "Nodo: " + selected.name + " · respuesta recibida";
-                return ModelResult.success(text, clock.getAsLong() - start)
-                        .withProvider("Nodo " + selected.name + " / " + selectedHealth.model);
+                return ModelResult.success(text, clock.getAsLong() - inferenceStart)
+                        .withEndToEndLatency(clock.getAsLong() - start).withProvider("Nodo " + selected.name + " / " + selectedHealth.model);
             }
-        } catch (CancellationException cancelled) { status = "Nodos: tarea cancelada"; return cancelled(); }
+        } catch (CancellationException cancelled) {
+            if (!deadlineExpired.get() || stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) { status = "Nodos: tarea cancelada"; return cancelled(); }
+            // Deadline expiry: no second remote attempt.
+            if (selected != null) retryAfter.put(selected.id, clock.getAsLong() + 60_000);
+        }
         catch (IOException | IllegalArgumentException failure) {
             if (selected != null) retryAfter.put(selected.id, clock.getAsLong() + 60_000);
             // No second inference on another node: a timed-out request might still be finishing.
         }
         if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) return cancelled();
         status = "Nodos: sin resultado disponible · respaldo en el móvil";
-        ModelResult fallback = local.get();
+        ModelResult fallback = local.get().withEndToEndLatency(clock.getAsLong() - start);
         return wanted || nodes.isEmpty() ? fallback : fallback.withPhoneFallback();
     }
     private static Set<String> nodeIds(List<ComputeNode> nodes) {

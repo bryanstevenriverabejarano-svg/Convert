@@ -133,10 +133,10 @@ object BasicLocalLlm {
             }
 
             if (finishReasonLength) {
-                sb.append(" [output truncated due to context length limit...]")
+                throw ModelResult.Incomplete(ThinkingFilter.strip(sb.toString()), "Límite de contexto MLC")
             }
 
-            val finalText = sb.toString()
+            val finalText = ThinkingFilter.strip(sb.toString())
             if (finalText.isBlank()) {
                 Log.w(TAG, "El motor MLC devolvió una respuesta vacía.")
             }

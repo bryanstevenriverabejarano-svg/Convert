@@ -21,12 +21,12 @@ public class LiteRtContextGuardTest {
         public void put(String key, int value) { if (value == 0) map.remove(key); else map.put(key, value); }
     }
 
-    @Test public void s24UltraAlwaysGetsSevenKEvenWithMemoryLookingFull() {
+    @Test public void s24UltraLowMemoryWarningOverridesSevenK() {
         // Lo que marca su móvil con todo abierto: 0,6 GiB «disponibles» y memoria baja.
         ModelMemoryPolicy.Snapshot full = new ModelMemoryPolicy.Snapshot((long) (0.6 * GIB), (long) (10.82 * GIB), 768 * ModelMemoryPolicy.MIB, true);
         for (String id : new String[]{E4B, LocalModelPolicy.FALLBACK}) {
-            assertEquals(id, ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(id, full, false, false));
-            assertEquals(id, ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(id, full, false, true));
+            assertEquals(id, 0, ModelMemoryPolicy.admitLiteRt(id, full, false, false));
+            assertEquals(id, 0, ModelMemoryPolicy.admitLiteRt(id, full, false, true));
             assertTrue(ModelMemoryPolicy.shouldFreeForLiteRtLong(id, full, false, false));
         }
         assertFalse("con RAM libre de sobra no se cierra nada", ModelMemoryPolicy.shouldFreeForLiteRtLong(E4B, ram(7.0, 10.82), false, false));
@@ -106,8 +106,8 @@ public class LiteRtContextGuardTest {
         long need6 = ModelMemoryPolicy.requiredLiteRt(E4B, true, 768 * ModelMemoryPolicy.MIB, false, ModelMemoryPolicy.LITERT_6K);
         long need7 = ModelMemoryPolicy.requiredLiteRt(E4B, true, 768 * ModelMemoryPolicy.MIB, false, ModelMemoryPolicy.LITERT_LONG);
         ModelMemoryPolicy.Snapshot tight = new ModelMemoryPolicy.Snapshot(need6 + (need7 - need6) / 2, (long) (10.82 * gib), 768 * ModelMemoryPolicy.MIB, false);
-        // En el móvil grande, 7.000 siempre (13/11/2026); los escalones intermedios quedan para el resto.
-        assertEquals(ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(E4B, tight, false, false));
+        // The measured budget for 6k but not 7k must win, even on a large phone.
+        assertEquals(ModelMemoryPolicy.LITERT_6K, ModelMemoryPolicy.admitLiteRt(E4B, tight, false, false));
         assertEquals(7000, LiteRtContextGuard.below(8192));
         assertEquals(6144, LiteRtContextGuard.below(7000));
         assertEquals(5120, LiteRtContextGuard.below(6144));

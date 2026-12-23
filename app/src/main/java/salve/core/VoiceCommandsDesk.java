@@ -203,10 +203,25 @@ final class VoiceCommandsDesk {
             return "Descargo " + id + " (" + (small ? "3,5" : "5,3") + " GB) en cuanto haya Wi-Fi, compruebo que es el archivo exacto y lo activo; "
                     + "verás el progreso en la notificación. Para cambiar al otro: " + other + ".";
         }
+        String intent = ModelSelectionIntent.reserve(m.context);
         new Thread(() -> {
+            java.util.function.BooleanSupplier stopped = () -> m.closed || !ModelSelectionIntent.matches(m.context, intent);
+            try {
+                ModelCatalog catalog = ModelCatalog.read(m.context.getAssets().open("config/models_optional.json"));
+                ModelCatalog.Entry entry = catalog.findById(id);
+                if (entry == null || !VerifiedModelFile.verifyExisting(model, entry.sizeBytes, entry.sha256, stopped)) {
+                    if (!stopped.getAsBoolean()) m.hablar("No pude comprobar el archivo guardado. Conservé el modelo anterior; vuelve a solicitar la descarga de " + id + ".");
+                    ModelSelectionIntent.retainPrevious(m.context, intent);
+                    return;
+                }
+            } catch (Exception unavailable) {
+                ModelSelectionIntent.retainPrevious(m.context, intent);
+                if (!stopped.getAsBoolean()) m.hablar("No pude verificar el archivo. Conservo el modelo anterior.");
+                return;
+            }
             ModelResult result = ModelActivationRetry.run(
-                    () -> SalveLLM.getInstance(m.context).activateDownloadedModel(model.getAbsolutePath(), false, () -> false),
-                    () -> m.closed);
+                    () -> SalveLLM.getInstance(m.context).activateDownloadedModel(model.getAbsolutePath(), false, stopped, intent),
+                    stopped);
             m.hablar(result.isSuccess()
                     ? "Ya uso " + id + ". Me quedo con él aunque cierres la app; para cambiar al otro: " + other + "."
                     : "No pude cargar " + id + " (" + result.getError() + "). Sigo con el modelo anterior.");

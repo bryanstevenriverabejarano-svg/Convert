@@ -21,6 +21,12 @@ public final class ThinkingFilter {
 
     public static String strip(String text) {
         if (text == null) return null;
+        String original = text;
+        for (String marker : new String[]{"<think>", "</think>", "<|channel>", "<channel|>", "<|turn>", "<turn|>"}) {
+            for (int n = marker.length() - 1; n >= 1; n--) {
+                if (text.endsWith(marker.substring(0,n))) { text = text.substring(0,text.length()-n); break; }
+            }
+        }
         boolean marked = text.contains("think>") || text.contains("channel") || text.contains("turn");
         if (!marked) return text;
         String out = text;
@@ -30,6 +36,6 @@ public final class ThinkingFilter {
         // Plantillas que abren el pensamiento en el propio prompt: el texto empieza ya pensando.
         for (String[] o : ORPHAN) if (out.contains(o[0])) out = out.replaceFirst(o[1], "");
         out = TURN.matcher(out).replaceAll("");
-        return out.equals(text) ? text : out.trim();
+        return out.equals(original) ? original : out.trim();
     }
 }

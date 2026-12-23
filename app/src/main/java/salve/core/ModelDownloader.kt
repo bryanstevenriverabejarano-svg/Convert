@@ -28,7 +28,10 @@ class ModelDownloader(private val client: OkHttpClient = OkHttpClient.Builder()
     fun downloadSelected(context: Context, jsonStream: InputStream, preferredId: String? = null,
                          required: Set<ModelCatalog.Capability> = setOf(ModelCatalog.Capability.TEXT)): Flow<DownloadEvent> = channelFlow {
         val catalog = ModelCatalog.read(jsonStream)
-        val item = catalog.selectDownload(required, preferredId)
+        val explicit = preferredId?.let { catalog.findById(it) }
+        val item = if (explicit != null && explicit.artifactKind != ModelCatalog.ArtifactKind.LANGUAGE_MODEL)
+            explicit // Only an explicitly named companion or voice can be downloaded.
+        else catalog.selectDownload(required, preferredId)
             ?: throw IllegalArgumentException("No hay un modelo compatible con las capacidades solicitadas")
         val jobContext = currentCoroutineContext()
         jobContext.ensureActive()
