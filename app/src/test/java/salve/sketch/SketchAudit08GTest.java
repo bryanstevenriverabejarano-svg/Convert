@@ -15,7 +15,13 @@ public class SketchAudit08GTest {
     @Test public void photoNamingAloneDoesNotLearnAndNegationWins() {
         assertEquals(PhotoSketchRequest.Kind.NONE, PhotoSketchRequest.parse("esto es mi taza",true).kind);
         assertEquals(PhotoSketchRequest.Kind.NONE, PhotoSketchRequest.parse("esto es un gato, no lo dibujes",true).kind);
-        assertEquals(PhotoSketchRequest.Kind.LEARN, PhotoSketchRequest.parse("esto es un mueble, dibújame uno",true).kind);
+        assertEquals(PhotoSketchRequest.Kind.DRAW, PhotoSketchRequest.parse("esto es un mueble, dibújame uno",true).kind);
+        assertEquals(PhotoSketchRequest.Kind.DRAW, PhotoSketchRequest.parse("esto es un gato, dibújalo",true).kind);
+        assertEquals(PhotoSketchRequest.Kind.DRAW, PhotoSketchRequest.parse("esto es un gato, dibújalo",false).kind);
+        assertEquals(PhotoSketchRequest.Kind.LEARN, PhotoSketchRequest.parse("aprende que esto es un gato",true).kind);
+        assertEquals(PhotoSketchRequest.Kind.LEARN, PhotoSketchRequest.parse("guarda esto es un gato",true).kind);
+        assertEquals(PhotoSketchRequest.Kind.DRAW, PhotoSketchRequest.parse("dibuja esta foto, no la guardes",true).kind);
+        assertEquals(PhotoSketchRequest.Kind.NONE, PhotoSketchRequest.parse("aprende que esto es un gato, no lo guardes",true).kind);
     }
     @Test public void improvementIsNotPermissionToSearch() throws Exception {
         SketchLibrary lib=SketchTestAssets.library();
