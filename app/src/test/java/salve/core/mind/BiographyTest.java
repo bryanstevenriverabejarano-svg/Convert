@@ -79,4 +79,17 @@ public class BiographyTest {
         assertFalse(b.notLaterThan(BIRTH + DAY));           // uno más reciente no la mueve
         assertFalse(b.mergeFrom("{roto"));
     }
+    @Test public void rejectsFutureAndInvalidSchemaAndNegativeCounters() {
+        Biography b=new Biography(new Mem(),()->BIRTH);
+        assertFalse(b.mergeFrom("{\"schema\":2,\"firstAwakeAt\":1,\"awakenings\":3}"));
+        assertFalse(b.mergeFrom("{\"schema\":1,\"firstAwakeAt\":"+(BIRTH+1)+",\"awakenings\":3}"));
+        assertFalse(b.mergeFrom("{\"schema\":1,\"firstAwakeAt\":1,\"awakenings\":-3}"));
+        assertFalse(b.notLaterThan(BIRTH+1));
+        assertEquals(0,b.firstAwakeAt());
+    }
+    @Test public void counterCannotOverflow() {
+        Biography b=new Biography(new Mem(),()->BIRTH);
+        b.migrateLegacy(BIRTH,Long.MAX_VALUE,Long.MAX_VALUE);b.awaken();
+        assertTrue(b.awakenings()>=0);assertFalse(b.sentence(Long.MAX_VALUE).contains("-"));
+    }
 }

@@ -29,7 +29,7 @@ import salve.core.text.FastText;
 public final class LessonBook {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9ñ ]");
-    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[\\p{Cntrl}\\p{Cf}]+");
 
     public static final class Lesson {
         public long at, lastAt;
@@ -54,6 +54,7 @@ public final class LessonBook {
     private final SelfModelJournal.Store store;
     private final LongSupplier clock;
     private State state;
+    private boolean readOnly;
     /** Lecciones que entraron en el último turno, pendientes de saber si sirvieron. */
     private long deliveredAt = -1;
     private final List<Lesson> pendingOutcome = new ArrayList<>();
@@ -62,10 +63,19 @@ public final class LessonBook {
         this.store = store; this.clock = clock;
         try {
             String raw = store.read();
+            if(raw!=null) {
+                if(raw.length()>100_000)throw new IllegalArgumentException("Registro demasiado grande");
+                com.google.gson.JsonObject root=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+                com.google.gson.JsonElement schema=root.get("schema");
+                if(schema==null||!schema.isJsonPrimitive()||!schema.getAsJsonPrimitive().isNumber()||!"1".equals(schema.getAsString()))throw new IllegalArgumentException("Esquema inválido");
+            }
             state = raw == null ? new State() : GSON.fromJson(raw, State.class);
-        } catch (Exception damaged) { state = null; }
-        if (state == null || state.lessons == null) state = new State();
-        state.lessons.removeIf(l -> l == null || l.expected == null);
+            if(state==null||state.schema!=1||state.lessons==null||state.lessons.size()>MAX)throw new IllegalArgumentException("Registro inválido");
+            for(Lesson l:state.lessons)if(l==null||l.expected==null||l.expected.trim().isEmpty()||
+                    !("bryan".equals(l.source)||"yo".equals(l.source))||l.times<=0||l.at<=0||l.lastAt<l.at||l.shown<0||l.held<0||l.failedAfter<0||
+                    (long)l.held+l.failedAfter>l.shown||l.shown>1_000_000)
+                throw new IllegalArgumentException("Lección inválida");
+        } catch (Exception damaged) { state = new State(); readOnly=true; }
     }
 
     private static final Pattern CORRECTION = Pattern.compile(
@@ -75,23 +85,32 @@ public final class LessonBook {
 
     /** ¿El mensaje corrige lo que ella acaba de hacer? */
     public static boolean isCorrection(String input) {
+        if(input==null||input.length()>400||input.contains("?")||input.contains("¿")||
+                input.matches("(?s).*[«»“”\"ʻ‘’`].*")||
+                input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))return false;
         String t = normalize(input);
         return !t.isEmpty() && t.length() <= 400 && CORRECTION.matcher(t).find();
     }
 
     /** Guarda (o refuerza) una lección. @return la lección guardada */
     public synchronized Lesson learn(String source, String situation, String did, String expected) {
+        if(readOnly||!("bryan".equals(source)||"yo".equals(source)))return null;
         String e = bounded(expected, 200);
         if (e.isEmpty()) return null;
         long now = clock.getAsLong();
+        if(now<=0)return null;
+        for(Lesson l:state.lessons)if(now<l.lastAt)return null;
         for (Lesson l : state.lessons) {
             if (similar(l.expected, e) && (l.situation == null || situation == null || similar(l.situation, situation) || similar(l.expected, e))) {
+                if(l.times==Integer.MAX_VALUE)return null;
+                long last=l.lastAt;String previousDid=l.did;
                 l.times++; l.lastAt = now;
                 if (did != null && !did.isEmpty()) l.did = bounded(did, 160);
-                save();
+                if(!save()){l.times--;l.lastAt=last;l.did=previousDid;return null;}
                 return l;
             }
         }
+        List<Lesson> before=new ArrayList<>(state.lessons);
         Lesson l = new Lesson();
         l.at = l.lastAt = now; l.source = source; l.situation = bounded(situation, 140);
         l.did = bounded(did, 160); l.expected = e;
@@ -101,8 +120,8 @@ public final class LessonBook {
             state.lessons.sort((a, b) -> a.times != b.times ? Integer.compare(a.times, b.times) : Long.compare(a.lastAt, b.lastAt));
             state.lessons.remove(0);
         }
-        save();
-        return l;
+        if(!save()){state.lessons=before;return null;}
+        return state.lessons.contains(l)?l:null;
     }
 
     /**
@@ -132,7 +151,8 @@ public final class LessonBook {
     }
 
     public synchronized void observeFeedback(SkillLab.Feedback feedback) {
-        long elapsed = clock.getAsLong() - deliveredAt;
+        long now=clock.getAsLong();
+        long elapsed = now>=deliveredAt && deliveredAt>=0 ? now-deliveredAt : -1;
         if (deliveredAt < 0 || elapsed < 0 || elapsed > SkillLab.PENDING_MS
                 || feedback == null || feedback == SkillLab.Feedback.NONE) {
             delivered(false);
@@ -145,12 +165,16 @@ public final class LessonBook {
     public synchronized void observeOutcome(boolean correctedAgain) {
         deliveredAt = -1;
         if (pendingOutcome.isEmpty()) return;
+        List<Lesson> changed=new ArrayList<>();
         for (Lesson l : pendingOutcome) {
-            if (!state.lessons.contains(l)) continue;
+            if (!state.lessons.contains(l) || (long)l.held+l.failedAfter>=l.shown) continue;
             if (correctedAgain) l.failedAfter++; else l.held++;
+            changed.add(l);
         }
         pendingOutcome.clear();
-        save();
+        if(!changed.isEmpty()&&!save()) for(Lesson l:changed) {
+            if(correctedAgain)l.failedAfter--;else l.held--;
+        }
     }
 
     public synchronized int size() { return state.lessons.size(); }
@@ -162,8 +186,12 @@ public final class LessonBook {
             deliveredAt = -1;
             list = relevant(input, max);
             pendingOutcome.clear();
+            for(Lesson l:list)if(l.shown>=1_000_000)return "";
             for (Lesson l : list) { l.shown++; pendingOutcome.add(l); }
-            if (!list.isEmpty()) save();
+            if (!list.isEmpty()&&!save()) {
+                for(Lesson l:list)l.shown--;
+                pendingOutcome.clear();return "";
+            }
         }
         if (list.isEmpty()) return "";
         StringBuilder b = new StringBuilder(" | LECCIONES_APRENDIDAS (de mis errores; aplícalas): ");
@@ -222,14 +250,16 @@ public final class LessonBook {
     }
 
     public synchronized boolean forgetCopies(java.util.Collection<String> originals) {
+        if(readOnly||originals==null)return false;
         List<Lesson> before = new ArrayList<>(state.lessons);
         if (!state.lessons.removeIf(l -> containsRevoked(originals, l.expected, l.did, l.situation))) return true;
         try { store.write(GSON.toJson(state)); pendingOutcome.retainAll(state.lessons); return true; }
         catch (Exception failed) { state.lessons = before; return false; }
     }
 
-    private void save() {
-        try { store.write(GSON.toJson(state)); } catch (Exception ignored) { /* aprender nunca bloquea el turno */ }
+    private boolean save() {
+        if(readOnly)return false;
+        try { store.write(GSON.toJson(state));return true; } catch (Exception ignored) {return false;}
     }
 
     static String normalize(String value) {

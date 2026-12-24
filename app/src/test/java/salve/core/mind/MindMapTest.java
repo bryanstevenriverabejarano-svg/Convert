@@ -92,4 +92,11 @@ public class MindMapTest {
         assertNull(MindMap.faceBox("{}"));
         assertNull(MindMap.faceBox(null));
     }
+    @Test public void externalOrActiveImageDataAndUnlabelledUuidAreDenied() {
+        JsonObject map=MindMap.build(null,null,null,null,null,null,null,null);
+        MindMap.attachImages(map,new java.util.HashMap<>(),new java.util.HashMap<>(),"data:image/svg+xml,<svg/>");
+        assertFalse(map.toString().contains("data:image/svg"));
+        assertNull(MindMap.photoId("ID de tarea 12345678-1234-1234-1234-123456789abc"));
+        assertFalse(MindMapCommand.matches("¿Mapa de tu mente?"));
+    }
 }

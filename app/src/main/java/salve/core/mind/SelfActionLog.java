@@ -20,7 +20,7 @@ import salve.core.text.FastText;
  */
 public final class SelfActionLog {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
-    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{Cntrl}]+");
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{Cntrl}\\p{Cf}]+");
 
     /** Procedencia constatada por el ejecutor. No se infiere retrospectivamente de la frase. */
     public enum Origin {
@@ -77,13 +77,28 @@ public final class SelfActionLog {
         this.clock = clock;
         try {
             String raw = store.read();
+            if(raw!=null) {
+                if(raw.length()>256_000)throw new IllegalArgumentException("Registro demasiado grande");
+                com.google.gson.JsonObject root=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+                com.google.gson.JsonElement schema=root.get("schema");
+                if(schema==null||!schema.isJsonPrimitive()||!schema.getAsJsonPrimitive().isNumber()||!"1".equals(schema.getAsString()))throw new IllegalArgumentException("Esquema inválido");
+            }
             state = raw == null ? new State() : GSON.fromJson(raw, State.class);
             if (state == null || state.schema != 1) throw new IllegalStateException("Esquema desconocido");
             if (state.actions == null) state.actions = new ArrayList<>();
             if (state.revokedSources == null) state.revokedSources = new java.util.HashSet<>();
             if (state.totals == null) state.totals = new EnumMap<>(Kind.class);
-            state.actions.removeIf(a -> a == null || a.id == null || a.kind == null);
-            for (Action a : state.actions) if (a.origin == null) a.origin = Origin.UNKNOWN;
+            if(state.actions.size()>MAX_ACTIONS||state.revokedSources.size()>10000)throw new IllegalArgumentException("Registro fuera de límites");
+            java.util.Set<String> ids=new java.util.HashSet<>();
+            long latest=0,highest=0;
+            for(Action a:state.actions) {
+                if(a==null||a.kind==null||a.id==null||!a.id.matches("a[1-9][0-9]{0,15}")||!ids.add(a.id)
+                        ||a.at<=0||a.at<latest) throw new IllegalArgumentException("Acción inválida");
+                latest=a.at;highest=Math.max(highest,Long.parseLong(a.id.substring(1)));
+                if(a.origin==null)a.origin=Origin.UNKNOWN;
+            }
+            if(state.nextId<=highest||state.nextId<=0||state.nextId==Long.MAX_VALUE)readOnly=true;
+            for(Integer count:state.totals.values())if(count==null||count<0)throw new IllegalArgumentException("Total inválido");
         } catch (Exception damaged) {
             state = new State();
             readOnly = true; // no sobrescribe un registro que no pudo leer
@@ -96,12 +111,14 @@ public final class SelfActionLog {
     }
 
     public synchronized String record(Kind kind, String what, String how, Origin origin) {
-        if (kind == null || readOnly) return null;
+        long now=clock.getAsLong();
+        if (kind == null || readOnly || now<=0 || now<latestAt() || state.nextId<=0 || state.nextId>9999999999999999L
+                || state.totals.getOrDefault(kind,0)==Integer.MAX_VALUE) return null;
         Action a = new Action();
         a.id = "a" + state.nextId++;
         a.kind = kind;
         a.origin = origin == null ? Origin.UNKNOWN : origin;
-        a.at = Math.max(0, clock.getAsLong());
+        a.at = now;
         a.what = bounded(what, 120);
         a.how = bounded(how, 400);
         long first = state.firstAt;
@@ -126,7 +143,12 @@ public final class SelfActionLog {
     public synchronized int total(Kind kind) { return state.totals.getOrDefault(kind, 0); }
 
     public synchronized List<Action> recent(int max) {
-        List<Action> copy = new ArrayList<>(state.actions);
+        if(max<=0)return Collections.emptyList();
+        List<Action> copy = new ArrayList<>();
+        for(Action a:state.actions) {
+            Action value=new Action();value.id=a.id;value.kind=a.kind;value.origin=a.origin;
+            value.at=a.at;value.what=bounded(a.what,120);value.how=bounded(a.how,400);copy.add(value);
+        }
         Collections.reverse(copy);
         return copy.size() <= max ? copy : new ArrayList<>(copy.subList(0, max));
     }
@@ -137,7 +159,7 @@ public final class SelfActionLog {
         for (int i = state.actions.size() - 1; i >= 0 && out.size() < max; i--) {
             Action a = state.actions.get(i);
             if (a.at <= since) break;
-            out.add(new Episode(episodeId(a.id), "Hice: " + a.kind.label + " (" + a.origin.label + ") — " + a.what + ". Cómo: " + a.how, a.at));
+            out.add(new Episode(episodeId(a.id), "Hice: " + a.kind.label + " (" + a.origin.label + ") — " + bounded(a.what,120) + ". Cómo: " + bounded(a.how,400), a.at));
         }
         Collections.reverse(out);
         return out;
@@ -203,7 +225,7 @@ public final class SelfActionLog {
     }
 
     public synchronized boolean forgetCopies(java.util.Collection<String> originals, java.util.Set<String> revoked) {
-        if (readOnly) return false;
+        if (readOnly||originals==null||revoked==null) return false;
         String before = GSON.toJson(state);
         java.util.Set<String> addedRefs = new java.util.HashSet<>();
         boolean changed = state.actions.removeIf(a -> {
@@ -220,6 +242,7 @@ public final class SelfActionLog {
     }
 
     public synchronized boolean acknowledgeRevoked(java.util.Set<String> sources) {
+        if(readOnly||sources==null)return false;
         String before = GSON.toJson(state);
         if (!state.revokedSources.removeAll(sources)) return true;
         try { store.write(GSON.toJson(state)); return true; }

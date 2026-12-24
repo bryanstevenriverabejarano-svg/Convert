@@ -56,4 +56,11 @@ public class PersonFamiliarityTest {
         assertFalse("idempotente", reinstalled.mergeFrom(a.json()));
         assertFalse(reinstalled.mergeFrom("{roto"));
     }
+    @Test public void rejectsMalformedFutureAndCrossIdentityRecords() {
+        PersonFamiliarity p=new PersonFamiliarity(new Mem(),()->100L);
+        assertFalse(p.mergeFrom("{\"zeta\":{\"name\":\"Zeta\",\"mentions\":-2,\"lastAt\":10}}"));
+        assertFalse(p.mergeFrom("{\"zeta\":{\"name\":\"Zeta\",\"mentions\":3,\"lastAt\":1000}}"));
+        assertFalse(p.mergeFrom("{\"zeta\":{\"name\":\"Otra\",\"mentions\":3,\"lastAt\":10}}"));
+        assertEquals(0,p.mentions("Zeta"));
+    }
 }

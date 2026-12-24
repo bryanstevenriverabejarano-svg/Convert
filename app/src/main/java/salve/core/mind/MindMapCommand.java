@@ -13,6 +13,7 @@ public final class MindMapCommand {
 
     private MindMapCommand() { }
     public static boolean matches(String input) {
+        if(!FamilyFacts.plainDeclaration(input))return false;
         String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("");
         return REGEX_3.matcher(t).matches();
     }

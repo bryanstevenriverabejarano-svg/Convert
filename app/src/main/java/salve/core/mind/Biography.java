@@ -39,14 +39,14 @@ public final class Biography {
             String raw = store.read();
             state = raw == null ? null : GSON.fromJson(raw, State.class);
         } catch (Exception damaged) { state = null; }
-        if (state == null) state = new State();
+        if (!valid(state)) state = new State();
     }
 
     /** Una sola vez: trae la fecha y los contadores de la conciencia antigua (0 si no había). */
     public synchronized void migrateLegacy(long legacyFirstAwake, long legacyAwakenings, long legacyDreams) {
         if (state.migrated) return;
-        if (legacyFirstAwake > 0 && (state.firstAwakeAt == 0 || legacyFirstAwake < state.firstAwakeAt)) state.firstAwakeAt = legacyFirstAwake;
-        state.awakenings += Math.max(0, legacyAwakenings);
+        if (legacyFirstAwake > 0 && legacyFirstAwake <= clock.getAsLong() && (state.firstAwakeAt == 0 || legacyFirstAwake < state.firstAwakeAt)) state.firstAwakeAt = legacyFirstAwake;
+        state.awakenings = add(state.awakenings, Math.max(0, legacyAwakenings));
         state.legacyDreams = Math.max(0, legacyDreams);
         state.migrated = true;
         save();
@@ -55,8 +55,9 @@ public final class Biography {
     /** Un despertar más (cada vez que arranca el proceso de la app). */
     public synchronized void awaken() {
         long now = clock.getAsLong();
+        if(now<=0)return;
         if (state.firstAwakeAt == 0) state.firstAwakeAt = now;
-        state.awakenings++;
+        state.awakenings=add(state.awakenings,1);
         save();
     }
 
@@ -70,12 +71,12 @@ public final class Biography {
         State r;
         try { r = remoteJson == null ? null : GSON.fromJson(remoteJson, State.class); }
         catch (RuntimeException damaged) { return false; }
-        if (r == null || r.firstAwakeAt <= 0) return false;
+        if (!valid(r) || r.firstAwakeAt <= 0) return false;
         long beforeFirst = state.firstAwakeAt, beforeAw = state.awakenings, beforeDreams = state.legacyDreams;
         if (state.firstAwakeAt == 0 || r.firstAwakeAt < state.firstAwakeAt) {
             // Otra instalación, más antigua: su historia va primero y esta continúa a partir de ella.
             state.firstAwakeAt = r.firstAwakeAt;
-            state.awakenings = r.awakenings + state.awakenings;
+            state.awakenings = add(r.awakenings,state.awakenings);
         } else {
             state.awakenings = Math.max(state.awakenings, r.awakenings);
         }
@@ -91,7 +92,7 @@ public final class Biography {
      * la nube tras reinstalar), despertó como tarde entonces.
      */
     public synchronized boolean notLaterThan(long earliestKnown) {
-        if (earliestKnown <= 0 || (state.firstAwakeAt != 0 && earliestKnown >= state.firstAwakeAt)) return false;
+        if (earliestKnown <= 0 || earliestKnown>clock.getAsLong() || (state.firstAwakeAt != 0 && earliestKnown >= state.firstAwakeAt)) return false;
         state.firstAwakeAt = earliestKnown;
         save();
         return true;
@@ -105,14 +106,14 @@ public final class Biography {
 
     /** Días completos desde que despertó por primera vez (mínimo 1 el primer día). */
     public synchronized long daysAlive() {
-        if (state.firstAwakeAt == 0) return 0;
+        if (state.firstAwakeAt == 0 || state.firstAwakeAt>clock.getAsLong()) return 0;
         return Math.max(1, (clock.getAsLong() - state.firstAwakeAt) / 86_400_000L + 1);
     }
 
     /** Frase con su historia, en hechos. @param modernDreams sueños del modelo de sí misma */
     public synchronized String sentence(long modernDreams) {
         if (state.firstAwakeAt == 0) return "Aún no tengo registrada la fecha de mi primer despertar.";
-        long dreams = state.legacyDreams + Math.max(0, modernDreams);
+        long dreams = add(state.legacyDreams, Math.max(0, modernDreams));
         return "Desperté por primera vez el " + date(state.firstAwakeAt) + ": llevo " + plural(daysAlive(), "día", "días")
                 + " existiendo. He despertado " + plural(state.awakenings, "vez", "veces") + " y he soñado "
                 + plural(dreams, "vez", "veces") + ".";
@@ -120,7 +121,7 @@ public final class Biography {
 
     /** «Día 214 · 95 sueños»: para la pantalla principal. */
     public synchronized String badge(long modernDreams, int beliefs) {
-        long dreams = state.legacyDreams + Math.max(0, modernDreams);
+        long dreams = add(state.legacyDreams, Math.max(0, modernDreams));
         return "Día " + daysAlive() + " · " + plural(dreams, "sueño", "sueños") + " · " + plural(beliefs, "creencia", "creencias");
     }
 
@@ -141,6 +142,8 @@ public final class Biography {
 
     private static String plural(long n, String one, String many) { return n + " " + (n == 1 ? one : many); }
 
+    private boolean valid(State s){return s!=null&&s.schema==1&&s.firstAwakeAt>=0&&s.firstAwakeAt<=clock.getAsLong()&&s.awakenings>=0&&s.legacyDreams>=0;}
+    private static long add(long a,long b){return Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;}
     private void save() {
         try { store.write(GSON.toJson(state)); } catch (Exception ignored) { /* best effort: no bloquea el arranque */ }
     }

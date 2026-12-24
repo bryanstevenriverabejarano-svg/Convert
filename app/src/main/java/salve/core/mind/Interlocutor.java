@@ -117,7 +117,7 @@ public final class Interlocutor {
 
     /** Extrae el nombre de «me llamo Bryan Steven y soy tu creador…» → «Bryan Steven». */
     public static String extractName(String statement) {
-        if (statement == null) return null;
+        if (!FamilyFacts.plainDeclaration(statement)) return null;
         String text = FastText.collapseSpaces(REGEX_3.matcher(statement).replaceAll(" ")).trim();
         String raw;
         Matcher m = NAME.matcher(text.toLowerCase(Locale.ROOT));

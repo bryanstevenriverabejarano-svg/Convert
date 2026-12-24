@@ -931,7 +931,10 @@ public final class MindRuntime {
 
     /** «¿Cómo está tu memoria?», con datos reales. Fuera del hilo principal. */
     public String memoryHealth() {
-        int total = 0;
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(app);
+        long generation=identity.session().generation();
+        if(!identity.privateAccess()||identity.session().state()!=salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR)return "Estado privado no disponible sin verificación.";
+        int total = -1;
         try { total = memories.contarTodos(); } catch (RuntimeException ignored) { }
         EmbeddingCalibration.Result c = calibration;
         salve.core.mind.MemoryHealth.Semantic state;
@@ -939,19 +942,19 @@ public final class MindRuntime {
         if (embeddings != null && c != null && c.passed) { state = salve.core.mind.MemoryHealth.Semantic.READY; detail = c.describe(); }
         else if (!EmbeddingsIndex.artifacts(app).installed()) {
             state = salve.core.mind.MemoryHealth.Semantic.DOWNLOADING; detail = salve.work.EmbeddingDownloadWorker.describe(app);
-        } else if (c == null) { warmUpEmbeddings(); state = salve.core.mind.MemoryHealth.Semantic.LOADING; detail = ""; }
+        } else if (c == null) { state = salve.core.mind.MemoryHealth.Semantic.LOADING; detail = ""; }
         else { state = salve.core.mind.MemoryHealth.Semantic.FAILED; detail = c.describe(); }
         boolean busy = indexing.get();
-        if (state == salve.core.mind.MemoryHealth.Semantic.READY && !busy) { busy = true; background.execute(this::indexAll); }
         // Tras reinstalar, los recuerdos vuelven de pCloud por lotes: decir cómo va, y empujarlo.
         String cloud = "";
         if (salve.data.sync.CloudSyncManager.isPCloudConfigured(app)) {
             cloud = salve.data.sync.CloudSyncManager.memoryStatus(app);
             // Describing status does not authorize a new transfer or restore.
         }
-        return salve.core.mind.MemoryHealth.describe(total, vectors.size(), state, detail, people.closest(3))
+        String report=salve.core.mind.MemoryHealth.describe(total, vectors.size(), state, detail, people.closest(3))
                 + salve.core.mind.MemoryHealth.extra(busy, lastIndexError, cloud,
                         salve.data.sync.CloudSyncManager.isPCloudConfigured(app) && salve.data.sync.CloudSyncManager.memoryRestoreComplete(app));
+        return identity.privateAccess()&&identity.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&identity.session().generation()==generation?report:"Estado privado no disponible: sesión revocada.";
     }
 
     /** Download completion is independent of app/chat lifetimes. Recalibrate and rebuild derived vectors. */

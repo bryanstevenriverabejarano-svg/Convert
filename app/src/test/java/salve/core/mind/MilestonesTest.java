@@ -33,12 +33,22 @@ public class MilestonesTest {
     @Test public void phrases() {
         assertTrue(Milestones.asksToSaveDrawing("Guarda este dibujo, es importante"));
         assertTrue(Milestones.asksToSaveDrawing("guárdalo que es especial"));
-        assertTrue(Milestones.asksToSaveDrawing("Este dibujo es muy importante"));
+        assertFalse("Elogio no es consentimiento",Milestones.asksToSaveDrawing("Este dibujo es muy importante"));
         assertFalse(Milestones.asksToSaveDrawing("guarda esta foto"));
         assertFalse(Milestones.asksToSaveDrawing("dibuja un gato"));
         assertTrue(Milestones.asksToShowDrawing("Enséñame tu primer dibujo"));
         assertTrue(Milestones.asksToShowDrawing("muéstrame tus dibujos guardados"));
         assertTrue(Milestones.asksToShowDrawing("¿Cuáles son tus hitos?"));
         assertFalse(Milestones.asksToShowDrawing("enséñame a dibujar"));
+    }
+    @Test public void failedPersistenceCannotReturnSuccess() {
+        SelfModelJournal.Store failing=new SelfModelJournal.Store(){public String read(){return null;}public void write(String json)throws Exception{throw new java.io.IOException("fixture");}};
+        Milestones m=new Milestones(failing,()->1L);
+        assertNull(m.saveDrawing("fixture","casa+luna","guarda este dibujo"));
+        assertTrue(m.all().isEmpty());
+    }
+    @Test public void questionNegationAndQuoteAreNotSaveConsent() {
+        for(String invalid:new String[]{"¿Guarda este dibujo?","No guarda este dibujo","«Guarda este dibujo»"})
+            assertFalse(invalid,Milestones.asksToSaveDrawing(invalid));
     }
 }

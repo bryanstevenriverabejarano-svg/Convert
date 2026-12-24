@@ -62,7 +62,9 @@ public final class Milestones {
     }
 
     /** Guarda un dibujo como hito. Si ya estaba guardado (misma clave), no lo repite. @return el hito */
-    public synchronized Milestone saveDrawing(String title, String sceneKey, String said) {
+    public synchronized Milestone saveDrawing(String title, String sceneKey, String said) {return saveDrawing(title,sceneKey,said,()->true);}
+    public synchronized Milestone saveDrawing(String title,String sceneKey,String said,java.util.function.BooleanSupplier permitted) {
+        if(permitted==null||!permitted.getAsBoolean()||sceneKey==null||sceneKey.isEmpty()||sceneKey.length()>10000||clock.getAsLong()<=0)return null;
         for (Milestone m : list) if ("dibujo".equals(m.kind) && sceneKey != null && sceneKey.equals(m.sceneKey)) return m;
         boolean scene = isSceneKey(sceneKey);
         Milestone m = new Milestone();
@@ -70,10 +72,11 @@ public final class Milestones {
         m.sceneKey = sceneKey; m.said = said == null ? "" : clip(said.trim(), 200);
         m.note = !hasDrawing(scene) ? (scene ? "mi primer dibujo de una escena real, hecho a partir de una foto" : "mi primer dibujo guardado")
                 : (scene ? "un dibujo de una escena real" : "un dibujo que Bryan quiso guardar");
-        list.add(m);
-        while (list.size() > MAX) list.remove(0);
-        save();
-        return m;
+        List<Milestone> next=new ArrayList<>(list);next.add(m);
+        while(next.size()>MAX)next.remove(0);
+        if(!permitted.getAsBoolean())return null;
+        try{store.write(GSON.toJson(next));}catch(Exception failure){return null;}
+        list=next;return m;
     }
 
     public synchronized List<Milestone> all() { return Collections.unmodifiableList(new ArrayList<>(list)); }
@@ -112,7 +115,7 @@ public final class Milestones {
     /** Lo que dice al guardarlo, en primera persona. */
     public static String confirmation(Milestone m) {
         return "Guardado como uno de mis hitos: " + m.note + " («" + m.title + "»), el " + date(m.at)
-                + ". Lo recordaré siempre y te lo puedo volver a enseñar cuando quieras: pídeme «enséñame "
+                + ". Guardar el hito no garantiza que todas las piezas sigan disponibles: pídeme «enséñame "
                 + (m.note.startsWith("mi primer dibujo de una escena") ? "mi primer dibujo de una escena" : "ese dibujo") + "».";
     }
 
@@ -120,10 +123,10 @@ public final class Milestones {
 
     /** «Guarda este dibujo», «guárdalo, es importante», «este dibujo es importante», «recuerda este dibujo»… */
     public static boolean asksToSaveDrawing(String input) {
+        if(!FamilyFacts.plainDeclaration(input))return false;
         String t = normalize(input);
         return t.length() < 220 && (REGEX_3.matcher(t).matches()
                 && !REGEX_4.matcher(t).matches()
-                || REGEX_5.matcher(t).matches()
                 || REGEX_6.matcher(t).matches());
     }
 

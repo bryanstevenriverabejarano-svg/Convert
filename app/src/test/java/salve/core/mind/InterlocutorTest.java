@@ -70,4 +70,8 @@ public class InterlocutorTest {
         assertFalse(Interlocutor.asksAboutSelf("¿Qué hora es?"));
         assertFalse(Interlocutor.asksAboutSelf("¿Quién soy yo?"));
     }
+    @Test public void quotedNegatedQuestionNamesAreNotDeclarations() {
+        for(String invalid:new String[]{"¿Me llamo Zeta?","No me llamo Zeta","En un cuento: «Me llamo Zeta»","No soy Zeta","Si me llamo Zeta"})
+            assertNull(invalid,Interlocutor.extractName(invalid));
+    }
 }

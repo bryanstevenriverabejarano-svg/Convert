@@ -40,16 +40,16 @@ public final class PersonFamiliarity {
             String raw = store.read();
             people = raw == null ? null : GSON.fromJson(raw, new TypeToken<LinkedHashMap<String, Entry>>() { }.getType());
         } catch (Exception damaged) { people = null; }
-        if (people == null) people = new LinkedHashMap<>();
+        if (!valid(people)) people = new LinkedHashMap<>();
     }
 
     /** Una conversación con ella o una mención suya. */
     public synchronized void saw(String name) {
         String key = key(name);
-        if (key.length() < 3) return;
+        if (key.length() < 3 || key.length()>80 || clock.getAsLong()<=0) return;
         Entry e = people.get(key);
         if (e == null) { e = new Entry(); e.name = firstName(name); people.put(key, e); }
-        e.mentions++;
+        if(e.mentions<Long.MAX_VALUE)e.mentions++;
         e.lastAt = clock.getAsLong();
         save();
     }
@@ -104,7 +104,7 @@ public final class PersonFamiliarity {
         Map<String, Entry> r;
         try { r = remoteJson == null ? null : GSON.fromJson(remoteJson, new TypeToken<LinkedHashMap<String, Entry>>() { }.getType()); }
         catch (RuntimeException damaged) { return false; }
-        if (r == null) return false;
+        if (!valid(r)) return false;
         boolean changed = false;
         for (Map.Entry<String, Entry> e : r.entrySet()) {
             if (e.getValue() == null) continue;
@@ -119,7 +119,15 @@ public final class PersonFamiliarity {
 
     public synchronized String json() { return GSON.toJson(people); }
 
+    private boolean valid(Map<String,Entry> map){
+        if(map==null||map.size()>5000)return false;long now=clock.getAsLong();
+        for(Map.Entry<String,Entry> row:map.entrySet()){Entry e=row.getValue();
+            if(e==null||e.name==null||e.name.length()>80||row.getKey()==null||row.getKey().length()<3||!row.getKey().equals(key(e.name))
+                    ||e.mentions<0||e.lastAt<=0||e.lastAt>now)return false;}
+        return true;
+    }
     private static double weight(Entry e, long now) {
+        if(e==null||e.mentions<0||e.lastAt>now)return 0;
         double often = Math.min(1, Math.log1p(e.mentions) / SATURATION);
         double days = e.lastAt <= 0 ? 365 : Math.max(0, (now - e.lastAt) / 86_400_000.0);
         return often * (0.5 + 0.5 * Math.exp(-days / FADE_DAYS));

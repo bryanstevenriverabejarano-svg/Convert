@@ -77,7 +77,7 @@ public final class SelfModelJournal {
         try {
             String raw = store.read();
             if (raw == null) { state = new SelfModel.State(); return; }
-            SelfModel.State parsed = GSON.fromJson(raw, SelfModel.State.class);
+            SelfModel.State parsed = parseState(raw);
             if (parsed == null || parsed.schema != 1) throw new IllegalStateException("Esquema desconocido.");
             normalizeLoaded(parsed);
             state = parsed;
@@ -85,6 +85,22 @@ public final class SelfModelJournal {
             state = new SelfModel.State();
             loadFailure = "No pude leer mi modelo interno; no lo sobrescribiré hasta que se revise.";
         }
+    }
+
+    private static SelfModel.State parseState(String json) {
+        if(json==null||json.length()>MAX_STATE_CHARS)throw new IllegalArgumentException("Estado fuera de límites");
+        com.google.gson.JsonObject root=com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+        com.google.gson.JsonElement schema=root.get("schema");
+        if(schema==null||!schema.isJsonPrimitive()||!schema.getAsJsonPrimitive().isNumber()||!"1".equals(schema.getAsString()))
+            throw new IllegalArgumentException("Esquema inválido");
+        for(String field:new String[]{"version","nextId"})if(root.has(field)) {
+            com.google.gson.JsonElement value=root.get(field);
+            if(!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isNumber()||!value.getAsString().matches("[0-9]{1,16}"))
+                throw new IllegalArgumentException("Contador inválido");
+        }
+        SelfModel.State parsed=GSON.fromJson(root,SelfModel.State.class);
+        if(parsed==null||parsed.version<0||parsed.nextId<=0)throw new IllegalArgumentException("Contador inválido");
+        return parsed;
     }
 
     private static void normalizeLoaded(SelfModel.State s) {
@@ -115,6 +131,7 @@ public final class SelfModelJournal {
             if (b.revisionSources == null) b.revisionSources = new ArrayList<>();
             if (b.sources == null) b.sources = new ArrayList<>();
             if (b.contradictions == null) b.contradictions = new ArrayList<>();
+            if(b.reconsider==null)b.reconsider=new ArrayList<>();
         }
         s.questions.removeIf(q -> q == null || q.text == null || q.id == null);
         for (SelfModel.Question q : s.questions) if (q.sources == null) q.sources = new ArrayList<>();
@@ -337,7 +354,7 @@ public final class SelfModelJournal {
      */
     public static java.util.Set<Integer> snapshotMemoryIds(String json) {
         if (json == null || json.length() > MAX_STATE_CHARS) throw new IllegalArgumentException();
-        SelfModel.State candidate = GSON.fromJson(json, SelfModel.State.class);
+        SelfModel.State candidate = parseState(json);
         if (candidate == null || candidate.schema != 1) throw new IllegalArgumentException();
         normalizeLoaded(candidate);
         java.util.Set<Integer> ids = new java.util.TreeSet<>();
@@ -358,7 +375,7 @@ public final class SelfModelJournal {
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
             for (int id : snapshotMemoryIds(json)) {
                 Episode row = byId.get(Episode.memoryId(id));
-                if (row == null) throw new IllegalArgumentException();
+                if (row == null || row.at<=0 || row.text==null || row.text.codePoints().noneMatch(c->!Character.isWhitespace(c)&&!Character.isISOControl(c)&&Character.getType(c)!=Character.FORMAT)) throw new IllegalArgumentException();
                 byte[] text = row.text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 digest.update(java.nio.ByteBuffer.allocate(16).putInt(id).putLong(row.at).putInt(text.length).array());
                 digest.update(text);
@@ -372,7 +389,7 @@ public final class SelfModelJournal {
     public static String remapMemorySources(String json, java.util.Map<Integer, Integer> ids) {
         if (!snapshotMemoryIds(json).equals(ids.keySet())) throw new IllegalArgumentException("Mapa de citas incompleto");
         if (new java.util.HashSet<>(ids.values()).size() != ids.size()) throw new IllegalArgumentException("Citas ambiguas");
-        SelfModel.State candidate = GSON.fromJson(json, SelfModel.State.class);
+        SelfModel.State candidate = parseState(json);
         normalizeLoaded(candidate);
         for (SelfModel.Belief b : candidate.retired) { remap(b.sources, ids); remap(b.contradictions, ids); remap(b.revisionSources, ids); remap(b.reconsider, ids); }
         for (SelfModel.Belief b : candidate.beliefs) { remap(b.sources, ids); remap(b.contradictions, ids); remap(b.revisionSources, ids); remap(b.reconsider, ids); }
@@ -811,7 +828,7 @@ public final class SelfModelJournal {
      */
     public synchronized boolean restoreFrom(String json) {
         try {
-            SelfModel.State parsed = GSON.fromJson(json, SelfModel.State.class);
+            SelfModel.State parsed = parseState(json);
             if (parsed == null || parsed.schema != 1 || json.length() > MAX_STATE_CHARS) return false;
             normalizeLoaded(parsed);
             // Una copia antigua o de otro dispositivo no debe anular una objeción local.
@@ -917,13 +934,18 @@ public final class SelfModelJournal {
         for (SelfModel.Belief candidate : next.retired) if (candidate.id.equals(id)) b = candidate;
         if (b == null) return "No encuentro esa hipótesis retirada.";
         List<String> fresh = new ArrayList<>();
+        if(originals==null)return "Falta evidencia verificable.";
+        java.util.Set<String> unique=new java.util.HashSet<>();
+        for(Episode e:originals)if(e==null||e.id==null||!unique.add(e.id))return "Falta evidencia inequívoca.";
         for (Episode e : originals) {
             if (e.memoryNumber() <= 0 || e.at <= b.retiredAt || e.at > clock.getAsLong()
                     || b.sources.contains(e.id) || b.contradictions.contains(e.id)
                     || !e.text.startsWith("[declaracion_usuario] ") || fresh.contains(e.id)) continue;
             String declaration = normalize(e.text.substring("[declaracion_usuario] ".length()));
             // Una cita del modelo no basta: la declaración debe afirmar exactamente la propuesta.
-            if (!declaration.equals(normalize(b.statement)) || e.text.contains("?") || e.text.contains("¿")) continue;
+            if (!declaration.equals(normalize(b.statement)) || e.text.contains("?") || e.text.contains("¿")
+                    || e.text.matches("(?s).*[«»“”\"‘’`].*")
+                    || e.text.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) continue;
             boolean repeated = false;
             for (Episode old : originals) if ((b.sources.contains(old.id) || b.contradictions.contains(old.id))
                     && normalize(old.text).equals(normalize(e.text))) repeated = true;

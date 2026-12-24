@@ -994,8 +994,12 @@ public class MotorConversacional {
         salve.sketch.SketchScene ultimoDibujo = salve.core.mind.Milestones.asksToSaveDrawing(entrada) ? dibujo.ultimoDibujo() : null;
         long desdeDibujo = System.currentTimeMillis() - dibujo.ultimoDibujoEn();
         if (ultimoDibujo != null && salve.core.mind.Milestones.asksToSaveDrawing(entrada) && creatorSide()
-                && (desdeDibujo < 5 * 60_000L || (desdeDibujo < 6 * 3_600_000L && entrada.toLowerCase(java.util.Locale.ROOT).contains("dibujo")))) {
-            salve.core.mind.Milestones.Milestone hito = mind().milestones().saveDrawing(ultimoDibujo.title, ultimoDibujo.key, entrada);
+                && desdeDibujo >=0 && (desdeDibujo < 5 * 60_000L || (desdeDibujo < 6 * 3_600_000L && entrada.toLowerCase(java.util.Locale.ROOT).contains("dibujo")))) {
+            salve.core.identity.IdentityManager owner=salve.core.identity.IdentityManager.get(context);
+            final long generation=owner.session().generation();
+            java.util.function.BooleanSupplier permitted=()->creatorSide()&&owner.privateAccess()&&owner.session().generation()==generation;
+            salve.core.mind.Milestones.Milestone hito = mind().milestones().saveDrawing(ultimoDibujo.title, ultimoDibujo.key, entrada, permitted);
+            if(hito==null||!permitted.getAsBoolean()){hablar("No puedo confirmar un hito guardado en esta sesión.");return;}
             memoria.guardarRecuerdo("Hito del " + salve.core.mind.Biography.date(hito.at) + ": " + hito.note + " («" + hito.title + "»)."
                             + (hito.said.isEmpty() ? "" : " Bryan lo guardó diciendo: «" + hito.said + "»."),
                     "orgullo", 10, java.util.Arrays.asList("hito", "dibujo", "mi_dibujo"));
