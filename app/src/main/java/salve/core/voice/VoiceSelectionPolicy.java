@@ -44,9 +44,21 @@ public final class VoiceSelectionPolicy {
         return result;
     }
     public static Choice select(List<Choice> voices, VoiceProfile profile) {
+        if (profile == null) return null;
         List<Choice> choices = available(voices, profile.allowNetwork);
         for (Choice voice : choices) if (voice.name.equals(profile.voiceName)) return voice;
         return choices.isEmpty() ? null : choices.get(0);
+    }
+
+    /** Recheck a fresh engine descriptor before use: names alone do not prove offline eligibility. */
+    public static boolean matchesSelected(Choice selected, Choice current, VoiceProfile profile) {
+        return selected != null && current != null && profile != null
+                && selected.name != null && selected.name.equals(current.name)
+                && "es".equalsIgnoreCase(selected.language) && "es".equalsIgnoreCase(current.language)
+                && selected.country != null && current.country != null
+                && selected.country.equalsIgnoreCase(current.country)
+                && selected.installed && current.installed
+                && selected.network == current.network && (profile.allowNetwork || !current.network);
     }
 
     /** Match recognition to the selected Spanish voice; default to Mexican Spanish. */

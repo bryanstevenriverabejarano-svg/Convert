@@ -192,7 +192,7 @@ public class MotorConversacional {
     final ThreadLocal<Long> avatarTurn = new ThreadLocal<>();
     final ThreadLocal<Long> voiceTurn = new ThreadLocal<>();
     private final VoiceTurnGate voiceTurnGate = new VoiceTurnGate();
-    private long utteranceSequence;
+    private static final java.util.concurrent.atomic.AtomicLong utteranceSequence = new java.util.concurrent.atomic.AtomicLong();
     private volatile String activeUtterance;
     private final salve.core.voice.LiveVoiceChannel liveVoiceChannel = new salve.core.voice.LiveVoiceChannel();
     final ThreadLocal<salve.core.voice.LiveVoiceChannel.Ticket> liveVoiceTurn = new ThreadLocal<>();
@@ -2335,7 +2335,7 @@ public class MotorConversacional {
     private synchronized boolean hablarFragmento(String text, Long generation, long turn) {
         if (closed || text == null || text.trim().isEmpty() || generation == null || listening || tts == null || !ttsReady) return false;
         if (liveVoiceChannel.isActive() || !voiceTurnGate.maySpeak(generation)) return false;
-        String id = "salve_stream_" + (++utteranceSequence);
+        String id = "salve_stream_" + utteranceSequence.incrementAndGet();
         streamUtterances.put(id, turn);
         salve.core.voice.VoicePlaybackJournal.begin(context, id, "fragmento de flujo", text.length());
         routeSpeech();
@@ -3128,7 +3128,7 @@ public class MotorConversacional {
         // Publish readiness before calling speak: TTS callbacks can arrive immediately.
         if (owner != null) toolHandler.post(() -> liveVoiceChannel.reply(owner, visibleText, audioQueued));
         if (audioQueued) {
-            String utteranceId = "salve_tts_" + (++utteranceSequence);
+            String utteranceId = "salve_tts_" + utteranceSequence.incrementAndGet();
             activeUtterance = utteranceId;
             activeUtteranceOwner = owner;
             salve.core.voice.VoicePlaybackJournal.begin(context, utteranceId,
@@ -3256,7 +3256,7 @@ public class MotorConversacional {
         for (String p : paras)
             for (String piece : salve.core.reading.DocumentReading.speechPieces(p, max)) {
                 if(!privateSessionCurrent(readOwner)){stopVoicePlayback();leyendoTexto=false;return;}
-                try { tts.speak(piece, TextToSpeech.QUEUE_ADD, null, "salve_read_" + (++utteranceSequence)); }
+                try { tts.speak(piece, TextToSpeech.QUEUE_ADD, null, "salve_read_" + utteranceSequence.incrementAndGet()); }
                 catch (RuntimeException unavailable) { leyendoTexto = false; return; }
             }
         watchPrivateReading(readOwner);
@@ -3526,13 +3526,21 @@ public class MotorConversacional {
         try {
             Set<android.speech.tts.Voice> voices = tts.getVoices();
             if (voices != null) for (android.speech.tts.Voice voice : voices) {
-                if (!selected.name.equals(voice.getName())) continue;
+                if (voice == null || voice.getLocale() == null) continue;
+                Set<String> features = voice.getFeatures();
+                VoiceSelectionPolicy.Choice fresh = new VoiceSelectionPolicy.Choice(voice.getName(),
+                        voice.getLocale().getLanguage(), voice.getLocale().getCountry(),
+                        voice.isNetworkConnectionRequired(),
+                        features == null || !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED),
+                        voice.getQuality(), voice.getLatency());
+                if (!VoiceSelectionPolicy.matchesSelected(selected, fresh, voiceProfile)) continue;
                 ttsReady = tts.setVoice(voice) == TextToSpeech.SUCCESS
                         && tts.setSpeechRate(voiceProfile.rate) == TextToSpeech.SUCCESS
                         && tts.setPitch(voiceProfile.pitch) == TextToSpeech.SUCCESS;
                 activeVoiceDescription = ttsReady ? "Voz: " + selected.label() : "Voz: Android no aceptó la configuración";
                 return;
             }
+            activeVoiceDescription = "Voz: el catálogo cambió; no se ha seleccionado una voz compatible";
         } catch (RuntimeException unavailable) { activeVoiceDescription = "Voz: no se pudo aplicar la configuración"; }
     }
 

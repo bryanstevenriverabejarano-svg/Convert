@@ -19,7 +19,7 @@ import salve.core.trace.ExecutionTrace;
  */
 public final class VoicePlaybackJournal {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
-    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-zA-Z0-9_]+");
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("(?:salve_tts_|salve_stream_|neural_)[1-9][0-9]{0,18}");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[A-Z0-9_]+");
 
     private static final ExecutorService IO = new java.util.concurrent.ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,
@@ -48,6 +48,12 @@ public final class VoicePlaybackJournal {
         Context app = context.getApplicationContext();
         long start = SystemClock.elapsedRealtime();
         IO.execute(() -> {
+            Task collision = TASKS.remove(key);
+            if (collision != null) {
+                // Both callbacks have the same key: do not attribute either to a new task.
+                collision.journal.finish(collision.id, "SUSTITUIDA");
+                return;
+            }
             ExecutionJournal journal = ExecutionTrace.journal(app);
             String id = journal.begin("Voz · " + category,
                     "Eventos reales del sintetizador; sin audio ni texto de la conversación.");
@@ -56,8 +62,7 @@ public final class VoicePlaybackJournal {
                 String first = TASKS.keySet().iterator().next();
                 Task expired = TASKS.remove(first); expired.journal.finish(expired.id,"SUSTITUIDA");
             }
-            Task previous = TASKS.put(key, new Task(journal, id, start));
-            if (previous != null) previous.journal.finish(previous.id, "SUSTITUIDA");
+            TASKS.put(key, new Task(journal, id, start));
             journal.append(id, "INICIO", "chars=" + textChars);
         });
     }
@@ -75,7 +80,7 @@ public final class VoicePlaybackJournal {
     }
 
     public static void finish(String key, String state) {
-        if (!safeKey(key) || !safeEvent(state)) return;
+        if (!safeKey(key) || !("COMPLETADA".equals(state) || "ERROR".equals(state) || "INTERRUMPIDA".equals(state))) return;
         IO.execute(() -> {
             Task task = TASKS.remove(key);
             if (task != null) task.journal.finish(task.id, state);

@@ -21,4 +21,10 @@ public class AssistantLaunchTest {
         for (String no : new String[]{"mi asistente de Google no funciona", "hola", "eres buena asistente"})
             assertFalse(no, AssistantLaunch.asksToBecomeAssistant(no));
     }
+
+    @Test public void abilityOrQuotedRequestIsNotConfigurationConsent() {
+        assertFalse(AssistantLaunch.asksToBecomeAssistant("puedes ser mi asistente"));
+        assertFalse(AssistantLaunch.asksToBecomeAssistant("¿puedes ser mi asistente?"));
+        assertFalse(AssistantLaunch.asksToBecomeAssistant("«hazte mi asistente»"));
+    }
 }

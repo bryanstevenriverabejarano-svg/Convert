@@ -30,7 +30,7 @@ public class SpeechAudioPolicyTest {
         assertFalse(SpeechAudioPolicy.needsOwnFocus(false, true));
     }
 
-    @Test public void inHandsFreeHerVoiceGoesThroughTheCallChannelSoEchoIsCancelled() {
+    @Test public void inHandsFreeRouteSelectionUsesCommunicationUsageWithoutClaimingEchoCancellation() {
         assertEquals(SpeechAudioPolicy.USAGE_VOICE_COMMUNICATION, SpeechAudioPolicy.speechUsage(false, true));
         assertEquals(SpeechAudioPolicy.USAGE_MEDIA, SpeechAudioPolicy.speechUsage(false, false));
         assertEquals("en el coche manda la guía", SpeechAudioPolicy.USAGE_GUIDANCE, SpeechAudioPolicy.speechUsage(true, true));

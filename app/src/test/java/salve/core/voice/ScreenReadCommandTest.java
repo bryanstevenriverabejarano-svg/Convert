@@ -52,4 +52,23 @@ public class ScreenReadCommandTest {
         assertFalse(ScreenReadCommand.isUserApp("com.android.systemui", "salve.app"));
         assertFalse(ScreenReadCommand.isUserApp("com.samsung.android.honeyboard", "salve.app"));
     }
+
+    @Test public void quotedOrNegatedCommandsDoNotAuthorizeReading() {
+        assertFalse(ScreenReadCommand.matches("«léeme la pantalla»"));
+        assertFalse(ScreenReadCommand.matches("dime por qué no debes leer mi pantalla"));
+        assertFalse(ScreenReadCommand.matches("lee sin permiso mi pantalla"));
+        assertFalse(ScreenReadCommand.matches("lee\nmi pantalla"));
+    }
+
+    @Test public void readingOnlyAcceptsStructuredLabelsAndBoundsWholeOutput() {
+        String scan = "Pantalla de app.sintetica.\n"
+                + "Texto: dato válido\n"
+                + "Línea sin etiqueta privada\n"
+                + "[2] Campo: secreto sintético\n";
+        String spoken = ScreenReadCommand.spoken("X".repeat(3000), scan);
+        assertTrue(spoken.length() <= ScreenReadCommand.MAX_CHARS);
+        assertTrue(spoken.contains("dato válido"));
+        assertFalse(spoken.contains("Línea sin etiqueta"));
+        assertFalse(spoken.contains("secreto sintético"));
+    }
 }

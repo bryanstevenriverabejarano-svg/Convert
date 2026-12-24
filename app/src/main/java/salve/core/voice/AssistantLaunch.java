@@ -26,7 +26,7 @@ public final class AssistantLaunch {
     public static boolean asksToBecomeAssistant(String input) {
         if (input == null || input.length() > 160 || input.contains("?") || input.contains("¿")) return false;
         String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
-        return t.matches("(?:salve )?(?:hazte|ponte como|configurate como|conviertete en|quiero que seas|puedes ser|se|como te pongo de|como te hago) "
+        return t.matches("(?:salve )?(?:hazte|ponte como|configurate como|conviertete en|quiero que seas|se) "
                 + "(?:mi |el |la )?(?:asistente|asistenta)(?: digital| del (?:movil|telefono)| predeterminad[oa]| por defecto| de voz)*(?: del (?:movil|telefono))?");
     }
 

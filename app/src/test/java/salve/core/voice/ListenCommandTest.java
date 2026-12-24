@@ -29,4 +29,13 @@ public class ListenCommandTest {
         assertNull("eso lo lee Spotify", ListenCommand.parse("qué canción suena"));
         assertNull(ListenCommand.parse(null));
     }
+
+    @Test public void quotedAbilityQuestionsAndZeroDurationDoNotAuthorizeCapture() {
+        for (String text : new String[]{"«escucha esto»", "\"oye este ruido\"",
+                "¿Puedes escuchar esto?", "puedes escuchar esto", "¿escucha esto?",
+                "escucha esto durante 0 segundos", "escucha esto\n"})
+            assertNull(text, ListenCommand.parse(text));
+        // Explicit request to identify an audible sound remains the existing bounded route.
+        assertNotNull(ListenCommand.parse("¿Qué es ese ruido?"));
+    }
 }

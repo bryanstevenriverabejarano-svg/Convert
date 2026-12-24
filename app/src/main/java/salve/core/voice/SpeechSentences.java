@@ -73,7 +73,8 @@ public final class SpeechSentences {
             s = trimmed[0]; e = trimmed[1];
             if (e - s <= MAX_CHARS) { out.add(new Piece(text.substring(s, e), s, e)); return; }
             int cut = lastBreak(text, s, s + MAX_CHARS);
-            out.add(new Piece(text.substring(s, cut).trim(), s, cut));
+            int[] piece = trim(text, s, cut);
+            if (piece != null) out.add(new Piece(text.substring(piece[0], piece[1]), piece[0], piece[1]));
             s = cut;
         }
     }

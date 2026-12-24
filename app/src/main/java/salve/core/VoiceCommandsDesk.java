@@ -197,14 +197,26 @@ final class VoiceCommandsDesk {
     }
 
     String cambioModoOidos(salve.core.voice.EarMode.Command command) {
+        if (command == null) return "No se cambió la modalidad de transcripción.";
         boolean on = command == salve.core.voice.EarMode.Command.ON;
-        m.context.getSharedPreferences("salve_prefs", Context.MODE_PRIVATE).edit().putBoolean(MotorConversacional.EAR_MODE_KEY, on).apply();
-        if (!on) return "Vale, vuelvo a usar el dictado del móvil para entenderte.";
+        if (on) {
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+            boolean verified = identity.session().state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
+                    && identity.privateAccess();
+            if (!salve.core.voice.EarMode.mayChange(command, verified, m.conversationForeground))
+                return "Para cambiar a la transcripción del modelo, verifica tu identidad en la conversación visible.";
+        }
+        try {
+            if (!m.context.getSharedPreferences("salve_prefs", Context.MODE_PRIVATE).edit()
+                    .putBoolean(MotorConversacional.EAR_MODE_KEY, on).commit())
+                return "No pude confirmar que la preferencia se guardara.";
+        } catch (RuntimeException unavailable) {
+            return "No pude confirmar que la preferencia se guardara.";
+        }
+        if (!on) return "He desactivado la transcripción por el modelo; se usará la modalidad de dictado disponible.";
         if (m.llm == null || !m.llm.supportsAudio())
-            return "Lo activo, pero para oírte de verdad necesito uno de los Gemma 4 sin censura con su archivo de visión y oídos "
-                    + "descargado. Mientras tanto sigo con el dictado.";
-        return "Hecho: en la conversación por voz te oigo con mis propios oídos, también tu tono. Cada respuesta tarda "
-                + "un poco más. Para volver al dictado: «desactiva el modo oídos».";
+            return "Guardé la selección, pero el modelo actual no admite audio. No inicié ninguna captura.";
+        return "Guardé la selección de transcripción por el modelo. No inicia una captura por sí sola ni verifica identidad o emociones.";
     }
     /** «Usa tu voz nueva» / «usa la voz de Android». La elección se guarda. */
     String cambioDeVoz(salve.core.voice.VoiceEngineCommand.Target target) {
