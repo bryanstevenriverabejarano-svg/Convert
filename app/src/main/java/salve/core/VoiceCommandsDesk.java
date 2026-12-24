@@ -135,7 +135,8 @@ final class VoiceCommandsDesk {
             try {
                 Thread.sleep(700);
                 for (int i=0; i<60 && isSpeaking() && !stopped.getAsBoolean(); i++) Thread.sleep(100);
-                if (stopped.getAsBoolean() || isSpeaking()) return;
+                if (stopped.getAsBoolean()) return;
+                if (isSpeaking()) { m.hablar("No inicié la captura porque el audio todavía estaba sonando."); return; }
                 wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> stopped.getAsBoolean() || isSpeaking());
                 if (stopped.getAsBoolean() || wav == null) return;
                 ModelResult heard = m.llm.generateAudioResult(listen.question, wav, stopped);

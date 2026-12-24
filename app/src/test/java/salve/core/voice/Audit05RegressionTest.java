@@ -8,7 +8,7 @@ public class Audit05RegressionTest {
     @Test public void delayedBargeInOnlyOnceAndRevocationWins() {
         BargeInDelivery d = new BargeInDelivery();
         d.begin(1); assertFalse(d.consume(1)); assertTrue(d.released(1,true));
-        assertTrue(d.consume(1)); assertFalse(d.consume(1));
+        assertTrue(d.consume(1)); assertFalse(d.consume(1)); assertFalse(d.released(1,true));
         d.begin(2); assertTrue(d.released(2,true)); d.revoke(); assertFalse(d.consume(2));
         d.begin(3); assertFalse(d.released(2,true)); assertFalse(d.consume(3));
     }

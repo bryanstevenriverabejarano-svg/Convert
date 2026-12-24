@@ -256,7 +256,6 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             apply(loop.stop(VoiceConversationLoop.StopReason.AUDIO_FOCUS));
         } else {
             controls.setKeepScreenOn(true);
-            enterHandsFree();
             listenToHeadsetButton();
             // Sigue contigo si sales de la app o apagas la pantalla, con notificación y «Terminar».
             salve.services.VoiceForegroundService.start(activity, "Te escucho…", this::endFromNotification);
@@ -635,9 +634,10 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         try {
             // En Android Auto el foco va con el mismo uso que la voz, para que suene por el coche.
             boolean driving = salve.core.driving.DrivingModeManager.get(activity).isActive();
+            if (!driving) enterHandsFree();
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(salve.core.voice.SpeechAudioPolicy.focusUsage(driving)).build();
+                    .setUsage(salve.core.voice.SpeechAudioPolicy.focusUsage(driving,handsFree)).build();
             audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
                     .setAcceptsDelayedFocusGain(false)

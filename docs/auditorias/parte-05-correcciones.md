@@ -5,7 +5,7 @@ Base: main 8385becf, PR #459 integrado. Informe de auditoría fijado a e44f7dc. 
 |---|---|
 | E01 | Retira autenticación y alta facial legacy (incluida la ruta de sueño); una foto no concede identidad. Conserva Android como autoridad; no modifica registros antiguos en disco. |
 | E02 | Una interrupción pendiente sólo se entrega tras liberar captura, con generación revocable y entrega única; no abre ASR hasta liberar el micrófono. |
-| E03 | Usa dispositivo de comunicación seleccionado; altavoz/ruta desconocida mantiene botón de interrupción, verifica cambios y restaura configuración anterior. Agrupa frames PCM completos. |
+| E03 | Usa dispositivo de comunicación seleccionado; altavoz/ruta desconocida mantiene botón de interrupción, verifica cambios y restaura configuración anterior. Agrupa frames PCM completos y solicita foco con el mismo uso que el TTS. |
 | E04 | Transcripción estructurada estricta: texto libre/duplicado/largo no pasa a motor; tono no se añade como evidencia, ni a diagnóstico. Si no se logra transcribir, usa dictado Android. |
 | E05 | Captura acústica explícita aislada del micrófono de la conversación, permiso, generación, identidad y cancelación; no empieza como fallback de consulta musical. La interpretación es hipótesis. |
 | E06 | Lectura efímera, local, dueño verificado y ventana exacta; excluye campos editables, no escribe historial ni overlay ni abre última app por su cuenta. |
