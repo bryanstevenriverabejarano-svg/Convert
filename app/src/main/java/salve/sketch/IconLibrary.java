@@ -53,7 +53,7 @@ public final class IconLibrary {
             try {
                 JsonObject o = e.getAsJsonObject();
                 List<String> tags = new ArrayList<>();
-                if(o.has("t")){JsonArray ts=o.getAsJsonArray("t");if(ts.size()>128)continue;for(JsonElement t:ts){String tag=t.getAsString();if(tag.length()>128)throw new IllegalArgumentException("Etiqueta demasiado larga");tags.add(tag.toLowerCase(Locale.ROOT));}}
+                if(o.has("t")){JsonArray ts=o.getAsJsonArray("t");if(ts.size()>128)continue;for(JsonElement t:ts){String tag=strictText(t);if(tag.length()>128)throw new IllegalArgumentException("Etiqueta demasiado larga");tags.add(tag.toLowerCase(Locale.ROOT));}}
                 JsonArray s = o.getAsJsonArray("s");
                 if(s==null||s.size()==0||s.size()>128)continue;
                 float[][] strokes = new float[s.size()][];int count=0;
@@ -62,16 +62,32 @@ public final class IconLibrary {
                     if(line.size()<4||line.size()%2!=0||line.size()>4000)throw new IllegalArgumentException("Trazo inválido");
                     count+=line.size();if(count>32000)throw new IllegalArgumentException("Icono fuera de presupuesto");
                     float[] pts = new float[line.size()];
-                    for(int k=0;k<pts.length;k++){pts[k]=line.get(k).getAsFloat();if(!Float.isFinite(pts[k])||pts[k]<-1||pts[k]>1001)throw new IllegalArgumentException("Coordenada inválida");}
+                    for(int k=0;k<pts.length;k++){pts[k]=strictNumber(line.get(k));if(!Float.isFinite(pts[k])||pts[k]<-1||pts[k]>1001)throw new IllegalArgumentException("Coordenada inválida");}
                     strokes[i] = pts;
                 }
-                String name=o.get("n").getAsString(),category=o.has("c")?o.get("c").getAsString():"";float aspect=o.has("a")?o.get("a").getAsFloat():1;
+                String name=strictText(o.get("n")),category=o.has("c")?strictText(o.get("c")):"";float aspect=o.has("a")?strictNumber(o.get("a")):1;
+                if(name.toLowerCase(Locale.ROOT).startsWith("brand-"))continue;
                 if(name.isEmpty()||name.length()>128||category.length()>128||!Float.isFinite(aspect)||aspect<=0||aspect>100)continue;
                 if(total+count>1_000_000)throw new IllegalArgumentException("Presupuesto global de iconos excedido");total+=count;
                 list.add(new Icon(name,category,Collections.unmodifiableList(tags),aspect,strokes));
             } catch (RuntimeException skip) { /* un icono mal formado no estropea los demás */ }
         }
         return new IconLibrary(list);
+    }
+
+    private static String strictText(JsonElement value) {
+        if(value==null||!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("Texto inválido");
+        String text=value.getAsString();
+        if(text.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))
+            throw new IllegalArgumentException("Texto inválido");
+        return text;
+    }
+
+    private static float strictNumber(JsonElement value) {
+        if(value==null||!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("Número inválido");
+        return value.getAsFloat();
     }
 
     private static final Set<String> STOP = new HashSet<>(Arrays.asList(

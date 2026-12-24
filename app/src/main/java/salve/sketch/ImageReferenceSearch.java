@@ -222,10 +222,13 @@ public final class ImageReferenceSearch {
 
     /** Descarga la imagen de una referencia, de cualquier servidor público por HTTPS. */
     public byte[] download(Candidate c, int maxBytes) throws IOException {
+        if(Thread.currentThread().isInterrupted())throw new IOException("Consulta cancelada");
         if(maxBytes<=0||maxBytes>MAX_BYTES)throw new IOException("Presupuesto inválido");
         if(c!=null&&c.bytes!=null){
             if (c.bytes.length > maxBytes) throw new IOException("Demasiado grande");
-            return c.bytes.clone(); // ya la vio en la ventana: no pide nada a nadie
+            byte[] copy=c.bytes.clone();
+            if(Thread.currentThread().isInterrupted())throw new IOException("Consulta cancelada");
+            return copy; // ya la vio en la ventana: no pide nada a nadie
         }
         if (c == null || !allowedImage(c.imageUrl)) throw new IOException("Origen no permitido");
         return boundedGet(c.imageUrl,maxBytes);

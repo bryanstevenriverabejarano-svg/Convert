@@ -60,4 +60,8 @@ public class SleepWakeAnimationTest {
         assertEquals(AvatarMotion.Gesture.WINK, AvatarMotionProtocol.parseCommand("guíñame un ojo").gesture);
         assertEquals(AvatarMotion.Gesture.WINK, AvatarMotionProtocol.parse("Claro. [[salve_motion:WINK:WARM]]").gesture);
     }
+    @Test public void invalidProgressDoesNotStartUnrequestedVisualPosture() {
+        assertNull(SleepWakeAnimation.gesture(AvatarMotion.Gesture.YAWN,Float.NaN,false));
+        assertNull(SleepWakeAnimation.gesture(AvatarMotion.Gesture.STRETCH,Float.POSITIVE_INFINITY,true));
+    }
 }

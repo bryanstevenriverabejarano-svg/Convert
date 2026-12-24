@@ -72,6 +72,7 @@ public final class SleepWakeAnimation {
 
     /** Fotograma del gesto según su avance (0..1); null si no es uno de estos gestos. */
     public static RealisticSpriteAnimation.Frame gesture(AvatarMotion.Gesture gesture, float progress, boolean kneeling) {
+        if(!Float.isFinite(progress))return null;
         int[][] core;
         if (gesture == AvatarMotion.Gesture.YAWN) core = YAWN;
         else if (gesture == AvatarMotion.Gesture.STRETCH) core = STRETCH;

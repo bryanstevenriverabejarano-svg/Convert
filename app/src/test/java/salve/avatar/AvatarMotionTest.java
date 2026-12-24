@@ -120,4 +120,19 @@ public final class AvatarMotionTest {
     private void inRange(float value, float min, float max) {
         assertTrue("finite", Float.isFinite(value)); assertTrue(value >= min); assertTrue(value <= max);
     }
+    @Test public void repeatedPendingAndStartCannotReviveEndedVisualSpeech() {
+        AvatarMotion m = running();
+        m.speechPending(1,2,"fixture");
+        m.speechStart(1,"fixture");
+        m.speechPending(1,2,"fixture");
+        assertTrue(m.snapshot().speaking);
+        m.speechEnd(1,"fixture");
+        m.speechPending(1,2,"fixture");
+        m.speechStart(1,"fixture");
+        assertFalse(m.snapshot().speaking);
+        m.beginTurn(1,3,"hola");
+        m.speechPending(1,3,"fixture");
+        m.speechStart(1,"fixture");
+        assertFalse(m.snapshot().speaking);
+    }
 }

@@ -504,11 +504,17 @@ public final class PartPlan {
         List<String> out = new ArrayList<>();
         if (answer == null || answer.length() > 32768 || asked == null || asked.size() > 24) return out;
         String falta = "";
+        boolean hasMissing=false;
         for (String line : answer.split("\\r?\\n")) {
-            String n = SketchLibrary.normalize(line);
-            if (n.startsWith("falta")) { falta = n.substring(5); break; }
+            String trimmed=line.trim();
+            int colon=trimmed.indexOf(':');
+            if (colon<0 || !trimmed.substring(0,colon).trim().equalsIgnoreCase("FALTA")) continue;
+            if (hasMissing) return out;
+            hasMissing=true;
+            falta=SketchLibrary.normalize(trimmed.substring(colon+1));
+            if (falta.matches(".*\\b(no|nada|ninguna|ninguno)\\b.*")) return out;
         }
-        if (REGEX_11.matcher(falta).matches()) return out;
+        if (!hasMissing || REGEX_11.matcher(falta).matches()) return out;
         for (String part : asked) {
             String k = key(part);
             if (k.isEmpty() || out.contains(part)) continue;

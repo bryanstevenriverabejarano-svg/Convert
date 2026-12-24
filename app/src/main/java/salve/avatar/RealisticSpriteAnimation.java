@@ -13,7 +13,7 @@ public final class RealisticSpriteAnimation {
     }
     public static Frame select(AvatarState state, AvatarMotion.Snapshot motion,
                                float gaitPhase, float time, boolean sleeping) {
-        if(sleeping)return new Frame("poses",7,false,1);
+        if(sleeping||state!=null&&state.getPose()==AvatarState.Pose.SLEEPING)return new Frame("poses",7,false,1);
         if(state==null)return new Frame("base",0,false,1);
         if(motion==null){switch(state.getPose()){
             case SEATED:return new Frame("poses",0,false,.72f);
@@ -45,8 +45,10 @@ public final class RealisticSpriteAnimation {
         }
         if (motion.gesture == AvatarMotion.Gesture.REST) return new Frame("poses", 7, false, 1);
         if (motion.gesture == AvatarMotion.Gesture.WAVE) return waveFrame(motion.gestureProgress);
-        if (SleepWakeAnimation.handles(motion.gesture))
-            return SleepWakeAnimation.gesture(motion.gesture, motion.gestureProgress, false);
+        if (SleepWakeAnimation.handles(motion.gesture)) {
+            Frame current = SleepWakeAnimation.gesture(motion.gesture, motion.gestureProgress, false);
+            if(current!=null)return current;
+        }
         if (motion.gesture == AvatarMotion.Gesture.EXPLAIN) return new Frame("poses", 5, false, 1);
         if (motion.listening || motion.thinking) return new Frame("poses", 6, false, 1);
         return new Frame("base", 0, false, 1);
@@ -54,7 +56,7 @@ public final class RealisticSpriteAnimation {
 
     /** H1 small opening, H2 wide 'a', H3 rounded 'o'; preserves older two-frame packs. */
     public static int mouthFrame(float open, float time, int availableFrames) {
-        if (availableFrames <= 1) return 0;
+        if (availableFrames <= 1 || !Float.isFinite(open) || open<=0 || !Float.isFinite(time) || time<0) return 0;
         int syllable = Float.isFinite(time) ? (int) Math.floor(time * 6.5f) : 0;
         if (availableFrames == 2) return Math.floorMod(syllable, 4) == 3 ? 1 : 0;
         float amplitude = Float.isFinite(open) ? Math.max(0, Math.min(1, open)) : 0;

@@ -32,7 +32,10 @@ public final class SketchTalk {
             "\\b(mira|mirate|observa|revisa|analiza) (tu|el|ese|este) (propio )?dibujo\\b|\\bque ves en (tu|el|ese) dibujo\\b");
 
     public static Kind parse(String input) {
+        if (SketchRequest.untrustedDrawingText(input) || input.length()>300 ||
+                input.matches("(?s).*[«»“”\"ʻ‘’`].*")) return Kind.NONE;
         String t = SketchLibrary.normalize(input);
+        if (t.matches(".*\\b(no|nunca|deja de|para de) (mires|mira|observes|observa|revises|revisa|analices|analiza|mirar|observar|revisar|analizar)\\b.*")) return Kind.NONE;
         if (t.isEmpty() || t.length() > 300) return Kind.NONE;
         if (LOOK.matcher(t).find()) return Kind.LOOK;
         if (WHY.matcher(t).find()) return Kind.WHY;
@@ -173,9 +176,9 @@ public final class SketchTalk {
 
     /** Caja en fracciones {izquierda, arriba, derecha, abajo}, o null si no la ve o no tiene sentido. */
     public static float[] parseBox(String text) {
-        if (text == null) return null;
+        if (text == null || text.length() > 128 || text.contains("\n") || text.contains("\r")) return null;
         Matcher m = BOX.matcher(text);
-        if (!m.find()) return null;
+        if (!m.matches()) return null;
         float[] b = new float[4];
         for (int i = 0; i < 4; i++) { int value = Integer.parseInt(m.group(i + 1)); if (value > 100) return null; b[i] = value / 100f; }
         if (b[2] - b[0] < .12f || b[3] - b[1] < .12f) return null; // demasiado pequeña o al revés
