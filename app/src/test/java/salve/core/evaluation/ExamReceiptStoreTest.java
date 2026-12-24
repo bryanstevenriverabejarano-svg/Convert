@@ -42,7 +42,7 @@ public class ExamReceiptStoreTest {
     @Test public void legacyPartialReceiptNotUsedAsEvidence() throws Exception {
         File dir=Files.createTempDirectory("exam-synthetic").toFile();
         File exam=new File(dir,"exam");assertTrue(exam.mkdirs());
-        Files.writeString(new File(exam,"ultimo.json").toPath(),"{\"exam_version\":2,\"mark\":10}");
+        Files.write(new File(exam,"ultimo.json").toPath(), "{\"exam_version\":2,\"mark\":10}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertNull(ExamReceiptStore.read(dir));
     }
     @Test public void actualModelBytesHashedAndCancellable() throws Exception {
