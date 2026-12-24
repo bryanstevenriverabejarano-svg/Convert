@@ -13,8 +13,7 @@ import salve.core.selfpr.SelfPrTokenStore;
 
 /**
  * «Abre un PR»: Salve elige un fallo repetido de su último examen, lee el archivo responsable tal cual
- * está en GitHub, escribe un cambio con su propio modelo y lo envía como issue. GitHub Actions lo prueba
- * y deja el PR pendiente de revisión humana, sin fusionarlo automáticamente.
+ * está en GitHub, prepara un borrador local no ejecutado y pendiente de revisión humana.
  */
 final class SelfPrDesk {
     private static final String TAG = "Salve/SelfPr";
@@ -34,9 +33,7 @@ final class SelfPrDesk {
         if (!motor.creatorSide() || !motor.conversationForeground || !isCommand(entrada)) return "Solo una petición explícita del propietario verificado, con el chat abierto, puede iniciar una propuesta de código.";
         final salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(motor.context);
         final long ownerGeneration = identity.session().generation();
-        String token = SelfPrTokenStore.token(motor.context);
-        if (token == null) return "Para abrir PRs necesito un token de GitHub con permiso solo de issues. "
-                + "Ponlo en Ajustes → IA y cámara → PRs de Salve (GitHub).";
+
         if (motor.llm == null || motor.llm.isLoading())
             return "Necesito mi modelo cargado para escribir el cambio. Espera a que diga «activo» y pídemelo otra vez.";
         JsonObject exam = lastExam();
@@ -78,7 +75,7 @@ final class SelfPrDesk {
         if (!salve.core.selfpr.SelfChangeScope.allowed(path))
             return "Ese archivo no lo puedo tocar yo: es parte de lo que me mide o me autoriza.";
 
-        GitHubSelfPr github = new GitHubSelfPr(token);
+        GitHubSelfPr github = new GitHubSelfPr(null);
         String revision, source;
         try {
             motor.estado("Leyendo mi código en GitHub: " + path + "…");
@@ -95,18 +92,9 @@ final class SelfPrDesk {
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
             if (motor.closed) return "Lo dejé a medias porque se cerró la sesión.";
             motor.estado("Escribiendo mi parche para «" + problem + "» (intento " + attempt + " de " + ATTEMPTS + ")…");
-            // Con un nodo propio (un modelo mayor en el PC) le enseño mucho más de mi código y el parche lo
-            // escribe él; si no hay nodo o falla, lo escribo yo en el teléfono con la ventana pequeña de siempre.
-            ModelResult result = null;
-            if (motor.llm.isDistributedEnabled()) {
-                String wide = SelfPatch.excerpt(source, SelfPatch.keywords(issueId,
-                        goal != null ? java.util.Collections.singletonList(goal) : examples), SelfPatch.NODE_WINDOW_CHARS);
-                result = motor.llm.generateOnNodeOnly(
-                        SelfPatch.prompt(problem, idea, examples, path, wide, error, goal != null, origin), SalveLLM.Role.PLANIFICADOR);
-                if (!result.isSuccess()) result = null;
-            }
-            if (result == null) result = motor.llm.generateResult(
-                    SelfPatch.prompt(problem, idea, examples, path, excerpt, error, goal != null, origin), SalveLLM.Role.PLANIFICADOR);
+            ModelResult result = motor.llm.generateLocalResult(
+                    SelfPatch.prompt(problem, idea, examples, path, excerpt, error, goal != null, origin),
+                    SalveLLM.Role.PLANIFICADOR, null);
             if (result == null || !result.isSuccess()) {
                 error = "mi modelo no respondió" + (result == null || result.getError() == null ? "" : ": " + result.getError());
                 continue;
@@ -120,42 +108,21 @@ final class SelfPrDesk {
                 List<String> risks = SelfPatch.risks(source, changed);
                 if (!risks.isEmpty()) throw new SelfPatch.PatchError("añade llamadas no permitidas: " + String.join(", ", risks));
                 String patch = SelfPatch.unifiedDiff(path, source, changed);
-                JsonObject proposal = SelfPatch.proposal(path, revision, source, patch,
-                        (goal != null ? "Cambio pedido por Bryan: " + problem + ". "
-                                : observedElsewhere ? problem + " (" + origin + "). "
-                                : problem + " (" + candidate.get("observed_failures").getAsInt() + " fallos en el examen). ")
-                                + (reply.explanation.isEmpty() ? "" : "Salve: " + reply.explanation), true, true);
                 if (motor.closed || !motor.conversationForeground || !motor.creatorSide()
                         || ownerGeneration != identity.session().generation())
-                    return "La sesión de autorización cambió. La propuesta no se ha enviado.";
-                motor.estado("Enviando mi propuesta a GitHub…");
-                GitHubSelfPr.Submitted sent = github.openIssue(SelfPatch.issueTitle(problem, proposal),
-                        SelfPatch.issueBody(problem, reply.explanation, examples, model.isEmpty() ? modelName() : model, proposal));
-                try {
-                    JsonObject lineageEntry = salve.core.selfpr.SelfLineage.entry(
-                            System.currentTimeMillis(), goal != null ? "bryan" : "examen", problem, path, revision, sent.url,
-                            salve.core.selfpr.EvolutionCycle.VERIFY_ERRORS.equals(verify)
-                                    ? candidate.get("observed_failures").getAsInt()
-                                    : salve.core.selfpr.SelfLineage.failedCases(exam));
-                    if (!origin.isEmpty()) lineageEntry.addProperty("fuente", origin);
-                    if (!verify.isEmpty()) lineageEntry.addProperty("verificar", verify);
-                    if (candidate.has("firma")) lineageEntry.addProperty("firma", text(candidate, "firma"));
-                    lineageEntry.addProperty("casos_examen", salve.core.selfpr.SelfLineage.totalCases(exam));
-                    // Lo que cambió, para que Bryan pueda revisar una eventual reversión.
-                    lineageEntry.add("cambios", salve.core.selfpr.EvolutionCycle.record(reply.edits));
-                    salve.core.selfpr.SelfLineage.append(lineageFile(), lineageEntry);
-                } catch (java.io.IOException unsaved) { Log.w(TAG, "No pude anotar el linaje"); }
-                salve.core.trace.ExecutionTrace.note("PROPUESTA DE CÓDIGO ENVIADA", path + "\nRevisión: " + revision
-                        + "\nIssue: " + sent.url + "\n\n" + patch);
-                return "He escrito mi propuesta para «" + problem + "» en " + path.substring(path.lastIndexOf('/') + 1)
-                        + " y la he enviado: " + sent.url + "\nGitHub Actions la va a probar. Si pasa las pruebas y la compilación "
-                        + "completa de Android, el PR quedará pendiente de revisión y fusión manual. Pregúntame «¿cómo van tus PR?» para saber el resultado."
-                        + (reply.explanation.isEmpty() ? "" : "\nLo que cambio: " + reply.explanation);
+                    return "La sesión de autorización cambió. No guardé el borrador.";
+                File draft = SelfPatch.saveLocalDraft(motor.context.getFilesDir(), path, revision, source, patch,
+                        () -> motor.closed || !motor.conversationForeground || !motor.creatorSide()
+                                || ownerGeneration != identity.session().generation());
+                if (draft == null) return "La sesión cambió. No guardé ningún borrador.";
+                salve.core.trace.ExecutionTrace.note("BORRADOR LOCAL", path + "\nRevisión: " + revision);
+                return "He preparado un borrador local, sin enviarlo ni ejecutarlo. Revisión: " + revision
+                        + ". Archivo: " + draft.getName() + ". Requiere revisión humana antes de cualquier envío o modificación.";
             } catch (SelfPatch.PatchError rejected) {
                 error = rejected.getMessage();
                 Log.i(TAG, "Intento " + attempt + " descartado.");
             } catch (java.io.IOException failed) {
-                return "Escribí el parche pero no pude enviarlo a GitHub: " + failed.getMessage() + ".";
+                return "No pude conservar el borrador local.";
             }
         }
         salve.core.trace.ExecutionTrace.note("PROPUESTA DE CÓDIGO DESCARTADA", path + "\n" + error);
@@ -164,22 +131,13 @@ final class SelfPrDesk {
     }
 
     String status() {
-        String token = SelfPrTokenStore.token(motor.context);
-        if (token == null) return "Aún no tengo token de GitHub, así que no he abierto ninguna propuesta.";
-        try {
-            List<GitHubSelfPr.Status> recent = new GitHubSelfPr(token).recent(5);
-            if (recent.isEmpty()) return "Todavía no he enviado ninguna propuesta a GitHub. Dime «abre un PR» cuando quieras.";
-            StringBuilder out = new StringBuilder("Mis últimas propuestas:");
-            for (GitHubSelfPr.Status s : recent) out.append("\n• ").append(s.describe());
-            String lineage = salve.core.selfpr.SelfLineage.describe(salve.core.selfpr.SelfLineage.read(lineageFile(), 5),
-                    salve.core.selfpr.SelfLineage.failedCases(lastExam()));
-            if (!lineage.isEmpty()) out.append("\n\n").append(lineage);
-            String verification = salve.core.selfpr.SelfVerification.state(motor.context);
-            if (!verification.isEmpty()) out.append("\n\n").append(verification);
-            return out.toString();
-        } catch (java.io.IOException failed) {
-            return "No pude consultar GitHub: " + failed.getMessage() + ".";
-        }
+        if (!motor.creatorSide() || !motor.conversationForeground) return "Necesito una sesión verificada.";
+        StringBuilder out = new StringBuilder("Mis propuestas se conservan como borradores locales, no enviados.");
+        String drafts = SelfPatch.localDraftSummary(motor.context.getFilesDir());
+        if (!drafts.isEmpty()) out.append("\n").append(drafts);
+        String verification = salve.core.selfpr.SelfVerification.state(motor.context);
+        if (!verification.isEmpty()) out.append("\n").append(verification);
+        return out.toString();
     }
 
     private static String text(JsonObject o, String key) {

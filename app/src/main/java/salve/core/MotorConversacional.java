@@ -1265,6 +1265,14 @@ public class MotorConversacional {
         // Dibujo con epiciclos: empieza a trazar YA, mientras piensa qué decir.
         String drawingContext = dibujo.prepararDibujo(entrada);
         String factualDrawing = literalDrawingReply.get();
+        boolean privateDrawing = dibujo.takePrivateDrawingTurn();
+        if(privateDrawing && !storyTurn) {
+            literalDrawingReply.remove();turnSketchStatus=null;turnSketchSubject=null;turnSketchTag.set(null);
+            if(isVoiceContextCurrent() && creatorSide())
+                deliverResponse(factualDrawing==null?"Dibujo local no confirmado.":salve.sketch.SketchProtocol.literalText(factualDrawing),
+                        AvatarMotionProtocol.parse(""),false,true,true);
+            return;
+        }
         if (factualDrawing != null && !storyTurn) {
             literalDrawingReply.remove();
             turnSketchStatus = null; turnSketchSubject = null;
@@ -2863,6 +2871,7 @@ public class MotorConversacional {
     }
 
     private void resetTransientConversation() {
+        dibujo.clearPrivateDrawing();
         cortexSeguridad.cancel();
         researchConversation.clear(); setActivePhoto(null);
         dialogueFocus.clear(); lastReading = null;

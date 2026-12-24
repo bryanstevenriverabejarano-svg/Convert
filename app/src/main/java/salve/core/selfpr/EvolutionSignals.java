@@ -131,32 +131,9 @@ public final class EvolutionSignals {
      * Null si esa tarea aún no ha corrido {@link #RUNS_TO_JUDGE} veces desde que se instaló.
      */
     public static JsonObject errorVerdict(JsonObject change, List<ExecutionJournal.Task> tasks, long installedAt, long now) {
-        if (change == null || !EvolutionCycle.VERIFY_ERRORS.equals(EvolutionCycle.str(change, "verificar"))) return null;
-        String key = EvolutionCycle.str(change, "firma");
-        String type = key.contains(" | ") ? key.substring(0, key.indexOf(" | ")) : "";
-        if (type.isEmpty() || tasks == null) return null;
-        long since = Math.max(installedAt, EvolutionCycle.num(change, "t"));
-        int runs = 0, again = 0;
-        for (ExecutionJournal.Task t : tasks) {
-            if (t == null || t.started < since || !type.equals(t.type) || "EN_CURSO".equals(t.status)) continue;
-            runs++;
-            String error = errorOf(t);
-            if (!error.isEmpty() && key.equals(signature(t.type, error))) again++;
-        }
-        if (runs < RUNS_TO_JUDGE) return null;
-        long before = Math.max(0, EvolutionCycle.num(change, "fallos_examen"));
-        JsonObject v = new JsonObject();
-        v.addProperty("t", now);
-        v.addProperty("issue", EvolutionCycle.str(change, "issue"));
-        v.addProperty("archivo", EvolutionCycle.str(change, "archivo"));
-        v.addProperty("origen", EvolutionCycle.str(change, "origen"));
-        v.addProperty("objetivo", EvolutionCycle.str(change, "objetivo"));
-        v.addProperty("revision", EvolutionCycle.str(change, "revision"));
-        v.addProperty("verificar", EvolutionCycle.VERIFY_ERRORS);
-        v.addProperty("antes", before);
-        v.addProperty("ahora", again);
-        v.addProperty("resultado", again == 0 ? "mejor" : again >= before ? "peor" : "igual");
-        return v;
+        // Legacy journal entries lack version-matched exposure and a verified installed artifact.
+        // Record descriptive observations elsewhere; do not make a change verdict from raw counts.
+        return null;
     }
 
     // ───────── revisión nocturna de su código ─────────

@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
+import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -130,18 +131,35 @@ public class SelfPatchTest {
         assertTrue(title.startsWith(SelfPatch.TITLE_PREFIX));
         String body = SelfPatch.issueBody("Devuelve la pregunta", "detecta preguntas largas",
                 Arrays.asList("«¿qué te gusta?» → «¿y a ti?»"), "Gemma 4 E2B", p);
-        int at = body.indexOf(SelfPatch.MARKER);
-        assertTrue(at > 0);
-        String json = body.substring(body.indexOf("```json\n", at) + 8, body.lastIndexOf("\n```"));
-        assertEquals("el JSON de la issue es exactamente la propuesta", p, JsonParser.parseString(json).getAsJsonObject());
-        assertTrue("Bryan ve el diff sin abrir el JSON", body.contains("```diff\n"));
-        assertTrue(body.contains("no autorizan la fusión"));
-        assertFalse(body.contains("SALVE_AUTOMERGE"));
+        assertFalse(body.contains(SelfPatch.MARKER));
+        assertFalse(p.get("syntheticValidationPassed").getAsBoolean());
+        assertFalse(p.get("ethicalReviewPassed").getAsBoolean());
+        assertTrue(p.get("localPrecheckPassed").getAsBoolean());
+        assertTrue(body.contains("Borrador local sin validación"));
+        assertTrue(body.contains(p.get("patch").getAsString()));
+
     }
 
     @Test public void keywordsMixHintsAndEvidence() {
         List<String> k = SelfPatch.keywords("no_inventa_recuerdo", new ArrayList<>(Collections.singletonList("Inventó que fuimos a Bilbao")));
         assertTrue(k.contains("recuerdo"));
         assertTrue(k.contains("invento"));
+    }
+    @Test public void localDraftIsBoundedAndCancellationLeavesNoFile() throws Exception {
+        File root=java.nio.file.Files.createTempDirectory("draft-test").toFile();
+        String revision="0123456789abcdef0123456789abcdef01234567";
+        String changed=SelfPatch.apply(SOURCE,SelfPatch.parse(MODEL_REPLY).edits);
+        String diff=SelfPatch.unifiedDiff(PATH,SOURCE,changed);
+        java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+        assertNull(SelfPatch.saveLocalDraft(root,PATH,revision,SOURCE,diff,()->checks.incrementAndGet()>1));
+        assertEquals(0,new File(root,"selfpr/drafts").list().length);
+        File draft=SelfPatch.saveLocalDraft(root,PATH,revision,SOURCE,diff,()->false);
+        assertNotNull(draft);
+        String body=new String(java.nio.file.Files.readAllBytes(draft.toPath()),java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(body.contains("SIN VALIDAR, NO EJECUTAR NI ENVIAR"));
+        assertEquals(body,SelfPatch.latestLocalDraft(root));
+        assertFalse(body.contains(SelfPatch.MARKER));
+        try { SelfPatch.saveLocalDraft(root,PATH,revision,SOURCE,diff+"x".repeat(49_000),()->false); fail(); }
+        catch(SelfPatch.PatchError expected) { }
     }
 }

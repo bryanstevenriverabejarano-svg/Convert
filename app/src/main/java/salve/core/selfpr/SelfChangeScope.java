@@ -50,7 +50,7 @@ public final class SelfChangeScope {
 
     /** ¿Puede una propuesta propia tocar este archivo? Ruta completa desde la raíz del repositorio. */
     public static boolean allowed(String path) {
-        if (path == null || !path.startsWith(ROOT) || !(path.endsWith(".java") || path.endsWith(".kt")) || path.contains("..")) return false;
+        if (path == null || !path.matches("app/src/main/java/salve/core/[A-Za-z0-9_/]+\\.java") || path.contains("..")) return false;
         String inside = path.substring(ROOT.length());
         for (String rule : PROTECTED)
             if (rule.endsWith("/") ? inside.startsWith(rule) : inside.equals(rule)) return false;

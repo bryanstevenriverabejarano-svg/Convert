@@ -420,19 +420,6 @@ public class ExecutionJournalActivity extends Activity {
                 if (selectedPhase == 0) selectedPhase = cycle.current;
                 if ("evolucion".equals(tab)) renderEvolution();
             });
-            // Lo que dijo GitHub de cada propuesta (si hay token y red); sin red se queda lo local.
-            String token = salve.core.selfpr.SelfPrTokenStore.token(this);
-            if (token == null || changes.isEmpty()) return;
-            try {
-                java.util.Map<Integer, salve.core.selfpr.GitHubSelfPr.Status> found = new java.util.HashMap<>();
-                for (salve.core.selfpr.GitHubSelfPr.Status st : new salve.core.selfpr.GitHubSelfPr(token).recent(15))
-                    found.put(st.number, st);
-                main.post(() -> {
-                    if (isDestroyed()) return;
-                    github = found;
-                    if ("evolucion".equals(tab)) renderEvolution();
-                });
-            } catch (java.io.IOException | RuntimeException offline) { /* se enseña lo local */ }
         });
     }
 
@@ -476,10 +463,9 @@ public class ExecutionJournalActivity extends Activity {
                     : "Salve no evaluará propuestas en segundo plano", Toast.LENGTH_SHORT).show();
         });
         autoRow.addView(toggle);
-        TextView autoText = text(auto, "Mientras duermo cargando estudio mi examen, los errores de mi registro, lo que apunto al "
-                + "leer mi código y las mejoras de mis investigaciones y sueños. Si cumplo las cinco fases propongo un cambio. "
-                + "El estudio local nunca envía código. Una propuesta explícita se prueba y queda pendiente de revisión y fusión manual. "
-                + "Si una versión nueva empeora en " + salve.core.selfpr.EvolutionCycle.REVERT_MARGIN + " casos o más, recomiendo revisar una reversión.", 13);
+        TextView autoText = text(auto, "Mientras duermo puedo estudiar evidencias, pero las notas son hipótesis. "
+                + "Las propuestas explícitas se conservan únicamente como borradores de texto locales. "
+                + "No se envían, ejecutan, fusionan ni revierten desde Salve. Un cambio histórico no acredita mejora sin vínculo comprobado.", 13);
         autoText.setTextColor(MUTED);
         autoText.setPadding(0, dp(6), 0, 0);
 
@@ -487,12 +473,14 @@ public class ExecutionJournalActivity extends Activity {
         LinearLayout proposals = section(evolutionList, CARD);
         TextView ptitle = text(proposals, "Propuestas de mejora", 20);
         ptitle.setTypeface(Typeface.DEFAULT_BOLD);
-        TextView pnote = text(proposals, "Un PR solo avanza si pasa las comprobaciones y permisos establecidos; "
-                + "después lo verifico con un examen en la versión instalada.", 13);
+        TextView pnote = text(proposals, "Borradores locales no ejecutados; requieren revisión humana. "
+                + "Los registros históricos no prueban una instalación o mejora.", 13);
         pnote.setTextColor(MUTED);
         pnote.setPadding(0, dp(4), 0, dp(6));
+        link(proposals, "Revisar último borrador local", v -> showLocalDraft());
         if (lineage.isEmpty()) {
-            TextView none = text(proposals, "Todavía no he propuesto ningún cambio de mi código.", 15);
+
+            TextView none = text(proposals, "No hay propuestas históricas enviadas registradas.", 15);
             none.setPadding(0, dp(8), 0, dp(4));
         }
         for (int i = lineage.size() - 1, shown = 0; i >= 0 && shown < 8; i--, shown++) proposal(proposals, lineage.get(i));
@@ -597,9 +585,9 @@ public class ExecutionJournalActivity extends Activity {
         pill(top, st[0], "ok".equals(st[1]) ? ACCENT : "bad".equals(st[1]) ? BAD : "wait".equals(st[1]) ? WAIT : TEXT);
         String origin = safeLineage(e, "origen");
         String who = salve.core.selfpr.EvolutionCycle.ORIGIN_AUTONOMOUS.equals(origin) ? "Propuesta autónoma"
-                : salve.core.selfpr.EvolutionCycle.ORIGIN_REVERT.equals(origin) ? "Reversión automática"
+                : salve.core.selfpr.EvolutionCycle.ORIGIN_REVERT.equals(origin) ? "Reversión histórica"
                 : "bryan".equals(origin) ? "Pedida por Bryan"
-                : salve.core.selfpr.SelfVerification.ADAPTER.equals(origin) ? "Adaptador de pesos" : "Del examen";
+                : salve.core.selfpr.SelfVerification.ADAPTER.equals(origin) ? "Adaptador de pesos" : "examen".equals(origin) ? "Del examen" : "Origen desconocido";
         String from = safeLineage(e, "fuente");
         if (!from.isEmpty() && !"Examen".equals(from)) who += " · " + from;
         long t = e.has("t") ? e.get("t").getAsLong() : 0;
@@ -616,31 +604,35 @@ public class ExecutionJournalActivity extends Activity {
 
     /** {etiqueta, tono (ok/bad/wait/neutral), detalle}: el veredicto medido manda; si no hay, lo que dijo GitHub. */
     private String[] proposalState(com.google.gson.JsonObject e) {
-        String issue = safeLineage(e, "issue");
-        com.google.gson.JsonObject v = salve.core.selfpr.EvolutionCycle.verdictFor(verdicts, issue);
-        if (v != null) {
-            String r = safeLineage(v, "resultado");
-            String counts = "Examen: " + v.get("antes").getAsInt() + " → " + v.get("ahora").getAsInt() + " casos fallidos";
-            switch (r) {
-                case "mejor": return new String[]{"Mejoró", "ok", counts};
-                case "peor": return new String[]{"Empeoró", "bad", counts};
-                case "no_comparable": return new String[]{"No comparable", "neutral", "El examen cambió de tamaño"};
-                default: return new String[]{"Sin cambio", "neutral", counts};
-            }
+        return new String[]{"Sin verificar", "neutral", "Faltan identidad del artefacto y medidas comparables"};
+
+    }
+
+    private AlertDialog localDraftDialog;
+    private void showLocalDraft() {
+        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(this);
+        if (!visible || id.session().state()!=salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR || !id.privateAccess()) {
+            Toast.makeText(this,"Verifica al propietario antes de abrir el borrador.",Toast.LENGTH_SHORT).show();
+            return;
         }
-        int number = -1;
-        int slash = issue.lastIndexOf('/');
-        if (slash >= 0) try { number = Integer.parseInt(issue.substring(slash + 1)); } catch (NumberFormatException ignored) { }
-        salve.core.selfpr.GitHubSelfPr.Status st = github.get(number);
-        if (st != null) switch (st.outcome) {
-            case "merged": return new String[]{"Fusionado", "wait", "Falta instalarlo y examinarme con él"};
-            case "passed": return new String[]{"Pasó pruebas", "wait", st.detail};
-            case "failed": return new String[]{"Falló pruebas", "bad", st.detail};
-            case "rejected": return new String[]{"Rechazado", "bad", st.detail};
-            default: return new String[]{"open".equals(st.state) ? "Probándose" : "Cerrado", "wait", ""};
-        }
-        long before = e.has("fallos_examen") && e.get("fallos_examen").isJsonPrimitive() ? e.get("fallos_examen").getAsLong() : -1;
-        return new String[]{"Sin verificar", "neutral", before >= 0 ? "Fallos del examen al proponer: " + before : ""};
+        final long generation=id.session().generation();
+        worker.execute(()->{
+            String value;
+            try { value=salve.core.selfpr.SelfPatch.latestLocalDraft(getFilesDir()); }
+            catch(java.io.IOException error) { value="No pude abrir el borrador."; }
+            final String content=value.isEmpty()?"Aún no hay borradores locales.":value;
+            main.post(()->{
+                if (isDestroyed() || !visible || generation!=id.session().generation()
+                        || !id.privateAccess() || id.session().state()!=salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR) return;
+                ScrollView scroll=new ScrollView(this);
+                TextView text=new TextView(this); text.setText(content); text.setTextIsSelectable(true);
+                text.setTypeface(Typeface.MONOSPACE); text.setPadding(dp(16),dp(12),dp(16),dp(12));
+                scroll.addView(text);
+                localDraftDialog=new AlertDialog.Builder(this).setTitle("Borrador local - revisión humana")
+                        .setView(scroll).setPositiveButton("Cerrar",null).create();
+                localDraftDialog.show();
+            });
+        });
     }
 
     /** El último examen tal cual (ultimo.txt), sin resumir. */
@@ -747,7 +739,7 @@ public class ExecutionJournalActivity extends Activity {
     }
 
     @Override protected void onResume() { super.onResume(); visible = true; refresh(); if (tab.equals(ReportLibrary.TAB_LIBRARY)) refreshLibrary(); if ("evolucion".equals(tab)) refreshEvolution(); }
-    @Override protected void onPause() { visible = false; main.removeCallbacks(poll); super.onPause(); }
+    @Override protected void onPause() { visible = false; if (localDraftDialog != null) { localDraftDialog.dismiss(); localDraftDialog=null; } main.removeCallbacks(poll); super.onPause(); }
     @Override protected void onDestroy() { main.removeCallbacksAndMessages(null); worker.shutdownNow(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected", selected); state.putString("tab", tab); super.onSaveInstanceState(state);

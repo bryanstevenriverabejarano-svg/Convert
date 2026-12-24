@@ -180,25 +180,31 @@ public final class Sketches {
     }
 
     private static volatile Showing showing;
+    private static final java.util.concurrent.atomic.AtomicLong showingGeneration=new java.util.concurrent.atomic.AtomicLong();
     private static final List<Runnable> listeners = new ArrayList<>();
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     /** Salve empieza a trazar esta escena en su espacio astral (cualquier hilo). */
-    public static void show(SketchScene scene) {
-        if (scene == null) return;
+    public static void show(SketchScene scene) { showGuarded(scene, () -> true); }
+
+    /** Revalidate at the actual UI publication boundary, not just when posting. */
+    public static void showGuarded(SketchScene scene,java.util.function.BooleanSupplier valid) {
+        if(scene==null || valid==null || !valid.getAsBoolean())return;
+        final long generation=showingGeneration.get();
         animation(scene);
         main.post(() -> {
-            Showing current = showing;
-            if (current != null && current.scene.cacheKey.equals(scene.cacheKey)
-                    && android.os.SystemClock.uptimeMillis() - current.startedAt < 15000) return;
-            showing = new Showing(scene, android.os.SystemClock.uptimeMillis());
-            salve.avatar.AstralBody.get().setDrawing(scene.title, 12f);
-            for (Runnable l : new ArrayList<>(listeners)) l.run();
+            if(generation!=showingGeneration.get() || !valid.getAsBoolean())return;
+            Showing current=showing;
+            if(current!=null && current.scene.cacheKey.equals(scene.cacheKey)
+                    && android.os.SystemClock.uptimeMillis()-current.startedAt<15000)return;
+            showing=new Showing(scene,android.os.SystemClock.uptimeMillis());
+            salve.avatar.AstralBody.get().setDrawing(scene.title,12f);
+            for(Runnable l:new ArrayList<>(listeners))l.run();
         });
     }
 
     public static Showing showing() { return showing; }
-    public static void clearShowing() { showing = null; }
+    public static void clearShowing() { showingGeneration.incrementAndGet(); showing=null; }
     public static void addListener(Runnable l) { if (!listeners.contains(l)) listeners.add(l); }
     public static void removeListener(Runnable l) { listeners.remove(l); }
 }

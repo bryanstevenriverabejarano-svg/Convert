@@ -32,13 +32,12 @@ public class GitHubSelfPrTest {
         });
         assertEquals(SHA, github.headRevision());
         assertEquals("class X {}\n", github.source(SHA, "app/src/main/java/salve/core/conversation/TurnChecks.java"));
-        GitHubSelfPr.Submitted sent = github.openIssue("[Salve] Propuesta", "cuerpo");
-        assertEquals(7, sent.number);
+        try { github.openIssue("[Salve] Propuesta", "cuerpo"); fail("no publicar desde Salve"); } catch (IOException expected) {}
         for (String call : calls) {
             assertTrue(call, call.contains("api.github.com/repos/bryanstevenriverabejarano-svg/Convert/"));
             assertFalse("nunca toca PRs, ramas ni fusiones", call.matches(".*/(pulls|merges|git/refs|merge).*"));
         }
-        assertEquals("solo una escritura: la issue", 1, calls.stream().filter(c -> c.startsWith("POST")).count());
+        assertEquals("ninguna escritura", 0, calls.stream().filter(c -> c.startsWith("POST")).count());
     }
 
     @Test public void refusesPathsOutsideItsCore() {
@@ -53,7 +52,7 @@ public class GitHubSelfPrTest {
         GitHubSelfPr expired = new GitHubSelfPr("t", (m, u, t, a, b) -> new GitHubSelfPr.Response(401, "{}"));
         try { expired.headRevision(); fail(); } catch (IOException e) { assertTrue(e.getMessage().contains("token")); }
         GitHubSelfPr noIssues = new GitHubSelfPr("t", (m, u, t, a, b) -> new GitHubSelfPr.Response(403, "{}"));
-        try { noIssues.openIssue("[Salve] x", "y"); fail(); } catch (IOException e) { assertTrue(e.getMessage().contains("issues")); }
+        try { noIssues.openIssue("[Salve] x", "y"); fail(); } catch (IOException e) { assertTrue(e.getMessage().contains("no se publican")); }
     }
 
     @Test public void statusComesFromTheWorkflowComment() throws Exception {
@@ -71,12 +70,12 @@ public class GitHubSelfPrTest {
         });
         List<GitHubSelfPr.Status> recent = github.recent(5);
         assertEquals(3, recent.size());
-        assertEquals("merged", recent.get(2).outcome);
-        assertTrue(recent.get(2).describe().contains("fusionada en main"));
-        assertEquals("passed", recent.get(0).outcome);
-        assertEquals("https://github.com/o/r/pull/240", recent.get(0).pr);
-        assertTrue(recent.get(0).describe().contains("pasó las pruebas"));
-        assertTrue(recent.get(1).describe().contains("en cola"));
+        assertEquals("", recent.get(2).outcome);
+        assertEquals("", recent.get(0).outcome);
+        assertEquals("", recent.get(0).pr);
+        assertTrue(recent.get(0).describe().contains("fusión no verificadas"));
+        assertTrue(recent.get(1).describe().contains("issue abierta"));
+
     }
 
     @Test public void onlyGitHubTokensAreAccepted() {
@@ -96,5 +95,9 @@ public class GitHubSelfPrTest {
         assertTrue(SelfPrCommands.isStatusCommand("¿Cómo van tus PR?"));
         assertTrue(SelfPrCommands.isStatusCommand("estado de tus propuestas en GitHub"));
         assertFalse(SelfPrCommands.isStatusCommand("¿cómo van tus cuentos?"));
+    }
+    @Test public void invalidResponseShapeIsAnIoFailure() {
+        GitHubSelfPr github=new GitHubSelfPr("synthetic",(m,u,t,a,b)->new GitHubSelfPr.Response(200,"[]"));
+        try { github.headRevision(); fail(); } catch(IOException expected) { }
     }
 }
