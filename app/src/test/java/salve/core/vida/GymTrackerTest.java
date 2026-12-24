@@ -124,4 +124,23 @@ public class GymTrackerTest {
         service.saveWorkout(done);
         assertEquals("guardar dos veces no duplica", before, service.read().sets.size());
     }
+
+    @Test public void corruptDraftNeverRestoresInvalidOrAmbiguousMeasurements() {
+        for (String draft : new String[]{
+                "W\tEntreno\t1\nE\tEjercicio\t90\nS\tnormal\tNaN\t2\t1\t\t\n",
+                "W\tEntreno\t1\nE\tEjercicio\t-3\n",
+                "W\tEntreno\t1\nW\tOtro\t2\n",
+                "W\tEntreno\t1\nX\tinesperado\n",
+                "W\tEntreno\t1\nE\tEjercicio\t90\nS\tnormal\t2\t1\tfalse\n"})
+            assertNull(draft, GymTracker.draftFromText(draft));
+    }
+
+    @Test public void zeroRepetitionsOrInvalidWeightCannotClaimPersonalRecord() {
+        GymTracker.LiveSet set = new GymTracker.LiveSet();
+        set.kg = 120.0; set.reps = 0;
+        assertNull(GymTracker.liveRecord(history(), "Press de banca", set));
+        set.kg = Double.POSITIVE_INFINITY; set.reps = 1;
+        assertNull(GymTracker.liveRecord(history(), "Press de banca", set));
+        assertEquals(0.0, GymTracker.estimatedOneRepMax(Double.NaN, 5), 0.0);
+    }
 }

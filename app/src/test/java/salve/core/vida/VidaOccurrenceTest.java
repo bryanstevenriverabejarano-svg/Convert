@@ -42,4 +42,13 @@ public class VidaOccurrenceTest {
         VidaLog moved = VidaPlanner.moveOccurrence(base, a, friday, friday, "10:00");
         assertEquals(1, VidaService.merge(base, moved).dayOverrides.size());
     }
+
+    @Test public void missingOrStaleOccurrenceCannotCreateOverride() {
+        VidaLog.Block missing = new VidaLog.Block("Vídeo",5,"08:00",60);
+        assertThrows(IllegalArgumentException.class, () -> VidaPlanner.moveOccurrence(new VidaLog(),missing,friday,friday,"10:00"));
+        VidaLog log = new VidaLog().withBlocks(Arrays.asList(new VidaLog.Block("Vídeo",5,"08:00",90)));
+        assertThrows(IllegalArgumentException.class, () -> VidaPlanner.moveOccurrence(log,missing,friday,friday,"10:00"));
+        assertTrue(log.dayOverrides.isEmpty());
+    }
+
 }

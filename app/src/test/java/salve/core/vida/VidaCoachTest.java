@@ -125,9 +125,9 @@ public class VidaCoachTest {
         assertTrue("el gym va por la tarde", VidaPlanner.minutes(g.time) >= 17 * 60);
         assertEquals("aplicar dos veces no duplica",today.size(),VidaPlanner.blocksOn(VidaCoach.applyPlan(applied,wed,plan),wed).size());
         assertEquals("el plan de hoy no se repite",1,VidaPlanner.blocksOn(applied,wed.plusWeeks(1)).size());
-        // Se adapta: con el gym ya cumplido esta semana deja de proponerlo
+        // Solo cuenta días completados hasta la fecha de consulta; el viernes ya constan los cuatro.
         for (int i = 0; i < 4; i++) applied = VidaPlanner.toggle(applied, "gym", VidaCoach.monday(wed).plusDays(i == 2 ? 4 : i));
-        for (VidaCoach.PlanItem p : VidaCoach.dayPlan(applied, wed)) assertFalse(p.kind.equals("gym"));
+        for (VidaCoach.PlanItem p : VidaCoach.dayPlan(applied, wed.plusDays(2))) assertFalse(p.kind.equals("gym"));
     }
 
     @Test public void scoresAndChanges() {
@@ -153,5 +153,27 @@ public class VidaCoachTest {
         int[] now = VidaCoach.weekStats(s, wed), before = VidaCoach.weekStats(s, wed.minusWeeks(1));
         assertEquals(1, now[1]); assertEquals(420, now[2]); assertEquals(1, now[3]);
         assertEquals(0, before[1]);
+    }
+
+    @Test public void ambiguousOrPausedProjectIsNotAutoCompleted() {
+        VidaLog log = VidaCoach.addProject(new VidaLog(), "Uno", Arrays.asList("Paso común"), wed);
+        log = VidaCoach.addProject(log, "Dos", Arrays.asList("Paso común"), wed);
+        log = VidaCoach.setFocus(log, wed, "Paso común");
+        assertNull(VidaCoach.projectOf(log, "Paso común"));
+        VidaLog marked = VidaCoach.completeFocus(log, wed);
+        assertTrue(VidaCoach.focusOn(marked, wed).done);
+        assertEquals(0, VidaCoach.progress(marked.projects.get(0))[0]);
+        assertEquals(0, VidaCoach.progress(marked.projects.get(1))[0]);
+        marked = VidaCoach.setStatus(marked, marked.projects.get(0).id, VidaCoach.PAUSED);
+        assertNull(VidaCoach.projectOf(marked, "Paso común"));
+        marked = VidaCoach.setStatus(marked, marked.projects.get(1).id, VidaCoach.PAUSED);
+        assertNull(VidaCoach.projectOf(marked, "Paso común"));
+    }
+
+    @Test public void futureFocusDoesNotCountAsCompletedAndNonfiniteComparisonIsUnknown() {
+        VidaLog log = VidaCoach.toggleFocus(VidaCoach.setFocus(new VidaLog(), wed.plusDays(2), "Futuro"), wed.plusDays(2));
+        assertEquals(0, VidaCoach.focusWinsThisWeek(log, wed));
+        assertNull(VidaCoach.change(Double.NaN, 10.0));
+        assertNull(VidaCoach.change(1.0, Double.POSITIVE_INFINITY));
     }
 }

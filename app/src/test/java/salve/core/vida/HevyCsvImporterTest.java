@@ -65,4 +65,29 @@ public class HevyCsvImporterTest {
         VidaService again = new VidaService(new File(dir, "vida/vida.tsv"), clock);
         assertTrue(again.handles("historial de sentadilla"));
     }
+
+    @Test public void ambiguousColumnsAndMalformedQuotedFieldsAreRejected() {
+        assertThrows(IllegalArgumentException.class, () -> HevyCsvImporter.parse(
+                "start_time,exercise_title,exercise_title\n2026-01-01,a,b\n"));
+        assertThrows(IllegalArgumentException.class, () -> HevyCsvImporter.parse(
+                "start_time,exercise_title,reps\n2026-01-01,\"ejercicio\"texto,3\n"));
+    }
+
+    @Test public void datesMustNotBeExtractedFromGarbageOrInvalidTimes() {
+        for (String text : new String[]{"garbage 2026-01-01", "2026-01-01 99:99",
+                "17 octopus 2026", "17 sep 2026, 25:00", "2026-01-01 texto"})
+            assertNull(text, HevyCsvImporter.date(text));
+    }
+
+    @Test public void rowWithNoMeasurementsIsNotReportedAsImported() throws Exception {
+        File dir = Files.createTempDirectory("vida-fixture").toFile();
+        VidaService service = new VidaService(new File(dir, "vida.tsv"));
+        String csv = "start_time,exercise_title,reps\n2026-01-01,Ejercicio,\n";
+        HevyCsvImporter.Result parsed = HevyCsvImporter.parse(csv);
+        assertTrue(parsed.sets.isEmpty());
+        assertEquals(1, parsed.skipped);
+        String reply = service.importHevy(csv);
+        assertTrue(reply, reply.contains("inválid"));
+        assertTrue(service.readLocal().sets.isEmpty());
+    }
 }

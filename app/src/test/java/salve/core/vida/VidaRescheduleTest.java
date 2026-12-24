@@ -32,4 +32,13 @@ public class VidaRescheduleTest {
         VidaLog log = VidaPlanner.rescheduleBlock(new VidaLog().withBlocks(Arrays.asList(a)), a, 1, "08:00", monday);
         assertEquals(1, log.blocks.size());
     }
+
+    @Test public void staleDurationCannotOverwriteCurrentBlock() {
+        VidaLog.Block current = new VidaLog.Block("Vídeo",1,"08:00",60);
+        VidaLog.Block stale = new VidaLog.Block("Vídeo",1,"08:00",90);
+        VidaLog log = new VidaLog().withBlocks(Arrays.asList(current));
+        assertThrows(IllegalArgumentException.class, () -> VidaPlanner.rescheduleBlock(log,stale,5,"15:00",monday));
+        assertEquals(60,log.blocks.get(0).minutes);
+    }
+
 }

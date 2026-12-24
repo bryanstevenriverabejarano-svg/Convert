@@ -103,4 +103,21 @@ public class VidaPlannerTest {
         log = VidaPlanner.toggle(log, "mates", wed);
         assertEquals(log.serialize(), VidaLog.parse(log.serialize()).serialize());
     }
+
+    @Test public void invalidSourceDayDoesNotEraseDestinationMeal() {
+        VidaLog log = VidaPlanner.setPlanned(new VidaLog(),2,"cena","Fixture");
+        assertThrows(IllegalArgumentException.class, () -> VidaPlanner.copyDay(log,0,2));
+        assertEquals("Fixture",VidaPlanner.planned(log,2,"cena"));
+        assertThrows(IllegalArgumentException.class, () -> VidaPlanner.minutes("08:30:garbage"));
+    }
+    @Test public void futureCheckDoesNotCountButPastFullWeekDoes() {
+        VidaLog.Habit h = new VidaLog.Habit("h","Lectura",1);
+        VidaLog log = new VidaLog().withHabits(java.util.Collections.singletonList(h));
+        log = VidaPlanner.toggle(log,"h",wed.plusDays(2));
+        assertEquals(0,VidaPlanner.doneThisWeek(log,"h",wed));
+        assertEquals(0,VidaPlanner.weekStreak(log,h,wed));
+        log = VidaPlanner.toggle(log,"h",wed.minusWeeks(1).plusDays(2));
+        assertEquals(1,VidaPlanner.weekStreak(log,h,wed));
+    }
+
 }
