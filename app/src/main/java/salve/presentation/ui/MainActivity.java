@@ -99,6 +99,8 @@ public class MainActivity extends AppCompatActivity {
             java.util.regex.Pattern.compile("(?<!\\p{L})activo");
 
 
+    // Inicializar antes de registrar callbacks de ActivityResult.
+    private final android.os.Handler modelStatusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService inferenceChecks =
             new java.util.concurrent.ThreadPoolExecutor(1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,
                     new java.util.concurrent.ArrayBlockingQueue<>(8),(r,executor)->runOnUiThread(()->{
@@ -252,7 +254,6 @@ public class MainActivity extends AppCompatActivity {
 
     // ===== DESCARGA DE MODELOS =====
     private ModelDownloadViewModel modelDownloadViewModel;
-    private final android.os.Handler modelStatusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable refreshModelStatus = new Runnable() {
         @Override public void run() {
             if (!activityResumed || isFinishing() || isDestroyed()) return;
