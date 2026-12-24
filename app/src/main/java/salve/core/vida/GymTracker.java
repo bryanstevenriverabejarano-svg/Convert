@@ -223,12 +223,14 @@ public final class GymTracker {
     /** Series completadas y válidas, listas para guardar. */
     public static List<VidaLog.GymSet> toSets(String date, String startStamp, String title, List<LiveExercise> workout) {
         List<VidaLog.GymSet> out = new ArrayList<>();
+        Map<String,Integer> occurrences=new HashMap<>();
         for (LiveExercise ex : workout) {
+            int occurrence=occurrences.merge(ex.name,1,Integer::sum);
             int index = 0;
             for (LiveSet s : ex.sets) {
                 if (!s.done || !s.hasData()) continue;
                 out.add(new VidaLog.GymSet(date, title, ex.name, index, s.type, s.kg, s.reps, s.km, s.seconds, "salve",
-                        "salve|" + startStamp + "|" + ex.name + "|" + index));
+                        "salve|" + startStamp + "|" + ex.name + "|" + index+(occurrence==1?"":"|occurrence:"+occurrence)));
                 index++;
             }
         }

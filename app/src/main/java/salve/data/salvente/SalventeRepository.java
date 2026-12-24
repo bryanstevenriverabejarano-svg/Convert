@@ -75,7 +75,9 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
     }
 
     /** Guarda un recuerdo en el espacio del Salvente, cifrado con su clave. */
-    public void remember(String id, String text) {
+    public void remember(String id,String text){rememberIfCurrent(id,text,()->true);}
+    public void rememberIfCurrent(String id,String text,java.util.function.BooleanSupplier current){
+        if(!current.getAsBoolean())throw new IllegalStateException("Turno cancelado.");
         if (text == null || text.trim().isEmpty()) return;
         if (db.dao().countId(id) == 0) throw new IllegalArgumentException("Ese Salvente no existe");
         String value = text.trim().length() > MAX_MEMORY_CHARS ? text.trim().substring(0, MAX_MEMORY_CHARS) : text.trim();
@@ -84,7 +86,12 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
         catch (Exception keystore) { throw new IllegalStateException("No se pudo cifrar el recuerdo"); }
         SalventeMemoryEntity m = new SalventeMemoryEntity();
         m.salventeId = id; m.createdAt = clock.getAsLong(); m.iv = sealed.iv; m.ciphertext = sealed.ciphertext;
-        db.runInTransaction(() -> { db.dao().insertMemory(m); db.dao().trimMemories(id, MAX_MEMORIES); });
+        db.runInTransaction(()->{
+            SalventeProfileEntity now=db.dao().get(id);
+            if(now==null||!SalventeProfile.State.ACTIVO.name().equals(now.state)||!current.getAsBoolean())throw new IllegalStateException("Turno cancelado o perfil en pausa.");
+            db.dao().insertMemory(m);db.dao().trimMemories(id,MAX_MEMORIES);
+            if(!current.getAsBoolean())throw new IllegalStateException("Turno cancelado.");
+        });
     }
 
     /** Recuerdos más recientes primero. Los que no se pueden descifrar (clave perdida) se omiten. */

@@ -170,16 +170,10 @@ public final class MindRuntime {
      * (que solo elige del catálogo; se valida) y lo guarda; si no puede, queda pendiente para soñar.
      * Llamar fuera del hilo principal. @return null si no pudo
      */
-    public salve.core.schema.ConceptStore.Concept abstractConcept(String concept, String context, boolean useModel) {
-        salve.core.schema.ConceptStore.Concept known = concepts.find(concept);
-        if (known != null || !useModel) { if (known == null) concepts.queue(concept); return known; }
-        try {
-            String raw = local(SalveLLM.Role.CONVERSACIONAL).generate(salve.core.schema.ConceptStore.prompt(concept, context));
-            salve.core.schema.ConceptStore.Concept c = salve.core.schema.ConceptStore.parse(concept, raw, "conversación");
-            if (c != null) { concepts.put(c); return c; }
-        } catch (Exception unavailable) { /* queda pendiente */ }
-        concepts.queue(concept);
-        return null;
+    public salve.core.schema.ConceptStore.Concept abstractConcept(String concept, String context, boolean useModel,
+            java.util.function.BooleanSupplier current, salve.core.schema.ScopedAbstraction.CommitGate gate) {
+        return salve.core.schema.ScopedAbstraction.run(concepts, concept, context, useModel,
+                prompt -> local(SalveLLM.Role.CONVERSACIONAL).generate(prompt), current, gate);
     }
     /** Momentos que Bryan marcó como importantes (su primer dibujo de una escena…). */
     public salve.core.mind.Milestones milestones() { return milestones; }
@@ -1121,11 +1115,13 @@ public final class MindRuntime {
             if (stop.getAsBoolean()) break;
             try {
                 String raw = local(SalveLLM.Role.SINTETIZADOR).generate(salve.core.schema.ConceptStore.prompt(pendingConcept, ""));
-                salve.core.schema.ConceptStore.Concept c = salve.core.schema.ConceptStore.parse(pendingConcept, raw, "sueño");
-                if (c != null) { concepts.put(c); anchored++; } else concepts.drop(pendingConcept);
+                if (stop.getAsBoolean()) break;
+                salve.core.schema.ConceptStore.Concept c = salve.core.schema.ConceptStore.parse(pendingConcept, raw, "hipótesis de sueño");
+                if (c != null && concepts.putConfirmed(c)) anchored++;
+                // Keep unconfirmed or failed proposals pending, never claim a successful anchor.
             } catch (Exception unavailable) { break; }
         }
-        if (anchored > 0) result = (result == null ? "" : result + " ") + "Anclé " + anchored + (anchored == 1 ? " concepto" : " conceptos") + " a sus esquemas.";
+        if (anchored > 0) result = (result == null ? "" : result + " ") + "Guardé " + anchored + (anchored == 1 ? " hipótesis de esquema" : " hipótesis de esquemas") + " sin verificar generalización.";
         Log.i(TAG, "Sueño: indexados=" + indexed + " podados=" + pruned + " conceptos=" + anchored);
         String study = studyChess(stop, false);
         return study.isEmpty() ? result : (result == null ? study : result+"\n"+study);

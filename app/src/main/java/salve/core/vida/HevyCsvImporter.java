@@ -30,6 +30,7 @@ public final class HevyCsvImporter {
 
     /** @throws IllegalArgumentException si el texto no parece un CSV de Hevy. */
     public static Result parse(String csv) {
+        if(csv!=null&&csv.length()>8_000_000)throw new IllegalArgumentException("CSV demasiado grande.");
         if (csv == null || csv.trim().isEmpty()) throw new IllegalArgumentException("El archivo está vacío.");
         List<List<String>> rows = rows(csv.startsWith("\uFEFF") ? csv.substring(1) : csv);
         if (rows.isEmpty()) throw new IllegalArgumentException("El archivo está vacío.");
@@ -49,9 +50,9 @@ public final class HevyCsvImporter {
             String exercise = cell(row, col, "exercise_title");
             String date = date(start);
             if (date == null || exercise.isEmpty()) { skipped++; continue; }
-            int index = intOr(cell(row, col, "set_index"), r);
             String type = type(cell(row, col, "set_type"));
             try {
+                int index=intOr(cell(row,col,"set_index"),r);
                 out.add(new VidaLog.GymSet(date, cell(row, col, "title"), exercise, index, type,
                         dbl(cell(row, col, "weight_kg")), integer(cell(row, col, "reps")),
                         dbl(cell(row, col, "distance_km")), integer(cell(row, col, "duration_seconds")),
@@ -109,11 +110,15 @@ public final class HevyCsvImporter {
     }
     private static Double dbl(String s) {
         if (s.isEmpty()) return null;
-        try { return Double.valueOf(s.replace(',', '.')); } catch (NumberFormatException e) { return null; }
+        double value=Double.parseDouble(s.replace(',','.'));
+        if(!Double.isFinite(value)||value<0)throw new IllegalArgumentException("Magnitud no válida.");
+        return value;
     }
     private static Integer integer(String s) {
         if (s.isEmpty()) return null;
-        try { return (int) Math.round(Double.parseDouble(s.replace(',', '.'))); } catch (NumberFormatException e) { return null; }
+        double value=Double.parseDouble(s.replace(',','.'));
+        if(!Double.isFinite(value)||value<0||value>Integer.MAX_VALUE||value!=Math.rint(value))throw new IllegalArgumentException("Entero no válido.");
+        return (int)value;
     }
     private static int intOr(String s, int fallback) { Integer v = integer(s); return v == null ? fallback : v; }
 
@@ -137,6 +142,7 @@ public final class HevyCsvImporter {
                 row.add(cur.toString()); cur.setLength(0); rows.add(row); row = new ArrayList<>();
             } else cur.append(c);
         }
+        if(quoted)throw new IllegalArgumentException("CSV incompleto.");
         if (cur.length() > 0 || !row.isEmpty()) { row.add(cur.toString()); rows.add(row); }
         return rows;
     }

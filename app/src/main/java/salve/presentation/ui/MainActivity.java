@@ -72,7 +72,6 @@ import salve.core.SalveLLM;
 import salve.core.GeminiService;
 import salve.core.ModelResult;
 import salve.core.PdfGenerator;
-import salve.core.ReconocimientoFacial;
 import salve.core.ThinkWorker;
 import salve.data.sync.CloudSyncManager;
 import salve.data.sync.PCloudOAuth;
@@ -178,7 +177,6 @@ public class MainActivity extends AppCompatActivity {
     // ===== INSTANCIAS DE LÓGICA =====
     private MemoriaEmocional memoria;
     private DiarioSecreto diario;
-    private ReconocimientoFacial reconocimientoFacial;
     private MotorConversacional motorConversacional;
 
     
@@ -709,7 +707,6 @@ public class MainActivity extends AppCompatActivity {
         // ==== INICIALIZAR LÓGICA ORACULAR ====
         memoria              = new MemoriaEmocional(this);
         diario               = new DiarioSecreto(this);
-        reconocimientoFacial = new ReconocimientoFacial(this);
         motorConversacional  = new MotorConversacional(this, memoria, diario);
         motorConversacional.setAvatarSession(salve.avatar.AvatarMotionController.get().openSession(this));
         motorConversacional.setPhotoListener(record -> runOnUiThread(() -> {

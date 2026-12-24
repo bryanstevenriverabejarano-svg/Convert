@@ -190,7 +190,7 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
         int ticket = ++generation;
         work.execute(() -> {
             SalventeProfile saved = null; String error = null;
-            try { saved = session.approve(); } catch (RuntimeException failure) { error = failure.getMessage(); }
+            try { saved=session.approve(draft.profile); } catch (RuntimeException failure) { error = failure.getMessage(); }
             if (saved != null) recordInSalve(saved, lastPurpose);
             final SalventeProfile created = saved; final String problem = error;
             runOnUiThread(() -> {

@@ -208,13 +208,13 @@ public final class VidaConversation {
                 "voz|" + date + "|" + LocalTime.now(clock).withNano(0) + "|" + name + "|" + index));
         lastVoiceKind = "serie";
         return new Response("Anotado: " + name + ", serie " + (index + 1) + " — " + fmt(kg) + " kg × " + reps + ".",
-                log.withSets(next), false);
+                VidaPlanner.syncGymHabit(log.withSets(next)), false);
     }
 
     private Response sleep(VidaLog log, LocalDate today, Matcher m) {
         int bedH = Integer.parseInt(m.group(1)), wakeH = Integer.parseInt(m.group(4));
         int bedM = minutes(m.group(2), m.group(3)), wakeM = minutes(m.group(5), m.group(6));
-        if (bedH > 23 || wakeH > 23) return same("No he guardado el sueño: la hora no es válida.");
+        if (bedH > 23 || wakeH > 23 || bedM>59 || wakeM>59) return same("No he guardado el sueño: la hora no es válida.");
         // Hablando, «a las once» es de noche: entre 7 y 12 se interpreta como p. m. si el despertar es antes.
         if (bedH >= 7 && bedH <= 12 && wakeH < bedH) bedH = (bedH + 12) % 24;
         int bed = bedH * 60 + bedM, wake = wakeH * 60 + wakeM;
@@ -223,7 +223,7 @@ public final class VidaConversation {
         List<VidaLog.SleepEntry> next = new ArrayList<>();
         for (VidaLog.SleepEntry e : log.sleep) if (!e.date.equals(today.toString())) next.add(e);
         next.add(new VidaLog.SleepEntry(today.toString(), clock(bed), clock(wake), total));
-        return new Response("Anotado: dormiste " + hours(total) + " (" + clock(bed) + " → " + clock(wake) + ").", log.withSleep(next), false);
+        return new Response("Anotado: dormiste " + hours(total) + " (" + clock(bed) + " → " + clock(wake) + ").", VidaPlanner.syncSleepHabit(log.withSleep(next)), false);
     }
 
     private Response meal(VidaLog log, LocalDate today, Matcher m) {
@@ -284,7 +284,7 @@ public final class VidaConversation {
         if (undoSet) {
             List<VidaLog.GymSet> next = new ArrayList<>(log.sets);
             VidaLog.GymSet gone = next.remove(lastSet);
-            return new Response("Deshecho: " + gone.exercise + " " + fmt(gone.kg) + " kg × " + gone.reps + ".", log.withSets(next), false);
+            return new Response("Deshecho: " + gone.exercise + " " + fmt(gone.kg) + " kg × " + gone.reps + ".", VidaPlanner.syncGymHabit(log.withSets(next)), false);
         }
         List<VidaLog.Meal> next = new ArrayList<>(log.meals);
         VidaLog.Meal gone = next.remove(lastMeal);
@@ -295,8 +295,7 @@ public final class VidaConversation {
 
     private String today(VidaLog log, LocalDate today) {
         StringBuilder out = new StringBuilder("Hoy, " + DAYS[today.getDayOfWeek().getValue() - 1] + ":\n");
-        List<VidaLog.Block> blocks = new ArrayList<>();
-        for (VidaLog.Block b : log.blocks) if (b.day == today.getDayOfWeek().getValue()) blocks.add(b);
+        List<VidaLog.Block> blocks=new ArrayList<>(VidaPlanner.blocksOn(log,today));
         blocks.sort(Comparator.comparing(b -> b.time));
         if (blocks.isEmpty()) out.append("• Sin bloques en el horario.\n");
         for (VidaLog.Block b : blocks) out.append("• ").append(b.time).append(" ").append(b.title).append(" (").append(b.minutes).append(" min)\n");
@@ -434,7 +433,7 @@ public final class VidaConversation {
 
     private static boolean sameExercise(String a, String b) { return normalize(a).equals(normalize(b)); }
     private static int minutes(String digits, String word) {
-        if (digits != null) return Math.min(59, Integer.parseInt(digits));
+        if(digits!=null)return Integer.parseInt(digits);
         if ("media".equals(word)) return 30;
         if ("cuarto".equals(word)) return 15;
         return 0;

@@ -820,10 +820,22 @@ public final class VidaActivity extends Activity {
     }
 
     private void showShopping() {
-        List<String> items = VidaPlanner.shoppingList(log);
-        String body = items.isEmpty() ? "Planifica comidas primero." : "• " + String.join("\n• ", items);
-        new AlertDialog.Builder(this).setTitle("Lista de la compra (platos de la semana)").setMessage(body)
-                .setPositiveButton("Vale", null).show();
+        List<String> dishes=VidaPlanner.shoppingList(log);
+        if(dishes.isEmpty()){new AlertDialog.Builder(this).setTitle("Lista de compra").setMessage("Planifica comidas primero.").setPositiveButton("Vale",null).show();return;}
+        StringBuilder rows=new StringBuilder();for(String dish:dishes)rows.append(dish).append(" | | |\n");
+        LinearLayout form=column(this);
+        text(this,form,"Escribe cantidades confirmadas por aparición del plato, con tus raciones incluidas. Una fila por ingrediente; deja vacías las cantidades que no conozcas.",14,LIGHT,false);
+        EditText recipes=field("plato | ingrediente | cantidad | unidad",rows.toString());recipes.setSingleLine(false);recipes.setMinLines(4);form.addView(recipes);
+        text(this,form,"Despensa confirmada: ingrediente | cantidad | unidad. Usa g, kg, ml, l o ud.",14,LIGHT,false);
+        EditText pantry=field("Opcional: arroz | 100 | g","");pantry.setSingleLine(false);form.addView(pantry);
+        VidaLog selected=log;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Calcular lista de compra").setView(pad(form)).setPositiveButton("Calcular",null).setNegativeButton("Cancelar",null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                List<String> items=salve.core.vida.VidaShopping.calculate(selected,recipes.getText().toString(),pantry.getText().toString());
+                new AlertDialog.Builder(this).setTitle("Compra estimada (sin pedido ni precios)").setMessage("• "+String.join("\n• ",items)).setPositiveButton("Vale",null).show();
+            }catch(IllegalArgumentException invalid){recipes.setError(invalid.getMessage());}
+        }));dialog.show();
     }
 
     private void askMeal(LocalDate day) {
@@ -1014,9 +1026,7 @@ public final class VidaActivity extends Activity {
                                 .setPositiveButton("Mover", (dialog, which) -> {
                                     try {
                                         LocalDate sourceDate = monday.plusDays(dragged.day - 1);
-                                        VidaLog next = VidaPlanner.moveOccurrence(log, dragged, sourceDate,
-                                                monday.plusDays(day - 1), targetTime);
-                                        change(ignored -> next);
+                                        change(current->VidaPlanner.moveOccurrence(current,dragged,sourceDate,monday.plusDays(day-1),targetTime));
                                     } catch (IllegalArgumentException ex) {
                                         new AlertDialog.Builder(this).setTitle("No se puede mover")
                                                 .setMessage(ex.getMessage()).setPositiveButton("Aceptar", null).show();
@@ -1118,6 +1128,11 @@ public final class VidaActivity extends Activity {
     private void blockMenu(VidaLog.Block b, LocalDate date) {
         boolean done = VidaPlanner.blockDone(log, b, date);
         String head = b.title + " · " + VidaPlanner.dayName(b.day) + " " + b.time + "–" + endOf(b);
+        if(VidaPlanner.standalone(log,b,date)){
+            new AlertDialog.Builder(this).setTitle(head).setItems(new String[]{done?"Desmarcar":"✓ Marcar como hecho","Quitar actividad puntual"},(d,which)->{
+                if(which==0)change(l->VidaPlanner.toggleBlock(l,b,date));else change(l->VidaPlanner.removeStandalone(l,b,date));
+            }).show();return;
+        }
         String[] items = {done ? "Desmarcar (no hecho)" : "✓ Marcar como hecho", "Cambiar hora o duración", "Quitar este día", "Quitar todos los días"};
         new AlertDialog.Builder(this).setTitle(head).setItems(items, (d, which) -> {
             if (which == 0) change(l -> VidaPlanner.toggleBlock(l, b, date));

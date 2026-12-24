@@ -20,7 +20,8 @@ public final class VidaLog {
 
         public GymSet(String date, String workout, String exercise, int setIndex, String type,
                       Double kg, Integer reps, Double km, Integer seconds, String source, String key) {
-            this.date = req(date); this.workout = opt(workout); this.exercise = req(exercise);
+            this.date = java.time.LocalDate.parse(req(date)).toString(); this.workout = opt(workout); this.exercise = req(exercise);
+            if(setIndex<0||!finite(kg,1000)||!finite(km,10000)||!validInt(reps,10000)||!validInt(seconds,86400))throw new IllegalArgumentException("Serie no válida.");
             this.setIndex = setIndex; this.type = type == null || type.isEmpty() ? "normal" : type;
             this.kg = kg; this.reps = reps; this.km = km; this.seconds = seconds;
             this.source = opt(source); this.key = key == null || key.isEmpty() ? date + "|" + exercise + "|" + setIndex : key;
@@ -175,10 +176,15 @@ public final class VidaLog {
 
     /** Cambio puntual de una actividad semanal, sin alterar su plantilla. */
     public static final class DayOverride {
-        public final String originalDate, title, originalTime, targetDate, targetTime;
-        public DayOverride(String originalDate, String title, String originalTime, String targetDate, String targetTime) {
-            this.originalDate = req(originalDate); this.title = req(title); this.originalTime = req(originalTime);
-            this.targetDate = req(targetDate); this.targetTime = req(targetTime);
+        public final String originalDate,title,originalTime,targetDate,targetTime;
+        public final int standaloneMinutes;
+        public DayOverride(String originalDate,String title,String originalTime,String targetDate,String targetTime){
+            this(originalDate,title,originalTime,targetDate,targetTime,0);
+        }
+        public DayOverride(String originalDate,String title,String originalTime,String targetDate,String targetTime,int minutes){
+            this.originalDate=java.time.LocalDate.parse(req(originalDate)).toString();this.title=req(title);this.originalTime=req(originalTime);
+            this.targetDate=java.time.LocalDate.parse(req(targetDate)).toString();this.targetTime=req(targetTime);
+            if(minutes<0||minutes>1440)throw new IllegalArgumentException("Duración no válida.");standaloneMinutes=minutes;
         }
     }
 
@@ -196,6 +202,7 @@ public final class VidaLog {
     public final List<Review> reviews;
     public final List<ProjectEvent> projectEvents;
     public final List<DayOverride> dayOverrides;
+    final VidaRevisions.State revisions;
 
     public VidaLog() { this(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>()); }
 
@@ -229,6 +236,13 @@ public final class VidaLog {
                    List<PlannedMeal> plan, List<Habit> habits, List<HabitCheck> checks, List<Goal> goals, List<Routine> routines,
                    List<Focus> focus, List<Project> projects, List<Review> reviews, List<ProjectEvent> projectEvents,
                    List<DayOverride> dayOverrides) {
+        this(sets,sleep,meals,blocks,plan,habits,checks,goals,routines,focus,projects,reviews,projectEvents,dayOverrides,VidaRevisions.State.EMPTY);
+    }
+    private VidaLog(List<GymSet> sets, List<SleepEntry> sleep, List<Meal> meals, List<Block> blocks,
+                   List<PlannedMeal> plan, List<Habit> habits, List<HabitCheck> checks, List<Goal> goals,
+                   List<Routine> routines, List<Focus> focus, List<Project> projects, List<Review> reviews,
+                   List<ProjectEvent> projectEvents, List<DayOverride> dayOverrides, VidaRevisions.State revisions) {
+        this.revisions=revisions;
         this.dayOverrides = Collections.unmodifiableList(new ArrayList<>(dayOverrides));
         this.projectEvents = Collections.unmodifiableList(new ArrayList<>(projectEvents));
         this.sets = Collections.unmodifiableList(new ArrayList<>(sets));
@@ -251,31 +265,42 @@ public final class VidaLog {
                 && focus.isEmpty() && projects.isEmpty() && reviews.isEmpty() && projectEvents.isEmpty() && dayOverrides.isEmpty();
     }
 
-    public VidaLog withSets(List<GymSet> next) { return new VidaLog(next, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withSleep(List<SleepEntry> next) { return new VidaLog(sets, next, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withMeals(List<Meal> next) { return new VidaLog(sets, sleep, next, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withBlocks(List<Block> next) { return new VidaLog(sets, sleep, meals, next, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withPlan(List<PlannedMeal> next) { return new VidaLog(sets, sleep, meals, blocks, next, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withHabits(List<Habit> next) { return new VidaLog(sets, sleep, meals, blocks, plan, next, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withChecks(List<HabitCheck> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, next, goals, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withGoals(List<Goal> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, next, routines, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withRoutines(List<Routine> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, next, focus, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withFocus(List<Focus> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, next, projects, reviews, projectEvents, dayOverrides); }
-    public VidaLog withProjects(List<Project> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, next, reviews, projectEvents, dayOverrides); }
-    public VidaLog withReviews(List<Review> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, next, projectEvents, dayOverrides); }
+    public VidaLog withSets(List<GymSet> next) { return new VidaLog(next, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withSleep(List<SleepEntry> next) { return new VidaLog(sets, next, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withMeals(List<Meal> next) { return new VidaLog(sets, sleep, next, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withBlocks(List<Block> next) { return new VidaLog(sets, sleep, meals, next, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withPlan(List<PlannedMeal> next) { return new VidaLog(sets, sleep, meals, blocks, next, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withHabits(List<Habit> next) { return new VidaLog(sets, sleep, meals, blocks, plan, next, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withChecks(List<HabitCheck> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, next, goals, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withGoals(List<Goal> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, next, routines, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withRoutines(List<Routine> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, next, focus, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withFocus(List<Focus> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, next, projects, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withProjects(List<Project> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, next, reviews, projectEvents, dayOverrides, revisions); }
+    public VidaLog withReviews(List<Review> next) { return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, next, projectEvents, dayOverrides, revisions); }
 
     public VidaLog withProjectEvents(List<ProjectEvent> next) {
-        return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, next, dayOverrides);
+        return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, next, dayOverrides, revisions);
     }
 
     public VidaLog withDayOverrides(List<DayOverride> next) {
-        return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, next);
+        return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, next, revisions);
     }
 
+    VidaLog withRevisions(VidaRevisions.State state){
+        return new VidaLog(sets,sleep,meals,blocks,plan,habits,checks,goals,routines,focus,projects,reviews,projectEvents,dayOverrides,state);
+    }
     // ---------------------------------------------------------------- serialización
 
     public String serialize() {
-        StringBuilder out = new StringBuilder("vida\t1\n");
+        StringBuilder out=new StringBuilder(revisions.empty()?"vida\t1\n":"vida\t2\n");
+        if(!revisions.empty()){
+            line(out,"Z",revisions.epoch);
+            for(java.util.Map.Entry<String,String> e:revisions.versions.entrySet())line(out,"V",e.getKey(),e.getValue());
+        }
+        return out.append(dataRows()).toString();
+    }
+    String dataRows(){
+        StringBuilder out=new StringBuilder();
         for (GymSet s : sets) line(out, "S", s.date, s.workout, s.exercise, String.valueOf(s.setIndex), s.type,
                 num(s.kg), num(s.reps), num(s.km), num(s.seconds), s.source, s.key);
         for (SleepEntry e : sleep) line(out, "D", e.date, e.bed, e.wake, String.valueOf(e.minutes));
@@ -290,14 +315,20 @@ public final class VidaLog {
         for (Project j : projects) line(out, "J", j.id, j.title, j.status, j.created, j.encode());
         for (Review w : reviews) line(out, "W", w.week, w.good, w.bad, w.priority);
         for (ProjectEvent e : projectEvents) line(out, "E", e.id, e.projectId, e.date, e.action, e.detail);
-        for (DayOverride o : dayOverrides) line(out, "O", o.originalDate, o.title, o.originalTime, o.targetDate, o.targetTime);
+        for(DayOverride o:dayOverrides){
+            if(o.standaloneMinutes>0)line(out,"A",o.originalDate,o.title,o.originalTime,o.targetDate,o.targetTime,String.valueOf(o.standaloneMinutes));
+            else line(out,"O",o.originalDate,o.title,o.originalTime,o.targetDate,o.targetTime);
+        }
         return out.toString();
     }
 
     public static VidaLog parse(String text) {
-        if (text == null || text.trim().isEmpty()) return new VidaLog();
-        String[] lines = text.split("\n");
-        if (!lines[0].startsWith("vida\t")) throw new IllegalArgumentException("No es un registro de Vida.");
+        if(text==null||text.trim().isEmpty())throw new IllegalArgumentException("Registro de Vida vacío.");
+        String[] lines=text.split("\n");
+        if(!lines[0].equals("vida\t1")&&!lines[0].equals("vida\t2"))throw new IllegalArgumentException("Versión de Vida no admitida.");
+        boolean v2=lines[0].equals("vida\t2"),epochSeen=false;
+        String epoch="";
+        java.util.Map<String,String> versions=new java.util.TreeMap<>();
         List<GymSet> sets = new ArrayList<>(); List<SleepEntry> sleep = new ArrayList<>();
         List<Meal> meals = new ArrayList<>(); List<Block> blocks = new ArrayList<>();
         List<PlannedMeal> plan = new ArrayList<>(); List<Habit> habits = new ArrayList<>();
@@ -309,6 +340,15 @@ public final class VidaLog {
         for (int i = 1; i < lines.length; i++) {
             if (lines[i].isEmpty()) continue;
             String[] f = fields(lines[i]);
+            if(v2&&"Z".equals(f[0])){
+                if(f.length!=2||epochSeen||!VidaRevisions.validStamp(f[1],true))throw new IllegalArgumentException("Revisión inválida.");
+                epochSeen=true;epoch=f[1];continue;
+            }
+            if(v2&&"V".equals(f[0])){
+                if(f.length!=3||!f[1].matches("[0-9a-f]{64}")||!VidaRevisions.validStamp(f[2],false)||versions.put(f[1],f[2])!=null)throw new IllegalArgumentException("Revisión inválida.");
+                continue;
+            }
+            if(f.length!=fieldCount(f[0]))throw new IllegalArgumentException("Registro incompleto o desconocido.");
             switch (f[0]) {
                 case "S": sets.add(new GymSet(f[1], f[2], f[3], Integer.parseInt(f[4]), f[5], dbl(f[6]), integer(f[7]),
                         dbl(f[8]), integer(f[9]), f[10], f[11])); break;
@@ -325,10 +365,13 @@ public final class VidaLog {
                 case "W": reviews.add(new Review(f[1], f[2], f[3], f[4])); break;
                 case "E": projectEvents.add(new ProjectEvent(f[1], f[2], f[3], f[4], f[5])); break;
                 case "O": dayOverrides.add(new DayOverride(f[1], f[2], f[3], f[4], f[5])); break;
-                default: break; // tipos futuros: se ignoran sin perder el resto
+                case "A": if(Integer.parseInt(f[6])<=0)throw new IllegalArgumentException("Duración inválida.");
+                    dayOverrides.add(new DayOverride(f[1],f[2],f[3],f[4],f[5],Integer.parseInt(f[6])));break;
+                default: throw new IllegalArgumentException("Tipo desconocido.");
             }
         }
-        return new VidaLog(sets, sleep, meals, blocks, plan, habits, checks, goals, routines, focus, projects, reviews, projectEvents, dayOverrides);
+        if(v2&&!epochSeen)throw new IllegalArgumentException("Falta revisión.");
+        return new VidaLog(sets,sleep,meals,blocks,plan,habits,checks,goals,routines,focus,projects,reviews,projectEvents,dayOverrides,new VidaRevisions.State(epoch,versions));
     }
 
     private static void line(StringBuilder out, String... f) {
@@ -339,7 +382,7 @@ public final class VidaLog {
         if (v == null) return "";
         return v.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "");
     }
-    private static String[] fields(String line) {
+    static String[] fields(String line) {
         List<String> out = new ArrayList<>(); StringBuilder cur = new StringBuilder();
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
@@ -350,9 +393,21 @@ public final class VidaLog {
             else cur.append(c);
         }
         out.add(cur.toString());
-        while (out.size() < 12) out.add("");
+
         return out.toArray(new String[0]);
     }
+    private static int fieldCount(String tag){
+        switch(tag){
+        case "S":return 12;
+        case "D":case "C":case "B":case "W":return 5;
+        case "P":case "H":case "R":case "F":return 4;
+        case "K":return 3;case "A":return 7;
+        case "G":case "J":case "E":case "O":return 6;
+        default:throw new IllegalArgumentException("Registro desconocido.");
+        }
+    }
+    private static boolean finite(Double v,double max){return v==null||Double.isFinite(v)&&v>=0&&v<=max;}
+    private static boolean validInt(Integer v,int max){return v==null||v>=0&&v<=max;}
     private static String num(Number n) { return n == null ? "" : n.toString(); }
     private static Double dbl(String s) { return s == null || s.isEmpty() ? null : Double.valueOf(s); }
     private static Integer integer(String s) { return s == null || s.isEmpty() ? null : Integer.valueOf(s); }

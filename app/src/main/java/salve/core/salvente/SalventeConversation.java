@@ -17,6 +17,10 @@ public final class SalventeConversation {
     public interface Memories {
         List<SalventeMind.Memory> recent(int max);
         void remember(String text);
+        default void rememberIfCurrent(String text,java.util.function.BooleanSupplier current){
+            if(!current.getAsBoolean())throw new IllegalStateException("Turno cancelado.");remember(text);
+        }
+        default boolean active(){return true;}
     }
 
     public static final class Reply {
@@ -32,6 +36,10 @@ public final class SalventeConversation {
     private final SalventeGenesisEngine.Generator model;
     private final String speaker;
     private final List<SalventeMind.Turn> turns = new ArrayList<>();
+    private final java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
+    public void close(){closed.set(true);}
+    private boolean current(){return !closed.get()&&!Thread.currentThread().isInterrupted()&&memories.active();}
+    private void requireCurrent(){if(!current())throw new IllegalStateException("Turno cancelado o Salvente en pausa.");}
 
     public SalventeConversation(SalventeProfile profile, Memories memories, SalventeGenesisEngine.Generator model, String speaker) {
         this.profile = profile; this.memories = memories; this.model = model;
@@ -40,7 +48,8 @@ public final class SalventeConversation {
 
     public synchronized List<SalventeMind.Turn> turns() { return Collections.unmodifiableList(new ArrayList<>(turns)); }
 
-    public Reply say(String message) throws Exception {
+    public synchronized Reply say(String message) throws Exception {
+        requireCurrent();
         if (profile.state == SalventeProfile.State.PAUSADO) throw new IllegalStateException(profile.name + " está en pausa.");
         String said = message == null ? "" : message.trim();
         if (said.isEmpty()) throw new IllegalArgumentException("Escribe algo.");
@@ -49,6 +58,7 @@ public final class SalventeConversation {
         List<SalventeMind.Memory> recalled = SalventeMind.recall(memories.recent(POOL), said);
 
         String reply = SalventeMind.clean(model.generate(SalventeMind.prompt(profile, recalled, history, speaker, said, false)), profile, speaker);
+        requireCurrent();
         boolean corrected = false;
         if (SalventeMind.identityDrift(reply) || reply.isEmpty()) {
             corrected = true;   // una sola corrección: se recuerda explícitamente quién es
@@ -56,12 +66,15 @@ public final class SalventeConversation {
             if (SalventeMind.identityDrift(reply)) reply = REGEX_1.matcher(reply).replaceAll(profile.name);
         }
         if (reply.isEmpty()) throw new IllegalStateException("El modelo no respondió nada útil.");
+        requireCurrent();
+        memories.rememberIfCurrent(SalventeMind.memoryOf(speaker,said,reply),this::current);
+        requireCurrent();
         synchronized (this) {
             turns.add(new SalventeMind.Turn(false, said));
             turns.add(new SalventeMind.Turn(true, reply));
             while (turns.size() > 2 * SalventeMind.MAX_TURNS) turns.remove(0);
         }
-        memories.remember(SalventeMind.memoryOf(speaker, said, reply));
+
         return new Reply(reply, recalled.size(), corrected);
     }
 }

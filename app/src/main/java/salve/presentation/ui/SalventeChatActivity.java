@@ -90,7 +90,9 @@ public final class SalventeChatActivity extends AppCompatActivity {
                 profile = loaded;
                 conversation = new SalventeConversation(loaded, new SalventeConversation.Memories() {
                     public List<SalventeMind.Memory> recent(int max) { return repository.recentForMind(loaded.id, max); }
-                    public void remember(String text) { repository.remember(loaded.id, text); }
+                    public void remember(String text){repository.remember(loaded.id,text);}
+                    public void rememberIfCurrent(String text,java.util.function.BooleanSupplier current){repository.rememberIfCurrent(loaded.id,text,current);}
+                    public boolean active(){SalventeProfile now=repository.get(loaded.id);return now!=null&&now.state==SalventeProfile.State.ACTIVO;}
                 }, this::think, "Bryan");
                 title.setText(loaded.name);
                 List<String> directives = loaded.styleDirectives();
@@ -188,5 +190,5 @@ public final class SalventeChatActivity extends AppCompatActivity {
 
     private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
 
-    @Override protected void onDestroy() { ticket++; work.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { ticket++;if(conversation!=null)conversation.close();work.shutdownNow(); super.onDestroy(); }
 }
