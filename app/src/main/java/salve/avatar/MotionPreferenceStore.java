@@ -26,9 +26,9 @@ public final class MotionPreferenceStore {
     public MotionPreferenceProfile profile() { return profile; }
 
     public synchronized MotionPreferenceProfile record(MotionPreferenceProfile.Feedback feedback) {
-        profile = profile.withFeedback(feedback);
-        if (feedback == MotionPreferenceProfile.Feedback.RESET) preferences.edit().remove("profile").apply();
-        else preferences.edit().putString("profile", profile.encode()).apply();
-        return profile;
+        MotionPreferenceProfile next=profile.withFeedback(feedback);
+        boolean saved=feedback==MotionPreferenceProfile.Feedback.RESET?preferences.edit().remove("profile").commit():preferences.edit().putString("profile",next.encode()).commit();
+        if(!saved)throw new IllegalStateException("No se pudo confirmar la preferencia de movimiento.");
+        profile=next;return profile;
     }
 }

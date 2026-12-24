@@ -124,7 +124,7 @@ public final class AvatarMotionProtocol {
                 return directive("¡Vamos!", AvatarMotion.Gesture.CELEBRATE, AvatarMotion.Expression.WARM);
             case "cierra los ojos": case "medita": case "relajate": case "descansa un momento":
                 return directive("Cierro los ojos un momento.", AvatarMotion.Gesture.REST, AvatarMotion.Expression.NEUTRAL);
-            case "bosteza": case "tienes sueno": case "que sueno":
+            case "bosteza":
                 return directive("Uaaah… perdona.", AvatarMotion.Gesture.YAWN, AvatarMotion.Expression.NEUTRAL);
             case "estirate": case "desperezate":
                 return directive("Mmm, qué bien sienta.", AvatarMotion.Gesture.STRETCH, AvatarMotion.Expression.WARM);

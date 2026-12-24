@@ -29,6 +29,8 @@ public final class AvatarDesignRequest {
         String checkedName = AvatarDesignSpec.validateName(name);
         AvatarDesignCatalog.template(template);
         if (palette == null || pattern == null) throw new IllegalArgumentException("Falta el color o el patrón.");
+        if(palette!=AvatarDesignSpec.Palette.ORIGINAL||pattern!=AvatarDesignSpec.Pattern.NONE)
+            throw new IllegalArgumentException("No hay máscara textil validada; se conservan los colores y patrones originales.");
         return new AvatarDesignRequest(Kind.CREATE, null, checkedName, template, palette, pattern, wear);
     }
     public static AvatarDesignRequest list() { return new AvatarDesignRequest(Kind.LIST, null, null, null, null, null, false); }

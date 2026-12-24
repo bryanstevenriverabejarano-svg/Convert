@@ -5,14 +5,14 @@ import static org.junit.Assert.*;
 
 public final class AvatarDesignRequestTest {
     private String valid() {
-        return "{\"tool\":\"AVATAR_CREATE\",\"name\":\"Noche lavanda\",\"template\":\"pajamas\",\"color\":\"LAVENDER\",\"pattern\":\"STARS\",\"wear\":true}";
+        return "{\"tool\":\"AVATAR_CREATE\",\"name\":\"Noche lavanda\",\"template\":\"pajamas\",\"color\":\"ORIGINAL\",\"pattern\":\"NONE\",\"wear\":true}";
     }
     @Test public void decodesBoundedTemplateRecipe() {
         AvatarDesignRequest request = AvatarDesignRequest.parse(valid());
         assertEquals(AvatarDesignRequest.Kind.CREATE, request.kind);
         assertEquals("pajamas", request.template); assertTrue(request.wear);
-        assertEquals(AvatarDesignSpec.Palette.LAVENDER, request.palette);
-        assertEquals(AvatarDesignSpec.Pattern.STARS, request.pattern);
+        assertEquals(AvatarDesignSpec.Palette.ORIGINAL, request.palette);
+        assertEquals(AvatarDesignSpec.Pattern.NONE, request.pattern);
     }
     @Test public void acceptsExactNameSelectorsAndOriginalId() {
         assertEquals("Noche lavanda", AvatarDesignRequest.parse("{\"tool\":\"AVATAR_WEAR\",\"name\":\"Noche lavanda\"}").name);
@@ -29,8 +29,8 @@ public final class AvatarDesignRequestTest {
     @Test public void rejectsUnknownResourcesAndWrongTypes() {
         reject(valid().replace("pajamas", "../../other.png"));
         reject(valid().replace("pajamas", "https://example.com/image.png"));
-        reject(valid().replace("LAVENDER", "#FFFFFF"));
-        reject(valid().replace("STARS", "EXECUTE"));
+        reject(valid().replace("ORIGINAL", "#FFFFFF"));
+        reject(valid().replace("NONE", "EXECUTE"));
         reject(valid().replace("true", "\"true\""));
         reject(valid().replace("\"Noche lavanda\"", "null"));
         reject("{\"tool\":\"AVATAR_DELETE\",\"id\":\"../original\"}");
@@ -45,9 +45,14 @@ public final class AvatarDesignRequestTest {
         assertEquals(0, AvatarDesignSpec.original().color);
         assertEquals(AvatarDesignSpec.Pattern.NONE, AvatarDesignSpec.original().pattern);
         try {
-            new AvatarDesignSpec("original", "Vestido original", "pajamas", AvatarDesignSpec.Palette.BLUE, AvatarDesignSpec.Pattern.STARS);
+            new AvatarDesignSpec("original", "Vestido original", "pajamas", AvatarDesignSpec.Palette.BLUE, AvatarDesignSpec.Pattern.NONE);
             fail("Original must remain recoverable");
         } catch (IllegalArgumentException expected) { }
+    }
+    @Test public void rejectsUnverifiedColorOrPatternBeforeStorage(){
+        reject(valid().replace("ORIGINAL","ROSE"));
+        reject(valid().replace("NONE","STARS"));
+        reject(valid().replace("pajamas","core").replace("ORIGINAL","ROSE"));
     }
     private void reject(String json) {
         try { AvatarDesignRequest.parse(json); fail("Should reject " + json); }

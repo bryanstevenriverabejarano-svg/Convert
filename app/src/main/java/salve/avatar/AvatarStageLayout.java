@@ -12,12 +12,14 @@ public final class AvatarStageLayout {
     /** Lift the sleeping scene toward the center instead of leaving it at the bottom of a tall phone. */
     public float bedFloor(float availableHeight, boolean sleeping) {
         // Center the sleeping bounds (-100..8) independently of the standing sprite height.
+        availableHeight = Float.isFinite(availableHeight) ? Math.max(0,availableHeight) : 0;
         float base = sleeping ? availableHeight * .50f + 46 * bedScale : floor - 10 * bedScale;
         return Math.max(100 * bedScale, Math.min(availableHeight - 8 * bedScale, base));
     }
 
     public static AvatarStageLayout fit(float width, float availableHeight, float position) {
-        width = Math.max(0, width); availableHeight = Math.max(0, availableHeight);
+        width = Float.isFinite(width)?Math.max(0,width):0; availableHeight=Float.isFinite(availableHeight)?Math.max(0,availableHeight):0;
+        position=Float.isFinite(position)?position:.5f;
         float height = Math.min(availableHeight * .94f, width * 1.20f);
         float halfWidth = height * .38f;
         float margin = width * .025f;

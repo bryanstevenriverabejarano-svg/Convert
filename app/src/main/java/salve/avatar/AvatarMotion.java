@@ -39,7 +39,7 @@ public final class AvatarMotion {
 
     private long owner, turn;
     private boolean ownerOpen;
-    private boolean acceptsTurn, enabled = true, listening, thinking, speaking, responseCue;
+    private boolean acceptsTurn, enabled = true, listening, thinking, speaking, responseCue, responseAccepted;
     private String utterance;
     private float age, gestureAge, gesturePhase, expressionAge, audioAge, rangePulse;
     private MotionPreferenceProfile preferences = MotionPreferenceProfile.defaults();
@@ -60,7 +60,7 @@ public final class AvatarMotion {
     public void beginTurn(long session, long id, String userInput) {
         if (!owns(session) || id <= turn || id <= 0) return;
         stopAudio(); enabled = true; turn = id; acceptsTurn = true;
-        listening = false; thinking = true; responseCue = false;
+        listening = false; thinking = true; responseCue = false; responseAccepted = false;
         fallback = AvatarMotionProtocol.fallback(userInput);
         setGesture(Gesture.THINK, Expression.CURIOUS);
     }
@@ -73,7 +73,8 @@ public final class AvatarMotion {
         }
     }
     public void response(long session, long id, AvatarMotionProtocol.Result result) {
-        if (!validTurn(session, id) || result == null) return;
+        if (!validTurn(session, id) || result == null || responseAccepted) return;
+        responseAccepted = true;
         thinking = false; listening = false;
         if (responseCue && !result.hasDirective) { responseCue = false; return; }
         responseCue = false;
@@ -81,14 +82,15 @@ public final class AvatarMotion {
         if (chosen == null) setGesture(Gesture.NONE, Expression.NEUTRAL);
         else {
             setGesture(chosen.gesture, chosen.expression);
-            previewBody(chosen.body);
+            // Only the explicit local command in this turn may change the durable body pose.
+            if(fallback != null && fallback.body != AvatarBodyCue.KEEP) previewBody(fallback.body);
         }
     }
     public void clarification(long session, long id) {
         if (validTurn(session, id)) { thinking = false; responseCue = true; setGesture(Gesture.NONE, Expression.CURIOUS); }
     }
     public void error(long session, long id) {
-        if (validTurn(session, id)) { thinking = false; responseCue = true; stopAudio(); setGesture(Gesture.NONE, Expression.CONCERNED); }
+        if (validTurn(session, id)) { thinking = false; responseCue = true; responseAccepted = true; acceptsTurn = false; fallback = null; stopAudio(); setGesture(Gesture.NONE, Expression.CONCERNED); }
     }
     /** Finishing generation must not erase a gesture or stop speech that has already started. */
     public void endTurn(long session, long id) { if (validTurn(session, id)) thinking = false; }
@@ -184,7 +186,7 @@ public final class AvatarMotion {
     }
     private void stopAudio() { speaking = false; utterance = null; mouthOpen = 0; audioAge = 0; rangePulse = 0; }
     private void reset() {
-        acceptsTurn = false; listening = false; thinking = false; responseCue = false; fallback = null; stopAudio();
+        acceptsTurn = false; listening = false; thinking = false; responseCue = false; responseAccepted = false; fallback = null; stopAudio();
         gesture = Gesture.NONE; expression = Expression.NEUTRAL;
         bodyCue = AvatarBodyCue.KEEP;
         headTilt = headYaw = headPitch = bodyTilt = leftArm = rightArm = leftKnee = rightKnee = blink = gazeX = gazeY = 0;

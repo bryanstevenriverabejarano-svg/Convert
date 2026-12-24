@@ -44,6 +44,10 @@ public final class BurbujaFlotanteService extends Service {
     private AvatarView avatar;
     private AvatarStore store;
     private boolean receiverRegistered, added;
+    private long ownerGeneration=-1;
+    private final android.os.Handler guardHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean ownerCurrent(){salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(this);return ownerGeneration>=0&&id.privateAccess()&&id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&id.session().generation()==ownerGeneration;}
+    private final Runnable guardTick=new Runnable(){@Override public void run(){if(!ownerCurrent()){if(window!=null)window.setVisibility(View.GONE);stopSelf();return;}guardHandler.postDelayed(this,250);}};
     private int minX, minY, maxX, maxY;
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { updateVisibility(); }
@@ -54,11 +58,13 @@ public final class BurbujaFlotanteService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         if (window != null) return START_NOT_STICKY;
+        ownerGeneration=intent==null?-1:intent.getLongExtra("salve_owner_generation",-1);
+        if(!ownerCurrent()){stopSelf();return START_NOT_STICKY;}
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Activa Mostrar sobre otras apps desde la habitación de Salve.", Toast.LENGTH_LONG).show();
             stopSelf(); return START_NOT_STICKY;
         }
-        try { showNotification(); createOverlay(); }
+        try { showNotification(); if(!ownerCurrent()){stopSelf();return START_NOT_STICKY;}createOverlay();guardHandler.post(guardTick); }
         catch (RuntimeException error) {
             Log.w("SalveAvatar", "No se pudo iniciar la superposición", error);
             Toast.makeText(this, "No pude mostrar el personaje flotante.", Toast.LENGTH_LONG).show();
@@ -92,16 +98,13 @@ public final class BurbujaFlotanteService extends Service {
         window.addView(avatar, new LinearLayout.LayoutParams(-1, dp(178)));
         controls("← →", "Caminar por la pantalla", () -> {
                     store.change(s -> s.walkTo(s.getX() > .5f ? 0f : 1f));
-                    salve.work.SleepFocusWorker.stop(this);
                 },
                 "II", "Detenerse o despertar", () -> {
                     store.change(AvatarState::wake);
-                    salve.work.SleepFocusWorker.stop(this);
                 },
                 "×", "Cerrar personaje", this::stopSelf);
         controls("Cama", "Crear cama y acostarse", () -> {
                     store.change(s -> { s.createBed(); s.sleep(); });
-                    salve.work.SleepFocusWorker.stop(this);
                 },
                 "Saludo", "Mostrar gesto de saludo", () -> salve.avatar.AvatarMotionController.get().previewGesture(
                         salve.avatar.AvatarMotion.Gesture.WAVE, salve.avatar.AvatarMotion.Expression.WARM),
@@ -132,7 +135,7 @@ public final class BurbujaFlotanteService extends Service {
         Button button = new Button(this);
         button.setText(text); button.setTextSize(12); button.setAllCaps(false); button.setPadding(0,0,0,0);
         button.setContentDescription(description); button.setMinWidth(0); button.setMinimumWidth(0);
-        button.setOnClickListener(v -> action.run());
+        button.setOnClickListener(v -> {if("×".equals(text)||ownerCurrent())action.run();else stopSelf();});
         row.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
     }
     private void installDrag() {
@@ -143,6 +146,7 @@ public final class BurbujaFlotanteService extends Service {
             boolean moved;
             final int slop = ViewConfiguration.get(BurbujaFlotanteService.this).getScaledTouchSlop();
             @Override public boolean onTouch(View view, MotionEvent event) {
+                if(!ownerCurrent()){stopSelf();return false;}
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         downX = event.getRawX(); downY = event.getRawY(); startX = params.x; startY = params.y; moved = false;
@@ -204,11 +208,12 @@ public final class BurbujaFlotanteService extends Service {
         if (window == null) return;
         PowerManager power = getSystemService(PowerManager.class);
         KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        boolean visible = power.isInteractive() && !keyguard.isKeyguardLocked();
+        boolean visible = ownerCurrent()&&power!=null&&keyguard!=null&&power.isInteractive()&&!keyguard.isKeyguardLocked();
         window.setVisibility(visible ? View.VISIBLE : View.GONE);
         avatar.setAnimationEnabled(visible);
     }
     private void openRoom() {
+        if(!ownerCurrent()){stopSelf();return;}
         try { startActivity(new Intent(this, AvatarRoomActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (RuntimeException error) { Log.w("SalveAvatar", "No pude abrir la habitación", error); }
     }
@@ -217,6 +222,7 @@ public final class BurbujaFlotanteService extends Service {
         if (params != null) { bounds(); setPositionFromState(); updateWindow(); }
     }
     @Override public void onDestroy() {
+        guardHandler.removeCallbacksAndMessages(null);ownerGeneration=-1;
         if (receiverRegistered) { unregisterReceiver(screenReceiver); receiverRegistered = false; }
         if (store != null) { store.removeListener(changed); store.save(); }
         if (avatar != null) { avatar.setFrameListener(null); avatar.setAnimationEnabled(false); }
