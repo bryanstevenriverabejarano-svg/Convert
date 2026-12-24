@@ -59,4 +59,19 @@ public class PeopleGraphPromptTest {
         assertTrue(p.contains("Lucía") && p.contains("privacidad de Bryan"));
         assertFalse(p.contains("Rosa"));
     }
+
+    @Test public void presumedOwnerAndUnverifiedFamilyReceiveNoPrivateGraphContext() {
+        PeopleGraph graph = PeopleGraph.build("Nombre Privado", Arrays.<String[]>asList(
+                new String[]{"hermana", "Familiar Sintético"}));
+        SessionIdentity session = new SessionIdentity();
+        String presumed = IdentityPrompt.render(session, graph, true, 100L);
+        assertFalse(presumed.contains("Nombre Privado"));
+        assertFalse(presumed.contains("Familiar Sintético"));
+        session.onDeclaredName("Invitado Sintético", "Nombre Privado", null, 101L);
+        String guest = IdentityPrompt.render(session, graph, true, 102L);
+        assertFalse(guest.contains("Nombre Privado"));
+        assertFalse(guest.contains("Familiar Sintético"));
+        assertFalse(session.privateAccess(true, 102L));
+        assertFalse(session.privateAccess(false, 102L));
+    }
 }

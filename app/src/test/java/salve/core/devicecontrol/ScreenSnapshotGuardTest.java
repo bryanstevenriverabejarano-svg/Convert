@@ -88,4 +88,18 @@ public class ScreenSnapshotGuardTest {
         assertEquals(ScreenSnapshotGuard.MAX_LABEL_LENGTH,
                 ScreenSnapshotGuard.label("a".repeat(100000)).length());
     }
+    @Test public void expiredOrRolledBackSnapshotCannotBecomeCurrentAgain() {
+        ScreenSnapshotGuard guard=new ScreenSnapshotGuard();
+        ScreenSnapshotGuard.Snapshot z=guard.begin("com.example.fixture",1,1000);
+        assertFalse(guard.isCurrent(z,"com.example.fixture",1,999));
+        assertFalse(guard.isCurrent(z,"com.example.fixture",1,1000));
+        z=guard.begin("com.example.fixture",1,1000);
+        assertFalse(guard.isCurrent(z,"com.example.fixture",1,16001));
+        assertFalse(guard.isCurrent(z,"com.example.fixture",1,1001));
+        z=guard.begin("com.example.fixture",1,Long.MIN_VALUE);
+        assertFalse(guard.isCurrent(z,"com.example.fixture",1,0));
+    }
+    @Test public void labelsRemoveUnicodeLineAndParagraphSeparators() {
+        assertEquals("a b c",ScreenSnapshotGuard.label("a\u2028b\u2029c"));
+    }
 }

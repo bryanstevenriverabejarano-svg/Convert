@@ -111,4 +111,14 @@ public class SessionIdentityTest {
         family.onDeclaredName("Ana", "Bryan", FAMILY, NOW);
         assertFalse(family.needsPrivateCheckpoint(true, NOW));
     }
+
+    @Test public void biometricRejectionInvalidatesPendingGeneration() {
+        SessionIdentity s = new SessionIdentity();
+        long prior = s.generation();
+        s.onBiometricRejected(NOW);
+        assertTrue(s.generation() > prior);
+        assertFalse(s.onBiometricSuccess(NOW + 1, prior));
+        assertEquals(SessionIdentity.State.UNCERTAIN, s.state());
+        assertFalse(s.privateAccess(true, NOW + 1));
+    }
 }

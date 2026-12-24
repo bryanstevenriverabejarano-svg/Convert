@@ -9,7 +9,7 @@ public final class ConfirmationContextGuard {
     private long createdAt;
 
     public synchronized void begin(Context context, long elapsedMillis) {
-        this.context = context;
+        this.context = elapsedMillis < 0 ? null : context;
         this.createdAt = elapsedMillis;
     }
 
@@ -23,9 +23,12 @@ public final class ConfirmationContextGuard {
     }
 
     public synchronized boolean isCurrent(Context current, long elapsedMillis) {
-        return context != null && current != null && elapsedMillis >= createdAt
-                && elapsedMillis - createdAt <= TTL_MILLIS
-                && context.packageName.equals(current.packageName)
+        if (context == null) return false;
+        // An expired or regressed clock permanently revokes the approval.
+        if (createdAt < 0 || elapsedMillis < createdAt || elapsedMillis - createdAt > TTL_MILLIS) {
+            context = null; return false;
+        }
+        return current != null && context.packageName.equals(current.packageName)
                 && context.windowId == current.windowId
                 && context.fingerprint.equals(current.fingerprint);
     }
@@ -34,7 +37,7 @@ public final class ConfirmationContextGuard {
     public static boolean preservesReviewedSnapshot(ScreenSnapshotGuard snapshots,
             ScreenSnapshotGuard.Snapshot snapshot, Context current, ConfirmationContextGuard review,
             ConfirmationContextGuard approved, long elapsedMillis) {
-        return current != null
+        return current != null && snapshots != null && review != null && approved != null
                 && snapshots.isCurrent(snapshot, current.packageName, current.windowId, elapsedMillis)
                 && (review.isCurrent(current, elapsedMillis) || approved.isCurrent(current, elapsedMillis));
     }
@@ -46,7 +49,7 @@ public final class ConfirmationContextGuard {
         private final String fingerprint;
 
         public Context(String packageName, int windowId, String fingerprint) {
-            if (packageName == null || packageName.isEmpty() || fingerprint == null || fingerprint.isEmpty())
+            if (packageName == null || packageName.trim().isEmpty() || windowId < 0 || fingerprint == null || fingerprint.trim().isEmpty())
                 throw new IllegalArgumentException("A complete screen context is required");
             this.packageName = packageName;
             this.windowId = windowId;
@@ -72,7 +75,9 @@ public final class ConfirmationContextGuard {
     public static int selectApplicationWindow(List<Window> windows, String expectedPackage, String ownPackage) {
         if (windows == null || windows.size() > 32) return -1;
         Window selected = null;
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
         for (Window window : windows) {
+            if (window == null || window.kind == null || window.id < 0 || !ids.add(window.id)) return -1;
             if (window.focused) {
                 if (window.kind != WindowKind.APPLICATION || window.pictureInPicture || selected != null
                         || window.packageName == null || window.packageName.isEmpty()) return -1;

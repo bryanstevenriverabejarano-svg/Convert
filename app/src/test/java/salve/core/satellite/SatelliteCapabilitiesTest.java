@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
 import org.junit.Test;
 
 public class SatelliteCapabilitiesTest {
-    @Test public void defaultOffersAllThreeUses() {
+    @Test public void legacyMetadataEnumeratesTypesWithoutGrantingConsent() {
         SatelliteCapabilities c = SatelliteCapabilities.all();
         assertTrue(c.compute && c.screen && c.sensors);
         assertFalse(c.none());
@@ -26,7 +26,7 @@ public class SatelliteCapabilitiesTest {
         assertTrue(c.compute); assertFalse(c.screen); assertFalse(c.sensors);
     }
 
-    @Test public void registrationCarriesIdCapsAndRoleButNoPersonalData() {
+    @Test public void registrationPayloadHasMetadataButDoesNotAuthorizeNetwork() {
         JsonObject r = SatelliteCapabilities.all().registration("sat-abc", "Móvil viejo");
         assertEquals("satellite", r.get("role").getAsString());
         assertEquals("sat-abc", r.get("id").getAsString());

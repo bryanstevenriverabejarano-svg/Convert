@@ -69,7 +69,8 @@ public final class NetworkResourcePolicy {
             if (!"https".equalsIgnoreCase(uri.getScheme())) {
                 return Validation.denied("Solo se permite HTTPS");
             }
-            if (uri.getUserInfo() != null || host == null || uri.getPort() != -1) {
+            if (uri.getUserInfo() != null || host == null || uri.getPort() != -1
+                    || host.endsWith(".") || (host.indexOf('.') < 0 && host.indexOf(':') < 0)) {
                 return Validation.denied("Autoridad de URL no permitida");
             }
             return Validation.allowed(uri.normalize().toString());

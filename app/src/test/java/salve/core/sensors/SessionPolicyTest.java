@@ -72,4 +72,14 @@ public class SessionPolicyTest {
         assertTrue(policy.isActive(59_999));
         assertFalse(policy.isActive(60_000));
     }
+
+    @Test public void futureOrExpiredSampleCannotReviveStoppedSession() {
+        SessionPolicy p = new SessionPolicy();
+        p.start(1_000L, 30_000L);
+        assertFalse(p.acceptsSample(1_002L, 1_001L));
+        assertFalse(p.acceptsSample(31_000L, 31_000L));
+        p.stop();
+        assertFalse(p.acceptsSample(1_001L, 1_002L));
+        assertEquals(0L, p.remainingMs(1_002L));
+    }
 }
