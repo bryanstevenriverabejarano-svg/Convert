@@ -193,7 +193,7 @@ public final class VidaActivity extends androidx.fragment.app.FragmentActivity {
     }
 
     @Override protected void onPostResume() { super.onPostResume(); foreground=true; final long rev=++screenRevision;
-        OwnerSettingsGate.ensure(this,"Abrir Vida privada",()->{ if(!foreground||rev!=screenRevision)return; ownerGeneration=OwnerSettingsGate.generation(this); change(l->VidaCoach.seedProjects(VidaPlanner.syncSleepHabit(VidaPlanner.syncGymHabit(VidaPlanner.seedDefaults(l))),LocalDate.now())); });
+        ui.post(()->{if(!foreground||rev!=screenRevision)return;OwnerSettingsGate.ensure(this,"Abrir Vida privada",()->{ if(!foreground||rev!=screenRevision)return; ownerGeneration=OwnerSettingsGate.generation(this); change(l->VidaCoach.seedProjects(VidaPlanner.syncSleepHabit(VidaPlanner.syncGymHabit(VidaPlanner.seedDefaults(l))),LocalDate.now())); });});
         ui.removeCallbacks(monitor);ui.post(monitor);
     }
     @Override protected void onPause(){ foreground=false; screenRevision++; ownerGeneration=-1;ui.removeCallbacks(monitor);clearPrivate();super.onPause(); }

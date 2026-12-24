@@ -116,7 +116,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         loading();
     }
     @Override protected void onPostResume(){ super.onPostResume(); foreground=true; final long rev=++screenRevision;
-        OwnerSettingsGate.ensure(this,"Abrir Gym privado",()->{if(!foreground||rev!=screenRevision)return;ownerGeneration=OwnerSettingsGate.generation(this);loadPrivate(rev);});ui.removeCallbacks(monitor);ui.post(monitor);
+        ui.post(()->{if(!foreground||rev!=screenRevision)return;OwnerSettingsGate.ensure(this,"Abrir Gym privado",()->{if(!foreground||rev!=screenRevision)return;ownerGeneration=OwnerSettingsGate.generation(this);loadPrivate(rev);});});ui.removeCallbacks(monitor);ui.post(monitor);
     }
     private void loadPrivate(long rev){
         if(!current(rev)||io.isShutdown())return;

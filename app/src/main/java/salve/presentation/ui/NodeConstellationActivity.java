@@ -117,7 +117,7 @@ public final class NodeConstellationActivity extends AppCompatActivity {
     @Override protected void onPostResume() {
         super.onPostResume(); foreground=true; ui.removeCallbacks(monitor);ui.post(monitor);
         // Opening a screen is not permission to discover or contact other devices.
-        OwnerSettingsGate.ensure(this, "Abrir constelación privada", this::reloadLocal);
+        final int revision=generation;ui.post(()->{if(foreground&&revision==generation)OwnerSettingsGate.ensure(this,"Abrir constelación privada",()->{if(foreground&&revision==generation)reloadLocal();});});
     }
 
     private Button nearby;

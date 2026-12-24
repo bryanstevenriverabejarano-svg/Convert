@@ -40,6 +40,16 @@ import salve.core.vida.VidaRuntime;
 @Config(sdk = 34, application = Application.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class VidaActivityTest {
+    @org.junit.Before public void verifiedOwnerFixture() {
+        // Test-only simulation of a successful platform authentication callback.
+        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
+        if(salve.core.identity.IdentityManager.now()<=0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
+        long generation=id.session().generation();
+        assertTrue(id.session().onBiometricSuccess(salve.core.identity.IdentityManager.now(),generation));
+        assertEquals(salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR,id.session().state());
+        assertTrue(id.privateAccess());
+    }
+
 
     @Test @Config(qualifiers = "w411dp-h915dp-xxhdpi")
     public void hoyShowsEverySectionInOrderFromRealData() throws Exception {
@@ -101,6 +111,28 @@ public class VidaActivityTest {
             waitFor(root, "Salmón al limón");
             assertNull(findText(root, "Tortilla de prueba"));
         } finally { c.pause().stop().destroy(); }
+    }
+
+    @Test public void guestCannotReadVidaAndRevocationClearsAnOpenScreen() throws Exception {
+        seed();
+        Application app=RuntimeEnvironment.getApplication();
+        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(app);
+        ActivityController<VidaActivity> open=Robolectric.buildActivity(VidaActivity.class).create().start().resume().visible();
+        try {
+            View root=open.get().findViewById(android.R.id.content);
+            waitFor(root,"Salve te recomienda");
+            assertTrue((open.get().getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0);
+            id.session().onNotCreator();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(300,java.util.concurrent.TimeUnit.MILLISECONDS);
+            assertNull(findText(root,"Salve te recomienda"));
+            assertTrue(open.get().isFinishing());
+        } finally {open.pause().stop().destroy();}
+        ActivityController<VidaActivity> denied=Robolectric.buildActivity(VidaActivity.class).create().start().resume().visible();
+        try {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(300,java.util.concurrent.TimeUnit.MILLISECONDS);
+            assertNull(findText(denied.get().findViewById(android.R.id.content),"Salve te recomienda"));
+            assertFalse(id.privateAccess());
+        } finally {denied.pause().stop().destroy();}
     }
 
     private static View findText(View view, String text) {
