@@ -110,6 +110,8 @@ public final class SkillLab {
         public int n, ok;
         /** Lo que llevaba la vigente cuando empezó el experimento. */
         public int baseN, baseOk;
+        public int protocol;
+        public String verifier;
     }
 
     public static final class Outcome {
@@ -147,6 +149,8 @@ public final class SkillLab {
     private final LongSupplier clock;
     private final Map<String, Skill> skills = new LinkedHashMap<>();
     private State state;
+    private boolean readOnly;
+    private final java.util.Set<Plan> consumed = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
     public SkillLab(SelfModelJournal.Store store, LongSupplier clock) { this(store, clock, defaults()); }
 
@@ -156,11 +160,18 @@ public final class SkillLab {
         try {
             String raw = store.read();
             state = raw == null ? new State() : GSON.fromJson(raw, State.class);
-        } catch (Exception damaged) { state = null; }
-        if (state == null) state = new State();
+            if (state == null) readOnly = true;
+        } catch (Exception damaged) { state = null; readOnly = true; }
+        if (state == null) { state = new State(); }
+        if (state.schema != 1) { readOnly = true; state = new State(); }
         if (state.champions == null) state.champions = new LinkedHashMap<>();
         if (state.stats == null) state.stats = new LinkedHashMap<>();
         if (state.trials == null) state.trials = new ArrayList<>();
+        // Historical comparisons lack a matched control; do not carry their counts forward.
+        for (Trial t : state.trials) if (t != null && t.protocol != 2) {
+            t.protocol = 2; t.n = t.ok = t.baseN = t.baseOk = 0; t.verifier = null;
+        }
+        state.trials.removeIf(t -> t == null || t.skill == null || t.champion == null || t.challenger == null);
         if (state.history == null) state.history = new ArrayList<>();
         if (state.decisions == null) state.decisions = new ArrayList<>();
         if (state.cooldown == null) state.cooldown = new LinkedHashMap<>();
@@ -196,7 +207,12 @@ public final class SkillLab {
         String trialStep = null;
         for (Step step : s.steps) {
             Trial t = trial(skill, step.name, ctx);
-            if (t != null) { chosen.put(step.name, t.challenger); trialStep = step.name; }
+            if (t != null) {
+                // Both arms sampled in the same context and period. Alternate which arm goes first per pair.
+                boolean challengerFirst = (Math.min(t.n, t.baseN) % 2 == 0);
+                boolean candidate = t.n < t.baseN || t.n == t.baseN && challengerFirst;
+                chosen.put(step.name, candidate ? t.challenger : t.champion); trialStep = step.name;
+            }
             else chosen.put(step.name, champion(s, step, ctx));
         }
         // Predicción: su historial reciente en este contexto (o en general si aún no hay bastante).
@@ -227,6 +243,8 @@ public final class SkillLab {
 
     /** No conserva mensajes ni atribuye una causa al usuario. */
     public synchronized boolean forgetCopies(java.util.Collection<String> originals) {
+        if (readOnly) return false;
+        String before = GSON.toJson(state);
         pending.removeIf(p -> LessonBook.containsRevoked(originals, p.evidence));
         boolean changed = false;
         for (Outcome o : state.history) if (LessonBook.containsRevoked(originals, o.evidence)) {
@@ -235,7 +253,7 @@ public final class SkillLab {
         }
         if (!changed) return true;
         try { store.write(GSON.toJson(state)); return true; }
-        catch (Exception failed) { return false; }
+        catch (Exception failed) { state = GSON.fromJson(before, State.class); return false; }
     }
 
     public synchronized ReasoningLab.Domain probeForFailures() {
@@ -300,7 +318,8 @@ public final class SkillLab {
      * revertir un experimento), o null.
      */
     public synchronized Decision record(Plan plan, boolean ok, String failedStep, String verifier, String evidence) {
-        if (plan == null) return null;
+        if (plan == null || readOnly || consumed.contains(plan)) return null;
+        String before = GSON.toJson(state);
         long now = clock.getAsLong();
         Outcome o = new Outcome();
         o.at = now; o.skill = plan.skill; o.context = plan.context; o.ok = ok; o.predicted = plan.predicted;
@@ -327,8 +346,13 @@ public final class SkillLab {
             bump(key(plan.skill, step, variant, plan.context), ok);
             if (!plan.context.isEmpty()) bump(key(plan.skill, step, variant, ""), ok);
             Trial t = trial(plan.skill, step, plan.context);
-            if (t != null && t.challenger.equals(variant)) {
-                t.n++; if (ok) t.ok++;
+            if (t != null && (t.challenger.equals(variant) || t.champion.equals(variant))) {
+                // Do not mix subjective preference, vision and objective tool receipts in one comparison.
+                if (verifier == null || verifier.isEmpty()) continue;
+                if (t.verifier == null) t.verifier = verifier;
+                if (!verifier.equals(t.verifier)) continue;
+                if (t.challenger.equals(variant)) { t.n++; if (ok) t.ok++; }
+                else { t.baseN++; if (ok) t.baseOk++; }
                 Decision d = evaluate(t, now);
                 if (d != null) decision = d;
             } else if (!ok && t == null) {
@@ -336,8 +360,11 @@ public final class SkillLab {
                 if (d != null) decision = d;
             }
         }
-        save();
-        return decision;
+        try { store.write(GSON.toJson(state)); consumed.add(plan); return decision; }
+        catch (Exception failed) {
+            state = GSON.fromJson(before, State.class);
+            return null;
+        }
     }
 
     private void bump(String k, boolean ok) {
@@ -372,7 +399,7 @@ public final class SkillLab {
         if (challenger == null) return null;
         Trial t = new Trial();
         t.skill = skill; t.step = step; t.context = ctx; t.champion = champion; t.challenger = challenger;
-        t.startedAt = now; t.baseN = c.recent.length(); t.baseOk = count(c.recent);
+        t.startedAt = now; t.protocol = 2;
         state.trials.add(t);
         state.trialsToday++;
         return decision(t, "experimento", "«" + describe(champion) + "» falló " + fails + " de las últimas "
@@ -381,13 +408,13 @@ public final class SkillLab {
 
     /** Evaluación independiente del experimento: adoptar, revertir o seguir probando. */
     private Decision evaluate(Trial t, long now) {
-        if (t.n < MIN_TRIAL) return null;
+        if (t.n < MIN_TRIAL || t.baseN < MIN_TRIAL) return null;
         float challenger = (t.ok + 1f) / (t.n + 2f), base = (t.baseOk + 1f) / (t.baseN + 2f);
         String score = t.ok + "/" + t.n + " frente a " + t.baseOk + "/" + t.baseN;
         if (t.ok >= 2 && challenger >= base + ADOPT_MARGIN) {
             state.champions.put(key(t.skill, t.step, "", t.context), t.challenger);
             state.trials.remove(t);
-            return decision(t, "adoptado", "«" + describe(t.challenger) + "» funcionó mejor (" + score + ")" + where(t.context), now);
+            return decision(t, "adoptado", "«" + describe(t.challenger) + "» funcionó mejor (" + score + "; comparación observacional, no prueba de transferencia)" + where(t.context), now);
         }
         if (t.n >= MAX_TRIAL || t.ok == 0) {
             state.cooldown.put(key(t.skill, t.step, t.challenger, t.context), now + COOLDOWN_MS);
@@ -399,12 +426,18 @@ public final class SkillLab {
     }
 
     private void expireIdleTrials() {
+        if (readOnly) return;
+        String before = GSON.toJson(state);
         long now = clock.getAsLong();
+        boolean changed = false;
         for (Trial t : new ArrayList<>(state.trials))
             if (now - t.startedAt > TRIAL_IDLE_MS) {
                 state.trials.remove(t);
+                changed = true;
                 decision(t, "revertido", "el experimento con «" + describe(t.challenger) + "» se quedó sin pruebas suficientes", now);
             }
+        if (changed) try { store.write(GSON.toJson(state)); }
+        catch (Exception failed) { state = GSON.fromJson(before, State.class); }
     }
 
     private Decision decision(Trial t, String verdict, String why, long now) {
@@ -479,12 +512,15 @@ public final class SkillLab {
         long now = clock.getAsLong();
         Feedback f = feedback(input);
         List<Decision> out = new ArrayList<>();
+        Pending latest = null;
+        for (Pending p : pending) if (now >= p.at && now - p.at <= PENDING_MS) latest = p;
         for (Pending p : new ArrayList<>(pending)) {
-            if (now < p.at || now - p.at > PENDING_MS) continue; // demasiado tarde: ya no se sabe a qué reacciona
-            Boolean ok = f == Feedback.CORRECTION ? Boolean.FALSE : f == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
-            if (ok == null) continue; // sin evidencia, no aprende
-            String verifier = f == Feedback.NONE ? p.verifier : "bryan";
-            Decision d = record(p.plan, ok, null, verifier, f == Feedback.NONE ? p.evidence : "valoración explícita: " + f.name());
+            if (now < p.at || now - p.at > PENDING_MS) continue;
+            Feedback applied = p == latest ? f : Feedback.NONE;
+            Boolean ok = applied == Feedback.CORRECTION ? Boolean.FALSE : applied == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
+            if (ok == null) continue;
+            String verifier = applied == Feedback.NONE ? p.verifier : "bryan";
+            Decision d = record(p.plan, ok, null, verifier, applied == Feedback.NONE ? p.evidence : "valoración explícita: " + applied.name());
             if (d != null) out.add(d);
         }
         pending.clear();

@@ -45,7 +45,8 @@ public final class IdentityManager {
 
     private IdentityManager(Context context) {
         app = context.getApplicationContext();
-        session.restore(prefs().getLong(KEY_VERIFIED_AT, 0L), System.currentTimeMillis());
+        // Never restore a wall-clock authentication grant after process death or reboot.
+        prefs().edit().remove(KEY_VERIFIED_AT).apply();
     }
 
     public static IdentityManager get(Context context) {
@@ -58,20 +59,31 @@ public final class IdentityManager {
     }
 
     public SessionIdentity session() {
-        session.expire(System.currentTimeMillis());
+        session.expire(now());
         return session;
     }
 
-    public boolean biometricAvailable() {
-        try {
-            return BiometricManager.from(app).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS;
-        } catch (RuntimeException unavailable) {
-            return false;
-        }
-    }
+    public static long now() { return android.os.SystemClock.elapsedRealtime(); }
 
+    private int authenticationStatus() {
+        try { return BiometricManager.from(app).canAuthenticate(AUTHENTICATORS); }
+        catch (RuntimeException unavailable) { return BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE; }
+    }
+    public boolean biometricAvailable() { return authenticationStatus() == BiometricManager.BIOMETRIC_SUCCESS; }
+
+    /** An unavailable sensor is not evidence that the owner's verification is disabled. */
+    public boolean verificationRequired() {
+        int status = authenticationStatus();
+        if (status != BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                && status != BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) return true;
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE);
+        return keyguard == null || keyguard.isDeviceSecure();
+    }
     public boolean privateAccess() {
-        return session().privateAccess(biometricAvailable(), System.currentTimeMillis());
+        return session().privateAccess(verificationRequired(), now());
+    }
+    public boolean needsPrivateCheckpoint() {
+        return session().needsPrivateCheckpoint(verificationRequired(), now());
     }
 
     /** La actividad visible; se guarda débilmente para no retenerla. */
@@ -103,9 +115,10 @@ public final class IdentityManager {
 
     /** Pide huella, rostro o PIN. {@code result} recibe true si se verifica. */
     public void requestVerification(String subtitle, Consumer<Boolean> result) {
+        final long requestedGeneration = session().generation();
         main.post(() -> {
             FragmentActivity host = activity.get();
-            if (host == null || host.isFinishing() || prompting || !biometricAvailable()) {
+            if (host == null || host.isFinishing() || prompting || !biometricAvailable() || session.generation() != requestedGeneration) {
                 if (result != null) result.accept(false);
                 return;
             }
@@ -114,14 +127,12 @@ public final class IdentityManager {
                     new BiometricPrompt.AuthenticationCallback() {
                         @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
                             prompting = false;
-                            long now = System.currentTimeMillis();
-                            session.onBiometricSuccess(now);
-                            prefs().edit().putLong(KEY_VERIFIED_AT, now).apply();
-                            if (result != null) result.accept(true);
+                            boolean accepted = session.onBiometricSuccess(now(), requestedGeneration);
+                            if (result != null) result.accept(accepted);
                         }
                         @Override public void onAuthenticationError(int code, CharSequence message) {
                             prompting = false;
-                            session.onBiometricRejected(System.currentTimeMillis());
+                            if (session.generation() == requestedGeneration) session.onBiometricRejected(now());
                             if (result != null) result.accept(false);
                         }
                         // onAuthenticationFailed: intento no reconocido; el diálogo sigue abierto.

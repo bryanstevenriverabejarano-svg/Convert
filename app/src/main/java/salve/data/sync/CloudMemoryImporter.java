@@ -78,14 +78,32 @@ public final class CloudMemoryImporter {
         if (text.isEmpty() || text.length() > 64000) throw new IllegalArgumentException("Texto del recuerdo inválido");
         boolean legacy = type.equals("memoria_manual") || type.equals("memoria_auto");
         List<String> tags = tags(event);
-        if (type.equals("profile")) requireCategory(category);
-        else {
-            // Older versions sent complete profile text in user_message, but only the category
-            // in memoria_perfil. Never interpret the latter as a person's actual name.
-            MemoryProfileFact fact = (user || tags.contains("hecho_usuario")) ? MemoryProfileFact.parse(text) : null;
-            if (fact != null) category = fact.getCategory();
-            for (String tag : tags) if (tag.startsWith("profile:")) category = tag.substring(8);
+        boolean derived = tags.contains("sintesis_agente") || tags.contains("investigacion_publica")
+                || tags.contains("fuentes_externas") || tags.contains("manifiesto") || tags.contains("identidad_creativa");
+        // A profile must be an original declaration, not just an arbitrary profile:* tag.
+        boolean declared = !derived && (user || tags.contains("hecho_usuario"));
+        MemoryProfileFact fact = declared ? MemoryProfileFact.parse(text) : null;
+        if (fact != null) {
+            category = fact.getCategory();
+            String legacyCategory = MemoryProfileFact.legacyPreferenceCategory(text);
+            if (!legacyCategory.isEmpty() && !legacyCategory.equals(category)) {
+                MemorySyncStateEntity previous = states.get("profile:" + legacyCategory);
+                if (previous != null && previous.deleted && previous.updatedAt >= time) return false;
+            }
         }
+        else if (!declared) category = "";
+        else if (!type.equals("profile")) {
+            category = "";
+            for (String tag : tags) if (tag.startsWith("profile:")) {
+                String candidate = tag.substring(8);
+                // Structured declarations handled elsewhere (family/name of Salve/etc.) remain valid.
+                if (candidate.startsWith("family_") || candidate.equals("self_name") || candidate.equals("relation"))
+                    category = candidate;
+            }
+        }
+        // Strip claims to a profile category that the typed source did not establish.
+        final String acceptedCategory = category;
+        tags.removeIf(tag -> tag.startsWith("profile:") && !tag.equals("profile:" + acceptedCategory));
         RecuerdoEntity record = new RecuerdoEntity();
         record.frase = text; record.timestamp = time; record.binario = "";
         record.emocion = string(event, "emotion", "neutral");

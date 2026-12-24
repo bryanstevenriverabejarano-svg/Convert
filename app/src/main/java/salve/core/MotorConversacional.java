@@ -477,7 +477,7 @@ public class MotorConversacional {
     public synchronized void procesarEntradaVoz(String entrada, long token, VoiceConversationListener listener) {
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
         // La voz puede venir de cualquiera en la habitación: sin verificación reciente, hay duda.
-        salve.core.identity.IdentityManager.get(context).session().onVoiceSession(System.currentTimeMillis());
+        salve.core.identity.IdentityManager.get(context).session().onVoiceSession(salve.core.identity.IdentityManager.now());
         cancelarTurnoVoz();
         salve.core.voice.LiveVoiceChannel.Ticket ticket = liveVoiceChannel.open(token, listener);
         salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch = new salve.core.voice.VoiceReplyBatch<>(response ->
@@ -1059,7 +1059,9 @@ public class MotorConversacional {
 
         MemoryForgetRequest forgetRequest = MemoryForgetRequest.parse(entrada);
         if (forgetRequest != null) {
-            pendingMemoryDeletion = new PendingMemoryDeletion(forgetRequest, System.currentTimeMillis());
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+            if (!identity.privateAccess()) { hablar("Necesito verificar al propietario antes de preparar el olvido."); return; }
+            pendingMemoryDeletion = new PendingMemoryDeletion(forgetRequest, salve.core.identity.IdentityManager.now(), identity.session().generation());
             hablar("Puedo borrar " + forgetRequest.getDescription()
                     + " de la memoria de perfil. Di ‘confirmar olvido’ para borrarlo o ‘cancelar olvido’ para conservarlo.");
             return;

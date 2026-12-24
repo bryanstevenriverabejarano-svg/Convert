@@ -49,6 +49,17 @@ public class ChessExperienceTest {
         assertFalse(m.report.hypothesis());
         assertEquals(0,m.recall(game("e2e4"),"d7d5",true).examples);
     }
+    @Test public void corruptReplayIsQuarantinedAndValidSiblingRemainsUsable() {
+        ChessExperience.Receipt good = record(game("e2e4", "d7d5", "e4d5"), 0, 42);
+        String bad = "{\"schema\":1,\"id\":\"12345678-1234-1234-1234-123456789abc\",\"at\":1000,\"first\":0,\"game\":\"SALVE-CHESS-1\\ninvalid\"}";
+        ChessExperience.Archive archived = ChessExperience.Archive.decode("[" + bad + "," + good.encode() + "]");
+        assertEquals(1, archived.size());
+        assertEquals(1, archived.rejectedCount());
+        assertEquals(1, archived.report().analyzed);
+        assertEquals(1, ChessExperience.Archive.decode(archived.encode()).rejectedCount());
+        assertThrows(IllegalArgumentException.class, () -> record(game("e2e4"), 0, Long.MAX_VALUE));
+    }
+
     @Test public void boundedArchiveAndStrictRemotePaths() {
         ChessExperience.Archive a=new ChessExperience.Archive();
         ChessGame g=game("e2e4","d7d5");

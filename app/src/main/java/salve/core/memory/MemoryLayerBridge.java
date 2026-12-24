@@ -135,10 +135,12 @@ public final class MemoryLayerBridge {
                             && !type.startsWith("perfil:"))) continue;
                 String origin = obj.has("origen") ? obj.get("origen").getAsString() : "";
                 String nature = obj.has("naturaleza") ? obj.get("naturaleza").getAsString() : "";
-                String o = (origin + " " + nature).toLowerCase(Locale.ROOT);
-                boolean personal = !(o.contains("public") || o.contains("web")
-                        || o.contains("investigacion") || o.contains("configuracion"));
-                sources.put(id, personal);
+                boolean personal = MemoryProvenance.isDeclaredPersonal(nature)
+                        && ("registro_persistido".equals(origin) || "pcloud_restaurado".equals(origin)
+                            || "room".equals(origin));
+                // Semantic-only matches enrich search, not independent evidence for personal beliefs.
+                if ("recuerdo_por_significado".equals(type)) personal = false;
+                sources.merge(id, personal, (a, b) -> a && b);
             } catch (RuntimeException malformed) { /* Encoded data, never instructions. */ }
         }
         return sources;

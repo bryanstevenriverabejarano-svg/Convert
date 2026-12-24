@@ -73,6 +73,12 @@ public interface RecuerdoDao {
     @Query("SELECT * FROM recuerdos WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
     List<RecuerdoEntity> pageForCloud(long afterId, int limit);
 
+    /** Cold history stays in Room/FTS; only the newest 50k are embedded on this phone. */
+    @Query("SELECT COALESCE((SELECT id FROM recuerdos ORDER BY id DESC LIMIT 1 OFFSET 49999), 0)")
+    long vectorFloor();
+    @Query("SELECT * FROM recuerdos WHERE timestamp = :time LIMIT 65")
+    List<RecuerdoEntity> rowsAt(long time);
+
     /** Recupera recuerdos concretos (por ejemplo, candidatos de la búsqueda semántica). */
     @Query("SELECT * FROM recuerdos WHERE id IN (:ids)")
     List<RecuerdoEntity> porIds(List<Integer> ids);

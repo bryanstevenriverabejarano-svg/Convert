@@ -62,6 +62,7 @@ public final class SelfActionLog {
         List<Action> actions = new ArrayList<>();
         Map<Kind, Integer> totals = new EnumMap<>(Kind.class);
         long firstAt;
+        java.util.Set<String> revokedSources = new java.util.HashSet<>();
     }
 
     public static final int MAX_ACTIONS = 160;
@@ -79,6 +80,7 @@ public final class SelfActionLog {
             state = raw == null ? new State() : GSON.fromJson(raw, State.class);
             if (state == null || state.schema != 1) throw new IllegalStateException("Esquema desconocido");
             if (state.actions == null) state.actions = new ArrayList<>();
+            if (state.revokedSources == null) state.revokedSources = new java.util.HashSet<>();
             if (state.totals == null) state.totals = new EnumMap<>(Kind.class);
             state.actions.removeIf(a -> a == null || a.id == null || a.kind == null);
             for (Action a : state.actions) if (a.origin == null) a.origin = Origin.UNKNOWN;
@@ -202,15 +204,26 @@ public final class SelfActionLog {
 
     public synchronized boolean forgetCopies(java.util.Collection<String> originals, java.util.Set<String> revoked) {
         if (readOnly) return false;
+        String before = GSON.toJson(state);
+        java.util.Set<String> addedRefs = new java.util.HashSet<>();
         boolean changed = state.actions.removeIf(a -> {
             if (!LessonBook.containsRevoked(originals, a.what, a.how)) return false;
-            revoked.add(episodeId(a.id));
+            addedRefs.add(episodeId(a.id));
             state.totals.computeIfPresent(a.kind, (kind, n) -> n <= 1 ? null : n - 1);
             return true;
         });
+        revoked.addAll(state.revokedSources);
         if (!changed) return true;
+        state.revokedSources.addAll(addedRefs);
+        try { store.write(GSON.toJson(state)); revoked.addAll(addedRefs); return true; }
+        catch (Exception failed) { state = GSON.fromJson(before, State.class); return false; }
+    }
+
+    public synchronized boolean acknowledgeRevoked(java.util.Set<String> sources) {
+        String before = GSON.toJson(state);
+        if (!state.revokedSources.removeAll(sources)) return true;
         try { store.write(GSON.toJson(state)); return true; }
-        catch (Exception failed) { return false; }
+        catch (Exception failed) { state = GSON.fromJson(before, State.class); return false; }
     }
 
     public synchronized long latestAt() { return state.actions.isEmpty() ? -1 : state.actions.get(state.actions.size() - 1).at; }

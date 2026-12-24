@@ -222,10 +222,10 @@ public final class LessonBook {
     }
 
     public synchronized boolean forgetCopies(java.util.Collection<String> originals) {
+        List<Lesson> before = new ArrayList<>(state.lessons);
         if (!state.lessons.removeIf(l -> containsRevoked(originals, l.expected, l.did, l.situation))) return true;
-        pendingOutcome.retainAll(state.lessons);
-        try { store.write(GSON.toJson(state)); return true; }
-        catch (Exception failed) { return false; }
+        try { store.write(GSON.toJson(state)); pendingOutcome.retainAll(state.lessons); return true; }
+        catch (Exception failed) { state.lessons = before; return false; }
     }
 
     private void save() {

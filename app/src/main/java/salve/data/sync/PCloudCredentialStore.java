@@ -23,24 +23,26 @@ public final class PCloudCredentialStore {
     private static final String TOKEN = "token";
     private static final String IV = "iv";
     private static final String HOST = "host";
+    private static final String ACCOUNT = "bound_account";
 
     private PCloudCredentialStore() {}
 
-    public static void save(Context context, String accessToken, String apiHost) {
+    public static synchronized void save(Context context, String accessToken, String apiHost, String account) {
         if (context == null || accessToken == null || accessToken.trim().isEmpty()) {
             throw new IllegalArgumentException("Credencial pCloud ausente");
         }
         String host = normalizeHost(apiHost);
+        bindAccount(context, host, account);
         try {
-            SecretKey key = key();
+            SecretKey key = key(true);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key);
             byte[] encrypted = cipher.doFinal(accessToken.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putString(TOKEN, Base64.encodeToString(encrypted, Base64.NO_WRAP))
                     .putString(IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
                     .putString(HOST, host)
-                    .apply();
+                    .commit()) throw new IllegalStateException("No se pudo guardar la autorización");
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo proteger la credencial pCloud", e);
         }
@@ -55,7 +57,7 @@ public final class PCloudCredentialStore {
         if (encrypted == null || iv == null || host == null) return null;
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key(),
+            cipher.init(Cipher.DECRYPT_MODE, key(false),
                     new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
             String token = new String(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)),
                     java.nio.charset.StandardCharsets.UTF_8);
@@ -65,8 +67,21 @@ public final class PCloudCredentialStore {
         }
     }
 
+    static synchronized void bindAccount(Context context, String host, String account) {
+        if (account == null || !account.matches("[1-9][0-9]{0,20}")) throw new IllegalArgumentException("Cuenta pCloud sin verificar");
+        SharedPreferences binding = context.getSharedPreferences(PREFS + "_scope", Context.MODE_PRIVATE);
+        String scope = host + ":" + account;
+        String old = binding.getString(ACCOUNT, null);
+        if (old != null && !old.equals(scope)) throw new IllegalStateException("Otra cuenta pCloud: no se mezclan recuerdos. Usa una instalación separada o una migración autorizada.");
+        if (old == null && !binding.edit().putString(ACCOUNT, scope).commit())
+            throw new IllegalStateException("No se pudo fijar la cuenta pCloud");
+    }
+    static String boundAccount(Context context) {
+        return context.getSharedPreferences(PREFS + "_scope", Context.MODE_PRIVATE).getString(ACCOUNT, null);
+    }
+
     public static void clear(Context context) {
-        if (context != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply();
+        if (context != null) { PCloudProvider.cancelSync(); context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit(); }
     }
 
     static String normalizeHost(String host) {
@@ -78,12 +93,12 @@ public final class PCloudCredentialStore {
         return value;
     }
 
-    private static SecretKey key() throws Exception {
+    private static SecretKey key(boolean create) throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         java.security.Key existing = store.getKey(ALIAS, null);
         if (existing instanceof SecretKey) return (SecretKey) existing;
-
+        if (!create) throw new IllegalStateException("Clave de autorización no disponible");
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)

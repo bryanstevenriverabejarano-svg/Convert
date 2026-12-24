@@ -198,8 +198,10 @@ public final class GestorAjedrez {
             if (!incoming.isEmpty() && cloudReady()) synchronized (LOCK) {
                 ChessExperience.Archive archive = archive();
                 int restored=0;
+                int rejectedBefore = archive.rejectedCount();
                 for (ChessExperience.Receipt row : incoming) if (archive.add(row)) restored++;
-                if (restored>0 && local.edit().putString(ARCHIVE, archive.encode()).commit()) moved+=restored;
+                if ((restored>0 || archive.rejectedCount() != rejectedBefore)
+                        && local.edit().putString(ARCHIVE, archive.encode()).commit()) moved+=restored;
             }
             return moved;
         } catch (Exception unavailable) { return 0; }

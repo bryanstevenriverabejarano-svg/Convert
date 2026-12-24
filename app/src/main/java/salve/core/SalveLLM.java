@@ -72,6 +72,15 @@ public class SalveLLM {
 
     /** Ruta del modelo seleccionado ahora (null si aún no hay ninguno). */
     public String activeModelPath() { return modelPath; }
+    /** Experiment identity, separate from mutable response timing and status strings. */
+    public String localExperimentSignature() {
+        return (isGguf ? "gguf:" + GgufLlm.backendName() : isLiteRT ? "litert:" + LiteRTLlm.getBackendName() : "mlc")
+                + ":" + loadedContextTokens() + ":" + localAppRevision();
+    }
+    private long localAppRevision() {
+        try { return appContext.getPackageManager().getPackageInfo(appContext.getPackageName(), 0).lastUpdateTime; }
+        catch (Exception unknown) { return 0L; }
+    }
     private String modelLib;    // nombre de la librería del modelo (solo MLC)
     private volatile boolean isLiteRT = false; // indica si es un modelo .litertlm o .task
     private volatile boolean isGguf = false;

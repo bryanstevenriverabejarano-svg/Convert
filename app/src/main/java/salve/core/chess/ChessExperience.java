@@ -23,7 +23,7 @@ public final class ChessExperience {
         public final long at;
         public final int firstPly;
         private Receipt(String id, long at, int firstPly, String saved) {
-            if (id == null || !ID.matcher(id).matches() || at <= 0 || at >= 10_000_000_000_000_000L
+            if (id == null || !ID.matcher(id).matches() || at <= 0 || at > System.currentTimeMillis() + 86_400_000L
                     || firstPly < 0 || firstPly > ChessGame.MAX_PLIES || saved == null
                     || saved.length() > 7200 || !saved.startsWith("SALVE-CHESS-1\n"))
                 throw new IllegalArgumentException("Recibo de ajedrez inválido.");
@@ -79,39 +79,62 @@ public final class ChessExperience {
     }
     public static final class Archive {
         private final List<Receipt> rows=new ArrayList<>();
+        private final JsonArray rejected=new JsonArray();
+        public int rejectedCount() { return rejected.size(); }
         public List<Receipt> recent() { return new ArrayList<>(rows); }
         public int size() { return rows.size(); }
         /** One immutable record per session; newer cloud copies cannot overwrite a session. */
         public boolean add(Receipt r) {
-            for(Receipt old:rows) if(old.id.equals(r.id)) return false;
+            r.replay();
+            for(Receipt old:rows) if(old.id.equals(r.id)) {
+                if (!old.encode().equals(r.encode())) {
+                    com.google.gson.JsonElement conflict = JsonParser.parseString(r.encode());
+                    if (!rejected.contains(conflict) && rejected.size() < MAX_GAMES) rejected.add(conflict);
+                }
+                return false;
+            }
             rows.add(r); rows.sort(Comparator.comparingLong((Receipt x)->x.at).thenComparing(x->x.id));
             while(rows.size()>MAX_GAMES) rows.remove(0);
             return rows.contains(r);
         }
         public String encode() {
             JsonArray a=new JsonArray(); for(Receipt r:rows) a.add(JsonParser.parseString(r.encode()));
-            return a.toString();
+            if (rejected.isEmpty()) return a.toString(); // preserve compatibility for healthy archives
+            JsonObject envelope = new JsonObject(); envelope.add("games", a); envelope.add("rejected", rejected.deepCopy());
+            return envelope.toString();
         }
         public static Archive decode(String raw) {
             Archive a=new Archive();
             if(raw==null) return a;
-            if(raw.length()>MAX_ARCHIVE_CHARS) throw new IllegalArgumentException("Archivo demasiado grande.");
-            JsonArray rows=JsonParser.parseString(raw).getAsJsonArray();
-            if(rows.size()>MAX_GAMES) throw new IllegalArgumentException("Demasiadas partidas.");
-            for(int i=0;i<rows.size();i++) if(!a.add(parse(rows.get(i).getAsJsonObject())))
-                throw new IllegalArgumentException("Partida duplicada.");
+            if(raw.length()>2 * MAX_ARCHIVE_CHARS) throw new IllegalArgumentException("Archivo demasiado grande.");
+            com.google.gson.JsonElement parsed = JsonParser.parseString(raw);
+            JsonArray rows = parsed.isJsonArray() ? parsed.getAsJsonArray() : parsed.getAsJsonObject().getAsJsonArray("games");
+            if (rows == null || rows.size() > MAX_GAMES) throw new IllegalArgumentException("Demasiadas partidas.");
+            if (parsed.isJsonObject()) {
+                JsonArray held = parsed.getAsJsonObject().getAsJsonArray("rejected");
+                if (held != null) {
+                    if (held.size() > MAX_GAMES) throw new IllegalArgumentException("Demasiados registros aislados.");
+                    for (com.google.gson.JsonElement row : held) a.rejected.add(row.deepCopy());
+                }
+            }
+            for (com.google.gson.JsonElement row : rows) {
+                try { a.add(parse(row.getAsJsonObject())); }
+                catch (RuntimeException invalid) { a.rejected.add(row.deepCopy()); }
+            }
             return a;
         }
         public Memory memory() {
             int from=Math.max(0,rows.size()-8);
-            return new Memory(rows.subList(from,rows.size()),rows.size());
+            Memory result = new Memory(rows.subList(from,rows.size()),rows.size());
+            result.report.rejected = rejectedCount();
+            return result;
         }
         public Report report() { return memory().report; }
     }
 
     /** Testable hypothesis, never an inferred personal fact or a strategy adopted by itself. */
     public static final class Report {
-        public int archived, analyzed, wins, defeats, unfinished, draws, exposed, exposedLost, other, otherLost;
+        public int archived, analyzed, wins, defeats, unfinished, draws, exposed, exposedLost, other, otherLost, rejected;
         public String evidence;
         private String finding;
         private Report(int archived) { this.archived=archived; }
@@ -123,6 +146,7 @@ public final class ChessExperience {
                     +". Victorias "+wins+", derrotas "+defeats+", tablas "+draws+", inconclusas "+unfinished
                     +".\nPiezas no-rey movidas a casillas atacadas geométricamente y capturadas en la respuesta real: "
                     +exposedLost+"/"+exposed+". Otras: "+otherLost+"/"+other+"."
+                    +(rejected > 0 ? "\nRegistros aislados por integridad: " + rejected + "." : "")
                     +(hypothesis() ? "\nPatrón observado (asociación, no causalidad): "+finding
                         +". Hipótesis: algún método de razonamiento puede ayudar a evitar errores en otros problemas."
                         +" El laboratorio debe descubrir cuál y contrastarlo." : "\nAún no hay evidencia suficiente de ese patrón para proponer su transferencia.");
@@ -142,9 +166,9 @@ public final class ChessExperience {
         }
     }
     private static final class Observation {
-        final int[] context; final String reply; final int reward; final boolean lost;
-        Observation(int[] context,String reply,int reward,boolean lost) {
-            this.context=context; this.reply=reply; this.reward=reward; this.lost=lost;
+        final int[] context; final String reply, game; final int reward; final boolean lost;
+        Observation(int[] context,String reply,int reward,boolean lost,String game) {
+            this.context=context; this.reply=reply; this.reward=reward; this.lost=lost; this.game=game;
         }
     }
     public static final class Memory {
@@ -201,7 +225,7 @@ public final class ChessExperience {
                         boolean lost=board.piece(target)!=piece;
                         if(exposed) { r.exposed++; if(lost) r.exposedLost++; }
                         else { r.other++; if(lost) r.otherLost++; }
-                        observations.add(new Observation(context,move,ownCapture-(count(before,false)-count(board,false)),lost));
+                        observations.add(new Observation(context,move,ownCapture-(count(before,false)-count(board,false)),lost,receipt.id));
                         if(observations.size()>128) observations.remove(0);
                     }
                     target=-1;
@@ -235,6 +259,12 @@ public final class ChessExperience {
             for(java.util.Map.Entry<Integer,int[]> entry:groups.entrySet()) {
                 int n=entry.getValue()[0], lost=entry.getValue()[1], other=rows.size()-n, otherLost=allLost-lost;
                 if(n<3 || other<3 || lost<2) continue;
+                java.util.Set<String> supporting = new java.util.HashSet<>(), controls = new java.util.HashSet<>();
+                for (Observation row : rows) {
+                    if (row.context[feature] == entry.getKey() && row.lost) supporting.add(row.game);
+                    else if (row.context[feature] != entry.getKey()) controls.add(row.game);
+                }
+                if (supporting.size() < 2 || controls.size() < 2) continue;
                 double gap=(double)lost/n-(double)otherLost/other;
                 if(gap>strongest && gap>=0.25) {
                     strongest=gap;

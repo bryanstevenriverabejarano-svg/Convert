@@ -48,18 +48,21 @@ public final class PCloudOAuth {
         Thread receiver = new Thread(() -> {
             String error = "La conexión con pCloud caducó o fue cancelada";
             try (ServerSocket listener = server) {
-                listener.setSoTimeout(180000);
-                while (!cancelled) {
+                long deadline = System.nanoTime() + 180_000_000_000L;
+                while (!cancelled && System.nanoTime() < deadline) {
+                    listener.setSoTimeout((int)Math.max(1, (deadline-System.nanoTime())/1_000_000L));
                     try (Socket socket = listener.accept()) {
-                        socket.setSoTimeout(8000);
+                        socket.setSoTimeout((int)Math.max(1, Math.min(8000, (deadline-System.nanoTime())/1_000_000L)));
                         BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-                        String request = reader.readLine();
+                        String request = boundedLine(reader, 4096, deadline);
                         if (request == null) continue;
                         String[] parts = request.split(" ");
                         String route = parts.length > 1 ? parts[1] : "";
                         int length = 0;
                         String line;
-                        while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                        int headerChars = 0;
+                        while ((line = boundedLine(reader, 4096, deadline)) != null && !line.isEmpty()) {
+                            if ((headerChars += line.length()) > 8192) throw new java.io.IOException("Cabeceras demasiado grandes");
                             if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:"))
                                 length = Integer.parseInt(line.substring(15).trim());
                         }
@@ -71,10 +74,12 @@ public final class PCloudOAuth {
                             char[] chars = new char[length];
                             int count = 0;
                             while (count < length) {
+                                if (System.nanoTime() >= deadline) throw new java.io.IOException("Autorización caducada");
                                 int n = reader.read(chars, count, length - count);
                                 if (n < 0) break;
                                 count += n;
                             }
+                            if (count != length) throw new java.io.IOException("Autorización incompleta");
                             Map<String, String> values = parse(new String(chars, 0, count));
                             if (expected.equals(values.get("state")) && "bearer".equalsIgnoreCase(values.get("token_type"))
                                     && values.get("access_token") != null && !values.get("access_token").isEmpty()
@@ -115,12 +120,26 @@ public final class PCloudOAuth {
         }
     }
 
+    private static String boundedLine(BufferedReader reader, int max, long deadline) throws java.io.IOException {
+        StringBuilder out = new StringBuilder();
+        while (out.length() < max && System.nanoTime() < deadline) {
+            int ch = reader.read();
+            if (ch == -1) return out.length() == 0 ? null : out.toString();
+            if (ch == '\n') return out.toString();
+            if (ch != '\r') out.append((char)ch);
+        }
+        throw new java.io.IOException("Solicitud local demasiado larga o caducada");
+    }
+
     static Map<String, String> parse(String form) throws Exception {
         Map<String, String> result = new HashMap<>();
         for (String pair : form.split("&")) {
             int equal = pair.indexOf('=');
-            if (equal > 0) result.put(URLDecoder.decode(pair.substring(0, equal), "UTF-8"),
-                    URLDecoder.decode(pair.substring(equal + 1), "UTF-8"));
+            if (equal > 0) {
+                String key = URLDecoder.decode(pair.substring(0, equal), "UTF-8");
+                if (result.containsKey(key)) throw new IllegalArgumentException("Campo OAuth repetido");
+                result.put(key, URLDecoder.decode(pair.substring(equal + 1), "UTF-8"));
+            }
         }
         return result;
     }

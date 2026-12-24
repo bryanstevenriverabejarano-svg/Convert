@@ -419,6 +419,7 @@ public class MemoriaEmocional {
                     deletedIds.set(recuerdoDao.idsPorEtiqueta(etiqueta));
                     if (!deletedIds.get().isEmpty()) revokedRows.addAll(recuerdoDao.porIds(deletedIds.get()));
                     removed[0] = recuerdoDao.eliminarPorEtiqueta(etiqueta);
+                    if (removed[0] > 0) salve.data.sync.MemoryRevocationQueue.enqueue(db.memorySyncStateDao(), revokedRows, deletionTime);
                     db.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, deletionTime, true));
                     CloudSyncManager.enqueueProfileDeletion(context, categoria.trim().toLowerCase(Locale.ROOT), deletionTime);
                 });
@@ -428,7 +429,8 @@ public class MemoriaEmocional {
             // include potentially expensive vector-file I/O. The Future's
             // happens-before relationship makes the exact IDs visible here.
             if (deleted && !deletedIds.get().isEmpty()
-                    && !salve.core.MindRuntime.get(context).revokeMemorySources(deletedIds.get(), revokedRows)) {
+                    && !salve.data.sync.MemoryRevocationQueue.drain(MemoriaDatabase.getInstance(context).memorySyncStateDao(),
+                    (ids, rows) -> salve.core.MindRuntime.get(context).revokeMemorySources(ids, rows))) {
                 Log.w(TAG, "Room borró el perfil, pero la limpieza de fuentes derivadas no se completó.");
                 salve.core.MindRuntime.get(context).pruneDeletedMemoriesAsync();
             }
