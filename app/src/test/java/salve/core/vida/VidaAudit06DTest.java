@@ -31,9 +31,9 @@ public class VidaAudit06DTest {
   assertNull(VidaPlanner.planned(restored,2,"comida"));assertEquals("Plato B",VidaPlanner.planned(restored,2,"cena"));
  }
  @Test public void futureFormatPreserved()throws Exception{
-  File f=path();String original="vida\t999\nX\tdata\n";Files.writeString(f.toPath(),original);
+  File f=path();String original="vida\t999\nX\tdata\n";Files.write(f.toPath(),original.getBytes(java.nio.charset.StandardCharsets.UTF_8));
   assertTrue(new VidaService(f,CLOCK).respond("borra mis datos de vida").contains("conservado"));
-  assertEquals(original,Files.readString(f.toPath()));assertThrows(IOException.class,()->new VidaStore(f).save(new VidaLog()));
+  assertEquals(original,new String(Files.readAllBytes(f.toPath()),java.nio.charset.StandardCharsets.UTF_8));assertThrows(IOException.class,()->new VidaStore(f).save(new VidaLog()));
   assertThrows(IllegalArgumentException.class,()->VidaLog.parse("vida\t1\nX\tdata\n"));
  }
  @Test public void failedUploadNotConfirmed()throws Exception{
