@@ -35,9 +35,13 @@ public final class MemoryProvenance {
         if (record == null || record.etiquetas == null || record.etiquetas.length() > 8192) return result;
         try {
             JsonElement json = JsonParser.parseString(record.etiquetas);
-            if (json.isJsonArray()) for (JsonElement tag : json.getAsJsonArray())
-                if (tag.isJsonPrimitive() && tag.getAsJsonPrimitive().isString()) result.add(tag.getAsString());
-        } catch (RuntimeException malformed) { /* Legacy untyped records stay unclassified. */ }
+            if (!json.isJsonArray()) return java.util.Collections.emptySet();
+            for (JsonElement tag : json.getAsJsonArray()) {
+                if (!tag.isJsonPrimitive() || !tag.getAsJsonPrimitive().isString())
+                    return java.util.Collections.emptySet();
+                result.add(tag.getAsString());
+            }
+        } catch (RuntimeException malformed) { return java.util.Collections.emptySet(); }
         return result;
     }
 }

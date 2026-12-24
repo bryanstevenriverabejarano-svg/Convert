@@ -62,6 +62,7 @@ public final class MemorySearchService {
                          Strategy strategy) {
         if (query == null || strategy == null || limit < 0 || limit > 4)
             throw new IllegalArgumentException("Memory result budget exceeded");
+        if (limit == 0) return new Result(java.util.Collections.emptyList(), false, false, false, query, 0);
         Map<Integer, RecuerdoEntity> found = new LinkedHashMap<>();
         LinkedHashMap<String, Integer> requests = new LinkedHashMap<>();
         if (!query.isEmpty()) {

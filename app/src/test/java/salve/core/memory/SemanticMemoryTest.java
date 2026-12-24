@@ -163,4 +163,20 @@ public class SemanticMemoryTest {
                     }
                 });
     }
+
+    @Test public void deletedDerivedVectorStaysAbsentAfterSavingAndReloading() throws Exception {
+        File file = File.createTempFile("salve", ".bin");
+        try {
+            MemoryVectorStore store = new MemoryVectorStore();
+            store.put(1, new float[]{1, 0}, "old");
+            store.put(2, new float[]{0, 1}, "kept");
+            store.save(file);
+            store.remove(1);
+            store.save(file);
+            MemoryVectorStore loaded = MemoryVectorStore.load(file);
+            assertFalse(loaded.contains(1, "old"));
+            assertEquals(Collections.singletonList(2), loaded.ids());
+        } finally { file.delete(); }
+    }
+
 }

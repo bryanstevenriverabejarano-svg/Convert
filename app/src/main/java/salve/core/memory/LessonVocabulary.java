@@ -14,8 +14,19 @@ public final class LessonVocabulary {
         "(?iu)(?<![\\p{L}])(?:[«“'\"*]*)([\\p{L}]{2,30})[»”'\"*]*\\s+(?:realmente\\s+)?significa\\s+[«“'\"*]*([\\p{L}][\\p{L} -]{0,110}?)(?=[»”'\"*.,;!?\\n]|$|\\s+y\\s+[«“'\"*]*\\p{L}+[»”'\"*]*\\s+significa\\b)");
     private static final Pattern ASK = Pattern.compile(".*\\b(idioma|glosario|vocabulario|diccionario|lengua)\\b.*");
     private static String key(String s) { return FastText.foldWords(s); }
-    private static boolean tagged(RecuerdoEntity r, String t) {
-        return r.etiquetas != null && r.etiquetas.contains("\"" + t + "\"");
+    private static Set<String> tags(RecuerdoEntity r) {
+        Set<String> out = new HashSet<>();
+        if (r.etiquetas == null || r.etiquetas.length() > 8192) return out;
+        try {
+            com.google.gson.JsonElement data = com.google.gson.JsonParser.parseString(r.etiquetas);
+            if (!data.isJsonArray()) return Collections.emptySet();
+            for (com.google.gson.JsonElement tag : data.getAsJsonArray()) {
+                if (!tag.isJsonPrimitive() || !tag.getAsJsonPrimitive().isString())
+                    return Collections.emptySet();
+                out.add(tag.getAsString());
+            }
+        } catch (RuntimeException malformed) { return Collections.emptySet(); }
+        return out;
     }
     private static boolean blocked(String q) {
         return q.matches(".*\\b(olvida\\w*|borra\\w*|elimina\\w*|no (?:lo |la |las |los )?(?:guard\\w*|recuerd\\w*|memoriz\\w*)|sin guardar|sin memorizar)\\b.*");
@@ -137,23 +148,29 @@ public final class LessonVocabulary {
     public void read(List<RecuerdoEntity> rows) {
         entries.clear();
         sourceTag = null;
+        if (rows == null) { partial = true; return; }
         partial = rows.size() >= 64;
-        List<RecuerdoEntity> ordered = new ArrayList<>(rows);
+        List<RecuerdoEntity> ordered = new ArrayList<>();
+        for (RecuerdoEntity row : rows) if (row != null && row.id > 0 && row.timestamp > 0) ordered.add(row);
         ordered.sort(Comparator.comparingLong((RecuerdoEntity r) -> r.timestamp).thenComparingInt(r -> r.id));
         for (RecuerdoEntity r : ordered) {
             if (r.frase == null || r.frase.length() > 1500) continue;
-            boolean author = tagged(r, LESSON) || tagged(r,"declaracion_directa");
-            boolean proposed = tagged(r,PROPOSAL);
-            if (!author && !proposed) continue;
+            Set<String> tags = tags(r);
+            boolean author = tags.contains(LESSON) || tags.contains("declaracion_directa");
+            boolean proposed = tags.contains(PROPOSAL);
+            if (author == proposed || tags.contains("investigacion_publica") || tags.contains("fuentes_externas")
+                    || tags.contains("manifiesto") || tags.contains("identidad_creativa")
+                    || (author && (tags.contains("sintesis_agente") || tags.contains("consolidacion_semantica")))) continue;
             boolean start = author && lesson(r.frase);
             if (start) {
                 entries.clear();
                 partial = false;
                 sourceTag = "leccion_" + r.timestamp;
             }
-            if (!start && r.etiquetas != null && r.etiquetas.contains("\"leccion_")
-                    && (sourceTag == null || !tagged(r,sourceTag))) continue;
-            if (!start && !proposed && !correction(r.frase)) continue;
+            if (!start && tags.stream().anyMatch(tag -> tag.startsWith("leccion_"))
+                    && (sourceTag == null || !tags.contains(sourceTag))) continue;
+            if (!start && !proposed && !matchesCorrection(r.frase)) continue;
+            if (!start && proposed && parseProposal(r.frase) == null) continue;
             if (!start && entries.isEmpty()) continue;
             Matcher m = DEFINITION.matcher(r.frase);
             while (m.find()) {

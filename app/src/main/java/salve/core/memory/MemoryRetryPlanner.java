@@ -29,6 +29,7 @@ public final class MemoryRetryPlanner {
                 || firstStatus != ConversationMemoryGrounding.Status.EMPTY
                 || firstQuery == null || firstQuery.length() > 512
                 || originalInput == null || originalInput.length() > 512
+                || containsPrivateLocator(originalInput) || containsPrivateLocator(firstQuery)
                 || ConversationMemoryGrounding.chronologyDirection(originalInput) != 0
                 || ConversationMemoryGrounding.chronologyDirection(firstQuery) != 0)
             return null;
@@ -47,6 +48,11 @@ public final class MemoryRetryPlanner {
         return subject;
     }
 
+    private static boolean containsPrivateLocator(String s) {
+        String lower = s.toLowerCase(Locale.ROOT);
+        return lower.contains("://") || lower.contains("www.") || lower.contains("@")
+                || s.codePoints().anyMatch(Character::isISOControl);
+    }
     private static String normalized(String s) {
         return FastText.fold(s);
     }

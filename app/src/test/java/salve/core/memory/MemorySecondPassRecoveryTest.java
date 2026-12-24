@@ -109,4 +109,15 @@ public class MemorySecondPassRecoveryTest {
         assertTrue(result.records.isEmpty());
         assertEquals(Collections.emptyList(), store.requests);
     }
+
+    @Test public void zeroResultBudgetPerformsNoIndexRead() {
+        IndexedMemory store = new IndexedMemory();
+        store.records.add(row(3, "Orion, dato sintético", "[\"hecho_usuario\"]"));
+        MemorySearchService.Result result = new MemorySearchService(store.dao)
+                .searchWithRecovery(LONG_QUESTION, MemorySearchQuery.parse(LONG_QUESTION),
+                        true, 0, null, MemorySalience.When.ANY);
+        assertTrue(result.records.isEmpty());
+        assertEquals(0, result.indexReads);
+        assertTrue(store.requests.isEmpty());
+    }
 }
