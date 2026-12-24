@@ -17,4 +17,8 @@ public class MobileBrowserPolicyTest {
             assertFalse(url, MobileBrowserPolicy.allowed(url));
         assertTrue(MobileBrowserPolicy.allowed("https://www.google.com/search?q=hello"));
     }
+    @Test public void ambiguousLocalHostSyntaxCannotBeOfferedToAnyBrowser() {
+        for (String url:new String[]{"https://fixture.local.","https://router","https://127.0.0.1.","https://localhost."})
+            assertFalse(url,MobileBrowserPolicy.allowed(url));
+    }
 }

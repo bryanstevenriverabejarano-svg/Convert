@@ -31,4 +31,12 @@ public class FunctionalIdentityPolicyTest {
 
         assertEquals(600, FunctionalIdentityPolicy.sanitize(longText.toString(), "fallback").length());
     }
+
+    @Test public void fallbackIsAlsoValidatedAndBounded() {
+        assertEquals("", FunctionalIdentityPolicy.sanitize(null, "Soy consciente y estoy viva"));
+        assertEquals("", FunctionalIdentityPolicy.sanitize("Soy consciente", "Tengo sentimientos reales"));
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 700; i++) text.append('a');
+        assertEquals(600, FunctionalIdentityPolicy.sanitize(null, text.toString()).length());
+    }
 }

@@ -14,7 +14,9 @@ public final class BrowserRecovery {
     private String destination = "";
     public synchronized long generation() { return generation; }
     public synchronized void begin(String url, boolean network, long now) {
-        this.url = url; destination = url; generation++; retryable = true; retries = 0; started = now; attemptStarted = now;
+        generation++; retries=0;
+        if (url==null || url.trim().isEmpty() || now<0) { this.url=""; destination=""; retryable=false; state=State.FAILED; return; }
+        this.url = url; destination = url; retryable = true; started = now; attemptStarted = now;
         state = network ? State.LOADING : State.WAITING_NETWORK;
     }
     public synchronized void userInteraction() {
@@ -46,7 +48,7 @@ public final class BrowserRecovery {
     public synchronized void pause() { generation++; state = State.PAUSED; retryable = false; }
     public synchronized boolean retry(boolean network, long now) {
         if (state != State.WAITING_NETWORK) return false;
-        if (!retryable || retries >= MAX_RETRIES || now < started || now - started >= SESSION_TIMEOUT_MS) {
+        if (!retryable || retries >= MAX_RETRIES || started < 0 || now < started || now - started >= SESSION_TIMEOUT_MS) {
             state = State.FAILED; return false;
         }
         if (!network) return false;

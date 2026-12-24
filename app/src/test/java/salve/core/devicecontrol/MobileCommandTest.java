@@ -78,4 +78,8 @@ public class MobileCommandTest {
         assertNull("sin WhatsApp no es un borrador", MobileCommand.parse("dile a Ana que ya salgo"));
         assertNull("nunca enviar", MobileCommand.parse("envía un wasap a mami diciendo que la quiero"));
     }
+    @Test public void mentionOfWhatsAppInsideMessageDoesNotAuthorizeItsUse() {
+        assertNull(MobileCommand.parse("dile a Ana que WhatsApp es una aplicación"));
+        assertNull(MobileCommand.parse("abre el chat de Ana\nGarcía y escribe hola"));
+    }
 }

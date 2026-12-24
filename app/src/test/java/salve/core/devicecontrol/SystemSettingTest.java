@@ -88,8 +88,10 @@ public class SystemSettingTest {
                 (name, args) -> CognitiveTurn.Receipt.handoff()).containsKey(SystemSetting.TOOL));
         String call = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"device.setting\",\"arguments\":{\"accion\":\"WIFI_ON\"}}}";
         String answer = "{\"mode\":\"respond\",\"message\":\"Wifi activado.\",\"action\":null}";
+        java.util.concurrent.atomic.AtomicInteger modelCalls=new java.util.concurrent.atomic.AtomicInteger();
         CognitiveTurn.Outcome result = CognitiveTurn.run(
-                (receipts, repair, left) -> ModelResult.success(receipts.size() == 0 ? call : answer, 1), tools, () -> false);
+                (receipts, repair, left) -> { modelCalls.incrementAndGet(); return ModelResult.success(receipts.size() == 0 ? call : answer, 1); }, tools, () -> false);
+        assertEquals("la entrega al controlador no pide al modelo inventar un éxito", 1, modelCalls.get());
         assertEquals("device.setting:WIFI_ON", executed.get());
         assertTrue(result.handedOff);
         assertEquals("handoff", result.receipts().get(0).getAsJsonObject().get("status").getAsString());

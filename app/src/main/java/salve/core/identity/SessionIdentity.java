@@ -66,7 +66,10 @@ public final class SessionIdentity {
 
     /** Cancelación o fallo: si no hay verificación vigente, la identidad queda en duda. */
     public synchronized void onBiometricRejected(long now) {
+        // A cancelled or rejected request must invalidate its queued success callback.
+        generation++;
         if (!verifiedRecently(now)) {
+            verifiedAt = 0;
             state = State.UNCERTAIN;
             method = Method.NINGUNO;
         }

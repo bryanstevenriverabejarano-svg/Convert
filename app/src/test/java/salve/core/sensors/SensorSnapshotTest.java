@@ -95,4 +95,29 @@ public class SensorSnapshotTest {
         assertTrue(s.record(HUMIDITY, 42, 0)); assertTrue(s.record(PRESSURE, 990, 0));
         assertTrue(s.describe(10).contains("990.0 hPa"));
     }
+
+    @Test public void futureSamplesAndClearedAvailabilityCannotBeReported() {
+        SensorSnapshot s = new SensorSnapshot();
+        s.setAvailable(LIGHT, true);
+        assertTrue(s.record(LIGHT, 123, 200));
+        assertFalse(s.hasFreshReading(LIGHT, 199));
+        assertFalse(s.describe(199).contains("123.0 lux"));
+        s.clear();
+        assertFalse(s.record(LIGHT, 456, 201));
+        assertFalse(s.describe(201).contains("456.0 lux"));
+    }
+
+    @Test public void olderSamplesNeverOverwriteOrEraseLatestMeasurement() {
+        SensorSnapshot s = new SensorSnapshot();
+        s.setAvailable(LIGHT, true);
+        assertTrue(s.record(LIGHT, 888, 100));
+        assertFalse(s.record(LIGHT, 111, 99));
+        assertFalse(s.record(LIGHT, Double.NaN, 98));
+        assertTrue(s.describe(100).contains("888.0 lux"));
+        s.setAvailable(BATTERY, true);
+        assertTrue(s.recordBattery(50, 100, 100));
+        assertFalse(s.recordBattery(0, 0, 99));
+        assertFalse(s.recordBattery(100, 100, 99));
+        assertTrue(s.describe(100).contains("50.0 %"));
+    }
 }

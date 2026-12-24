@@ -42,6 +42,8 @@ public final class SensorSnapshot {
     }
 
     public boolean record(Reading reading, double value, long sampledAt) {
+        Sample previous = samples.get(reading);
+        if (sampledAt >= 0L && previous != null && sampledAt < previous.timestamp) return false;
         if (!Boolean.TRUE.equals(available.get(reading)) || sampledAt < 0L
                 || !Double.isFinite(value) || !validValue(reading, value)) {
             samples.remove(reading);
@@ -52,6 +54,8 @@ public final class SensorSnapshot {
     }
 
     public boolean recordBattery(int level, int scale, long sampledAt) {
+        Sample previous = samples.get(Reading.BATTERY);
+        if (sampledAt >= 0L && previous != null && sampledAt < previous.timestamp) return false;
         if (scale <= 0 || level < 0 || level > scale) {
             samples.remove(Reading.BATTERY);
             return false;
