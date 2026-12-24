@@ -25,7 +25,9 @@ public final class LiteRtContextGuard {
      * medias con N tokens, el tope pasa a ser el escalón inferior a N.
      */
     public int admit(int requested) {
-        int crashed = store.get(TRYING);
+        if(!supported(requested))throw new IllegalArgumentException("Contexto LiteRT no admitido");
+        int crashed = store.get(TRYING);int savedCap=store.get(CAP);
+        if((crashed!=0&&!supported(crashed))||(savedCap!=0&&!supported(savedCap)))throw new IllegalStateException("Registro de contexto inválido");
         if (crashed > ModelMemoryPolicy.LITERT_STANDARD) {
             int cap = below(crashed);
             int old = store.get(CAP);
@@ -38,6 +40,7 @@ public final class LiteRtContextGuard {
 
     /** Llamar justo antes de cargar el motor con {@code tokens}. */
     public void loading(int tokens) {
+        if(!supported(tokens))throw new IllegalArgumentException("Contexto LiteRT no admitido");
         store.put(TRYING, tokens > ModelMemoryPolicy.LITERT_STANDARD ? tokens : 0);
     }
 
@@ -52,7 +55,9 @@ public final class LiteRtContextGuard {
      * modelo puede haber cambiado, y actualizar la app mata el proceso igual que un cierre por memoria.
      */
     public void newInstall(int stamp) {
-        if (stamp == 0 || store.get(INSTALL) == stamp) return;
+        if (stamp <= 0 || store.get(INSTALL) == stamp) return;
+        int cap=store.get(CAP),trying=store.get(TRYING);
+        if((cap!=0&&!supported(cap))||(trying!=0&&!supported(trying)))return;
         reset();
         store.put(INSTALL, stamp);
     }
@@ -72,7 +77,9 @@ public final class LiteRtContextGuard {
      * el tope de siempre; con más, crece por escalones dejando sitio a pensar y responder (unos 3,5
      * caracteres por token en español): 5.120 → 11.500, 6.144 → 12.500, 7.000 → 14.000, 8.192 → 16.000.
      */
+    private static boolean supported(int tokens){return tokens==ModelMemoryPolicy.LITERT_STANDARD||tokens==ModelMemoryPolicy.LITERT_5K||tokens==ModelMemoryPolicy.LITERT_6K||tokens==ModelMemoryPolicy.LITERT_LONG||tokens==ModelMemoryPolicy.LITERT_8K||tokens==ModelMemoryPolicy.LITERT_16K;}
     public static int promptBudget(int loadedTokens) {
+        if(!supported(loadedTokens))return 0;
         if (loadedTokens >= ModelMemoryPolicy.LITERT_16K) return 22000;
         if (loadedTokens >= ModelMemoryPolicy.LITERT_8K) return 16000;
         if (loadedTokens >= ModelMemoryPolicy.LITERT_LONG) return 14000;

@@ -24,7 +24,7 @@ public final class ModelActivationRetry {
     /** ¿Falló por falta de memoria (lo único que puede cambiar si Android libera caché)? */
     static boolean memoryProblem(ModelResult result) {
         String error = result == null ? null : result.getError();
-        return error != null && MEMORY.matcher(error).find();
+        return result!=null&&result.getStatus()==ModelResult.Status.ERROR&&error!=null&&MEMORY.matcher(error).find();
     }
 
     public static ModelResult run(Supplier<ModelResult> attempt, BooleanSupplier cancelled) {
@@ -36,6 +36,7 @@ public final class ModelActivationRetry {
 
     public static ModelResult run(Supplier<ModelResult> attempt, int attempts, long pauseMs,
                                   BooleanSupplier cancelled, Sleeper sleeper) {
+        if(attempt==null||cancelled==null||sleeper==null||attempts<=0||pauseMs<0||pauseMs>PAUSE_MS)throw new IllegalArgumentException("Presupuesto de activación inválido");
         ModelResult last = null;
         for (int i = 0; i < Math.min(ATTEMPTS, Math.max(1, attempts)); i++) {
             if (stopped(cancelled)) return cancelled();
@@ -47,7 +48,7 @@ public final class ModelActivationRetry {
             if (stopped(cancelled)) return cancelled();
             last = attempt.get();
             if (stopped(cancelled)) return cancelled();
-            if (last == null) continue;
+            if (last == null) return ModelResult.failure(ModelResult.Status.ERROR,"Resultado de activación no confirmado",0);
             if (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED) return last;
             // Solo la falta de memoria se arregla esperando: un modelo que tarda demasiado o que no
             // responde fallaría igual otra vez (antes se reintentaba y Bryan esperaba varios minutos).

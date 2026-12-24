@@ -19,9 +19,9 @@ public final class GgufNpuPolicy {
      * that a backend is actually running: the native warm-up confirms it.
      */
     public static boolean eligible(String socModel, String path) {
-        if (socModel == null || path == null) return false;
+        if (socModel == null || path == null || socModel.length()>32 || path.length()>4096 || path.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) return false;
         String soc = socModel.toUpperCase(Locale.ROOT);
         String name = new java.io.File(path).getName().toUpperCase(Locale.ROOT);
-        return (soc.equals("SM8650") || soc.startsWith("SM8650-")) && SUPPORTED.matcher(name).find();
+        return (soc.equals("SM8650") || soc.equals("SM8650-AC")) && !name.matches(".*(?:^|[-_.])MMPROJ(?:[-_.]|$).*") && SUPPORTED.matcher(name).find();
     }
 }

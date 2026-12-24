@@ -31,7 +31,7 @@ public final class GeminiProtocol {
         parts.add(text);
         if (jpegBase64 != null) {
             for (String jpeg : jpegBase64) {
-                if (jpeg == null || jpeg.isEmpty()) throw new IllegalArgumentException("Imagen vacía");
+                if (jpeg == null || jpeg.trim().isEmpty()) throw new IllegalArgumentException("Imagen vacía");
                 JsonObject data = new JsonObject();
                 data.addProperty("mimeType", "image/jpeg");
                 data.addProperty("data", jpeg);
@@ -72,6 +72,7 @@ public final class GeminiProtocol {
             }
             JsonArray candidates = root.getAsJsonArray("candidates");
             if (candidates == null || candidates.isEmpty()) return failure("Gemini no devolvió candidatos", latency);
+            if (candidates.size() != 1) return failure("Gemini devolvió candidatos ambiguos", latency);
             JsonObject candidate = candidates.get(0).getAsJsonObject();
             String finish = candidate.has("finishReason") ? candidate.get("finishReason").getAsString() : "";
             if (!finish.equals("STOP")) {
@@ -82,8 +83,20 @@ public final class GeminiProtocol {
             StringBuilder text = new StringBuilder();
             for (JsonElement item : candidate.getAsJsonObject("content").getAsJsonArray("parts")) {
                 JsonObject part = item.getAsJsonObject();
-                if (part.has("thought") && part.get("thought").getAsBoolean()) continue;
-                if (part.has("text") && !part.get("text").isJsonNull()) text.append(part.get("text").getAsString());
+                if (part.has("thought")) {
+                    JsonElement thought = part.get("thought");
+                    if (!thought.isJsonPrimitive() || !thought.getAsJsonPrimitive().isBoolean())
+                        return failure("Metadato de respuesta no válido", latency);
+                    if (thought.getAsBoolean()) continue;
+                }
+                if (part.has("functionCall") || part.has("functionResponse") || part.has("executableCode") || part.has("codeExecutionResult"))
+                    return failure("Gemini no devolvió únicamente texto público", latency);
+                if (part.has("text")) {
+                    JsonElement value = part.get("text");
+                    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+                        return failure("Texto de respuesta no válido", latency);
+                    text.append(value.getAsString());
+                }
             }
             return text.toString().trim().isEmpty() ? failure("Gemini no devolvió texto público", latency)
                     : ModelResult.success(text.toString().trim(), latency);

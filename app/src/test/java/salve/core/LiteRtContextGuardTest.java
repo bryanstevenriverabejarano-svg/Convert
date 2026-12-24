@@ -136,4 +136,12 @@ public class LiteRtContextGuardTest {
         updated.newInstall(0); // sin dato de instalación: no toca nada
         assertEquals(8192, updated.admit(8192));
     }
+    @Test public void unsupportedRequestsAndCorruptPersistedCapsFailClosed() {
+        Prefs p=new Prefs();LiteRtContextGuard g=new LiteRtContextGuard(p);
+        assertThrows(IllegalArgumentException.class,()->g.admit(Integer.MAX_VALUE));
+        p.put(LiteRtContextGuard.CAP,-1);assertThrows(IllegalStateException.class,()->g.admit(4096));
+        g.newInstall(42);assertEquals(-1,p.get(LiteRtContextGuard.CAP));
+        p.put(LiteRtContextGuard.CAP,7000);g.newInstall(-1);assertEquals(7000,g.cap());
+        assertEquals(0,LiteRtContextGuard.promptBudget(Integer.MAX_VALUE));
+    }
 }
