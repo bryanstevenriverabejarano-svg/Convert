@@ -22,6 +22,7 @@ public final class SalventeGenesisSession {
         Collection<String> names();
         /** Guarda de forma atómica (ficha + identidad); si algo falla no queda nada a medias. */
         SalventeProfile create(SalventeProfile approved);
+        default SalventeProfile create(SalventeProfile approved,java.util.function.BooleanSupplier permitted){if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");return create(approved);}
     }
 
     private final SalventeGenesisEngine engine;
@@ -80,7 +81,9 @@ public final class SalventeGenesisSession {
 
     /** Aprobación explícita: valida de nuevo con los nombres actuales y guarda. Después la sesión queda vacía. */
     public SalventeProfile approve(){return approve(null);}
-    public SalventeProfile approve(SalventeProfile displayed){
+    public SalventeProfile approve(SalventeProfile displayed){return approve(displayed,()->true);}
+    public SalventeProfile approve(SalventeProfile displayed,java.util.function.BooleanSupplier permitted){
+        if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");
         SalventeProfile profile;long mine;
         synchronized(this){profile=current();mine=epoch;
             if(displayed!=null&&displayed!=profile)throw new IllegalStateException("La propuesta cambió; revísala otra vez.");
@@ -88,7 +91,8 @@ public final class SalventeGenesisSession {
         SalventeProfileValidator.requireValid(profile, store.names());
         synchronized (this) {
             if (mine != epoch || draft == null || draft.profile != profile) throw new IllegalStateException("La propuesta cambió; revísala otra vez.");
-            SalventeProfile saved = store.create(profile);
+            if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");
+            SalventeProfile saved = store.create(profile,permitted);
             clear();
             return saved;
         }

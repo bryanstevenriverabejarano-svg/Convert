@@ -46,7 +46,11 @@ public final class SalventeChatActivity extends AppCompatActivity {
     private EditText input;
     private Button send;
     private TextView thinking;
-    private int ticket;
+    private volatile int ticket;
+    private PrivateActivitySession access;
+    private boolean allowed(){return access!=null&&access.current();}
+    private volatile boolean busy;
+    private static final int MAX_INPUT=2000;
 
     public static Intent open(Context context, String salventeId) {
         return new Intent(context, SalventeChatActivity.class).putExtra(EXTRA_ID, salventeId);
@@ -54,6 +58,7 @@ public final class SalventeChatActivity extends AppCompatActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        access=new PrivateActivitySession(this);if(!allowed())return;
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         repository = SalventeRepository.get(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
@@ -73,7 +78,9 @@ public final class SalventeChatActivity extends AppCompatActivity {
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL);
         input = new EditText(this); input.setTextColor(INK); input.setHintTextColor(0xFF4D7A8A);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEND); input.setMaxLines(4);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(MAX_INPUT)});
+        input.setSaveEnabled(false);input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); input.setMaxLines(4);
         bar.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         send = button("Enviar", this::onSend); bar.addView(send);
         root.addView(bar);
@@ -82,18 +89,15 @@ public final class SalventeChatActivity extends AppCompatActivity {
 
         String id = getIntent().getStringExtra(EXTRA_ID);
         work.execute(() -> {
-            SalventeProfile loaded = id == null ? null : repository.get(id);
-            int remembered = loaded == null ? 0 : repository.memoryCount(loaded.id);
+            if(!allowed())return;
+            SalventeProfile loaded;int remembered;
+            try{loaded=id==null?null:repository.get(id);remembered=loaded==null?0:repository.memoryCount(loaded.id);}catch(RuntimeException invalid){runOnUiThread(()->{if(allowed())thinking.setText("No se pudo leer el perfil.");});return;}
+            if(!allowed())return;
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
+                if (!allowed()) return;
                 if (loaded == null) { thinking.setText("Ese Salvente ya no existe."); return; }
                 profile = loaded;
-                conversation = new SalventeConversation(loaded, new SalventeConversation.Memories() {
-                    public List<SalventeMind.Memory> recent(int max) { return repository.recentForMind(loaded.id, max); }
-                    public void remember(String text){repository.remember(loaded.id,text);}
-                    public void rememberIfCurrent(String text,java.util.function.BooleanSupplier current){repository.rememberIfCurrent(loaded.id,text,current);}
-                    public boolean active(){SalventeProfile now=repository.get(loaded.id);return now!=null&&now.state==SalventeProfile.State.ACTIVO;}
-                }, this::think, "Bryan");
+                conversation = newConversation(loaded,repository.memoryRevision(loaded.id));
                 title.setText(loaded.name);
                 List<String> directives = loaded.styleDirectives();
                 style.setText(directives.isEmpty() ? loaded.purpose : String.join(" · ", directives.subList(0, Math.min(3, directives.size()))));
@@ -106,28 +110,41 @@ public final class SalventeChatActivity extends AppCompatActivity {
         });
     }
 
+    private SalventeConversation newConversation(SalventeProfile loaded,long revision){
+        return new SalventeConversation(loaded,new SalventeConversation.Memories(){
+            public List<SalventeMind.Memory> recent(int max){access.require();return repository.recentForMind(loaded.id,max);}
+            public void remember(String text){repository.rememberIfCurrent(loaded.id,text,this::active);}
+            public void rememberIfCurrent(String text,java.util.function.BooleanSupplier current){repository.rememberIfCurrent(loaded.id,text,()->active()&&current.getAsBoolean());}
+            public boolean active(){if(!allowed()||repository.memoryRevision(loaded.id)!=revision)return false;SalventeProfile now=repository.get(loaded.id);return now!=null&&now.state==SalventeProfile.State.ACTIVO;}
+        },this::think,"Bryan");
+    }
+
     /** Canal neutro: el prompt ya trae la identidad del Salvente; SalveLLM no añade la de Salve. */
     private String think(String prompt) {
+        access.require();
         ModelResult result = SalveLLM.getInstance(this).generateResult(prompt, SalveLLM.Role.SALVENTE);
+        access.require();
         if (!result.isSuccess() || result.getText() == null)
             throw new IllegalStateException("Ahora no tengo un modelo con el que pensar: " + result.getError());
         return result.getText();
     }
 
     private void onSend() {
+        if(!allowed()||busy)return;
         String said = input.getText().toString().trim();
-        if (said.isEmpty() || conversation == null) return;
+        if (said.isEmpty() || said.length()>MAX_INPUT || conversation == null) return;
+        busy=true;SalventeConversation pending=conversation;
         input.setText(""); bubble(said, true);
         send.setEnabled(false); thinking.setText(profile.name + " está pensando…");
         int mine = ++ticket;
         work.execute(() -> {
             String reply = null, problem = null; boolean corrected = false;
-            try { SalventeConversation.Reply r = conversation.say(said); reply = r.text; corrected = r.corrected; }
+            try { access.require();SalventeConversation.Reply r = pending.say(said); reply = r.text; corrected = r.corrected; }
             catch (Exception failure) { problem = failure.getMessage(); }
             final String text = reply, error = problem; final boolean fixed = corrected;
             runOnUiThread(() -> {
-                if (isDestroyed() || mine != ticket) return;
-                send.setEnabled(true);
+                if (!allowed() || mine != ticket) return;
+                busy=false;send.setEnabled(true);
                 if (text == null) { thinking.setText(error == null ? "No pudo responder." : error); return; }
                 thinking.setText(fixed ? "(Corregí una confusión de identidad del modelo.)" : "");
                 bubble(text, false);
@@ -136,35 +153,52 @@ public final class SalventeChatActivity extends AppCompatActivity {
     }
 
     private void showMemories() {
-        if (profile == null) return;
+        if (!allowed() || profile == null || busy) return;
         work.execute(() -> {
-            List<SalventeRepository.Memory> list = repository.memories(profile.id, 30);
-            int total = repository.memoryCount(profile.id);
+            if(!allowed())return;
+            final List<SalventeRepository.Memory> list;final int total;
+            try{list=repository.memories(profile.id,30);total=repository.memoryCount(profile.id);}catch(RuntimeException failed){runOnUiThread(()->{if(allowed())thinking.setText("No se pudo leer la memoria.");});return;}
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 StringBuilder out = new StringBuilder();
                 DateFormat format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, new Locale("es", "ES"));
                 for (SalventeRepository.Memory m : list) out.append(format.format(new Date(m.at))).append("\n").append(m.text).append("\n\n");
                 if (out.length() == 0) out.append("Todavía no recuerda nada.");
-                new AlertDialog.Builder(this).setTitle("Lo que recuerda " + profile.name + " (" + total + ")")
+                access.show(new AlertDialog.Builder(this).setTitle("Lo que recuerda " + profile.name + " (" + total + ")")
                         .setMessage(out.toString().trim())
                         .setPositiveButton("Cerrar", null)
-                        .setNeutralButton("Olvidar todo", (d, w) -> confirmForget()).show();
+                        .setNeutralButton("Olvidar todo", (d, w) -> confirmForget()).create());
             });
         });
     }
 
     private void confirmForget() {
-        new AlertDialog.Builder(this).setTitle("¿Olvidar todo?")
-                .setMessage(profile.name + " olvidará todas sus conversaciones. Conserva su nombre, su carácter y su clave.")
-                .setPositiveButton("Olvidar", (d, w) -> work.execute(() -> {
-                    repository.forgetMemories(profile.id);
-                    runOnUiThread(() -> { messages.removeAllViews(); thinking.setText(profile.name + " ha olvidado sus conversaciones."); });
-                }))
-                .setNegativeButton("Cancelar", null).show();
+        if(!allowed()||profile==null||busy)return;
+        access.show(new AlertDialog.Builder(this).setTitle("¿Olvidar todo?")
+                .setMessage(profile.name+" olvidará sus conversaciones locales. Conserva su ficha y clave.")
+                .setPositiveButton("Olvidar",(d,w)->{
+                    if(!allowed()||busy)return;
+                    busy=true;send.setEnabled(false);int mine=++ticket;
+                    SalventeConversation old=conversation;conversation=null;if(old!=null)old.close();
+                    work.execute(()->{
+                        boolean success=false;SalventeConversation next=null;
+                        try{access.require();repository.forgetMemories(profile.id,this::allowed);access.require();
+                            next=newConversation(profile,repository.memoryRevision(profile.id));success=true;
+                        }catch(RuntimeException failed){}
+                        final boolean confirmed=success;final SalventeConversation fresh=next;
+                        runOnUiThread(()->{
+                            if(!allowed()||ticket!=mine){if(fresh!=null)fresh.close();return;}
+                            busy=false;conversation=fresh;send.setEnabled(confirmed&&profile.state==SalventeProfile.State.ACTIVO);
+                            if(confirmed){messages.removeAllViews();input.setText("");thinking.setText("Olvido local confirmado.");}
+                            else thinking.setText("No se pudo confirmar el olvido. Reabre el perfil antes de continuar.");
+                        });
+                    });
+                }).setNegativeButton("Cancelar",null).create());
     }
 
     private void bubble(String value, boolean mine) {
+        if(!allowed())return;
+        while(messages.getChildCount()>=100)messages.removeViewAt(0);
         TextView t = text(value, INK, 15, false);
         t.setTextIsSelectable(true);
         t.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -190,5 +224,6 @@ public final class SalventeChatActivity extends AppCompatActivity {
 
     private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
 
-    @Override protected void onDestroy() { ticket++;if(conversation!=null)conversation.close();work.shutdownNow(); super.onDestroy(); }
+    @Override protected void onPause(){ticket++;if(access!=null)access.close();if(conversation!=null)conversation.close();work.shutdownNow();finish();super.onPause();}
+    @Override protected void onDestroy() { ticket++;if(access!=null)access.close();if(conversation!=null)conversation.close();work.shutdownNow(); super.onDestroy(); }
 }

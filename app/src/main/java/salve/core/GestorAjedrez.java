@@ -29,13 +29,18 @@ public final class GestorAjedrez {
     private static final Object LOCK = new Object();
     private final Context app;
     private final SharedPreferences local;
+    private final java.util.function.BooleanSupplier screen;
+    private void requireScreen(){if(!screen.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");}
     private String memoryVersion;
     private ChessExperience.Memory memory;
-    public GestorAjedrez(Context context) {
+    public GestorAjedrez(Context context) {this(context,()->{IdentityManager id=IdentityManager.get(context.getApplicationContext());return id.privateAccess()&&id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR;});}
+    public GestorAjedrez(Context context,java.util.function.BooleanSupplier screen) {
+        this.screen=screen;
         app = context.getApplicationContext();
         local = app.getSharedPreferences("salve_chess", Context.MODE_PRIVATE);
     }
     public String abrirTablero() {
+        if(!screen.getAsBoolean())return "Verifica tu identidad en Salve antes de abrir la partida.";
         try {
             app.startActivity(new Intent(app, ChessActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -45,11 +50,13 @@ public final class GestorAjedrez {
         }
     }
     public ChessGame load() {
+        requireScreen();
         String saved = local.getString(SAVED, null);
         return saved == null ? ChessGame.start() : ChessGame.restore(saved);
     }
     public boolean save(ChessGame expected, ChessGame game) {
         synchronized (LOCK) {
+            requireScreen();
             String actual = local.getString(SAVED, ChessGame.start().save());
             if (expected != null && !actual.equals(expected.save())) return false;
             // New/restored boards are not experience; never credit an old pending move.
@@ -59,6 +66,7 @@ public final class GestorAjedrez {
             ChessGame previous = expected;
             if (previous == null) try { previous=ChessGame.restore(actual); } catch(IllegalArgumentException corrupt) { /* allow board recovery */ }
             boolean added = previous!=null && archiveSession(archive, previous, local.getString(SESSION, null), local.getInt(FIRST, 0));
+            requireScreen();
             boolean saved = local.edit().putString(SAVED, game.save()).putString(LEARNING, learner.encode())
                     .putString(ARCHIVE, archive.encode()).putString(SESSION, UUID.randomUUID().toString())
                     .putInt(FIRST, game.history().size()).remove(LAST_RECALL).commit();
@@ -77,16 +85,19 @@ public final class GestorAjedrez {
     }
     public boolean resetLearning(ChessGame expected) {
         synchronized (LOCK) {
+            requireScreen();
             String actual = local.getString(SAVED, ChessGame.start().save());
             if (expected == null || !actual.equals(expected.save())) return false;
             // Do not secretly continue using archived examples after reset: the history stays
             // readable but episodic assistance is explicitly disabled until re-enabled.
+            requireScreen();
             return local.edit().remove(LEARNING).remove(LAST_RECALL).putBoolean("use_episodes",false).commit();
         }
     }
     /** Save board and observed reward together; never train on a rejected or stale move. */
     public ChessGame playTurn(ChessGame expected, String whiteMove) {
         synchronized (LOCK) {
+            requireScreen();
             String actual = local.getString(SAVED, ChessGame.start().save());
             if (expected == null || !actual.equals(expected.save()))
                 throw new IllegalStateException("La partida cambió. Vuelve a abrir el tablero.");
@@ -117,6 +128,7 @@ public final class GestorAjedrez {
                 added = archiveSession(archive, next, session, first);
                 edit.putString(ARCHIVE, archive.encode());
             }
+            requireScreen();
             if (!edit.commit()) throw new IllegalStateException("No se pudo guardar la partida y el aprendizaje.");
             if (added) scheduleExperienceSync();
             return next;
@@ -132,7 +144,7 @@ public final class GestorAjedrez {
     }
     public boolean episodesEnabled() { return local.getBoolean("use_episodes",true); }
     public boolean setEpisodesEnabled(boolean enabled) {
-        synchronized(LOCK) { return local.edit().putBoolean("use_episodes",enabled).remove(LAST_RECALL).commit(); }
+        synchronized(LOCK) { requireScreen(); return local.edit().putBoolean("use_episodes",enabled).remove(LAST_RECALL).commit(); }
     }
     public String recallSummary() { return local.getString(LAST_RECALL,""); }
 
@@ -212,22 +224,27 @@ public final class GestorAjedrez {
     public boolean cloudReady() { return CloudSyncManager.isEnabled(app) && CloudSyncManager.isPCloudConfigured(app); }
     /** Called only by the explicit backup button; no code or credentials in the archive. */
     public boolean backup(ChessGame game) {
+        requireScreen();
         if (!cloudReady()) return false;
         if (!IdentityManager.get(app).privateAccess()) throw new IllegalStateException("Verifícate en Salve antes de guardar en pCloud.");
         try {
             JSONObject data = new JSONObject().put("version", 1).put("game", game.save());
+            requireScreen();
             return new PCloudProvider(app).uploadJson(REMOTE, data.toString());
         } catch (Exception failed) { return false; }
     }
     /** Read and validate before a separate local commit. Never downloads executable content. */
     public ChessGame readBackup() throws Exception {
+        requireScreen();
         if (!cloudReady()) throw new IllegalStateException("pCloud no está activo.");
         if (!IdentityManager.get(app).privateAccess()) throw new IllegalStateException("Verifícate en Salve antes de recuperar pCloud.");
         byte[] raw = new PCloudProvider(app).downloadBounded(REMOTE, 16 * 1024);
+        requireScreen();
         if (raw == null) throw new IllegalArgumentException("No se pudo leer una copia.");
         JSONObject data = new JSONObject(new String(raw, StandardCharsets.UTF_8));
         if (data.length() != 2 || data.getInt("version") != 1 || !(data.get("game") instanceof String))
             throw new IllegalArgumentException("Copia no válida.");
+        requireScreen();
         return ChessGame.restore(data.getString("game"));
     }
 }

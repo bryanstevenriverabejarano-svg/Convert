@@ -52,6 +52,9 @@ public final class NodeConstellationView extends View {
     private float cx, cy, orbit;
     private Listener listener;
     private Paint background;
+    private long itemRevision;
+    private int downIndex=-1;
+    private long downRevision;
 
     public NodeConstellationView(Context context) {
         super(context);
@@ -77,6 +80,7 @@ public final class NodeConstellationView extends View {
 
     public void setItems(List<Item> value) {
         items = value == null ? Collections.emptyList() : new ArrayList<>(value);
+        itemRevision++;downIndex=-1;
         layoutPoints();
         StringBuilder description = new StringBuilder("Constelación: este móvil en el centro");
         for (Item item : items) description.append("; ").append(item.name).append(", ").append(ConstellationModel.label(item.state));
@@ -88,6 +92,8 @@ public final class NodeConstellationView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         cx = w / 2f; cy = h / 2f;
         orbit = Math.min(w, h) * 0.34f;
+        background = null;
+        if(w<=0||h<=0){layoutPoints();return;}
         background = new Paint();
         background.setShader(new RadialGradient(cx, cy, Math.max(w, h) * 0.75f,
                 new int[]{0xFF0A2235, 0xFF050E1A, 0xFF02060C}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
@@ -98,7 +104,7 @@ public final class NodeConstellationView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        boolean animate = ValueAnimator.areAnimatorsEnabled();
+        boolean animate = isShown()&&isAttachedToWindow()&&getWindowVisibility()==VISIBLE && (android.os.Build.VERSION.SDK_INT<26 || ValueAnimator.areAnimatorsEnabled());
         float t = animate ? (SystemClock.uptimeMillis() % PULSE_MS) / (float) PULSE_MS : 0.35f;
         if (background != null) canvas.drawRect(0, 0, getWidth(), getHeight(), background);
         drawStars(canvas);
@@ -125,11 +131,7 @@ public final class NodeConstellationView extends View {
             // Con trazo discontinuo se dibuja como Path: drawLine no aplica el patrón con aceleración en Android 8.
             linkPath.reset(); linkPath.moveTo(cx, cy); linkPath.lineTo(points[i][0], points[i][1]);
             canvas.drawPath(linkPath, link);
-            if (state == State.ACTIVE) {
-                float f = (t * 1.5f + i * 0.21f) % 1f;
-                fill.setColor(CYAN_SOFT); fill.setAlpha(230);
-                canvas.drawCircle(cx + (points[i][0] - cx) * f, cy + (points[i][1] - cy) * f, 2.6f * density, fill);
-            }
+            // A status receipt is not evidence that data packets are currently being sent.
         }
 
         // Núcleo: halo y centro
@@ -193,11 +195,10 @@ public final class NodeConstellationView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_UP) {
-            int index = ConstellationModel.hit(points, event.getX(), event.getY(), 36 * density);
-            if (index >= 0 && listener != null) { performClick(); listener.onNodeTapped(index); return true; }
-        }
-        return event.getAction() == MotionEvent.ACTION_DOWN || super.onTouchEvent(event);
+        if(event.getAction()==MotionEvent.ACTION_DOWN){ downIndex=ConstellationModel.hit(points,event.getX(),event.getY(),36*density);downRevision=itemRevision;return true;}
+        if(event.getAction()==MotionEvent.ACTION_CANCEL){downIndex=-1;return true;}
+        if(event.getAction()==MotionEvent.ACTION_UP){int pressed=downIndex;downIndex=-1;int index=ConstellationModel.hit(points,event.getX(),event.getY(),36*density);if(pressed>=0&&pressed==index&&downRevision==itemRevision&&listener!=null){performClick();listener.onNodeTapped(index);}return true;}
+        return downIndex>=0||super.onTouchEvent(event);
     }
 
     @Override public boolean performClick() { return super.performClick(); }

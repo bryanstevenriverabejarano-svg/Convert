@@ -95,7 +95,7 @@ public final class VidaService {
         synchronized (lock) {
             if(!current.getAsBoolean())return "Importación cancelada.";
             VidaLog log;
-            try { log = load(); }
+            try { log = load(current); }
             catch (IOException unreadable) { return "No puedo leer tu registro de Vida; no he importado nada para no reemplazarlo."; }
             Set<String> keys = new HashSet<>();
             for (VidaLog.GymSet s : log.sets) keys.add(s.key);
@@ -129,28 +129,34 @@ public final class VidaService {
      * Guarda un entreno terminado en la pantalla del gym. Calcula los récords contra el
      * historial anterior al entreno y solo devuelve el resumen después de guardar.
      */
-    public GymTracker.Summary saveWorkout(List<VidaLog.GymSet> done) throws IOException {
+    public GymTracker.Summary saveWorkout(List<VidaLog.GymSet> done) throws IOException { return saveWorkout(done, () -> true); }
+    public GymTracker.Summary saveWorkout(List<VidaLog.GymSet> done, java.util.function.BooleanSupplier allowed) throws IOException {
         synchronized (lock) {
-            VidaLog log = load();
+            requireCurrent(allowed);
+            VidaLog log = load(allowed);
             GymTracker.Summary summary = GymTracker.summarize(log, done);
             Set<String> keys = new HashSet<>();
             for (VidaLog.GymSet s : log.sets) keys.add(s.key);
             List<VidaLog.GymSet> next = new ArrayList<>(log.sets);
             for (VidaLog.GymSet s : done) if (keys.add(s.key)) next.add(s);
             VidaLog updated = VidaRevisions.edited(log,log.withSets(next),clock);
-            store.save(updated); cached = updated; push(updated);
+            requireCurrent(allowed);
+            store.save(updated); cached = updated; if (allowed.getAsBoolean()) push(updated);
             return summary;
         }
     }
 
     /** Cambio hecho desde las pantallas de Vida: leer → aplicar → guardar → subir, con el mismo candado. */
-    public VidaLog update(java.util.function.UnaryOperator<VidaLog> change) throws IOException {
+    public VidaLog update(java.util.function.UnaryOperator<VidaLog> change) throws IOException { return update(change, () -> true); }
+    public VidaLog update(java.util.function.UnaryOperator<VidaLog> change, java.util.function.BooleanSupplier allowed) throws IOException {
         synchronized (lock) {
-            VidaLog current = load();
+            requireCurrent(allowed);
+            VidaLog current = load(allowed);
             VidaLog next = change.apply(current);
             if (next == current) { cached = current; return current; } // sin cambios: ni disco ni nube
             next=VidaRevisions.edited(current,next,clock);
-            store.save(next); cached = next; push(next);
+            requireCurrent(allowed);
+            store.save(next); cached = next; if (allowed.getAsBoolean()) push(next);
             return next;
         }
     }
@@ -181,18 +187,30 @@ public final class VidaService {
     }
 
     /** Lee el registro y, la primera vez, lo fusiona con la copia remota. */
-    private VidaLog load() throws IOException {
+    private static void requireCurrent(java.util.function.BooleanSupplier allowed) throws IOException {
+        if (allowed == null || !allowed.getAsBoolean() || Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Acceso revocado");
+    }
+    public VidaLog read(java.util.function.BooleanSupplier allowed) throws IOException {
+        synchronized (lock) { requireCurrent(allowed); VidaLog log = load(allowed); requireCurrent(allowed); cached = log; return log; }
+    }
+    private VidaLog load() throws IOException { return load(() -> true); }
+    private VidaLog load(java.util.function.BooleanSupplier allowed) throws IOException {
+        requireCurrent(allowed);
         VidaLog local = store.load();
         cloudChecked=false;
         if(cloud==null)return local;
         try {
+            requireCurrent(allowed);
             String remote = cloud.fetch();
+            requireCurrent(allowed);
             VidaLog merged = remote == null ? local : merge(local, VidaLog.parse(remote));
+            requireCurrent(allowed);
             if(remote!=null&&!merged.serialize().equals(local.serialize()))store.save(merged);
             cloudChecked=true;
-            if(remote==null?!merged.isEmpty()||!merged.revisions.empty():!merged.serialize().equals(remote))push(merged);
+            if(allowed.getAsBoolean()&&(remote==null?!merged.isEmpty()||!merged.revisions.empty():!merged.serialize().equals(remote)))push(merged);
             return merged;
         } catch (IOException | RuntimeException unavailable) {
+            requireCurrent(allowed);
             return local; // sin comprobar: no se sube nada que pueda pisar la copia remota
         }
     }

@@ -52,16 +52,18 @@ public final class SalventeConversation {
         requireCurrent();
         if (profile.state == SalventeProfile.State.PAUSADO) throw new IllegalStateException(profile.name + " está en pausa.");
         String said = message == null ? "" : message.trim();
-        if (said.isEmpty()) throw new IllegalArgumentException("Escribe algo.");
+        if (said.isEmpty()||said.length()>2000) throw new IllegalArgumentException("Escribe un mensaje de 1 a 2000 caracteres.");
         List<SalventeMind.Turn> history;
         synchronized (this) { history = new ArrayList<>(turns); }
         List<SalventeMind.Memory> recalled = SalventeMind.recall(memories.recent(POOL), said);
+        requireCurrent();
 
         String reply = SalventeMind.clean(model.generate(SalventeMind.prompt(profile, recalled, history, speaker, said, false)), profile, speaker);
         requireCurrent();
         boolean corrected = false;
         if (SalventeMind.identityDrift(reply) || reply.isEmpty()) {
             corrected = true;   // una sola corrección: se recuerda explícitamente quién es
+            requireCurrent();
             reply = SalventeMind.clean(model.generate(SalventeMind.prompt(profile, recalled, history, speaker, said, true)), profile, speaker);
             if (SalventeMind.identityDrift(reply)) reply = REGEX_1.matcher(reply).replaceAll(profile.name);
         }
