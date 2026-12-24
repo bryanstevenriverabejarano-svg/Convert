@@ -43,27 +43,26 @@ public final class EarMode {
     private EarMode() { }
 
     public static Command parse(String input) {
+        if (input == null || input.contains("?") || input.contains("¿")) return null;
         String text = normalize(input);
         if (ON.matcher(text).matches()) return Command.ON;
         if (OFF.matcher(text).matches()) return Command.OFF;
         return null;
     }
 
-    /** Lee «TEXTO: …\nTONO: …»; si el modelo no respeta el formato, todo lo que dijo es el texto. */
+    /** Reject missing, repeated, ambiguous and overlong observations instead of inventing a transcript. */
     public static Heard parseHeard(String output) {
-        if (output == null) return new Heard("", "");
-        String text = null, tone = "";
-        for (String line : output.split("\\r?\\n")) {
-            String l = REGEX_1.matcher(line.trim()).replaceFirst("");
-            String upper = l.toUpperCase(Locale.ROOT);
-            if (upper.startsWith("TEXTO:")) text = REGEX_2.matcher(l.substring(6)).replaceFirst("").trim();
-            else if (upper.startsWith("TONO:")) tone = REGEX_2.matcher(l.substring(5)).replaceFirst("").trim();
-        }
-        if (text == null) text = output.trim();
-        text = REGEX_3.matcher(text).replaceAll("").trim();
-        if (text.length() > 600) text = text.substring(0, 600);
-        if (tone.length() > 60) tone = tone.substring(0, 60);
-        return new Heard(text, REGEX_4.matcher(tone).replaceAll("").trim());
+        if (output == null || output.length() > 900) return new Heard("", "");
+        String[] lines = output.trim().split("\\r?\\n", -1);
+        if (lines.length != 2) return new Heard("", "");
+        String first = lines[0].trim().replaceFirst("^\\*\\*", "").replaceFirst("^TEXTO:\\*\\*", "TEXTO:");
+        String second = lines[1].trim().replaceFirst("^\\*\\*", "").replaceFirst("^TONO:\\*\\*", "TONO:");
+        if (!first.startsWith("TEXTO:") || !second.startsWith("TONO:")) return new Heard("", "");
+        String text = REGEX_3.matcher(first.substring(6).trim()).replaceAll("").trim();
+        if (text.isEmpty() || text.length() > 600 || text.matches("(?i).*(TEXTO:|TONO:).*"))
+            return new Heard("", "");
+        // The model's opinion about tone is not evidence or a command.
+        return new Heard(text, "");
     }
 
     static String normalize(String value) {

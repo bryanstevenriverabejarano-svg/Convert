@@ -97,7 +97,7 @@ public final class DeviceControlActivity extends Activity {
         section("Panel flotante de Salve");
         text("Una mini ventana para buscar en la web, leer la pantalla y revisar acciones sobre la app abierta. Puedes moverla, minimizarla, pausarla y cerrarla. Necesita Mostrar sobre otras apps.");
         button("Abrir panel flotante", () -> openWorkspace(""));
-        button("Ver última búsqueda en mini ventana", () -> openWorkspace(salve.core.web.WebSearchSettings.lastUrl(this)));
+        button("Abrir buscador en mini ventana", () -> openWorkspace(salve.core.web.WebSearchSettings.lastUrl(this)));
         button("Cerrar panel flotante", () -> stopService(new Intent(this, MobileWorkspaceService.class)));
         section("Aplicaciones y mensajes");
         button("Abrir una aplicación", this::chooseApp);

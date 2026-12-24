@@ -21,7 +21,7 @@ public final class LiveSearchCommand {
         String t = input == null ? "" : REGEX_3.matcher(REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("");
         if (REGEX_4.matcher(t).matches())
             return Action.HIDE;
-        if (t.matches("(?:muestra(?:me)?|ensena(?:me)?|quiero ver) (?:tus|las) busquedas(?: en (?:tiempo real|directo|vivo))?"
+        if (input != null && !input.contains("?") && !input.contains("¿") && t.matches("(?:muestra(?:me)?|ensena(?:me)?|quiero ver) (?:tus|las) busquedas(?: en (?:tiempo real|directo|vivo))?"
                 + "|(?:activa|abre) (?:la )?mini ?ventana|ensename lo que buscas"
                 + "|(?:muestra(?:me)?|ensena(?:me)?|quiero ver) (?:lo que (?:haces|estas haciendo|piensas|escribes)|como (?:piensas|escribes|trabajas))"
                 + "|(?:abre|activa) (?:la ventana de )?salve en directo"))

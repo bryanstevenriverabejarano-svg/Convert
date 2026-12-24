@@ -49,16 +49,28 @@ public final class VoiceLabReport {
 
     /** Event codes only. Transcripts require separate explicit consent and sanitization. */
     public synchronized void event(long token, String category, String detail) {
-        if (!enabled) return;
+        if (!enabled || token < 0 || !technical(category, detail)) return;
         if (events.size() >= MAX_EVENTS) { dropped++; return; }
         events.add(new Event(SystemClock.elapsedRealtime() - start, token,
-                safe(category, 32), safe(detail, 100)));
+                safe(category, 32), safe(detail, 600)));
     }
 
     private static String safe(String text, int max) {
-        if (text == null) return "-";
-        String cleaned = REGEX_1.matcher(text).replaceAll("?");
-        return cleaned.substring(0, Math.min(max, cleaned.length()));
+        return text.substring(0, Math.min(max, text.length()));
+    }
+    static boolean technical(String category, String detail) {
+        if (category == null || detail == null || detail.length()>600) return false;
+        switch (category) {
+            case "exam": return detail.matches("started|finished|started_by_voice|finished_by_voice");
+            case "interrupt": return detail.matches("manual_button|automatic_detector");
+            case "loop": return detail.matches("(NONE|LISTEN|SUBMIT|CONTINUE|WAIT|STOP) state=(STOPPED|LISTENING|THINKING|SPEAKING|COOLDOWN)");
+            case "asr": return detail.matches("capture_started|error=-?[0-9]+|final_chars=[0-9]+");
+            case "oidos": return detail.matches("final_chars=[0-9]+");
+            case "llm": return detail.matches("reply_chars=[0-9]+ audio=(true|false)");
+            case "tts": return detail.matches("started|finished completed=(true|false)");
+            case "metrics": return VoiceTurnMetrics.validLogLine(detail);
+            default: return false;
+        }
     }
 
     /** Caller chooses a private destination; never exports automatically. */

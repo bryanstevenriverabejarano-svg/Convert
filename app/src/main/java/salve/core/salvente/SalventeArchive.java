@@ -17,6 +17,7 @@ import java.util.Map;
  */
 public final class SalventeArchive {
     public static final int VERSION = 1, MAX_SALVENTES = 64;
+    public static final int MAX_JSON_CHARS = 8_000_000, MAX_MEMORIES = 500, MAX_MEMORY_CHARS = 2000;
 
     public static final class Entry {
         public final SalventeProfile profile;
@@ -29,11 +30,15 @@ public final class SalventeArchive {
     private SalventeArchive() { }
 
     public static String toJson(List<Entry> entries, long createdAt) {
+        if (entries == null || entries.size() > MAX_SALVENTES) throw new IllegalArgumentException("Copia demasiado grande.");
+        java.util.Set<String> ids = new java.util.HashSet<>();
         JsonObject root = new JsonObject();
         root.addProperty("salve", "salventes"); root.addProperty("version", VERSION); root.addProperty("created_at", createdAt);
         JsonArray list = new JsonArray();
+        long memoryChars=0;
         for (Entry e : entries) {
             SalventeProfile p = e.profile;
+            if (!ids.add(p.id) || e.memories.size() > MAX_MEMORIES) throw new IllegalArgumentException("Copia inválida o demasiado grande.");
             JsonObject o = new JsonObject();
             o.addProperty("id", p.id); o.addProperty("name", p.name); o.addProperty("species", p.species);
             o.addProperty("purpose", p.purpose); o.addProperty("greeting", p.greeting);
@@ -45,15 +50,22 @@ public final class SalventeArchive {
             for (SalventeCapability c : p.capabilities) caps.add(c.name());
             o.add("capabilities", caps);
             JsonArray mem = new JsonArray();
-            for (SalventeMind.Memory m : e.memories) { JsonObject x = new JsonObject(); x.addProperty("at", m.at); x.addProperty("text", m.text); mem.add(x); }
+            for (SalventeMind.Memory m : e.memories) {
+                if (m.at < 0 || m.text.length() > MAX_MEMORY_CHARS || (memoryChars += m.text.length()+32) > MAX_JSON_CHARS)
+                    throw new IllegalArgumentException("Recuerdo o copia demasiado grande.");
+                JsonObject x = new JsonObject(); x.addProperty("at", m.at); x.addProperty("text", m.text); mem.add(x);
+            }
             o.add("memories", mem);
             list.add(o);
         }
         root.add("salventes", list);
-        return root.toString();
+        String json = root.toString();
+        if (json.length() > MAX_JSON_CHARS) throw new IllegalArgumentException("Copia demasiado grande.");
+        return json;
     }
 
     public static List<Entry> fromJson(String json) {
+        if (json == null || json.length() > MAX_JSON_CHARS) throw new IllegalArgumentException("Copia demasiado grande.");
         JsonObject root;
         try { root = JsonParser.parseString(json).getAsJsonObject(); }
         catch (RuntimeException bad) { throw new IllegalArgumentException("La copia no tiene un formato válido."); }
@@ -66,6 +78,8 @@ public final class SalventeArchive {
         catch (RuntimeException bad) { throw new IllegalArgumentException("La copia no tiene un formato válido."); }
         if (list == null || list.size() > MAX_SALVENTES) throw new IllegalArgumentException("Copia con demasiados Salventes.");
         List<Entry> out = new ArrayList<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
         try {
         for (JsonElement el : list) {
             JsonObject o = el.getAsJsonObject();
@@ -85,10 +99,15 @@ public final class SalventeArchive {
                     SalventeProfile.State.valueOf(o.get("state").getAsString()), SalventeProfile.Origin.valueOf(o.get("origin").getAsString()),
                     o.get("created_at").getAsLong());
             SalventeProfileValidator.requireValid(p, null);
+            if (!ids.add(p.id) || !names.add(SalventeProfileValidator.nameKey(p.name))) throw new IllegalArgumentException("Identificador o nombre duplicado.");
             List<SalventeMind.Memory> memories = new ArrayList<>();
-            for (JsonElement m : o.getAsJsonArray("memories")) {
+            JsonArray all = o.getAsJsonArray("memories");
+            if (all == null || all.size() > MAX_MEMORIES) throw new IllegalArgumentException("Demasiados recuerdos.");
+            for (JsonElement m : all) {
                 JsonObject x = m.getAsJsonObject();
-                memories.add(new SalventeMind.Memory(x.get("at").getAsLong(), x.get("text").getAsString()));
+                long at=x.get("at").getAsLong(); String text=x.get("text").getAsString();
+                if (at<0 || text.length()>MAX_MEMORY_CHARS) throw new IllegalArgumentException("Recuerdo inválido.");
+                memories.add(new SalventeMind.Memory(at,text));
             }
             out.add(new Entry(p, memories));
         }

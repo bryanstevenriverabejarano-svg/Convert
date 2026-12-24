@@ -32,7 +32,7 @@ public final class BraveSearchApi {
     public static String requestUrl(String query) {
         String value = query == null ? "" : query.trim();
         if (value.isEmpty()) throw new IllegalArgumentException("Consulta vacía");
-        if (value.length() > MAX_QUERY) value = value.substring(0, MAX_QUERY);
+        if (value.length() > MAX_QUERY) throw new IllegalArgumentException("Consulta demasiado larga");
         try {
             return ENDPOINT + "?q=" + URLEncoder.encode(value, StandardCharsets.UTF_8.name())
                     + "&count=" + MAX_LINKS + "&search_lang=es&safesearch=moderate&text_decorations=false";
@@ -46,6 +46,7 @@ public final class BraveSearchApi {
     /** URLs públicas de web.results, en orden y sin duplicados. JSON inesperado = lista vacía. */
     public static List<String> links(String json) {
         Set<String> result = new LinkedHashSet<>();
+        if (json == null || json.length() > 1_000_000) return new ArrayList<>();
         try {
             JsonObject root = JsonParser.parseString(json).getAsJsonObject();
             JsonObject web = root.has("web") && root.get("web").isJsonObject() ? root.getAsJsonObject("web") : null;

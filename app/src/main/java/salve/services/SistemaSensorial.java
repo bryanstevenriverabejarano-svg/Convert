@@ -239,9 +239,11 @@ public final class SistemaSensorial implements SensorEventListener {
         boolean all = group == DeviceSenses.Group.TODO;
         final java.util.Set<Integer> pending = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
         final Object lock = new Object();
+        final long burstStarted = SystemClock.elapsedRealtimeNanos();
         SensorEventListener listener = new SensorEventListener() {
             @Override public void onSensorChanged(SensorEvent event) {
-                if (event == null || event.sensor == null || event.values == null) return;
+                if (event == null || event.sensor == null || event.values == null
+                        || event.timestamp < burstStarted || event.timestamp > SystemClock.elapsedRealtimeNanos()) return;
                 int type = event.sensor.getType();
                 if (type == Sensor.TYPE_ROTATION_VECTOR) {
                     try {
@@ -263,7 +265,8 @@ public final class SistemaSensorial implements SensorEventListener {
         try {
             for (DeviceSenses.Kind kind : DeviceSenses.Kind.values()) {
                 if (!all && kind.group != group) continue;
-                perception.present(kind, register(listener, kind.type, handler, pending));
+                perception.present(kind, true);
+                if (!register(listener, kind.type, handler, pending)) perception.present(kind, false);
             }
             if (all || group == DeviceSenses.Group.ORIENTACION)
                 perception.heading(register(listener, Sensor.TYPE_ROTATION_VECTOR, handler, pending), Float.NaN);

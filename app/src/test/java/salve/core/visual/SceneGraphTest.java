@@ -44,8 +44,8 @@ public class SceneGraphTest {
 
     @Test public void toleratesOtherScalesSwappedCornersAndJunk() {
         // 0..1000 (como algunos modelos), esquinas al revés, un objeto sin caja y otro sin nombre.
-        SceneGraph g = SceneGraph.parse("[{\"name\":\"silla\",\"box\":[600,900,300,400]},{\"name\":\"nada\"},{\"box\":[1,1,5,5]},"
-                + "{\"name\":\"silla\",\"bbox\":[0.1,0.4,0.25,0.9]}]");
+        SceneGraph g = SceneGraph.parse("[{\"name\":\"silla\",\"escala\":\"1000\",\"box\":[600,900,300,400]},{\"name\":\"nada\"},{\"box\":[1,1,5,5]},"
+                + "{\"name\":\"silla\",\"escala\":\"1\",\"bbox\":[0.1,0.4,0.25,0.9]}]");
         assertNotNull(g);
         assertEquals(2, g.items.size());
         assertEquals(30, g.items.get(0).x1, 1e-9);

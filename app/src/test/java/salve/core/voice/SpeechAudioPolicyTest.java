@@ -12,7 +12,8 @@ public class SpeechAudioPolicyTest {
 
     @Test public void outsideTheCarNothingChanges() {
         assertEquals("la voz sigue siendo multimedia", SpeechAudioPolicy.USAGE_MEDIA, SpeechAudioPolicy.speechUsage(false));
-        assertEquals("el foco sigue siendo de asistente", SpeechAudioPolicy.USAGE_ASSISTANT, SpeechAudioPolicy.focusUsage(false));
+        assertEquals("el foco coincide con la salida", SpeechAudioPolicy.USAGE_MEDIA, SpeechAudioPolicy.focusUsage(false));
+        assertEquals(SpeechAudioPolicy.USAGE_VOICE_COMMUNICATION, SpeechAudioPolicy.focusUsage(false,true));
     }
 
     @Test public void valuesMatchAndroidAudioAttributes() {

@@ -114,7 +114,7 @@ public final class SceneGraph {
      * esquinas al revés). Devuelve null si no hay ni un objeto utilizable.
      */
     public static SceneGraph parse(String modelText) {
-        if (modelText == null) return null;
+        if (modelText == null || modelText.length() > 32000) return null;
         int open = modelText.indexOf('{'), close = modelText.lastIndexOf('}');
         int ao = modelText.indexOf('['), ac = modelText.lastIndexOf(']');
         JsonArray list = null;
@@ -133,7 +133,7 @@ public final class SceneGraph {
                 }
             } catch (RuntimeException unreadable) { /* se prueba la otra forma */ }
         }
-        if (list == null) return null;
+        if (list == null || list.size() > MAX_OBJECTS) return null;
         List<Item> items = new ArrayList<>();
         Map<String, Integer> seen = new HashMap<>();
         for (JsonElement e : list) {
@@ -151,14 +151,24 @@ public final class SceneGraph {
 
     /** Para leer una escena guardada. */
     public static SceneGraph fromJson(String json) {
+        if (json == null || json.length() > 32000) return null;
         try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
+            if (!o.has("schema") || o.get("schema").getAsInt() != 1) return null;
+            JsonArray objects = o.getAsJsonArray("objetos");
+            if (objects == null || objects.size() > MAX_OBJECTS) return null;
             List<Item> items = new ArrayList<>();
-            for (JsonElement e : o.getAsJsonArray("objetos")) {
-                JsonObject i = e.getAsJsonObject();
-                JsonArray c = i.getAsJsonArray("caja");
-                items.add(new Item(i.get("nombre").getAsString(), i.has("color") ? i.get("color").getAsString() : "",
-                        c.get(0).getAsDouble(), c.get(1).getAsDouble(), c.get(2).getAsDouble(), c.get(3).getAsDouble()));
+            java.util.Set<String> names = new java.util.HashSet<>();
+            for (JsonElement element : objects) {
+                JsonObject item = element.getAsJsonObject();
+                String name = cleanName(first(item, "nombre"));
+                if (name.isEmpty() || !names.add(name)) return null;
+                JsonArray c = item.getAsJsonArray("caja");
+                if (c == null || c.size() != 4) return null;
+                double[] v = new double[4];
+                for (int i=0;i<4;i++) { v[i] = c.get(i).getAsDouble(); if (!Double.isFinite(v[i]) || v[i]<0 || v[i]>100) return null; }
+                if (v[2]-v[0]<1 || v[3]-v[1]<1) return null;
+                items.add(new Item(name, cleanName(first(item,"color")), v[0], v[1], v[2], v[3]));
             }
             return items.isEmpty() ? null : new SceneGraph(items);
         } catch (RuntimeException damaged) { return null; }
@@ -206,7 +216,7 @@ public final class SceneGraph {
         }
         b.append('.');
         if (!relations.isEmpty()) {
-            b.append(" Dónde está cada cosa:");
+            b.append(" Relaciones estimadas de cajas 2D:");
             for (Relation r : relations) b.append(' ').append(r.a.name).append(": ").append(r.kind).append(' ').append(r.b.name).append('.');
         }
         return b.toString();
@@ -222,7 +232,7 @@ public final class SceneGraph {
         }
         b.append('.');
         if (!relations.isEmpty()) {
-            b.append(" Cómo está colocado:");
+            b.append(" Relaciones estimadas a partir de las cajas 2D (no verifican profundidad):");
             for (int i = 0; i < relations.size(); i++) {
                 Relation r = relations.get(i);
                 b.append(i == 0 ? " " : "; ").append(r.a.name).append(' ').append(r.kind).append(' ').append(r.b.name);
@@ -362,9 +372,12 @@ public final class SceneGraph {
         if (a == null || a.size() != 4) return null;
         double[] v = new double[4];
         try { for (int i = 0; i < 4; i++) v[i] = a.get(i).getAsDouble(); } catch (RuntimeException bad) { return null; }
-        double max = Math.max(Math.max(v[0], v[1]), Math.max(v[2], v[3]));
-        double scale = max <= 1.0 ? 100 : max > 100 && max <= 1000 ? 0.1 : 1;
-        for (int i = 0; i < 4; i++) v[i] = Math.max(0, Math.min(100, v[i] * scale));
+        for (double value : v) if (!Double.isFinite(value) || value < 0 || value > 1000) return null;
+        // The prompt defines percentage coordinates. Other scales require an explicit tag.
+        String units = first(o, "escala", "scale");
+        double scale = units.isEmpty() || units.equals("100") ? 1 : units.equals("1") ? 100 : units.equals("1000") ? 0.1 : Double.NaN;
+        if (!Double.isFinite(scale)) return null;
+        for (int i = 0; i < 4; i++) { v[i] *= scale; if (v[i] > 100) return null; }
         if (v[2] < v[0]) { double t = v[0]; v[0] = v[2]; v[2] = t; }
         if (v[3] < v[1]) { double t = v[1]; v[1] = v[3]; v[3] = t; }
         if (v[2] - v[0] < 1 || v[3] - v[1] < 1) return null;

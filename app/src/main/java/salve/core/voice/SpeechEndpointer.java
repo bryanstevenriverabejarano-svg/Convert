@@ -19,7 +19,7 @@ public final class SpeechEndpointer {
 
     /** Un trozo de audio: su volumen (RMS) y cuánto dura. Devuelve lo que acaba de pasar. */
     public Event feed(double rms, int frameMs) {
-        if (finished) return Event.NONE;
+        if (finished || !Double.isFinite(rms) || rms < 0 || rms > 32768 || frameMs <= 0 || frameMs > 100) return Event.NONE;
         elapsed += frameMs;
         if (calibrated < CALIBRATION_MS) {
             noise = calibrated == 0 ? rms : (noise * calibrated + rms * frameMs) / (calibrated + frameMs);
@@ -46,7 +46,7 @@ public final class SpeechEndpointer {
 
     /** RMS de un trozo de PCM 16 bits. */
     public static double rms(short[] pcm, int length) {
-        if (length <= 0) return 0;
+        if (pcm == null || length <= 0 || length > pcm.length) return 0;
         double sum = 0;
         for (int i = 0; i < length; i++) sum += (double) pcm[i] * pcm[i];
         return Math.sqrt(sum / length);

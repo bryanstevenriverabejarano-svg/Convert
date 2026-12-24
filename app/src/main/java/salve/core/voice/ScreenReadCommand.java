@@ -53,14 +53,15 @@ public final class ScreenReadCommand {
      * sin números de nodo, sin «Botón/Texto», sin repetidos ni elementos sin etiqueta.
      */
     public static String spoken(String appName, String scan) {
-        if (scan == null || scan.isEmpty()) return null;
+        if (scan == null || scan.isEmpty() || scan.length() > 32_000) return null;
         Set<String> lines = new LinkedHashSet<>();
         int chars = 0;
         boolean truncated = false;
         String[] raw = scan.split("\n");
         for (int i = 0; i < raw.length; i++) {
             String line = raw[i].trim();
-            if (i == 0 && line.startsWith("Pantalla de ")) continue; // cabecera técnica
+            if (i == 0 && line.startsWith("Pantalla de ")) continue;
+            if (line.matches("^\\[?\\d*\\]?\\s*Campo:.*")) continue; // cabecera técnica
             line = line.replaceFirst("^\\[\\d+\\]\\s*", "").replaceFirst("^(?:Texto|Botón|Campo):\\s*", "").trim();
             if (line.isEmpty() || line.equals("(sin etiqueta)")) continue;
             if (lines.contains(line)) continue;

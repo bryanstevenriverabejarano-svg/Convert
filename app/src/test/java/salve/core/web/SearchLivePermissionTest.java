@@ -38,14 +38,15 @@ public class SearchLivePermissionTest {
         SearchLive.setEnabled(app,false); SearchLive.prepare(app,true);
         assertNull(shadowOf(app).getNextStartedActivity()); assertNull(shadowOf(app).getNextStartedService());
     }
-    @Test public void returnsToTheLatestPlannedQueryOnlyAfterActualPermissionGrant() {
+    @Test public void permissionGrantOpensStatusOnlyWithoutReplayingPreviousQuery() {
         SearchLive.prepare(app,true); shadowOf(app).getNextStartedActivity();
         SearchLive.begin(app,"colada definición"); SearchLive.begin(app,"colada significado");
         assertFalse(SearchLive.resume(app)); assertNull(shadowOf(app).getNextStartedService());
         ShadowSettings.setCanDrawOverlays(true);
         assertTrue(SearchLive.resume(app));
         Intent opened = shadowOf(app).getNextStartedService(); assertNotNull(opened);
-        assertEquals("colada significado",opened.getStringExtra(MobileWorkspaceService.QUERY));
+        assertTrue(opened.getBooleanExtra(MobileWorkspaceService.LIVE,false));
+        assertFalse(opened.hasExtra(MobileWorkspaceService.QUERY));
     }
     @Test public void alreadyGrantedPermissionOpensStatusWindowBeforeAnySearch() {
         ShadowSettings.setCanDrawOverlays(true);

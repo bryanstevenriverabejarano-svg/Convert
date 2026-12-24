@@ -82,6 +82,7 @@ public final class SearchEngine {
     }
     public static List<String> links(String html, String base, java.util.function.Predicate<String> candidate) {
         LinkedHashSet<String> result = new LinkedHashSet<>();
+        if (html == null || html.length() > 2_000_000 || base == null) return new ArrayList<>();
         Matcher rss = RSS_PATTERN.matcher(html);
         int inspected = 0;
         while (rss.find() && result.size() < 6 && inspected++ < 100) add(result, rss.group(1), base, candidate);

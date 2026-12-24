@@ -256,7 +256,6 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             apply(loop.stop(VoiceConversationLoop.StopReason.AUDIO_FOCUS));
         } else {
             controls.setKeepScreenOn(true);
-            enterHandsFree();
             listenToHeadsetButton();
             // Sigue contigo si sales de la app o apagas la pantalla, con notificación y «Terminar».
             salve.services.VoiceForegroundService.start(activity, "Te escucho…", this::endFromNotification);
@@ -310,7 +309,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 // Android finalized an unfinished clause. Keep it only in VoiceConversationLoop,
                 // close this recognizer and rearm the SAME session after a brief delay.
                 destroyRecognizer();
-                if (metrics.complete(step.token, now())) reportMetrics();
+                if (metrics.captureFragment(step.token, now())) reportMetrics();
                 caption.setText("Tú: " + step.text + " …");
                 break;
             case SUBMIT:
@@ -361,6 +360,12 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         bargeIn.stop();
         destroyRecognizer();
         if (!loop.owns(token)) return;
+        if (motor.ambientCaptureActive() || bargeIn.captureActive()) {
+            if (motor.ambientCaptureActive()) motor.cancelAmbientObservation();
+            // Wait until the previous microphone owner actually releases its recorder.
+            handler.postDelayed(() -> { if (!dismissed && loop.owns(token) && loop.state()==VoiceConversationLoop.State.LISTENING) beginRecognition(token); }, 80);
+            return;
+        }
         if (!metrics.begin(token, now())) return;
         voiceLab.event(token, "asr", "capture_started");
         recognitionErrorText = null;
@@ -577,8 +582,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 handler.post(() -> {
                     if (!current.getAsBoolean()) return;
                     long timestamp = now();
+                    if (heard == null || heard.text.isEmpty()) { earFallback(token, capture, "transcripción no verificable"); return; }
                     if (!metrics.recognized(token, timestamp)) return;
-                    voiceLab.event(token, "oidos", "final_chars=" + heard.text.length() + " tono=" + heard.tone);
+                    voiceLab.event(token, "oidos", "final_chars=" + heard.text.length());
                     destroyRecognizer();
                     apply(loop.recognized(token, heard.text, timestamp));
                 });
@@ -628,9 +634,10 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         try {
             // En Android Auto el foco va con el mismo uso que la voz, para que suene por el coche.
             boolean driving = salve.core.driving.DrivingModeManager.get(activity).isActive();
+            if (!driving) enterHandsFree();
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(salve.core.voice.SpeechAudioPolicy.focusUsage(driving)).build();
+                    .setUsage(salve.core.voice.SpeechAudioPolicy.focusUsage(driving,handsFree)).build();
             audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
                     .setAcceptsDelayedFocusGain(false)
@@ -683,11 +690,18 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
      * eco la tiene como referencia y la quita del micrófono: puede escuchar a Bryan mientras habla. En el coche
      * no se toca (Android Auto lleva su ruta). Si el teléfono no lo acepta, todo sigue como antes.
      */
+    private int previousAudioMode = -1;
+    private android.media.AudioDeviceInfo previousCommunicationDevice;
+    private boolean previousSpeakerphone;
     private void enterHandsFree() {
         if (audioManager == null || handsFree) return;
         try { if (salve.core.driving.DrivingModeManager.get(activity).isActive()) return; }
         catch (RuntimeException unknown) { return; }
         try {
+            previousAudioMode = audioManager.getMode();
+            if (previousAudioMode != AudioManager.MODE_NORMAL) { previousAudioMode=-1; return; }
+            previousSpeakerphone = audioManager.isSpeakerphoneOn();
+            if (Build.VERSION.SDK_INT >= 31) previousCommunicationDevice = audioManager.getCommunicationDevice();
             audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
             boolean routed = true;
             if (!VoiceBargeInMonitor.echoFreeRoute(activity)) {
@@ -711,12 +725,16 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     private void leaveHandsFree() {
         handsFree = false;
         salve.core.voice.SpeechAudioPolicy.setHandsFree(false);
-        if (audioManager == null) return;
+        if (audioManager == null || previousAudioMode < 0) return;
         try {
-            if (Build.VERSION.SDK_INT >= 31) audioManager.clearCommunicationDevice();
-            else audioManager.setSpeakerphoneOn(false);
+            if (Build.VERSION.SDK_INT >= 31) {
+                if (previousCommunicationDevice == null || !audioManager.setCommunicationDevice(previousCommunicationDevice))
+                    audioManager.clearCommunicationDevice();
+            } else audioManager.setSpeakerphoneOn(previousSpeakerphone);
         } catch (RuntimeException ignored) { }
-        try { audioManager.setMode(AudioManager.MODE_NORMAL); } catch (RuntimeException ignored) { }
+        try { audioManager.setMode(previousAudioMode); } catch (RuntimeException ignored) { }
+        previousAudioMode = -1;
+        previousCommunicationDevice = null;
     }
 
     private void releaseResources() {
@@ -768,7 +786,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 status.setText("Preparando respuesta…"); break;
             case SPEAKING:
                 stage.setVoicePresence(SalveStageController.PresenceMode.SPEAKING);
-                status.setText(VoiceBargeInMonitor.isSupported() && (handsFree || VoiceBargeInMonitor.echoFreeRoute(activity))
+                status.setText(VoiceBargeInMonitor.isSupported() && VoiceBargeInMonitor.echoFreeRoute(activity)
                         ? "Salve está hablando… Puedes interrumpirla hablando."
                         : "Salve está hablando… Usa Interrumpir para tomar tu turno."); break;
             case COOLDOWN:
@@ -843,12 +861,12 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             voiceLab.event(token, "tts", "started");
             apply(loop.speechStarted(token, timestamp));
             if (!dismissed && loop.owns(token) && loop.state() == VoiceConversationLoop.State.SPEAKING
-                    && !handsFree && !VoiceBargeInMonitor.echoFreeRoute(activity)) {
+                    && !VoiceBargeInMonitor.echoFreeRoute(activity)) {
                 // Por el altavoz se oiría a sí misma y se cortaría sola: se interrumpe con el botón o el de los auriculares.
                 diagnostics.event(token, VoiceDiagnosticLog.Event.MIC_BARGE_IN_SKIPPED_SPEAKER, 0);
             } else if (!dismissed && loop.owns(token)
                     && loop.state() == VoiceConversationLoop.State.SPEAKING) {
-                bargeIn.start(token, new VoiceBargeInMonitor.Listener() {
+                bargeIn.start(activity, token, new VoiceBargeInMonitor.Listener() {
                     @Override public void onSpeechDetected(long activeToken) { onBargeInDetected(activeToken); }
                     @Override public void onStatus(long activeToken, VoiceDiagnosticLog.Event event, long code) {
                         diagnostics.event(activeToken, event, code);
