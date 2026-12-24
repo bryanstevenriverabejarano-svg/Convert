@@ -26,7 +26,7 @@ public final class StoryIllustrator {
      * @param completedOnly true mientras se escribe: no ilustra la última parte, que aún puede cambiar.
      */
     public static String annotate(String text, SketchLibrary library, boolean completedOnly) {
-        if (text == null || library == null || text.trim().isEmpty() || SketchProtocol.contains(text)) return text;
+        if (text == null || library == null || text.length() > 32768 || text.trim().isEmpty() || SketchProtocol.contains(text)) return text;
         List<int[]> units = units(text);
         if (completedOnly && !units.isEmpty()) {
             int[] last = units.get(units.size() - 1);
@@ -46,8 +46,9 @@ public final class StoryIllustrator {
                 if (chosen.size() == 2) break;
             }
             if (chosen.isEmpty()) continue;
-            for (SketchLibrary.Motif m : chosen) used.add(m.id);
             SketchScene scene = SketchScene.compose(chosen);
+            if (scene == null) continue;
+            for (SketchLibrary.Motif m : chosen) used.add(m.id);
             out.append(text, cursor, unit[1]).append("\n").append(SketchProtocol.tag(scene)).append("\n");
             cursor = unit[1];
             drawings++;
