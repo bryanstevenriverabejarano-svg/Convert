@@ -48,6 +48,13 @@ public final class PhotoSketchRequest {
             "lo que", "lo mismo", "algo", "nada", "esto", "eso", "muy", "precioso", "bonito", "bonita", "genial",
             "una foto", "mi foto", "la foto", "una imagen", "la imagen"));
 
+    /** Classification only: a storage request requires an initial imperative and no negation. */
+    public static boolean explicitLearningRequested(String text) {
+        if (text == null || text.length() > 400) return false;
+        String normalized = SketchLibrary.normalize(text);
+        return EXPLICIT_LEARN.matcher(normalized).matches() && !NO_LEARN.matcher(normalized).find();
+    }
+
     /** @param withNewPhoto true si el mensaje llega con una foto adjunta */
     public static PhotoSketchRequest parse(String text, boolean withNewPhoto) {
         if (text == null || text.trim().isEmpty() || text.length() > 300) return new PhotoSketchRequest(Kind.NONE, null);
@@ -60,7 +67,7 @@ public final class PhotoSketchRequest {
         if (name.isEmpty()) name = clean(match(LEARN_NAME, t));
         boolean draw = DRAW.matcher(t).find();
         if (!withNewPhoto && !REFERS_TO_PHOTO.matcher(t).find()) return new PhotoSketchRequest(Kind.NONE, null);
-        if (!name.isEmpty() && EXPLICIT_LEARN.matcher(normalized).matches() && !NO_LEARN.matcher(normalized).find())
+        if (!name.isEmpty() && explicitLearningRequested(t))
             return new PhotoSketchRequest(Kind.LEARN, name);
         // A named drawing is a transient preview unless explicit learning was requested.
         return new PhotoSketchRequest(draw ? Kind.DRAW : Kind.NONE, name);

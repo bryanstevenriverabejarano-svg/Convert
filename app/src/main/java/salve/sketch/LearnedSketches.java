@@ -86,6 +86,14 @@ public final class LearnedSketches {
     /** Caller binds the permission to this operation's owner generation. */
     public synchronized SketchLibrary.Motif learn(String spokenName, List<float[]> strokes, float aspect, String source,
                                                   List<SketchLibrary.Part> parts, java.util.function.BooleanSupplier valid) throws IOException {
+        return learn(spokenName, strokes, aspect, source, parts, valid, this);
+    }
+
+    /** Acquire the caller's revocation lock at the last atomic publication, never before the store lock. */
+    public synchronized SketchLibrary.Motif learn(String spokenName, List<float[]> strokes, float aspect, String source,
+                                                  List<SketchLibrary.Part> parts, java.util.function.BooleanSupplier valid,
+                                                  Object commitLock) throws IOException {
+        if (commitLock == null) throw new IOException("Autorización no vigente");
         verify(valid);
         if (strokes == null || strokes.isEmpty() || strokes.size() > 400) throw new IllegalArgumentException("Trazos inválidos");
         int inputPoints = 0;
@@ -150,7 +158,7 @@ public final class LearnedSketches {
         if (parts != null && !parts.isEmpty() && kept.size() == strokes.size()) json.add("parts", partsJson(parts));
         SketchLibrary.Motif motif = SketchLibrary.parseMotif(json, "photo");
         current.add(0, motif);
-        write(current, json, valid);
+        write(current, json, valid, commitLock);
         cache = Collections.unmodifiableList(current);
         return motif;
     }
@@ -163,7 +171,7 @@ public final class LearnedSketches {
         List<SketchLibrary.Motif> current = writableSnapshot();
         String key = SketchLibrary.normalize(stripArticle(displayName(spokenName)));
         if (!current.removeIf(m -> m.id.equals(id) && SketchLibrary.normalize(stripArticle(m.name)).equals(key))) return false;
-        write(current, null, valid);
+        write(current, null, valid, this);
         cache = Collections.unmodifiableList(current);
         return true;
     }
@@ -181,7 +189,7 @@ public final class LearnedSketches {
         throw new IOException("Autorización no vigente");
     }
 
-    private void write(List<SketchLibrary.Motif> motifs, JsonObject fresh, java.util.function.BooleanSupplier valid) throws IOException {
+    private void write(List<SketchLibrary.Motif> motifs, JsonObject fresh, java.util.function.BooleanSupplier valid, Object commitLock) throws IOException {
         verify(valid);
         JsonArray list = new JsonArray();
         for (SketchLibrary.Motif m : motifs) {
@@ -199,8 +207,10 @@ public final class LearnedSketches {
         try {
             verify(valid);
             Files.write(tmp.toPath(), bytes);
-            verify(valid);
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            synchronized (commitLock) {
+                verify(valid);
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            }
         } finally { Files.deleteIfExists(tmp.toPath()); }
     }
 

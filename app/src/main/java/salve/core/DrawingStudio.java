@@ -99,9 +99,7 @@ final class DrawingStudio {
     private boolean privateOwner() { return motor.privateSessionGeneration() >= 0; }
     private boolean sameDrawingOwner() { return lastDrawingOwner >= 0 && motor.privateSessionCurrent(lastDrawingOwner); }
     private static boolean explicitLearning(String input) {
-        String t = input == null ? "" : salve.sketch.SketchLibrary.normalize(input);
-        return t.matches("^(?:salve )?(?:por favor )?(?:aprende|aprendete|guarda|recuerda|memoriza) .+")
-                && !t.matches(".*\\b(?:no|sin|nunca) (?:guard|aprend|memoriz|recuerd).*");
+        return salve.sketch.PhotoSketchRequest.explicitLearningRequested(input);
     }
     private static boolean dimensions(int w,int h) {
         return w > 0 && h > 0 && w <= MAX_DIMENSION && h <= MAX_DIMENSION && (long)w*h <= MAX_PIXELS;
@@ -485,23 +483,7 @@ final class DrawingStudio {
     }
 
     /**
-     * Bryan criticó el dibujo: esa versión aprendida no se vuelve a reutilizar tal cual (la próxima vez
-     * lo rehace). Las de serie no se tocan. El dibujo sigue en pantalla para mejorarlo o añadirle partes.
-     */
-    boolean olvidarVersionRechazada(salve.sketch.SketchScene last) {
-        boolean any = false;
-        for (salve.sketch.SketchLibrary.Motif m : last.motifs) {
-            if (m.self || !m.learned()) continue;
-            salve.sketch.Sketches.forget(motor.context, m.name);
-            any = true;
-        }
-        if (any) salve.core.trace.ExecutionTrace.note("OPINIÓN DE BRYAN", "Quité «" + last.title
-                + "» de mi repertorio para no repetir una versión que no le gustó.");
-        return any;
-    }
-
-    /**
-     * Analiza la geometría de una foto y la dibuja; si Bryan la nombró, la aprende.
+     * Analiza la geometría de una foto y la dibuja; sólo una petición explícita y autorizada permite aprender.
      * @return una frase de respaldo para decir si no hay modelo con visión, o null si no se pidió dibujo
      */
     String dibujarFoto(Bitmap foto, salve.sketch.PhotoSketchRequest request) {
@@ -1586,11 +1568,8 @@ final class DrawingStudio {
     private salve.sketch.SketchScene guardedLearn(String name,List<float[]> strokes,float aspect,String source,
             List<salve.sketch.SketchLibrary.Part> parts) throws java.io.IOException {
         if(!current())throw new java.io.IOException("Dibujo cancelado");
-        salve.core.identity.SessionIdentity identity=salve.core.identity.IdentityManager.get(motor.context).session();
-        synchronized(identity) {
-            if(!current())throw new java.io.IOException("Propietario o turno revocado");
-            return salve.sketch.Sketches.learn(motor.context,name,strokes,aspect,source,parts);
-        }
+        // The store takes the identity lock only at commit, after its own lock; avoid reverse lock order.
+        return salve.sketch.Sketches.learn(motor.context,name,strokes,aspect,source,parts,this::current);
     }
     private salve.sketch.SketchScene prepared(String name,List<float[]> strokes,float aspect,String source,
             List<salve.sketch.SketchLibrary.Part> parts) throws java.io.IOException {

@@ -44,14 +44,14 @@ public final class PartsProgram {
 
     /** null si el texto no trae un dibujo por partes válido. */
     public static ShapeProgram.Result parse(String text) {
-        if (text == null) return null;
+        if (text == null || text.length() > 32768) return null;
         int a = text.indexOf('{'), z = text.lastIndexOf('}');
-        if (a < 0 || z <= a) return null;
+        if (a < 0 || z <= a || !boundedDepth(text, a, z)) return null;
         JsonObject root;
         try { root = JsonParser.parseString(text.substring(a, z + 1)).getAsJsonObject(); }
         catch (RuntimeException notJson) { return null; }
         JsonArray raw = root.has("parts") && root.get("parts").isJsonArray() ? root.getAsJsonArray("parts") : null;
-        if (raw == null || raw.size() == 0) return null;
+        if (raw == null || raw.size() == 0 || raw.size() > MAX_PARTS) return null;
         List<float[]> strokes = new ArrayList<>();
         List<String[]> names = new ArrayList<>();
         int rejected = 0;
@@ -65,11 +65,17 @@ public final class PartsProgram {
                 JsonObject p = e.getAsJsonObject();
                 float[] pts = points(p.getAsJsonArray("points"));
                 if (pts == null) { rejected++; continue; }
+                if (p.has("isOpenPath") && (!p.get("isOpenPath").isJsonPrimitive() || !p.get("isOpenPath").getAsJsonPrimitive().isBoolean())) { rejected++; continue; }
+                boolean isOpen = p.has("isOpenPath") && p.get("isOpenPath").getAsBoolean();
+                int count = p.has("maxHarmonics") ? Math.max(6, Math.min(80, p.get("maxHarmonics").getAsInt())) : 35;
+                if ((!isOpen && pts.length < 6) || StrokeWeight.length(pts) <= 0.00001f) { rejected++; continue; }
+                String[] label = new String[]{VisualConcept.clip(str(p, "name", "parte " + (rawPoints.size()+1)), 40), VisualConcept.clip(str(p, "description", ""), 140)};
                 for (float v : pts) max = Math.max(max, Math.abs(v));
+                // Commit all parallel fields only after validating the whole part.
                 rawPoints.add(pts);
-                open.add(new boolean[]{p.has("isOpenPath") && p.get("isOpenPath").getAsBoolean()});
-                harmonics.add(p.has("maxHarmonics") ? Math.max(6, Math.min(80, p.get("maxHarmonics").getAsInt())) : 35);
-                names.add(new String[]{str(p, "name", "parte " + (rawPoints.size())), str(p, "description", "")});
+                open.add(new boolean[]{isOpen});
+                harmonics.add(count);
+                names.add(label);
             } catch (RuntimeException bad) { rejected++; }
         }
         if (rawPoints.isEmpty()) return null;
@@ -100,11 +106,26 @@ public final class PartsProgram {
             JsonElement e = arr.get(i);
             float x, y;
             if (e.isJsonObject()) { x = e.getAsJsonObject().get("x").getAsFloat(); y = e.getAsJsonObject().get("y").getAsFloat(); }
-            else { JsonArray xy = e.getAsJsonArray(); x = xy.get(0).getAsFloat(); y = xy.get(1).getAsFloat(); }
-            if (!Float.isFinite(x) || !Float.isFinite(y) || Math.abs(x) > 1000 || Math.abs(y) > 1000) return null;
+            else { JsonArray xy = e.getAsJsonArray(); if (xy.size() != 2) return null; x = xy.get(0).getAsFloat(); y = xy.get(1).getAsFloat(); }
+            if (!Float.isFinite(x) || !Float.isFinite(y) || x < 0 || y < 0 || x > 1000 || y > 1000) return null;
             out[2 * i] = x; out[2 * i + 1] = y;
         }
         return out;
+    }
+
+    private static boolean boundedDepth(String text, int start, int end) {
+        int depth = 0; boolean quoted = false, escaped = false;
+        for (int i=start; i<=end; i++) {
+            char c=text.charAt(i);
+            if (quoted) {
+                if (escaped) escaped=false;
+                else if (c=='\\') escaped=true;
+                else if (c=='"') quoted=false;
+            } else if (c=='"') quoted=true;
+            else if (c=='{' || c=='[') { if (++depth>16) return false; }
+            else if (c=='}' || c==']') { if (--depth<0) return false; }
+        }
+        return !quoted && depth==0;
     }
 
     private static String str(JsonObject o, String key, String fallback) {

@@ -22,7 +22,7 @@ import salve.core.text.FastText;
  */
 public final class PartPlan {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
-    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(el|la|los|las|un|una|unos|unas|su|sus) ");
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:(?:el|la|los|las|un|una|unos|unas|su|sus|dos|tres) )+");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\b(encima|sobre el|sobre la|cima|punta|remate|tejado|techo)\\b.*");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(arriba|superior|alto|parte de arriba)\\b.*");
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(abajo|inferior|base|suelo|debajo|pie)\\b.*");
@@ -73,7 +73,7 @@ public final class PartPlan {
     private static final Pattern BOX = Pattern.compile(
             "\\[\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*\\]");
     private static final Pattern BOX_LINE = Pattern.compile(
-            "(?i)caja\\s*[:=]?\\s*\\[?\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})");
+            "(?i)caja\\s*[:=]?\\s*\\[?\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})\\s*[ ,;]\\s*(-?\\d{1,3})(?![\\d.])");
 
     /** La palabra clave de una parte, sin plural ni artículos («las ventanas» → «ventana»). */
     public static String key(String part) {
@@ -116,7 +116,7 @@ public final class PartPlan {
 
     /** Una caja escrita por el modelo («[40 60 60 100]» o «CAJA: 40 60 60 100», en %), o null. */
     public static float[] parseBox(String text) {
-        if (text == null) return null;
+        if (text == null || text.length() > 32768) return null;
         Matcher m = BOX_LINE.matcher(text);
         if (!m.find()) { m = BOX.matcher(text); if (!m.find()) return null; }
         float[] b = new float[4];
@@ -170,8 +170,11 @@ public final class PartPlan {
     public static float[] bounds(List<float[]> strokes) {
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         boolean any = false;
-        if (strokes != null) for (float[] s : strokes) {
-            if (s == null) continue;
+        if (strokes == null || strokes.size() > SketchLimits.MAX_STROKES) return null;
+        int points = 0;
+        for (float[] s : strokes) {
+            try { SketchLimits.points(s, 1, SketchLimits.MAX_SOURCE_POINTS); } catch (IllegalArgumentException invalid) { return null; }
+            points += s.length / 2; if (points > SketchLimits.MAX_TOTAL_POINTS) return null;
             for (int i = 0; i + 1 < s.length; i += 2) {
                 any = true;
                 minX = Math.min(minX, s[i]); maxX = Math.max(maxX, s[i]);
@@ -188,7 +191,8 @@ public final class PartPlan {
      */
     public static List<float[]> attach(List<float[]> main, List<float[]> part, float[] box) {
         float[] mb = bounds(main), pb = bounds(part);
-        if (mb == null || pb == null || box == null) return Collections.emptyList();
+        if (mb == null || pb == null || !valid(box)) return Collections.emptyList();
+        box = ordered(box);
         float mw = Math.max(1, mb[2] - mb[0]), mh = Math.max(1, mb[3] - mb[1]);
         float tx1 = mb[0] + box[0] * mw, ty1 = mb[1] + box[1] * mh, tx2 = mb[0] + box[2] * mw, ty2 = mb[1] + box[3] * mh;
         float tw = Math.max(1, tx2 - tx1), th = Math.max(1, ty2 - ty1);
@@ -199,7 +203,7 @@ public final class PartPlan {
         float oy = grounded ? ty2 - ph * scale : ty1 + (th - ph * scale) / 2;
         List<float[]> out = new ArrayList<>();
         for (float[] s : part) {
-            if (s == null || s.length < 4) continue;
+            if (s.length < 4) continue;
             float[] t = new float[s.length];
             for (int i = 0; i + 1 < s.length; i += 2) {
                 t[i] = (s[i] - pb[0]) * scale + ox;
@@ -216,14 +220,16 @@ public final class PartPlan {
      */
     public static List<float[]> fitInto(List<float[]> lines, float[] rect, boolean grounded) {
         float[] pb = bounds(lines);
-        if (pb == null || rect == null) return Collections.emptyList();
+        if (pb == null || rect == null || rect.length != 4) return Collections.emptyList();
+        for (float v : rect) if (!Float.isFinite(v) || Math.abs(v) > SketchLimits.MAX_COORD) return Collections.emptyList();
+        if (rect[0] >= rect[2] || rect[1] >= rect[3]) return Collections.emptyList();
         float tw = Math.max(1, rect[2] - rect[0]), th = Math.max(1, rect[3] - rect[1]);
         float pw = Math.max(1, pb[2] - pb[0]), ph = Math.max(1, pb[3] - pb[1]);
         float scale = Math.min(tw / pw, th / ph);
         float ox = rect[0] + (tw - pw * scale) / 2, oy = grounded ? rect[3] - ph * scale : rect[1] + (th - ph * scale) / 2;
         List<float[]> out = new ArrayList<>();
         for (float[] s : lines) {
-            if (s == null || s.length < 4) continue;
+            if (s.length < 4) continue;
             float[] t = new float[s.length];
             for (int i = 0; i + 1 < s.length; i += 2) { t[i] = (s[i] - pb[0]) * scale + ox; t[i + 1] = (s[i + 1] - pb[1]) * scale + oy; }
             out.add(t);
@@ -236,15 +242,21 @@ public final class PartPlan {
      * partes. Devuelve el dibujo resultante centrado en el lienzo 0..1000.
      */
     public static Combined replacePart(List<float[]> strokes, List<SketchLibrary.Part> parts, int index, List<float[]> replacement) {
+        if (!validStrokes(strokes) || !validStrokes(replacement) || !validParts(parts, strokes.size()) || index < 0 || index >= parts.size()) return empty();
         SketchLibrary.Part target = parts.get(index);
         List<float[]> all = new ArrayList<>();
         List<SketchLibrary.Part> moved = new ArrayList<>();
+        for (int i = 0; i < target.from; i++) all.add(strokes.get(i).clone());
+        for (float[] s : replacement) all.add(s.clone());
+        for (int i = target.to; i < strokes.size(); i++) all.add(strokes.get(i).clone());
+        if (!validStrokes(all)) return empty();
+        int delta = replacement.size() - (target.to - target.from);
         for (int i = 0; i < parts.size(); i++) {
-            SketchLibrary.Part p = parts.get(i);
-            int from = all.size();
-            if (i == index) for (float[] s : replacement) all.add(s.clone());
-            else for (int k = p.from; k < p.to && k < strokes.size(); k++) all.add(strokes.get(k).clone());
-            if (all.size() > from) moved.add(new SketchLibrary.Part(p.name, i == index ? target.description : p.description, from, all.size()));
+            SketchLibrary.Part part = parts.get(i);
+            int from = part.from, to = part.to;
+            if (i == index) to += delta;
+            else if (i > index) { from += delta; to += delta; }
+            moved.add(new SketchLibrary.Part(part.name, part.description, from, to));
         }
         ShapeProgram.Result normalized = ShapeProgram.normalize(all, all.size(), 0);
         return new Combined(normalized.strokes, normalized.aspect, moved);
@@ -252,6 +264,8 @@ public final class PartPlan {
 
     /** La caja reflejada al otro lado (la segunda ventana, el otro ojo). */
     public static float[] mirrored(float[] box) {
+        if (!valid(box)) return null;
+        box = ordered(box);
         return new float[]{1f - box[2], box[1], 1f - box[0], box[3]};
     }
 
@@ -279,20 +293,41 @@ public final class PartPlan {
      * centrado en el lienzo 0..1000. Cada parte nueva queda nombrada para trazarla y contarla aparte.
      */
     public static Combined combine(List<float[]> main, List<SketchLibrary.Part> mainParts, String mainName, List<Placed> added) {
+        if (!validStrokes(main) || added == null || added.size() > 24) return empty();
+        if (mainParts != null && !mainParts.isEmpty() && !validParts(mainParts, main.size())) return empty();
         List<float[]> all = new ArrayList<>();
-        for (float[] s : main) if (s != null && s.length >= 4) all.add(s.clone());
+        for (float[] s : main) all.add(s.clone());
         List<SketchLibrary.Part> parts = new ArrayList<>();
-        if (mainParts != null && !mainParts.isEmpty() && mainParts.get(mainParts.size() - 1).to <= all.size()) parts.addAll(mainParts);
+        if (mainParts != null && !mainParts.isEmpty()) parts.addAll(mainParts);
         else parts.add(new SketchLibrary.Part(mainName, "el contorno de " + mainName, 0, all.size()));
         for (Placed p : added) {
-            if (p.strokes.isEmpty()) continue;
+            if (p == null || p.strokes == null || p.strokes.isEmpty()) continue;
+            if (!validStrokes(p.strokes) || all.size() + p.strokes.size() > SketchLimits.MAX_STROKES || parts.size() >= 24) return empty();
             int from = all.size();
             for (float[] s : p.strokes) all.add(s.clone());
             parts.add(new SketchLibrary.Part(p.name, p.description, from, all.size()));
         }
+        if (!validStrokes(all)) return empty();
         ShapeProgram.Result normalized = ShapeProgram.normalize(all, all.size(), 0);
         return new Combined(normalized.strokes, normalized.aspect, parts);
     }
+
+    private static boolean validStrokes(List<float[]> strokes) {
+        try { SketchLimits.strokes(strokes, 2); return !strokes.isEmpty(); }
+        catch (IllegalArgumentException invalid) { return false; }
+    }
+
+    private static boolean validParts(List<SketchLibrary.Part> parts, int strokeCount) {
+        if (parts == null || parts.size() > 24) return false;
+        int previous = 0;
+        for (SketchLibrary.Part part : parts) {
+            if (part == null || part.from < previous || part.to <= part.from || part.to > strokeCount) return false;
+            previous = part.to;
+        }
+        return true;
+    }
+
+    private static Combined empty() { return new Combined(Collections.emptyList(), 1f, Collections.emptyList()); }
 
     // ───────────── formas sencillas que abstrae ella misma ─────────────
 
@@ -366,6 +401,7 @@ public final class PartPlan {
      */
     public static List<String> split(String normalizedSubject) {
         String t = normalizedSubject == null ? "" : normalizedSubject.trim();
+        if (t.length() > 400) return null;
         Matcher m = WITH.matcher(t);
         if (!m.matches()) return null;
         String main = clean(m.group(1));
@@ -382,6 +418,7 @@ public final class PartPlan {
     }
 
     /** Verbos de «añádele una puerta a la iglesia» (sólo de añadir: «dibuja»/«traza» piden un dibujo nuevo). */
+    private static final Pattern NEGATED_ADD = Pattern.compile("\\b(?:no|nunca|deja de|para de) (?:(?:quiero|deseo) (?:que )?)?(?:(?:le|me|lo|la) )?(?:anad|agreg|pon|incluy|inclu|met)");
     private static final Pattern ADD = Pattern.compile(
             "\\b(anade|anadele|anadeles|anadir|anadirle|agrega|agregale|agregales|agregar|agregarle|agregue|agreguele"
             + "|pon|ponle|ponles|poner|ponerle|incluye|incluyele|incluir|metele|falta|faltaria)\\b");
@@ -406,6 +443,7 @@ public final class PartPlan {
     /** «Mejora el dibujo y añádele una puerta», «ponle una cruz a la iglesia» → las partes; null si no pide añadir. */
     public static Add add(String normalizedText) {
         String t = normalizedText == null ? "" : normalizedText.trim();
+        if (t.length() > 400 || NEGATED_ADD.matcher(t).find()) return null;
         Matcher verb = ADD.matcher(t);
         if (!verb.find()) return null;
         String rest = REGEX_9.matcher(t.substring(verb.end()).trim()).replaceFirst("");
@@ -464,7 +502,7 @@ public final class PartPlan {
     /** Las partes que su visión dice que faltan (sólo de la lista pedida). */
     public static List<String> missing(String answer, List<String> asked) {
         List<String> out = new ArrayList<>();
-        if (answer == null || asked == null) return out;
+        if (answer == null || answer.length() > 32768 || asked == null || asked.size() > 24) return out;
         String falta = "";
         for (String line : answer.split("\\r?\\n")) {
             String n = SketchLibrary.normalize(line);
@@ -473,7 +511,10 @@ public final class PartPlan {
         if (REGEX_11.matcher(falta).matches()) return out;
         for (String part : asked) {
             String k = key(part);
-            if (falta.contains(k) && !out.contains(part)) out.add(part);
+            if (k.isEmpty() || out.contains(part)) continue;
+            for (String token : falta.split(" ")) {
+                if (key(token).equals(k)) { out.add(part); break; }
+            }
         }
         return out;
     }
