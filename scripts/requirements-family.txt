@@ -1,3 +1,0 @@
-cryptography==50.0.2
-qrcode==8.0
-zeroconf>=0.145,<1

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Only the user-selected PDF is staged here. Historical reports and docs are not URI roots. -->
-    <cache-path name="pdf_selected" path="pdf-share/" />
-    <!-- Explicitly selected existing node documentation/scripts; never credentials or profiles. -->
-    <cache-path name="nodo" path="nodo/" />
-</paths>
