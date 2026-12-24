@@ -13,11 +13,11 @@ public interface AgentDao {
     @Query("SELECT * FROM agent_runs ORDER BY createdAt DESC, id DESC LIMIT :limit") List<AgentRunEntity> recent(int limit);
     @Query("SELECT * FROM agent_runs WHERE status IN ('QUEUED','RUNNING') ORDER BY createdAt ASC LIMIT 20") List<AgentRunEntity> pending();
     @Query("SELECT COUNT(*) FROM agent_runs WHERE status IN ('QUEUED','RUNNING')") int pendingCount();
-    @Query("UPDATE agent_runs SET owner=:owner, status='RUNNING', leaseUntil=:until, updatedAt=:now WHERE id=:id AND status IN ('QUEUED','RUNNING') AND (owner='' OR leaseUntil<=:now) AND NOT EXISTS(SELECT 1 FROM agent_control WHERE id=1 AND paused=1)")
+    @Query("UPDATE agent_runs SET owner=:owner, status='RUNNING', leaseUntil=:until, updatedAt=:now WHERE id=:id AND status IN ('QUEUED','RUNNING') AND (owner='' OR (leaseUntil<=:now AND owner<>:owner)) AND updatedAt<=:now AND NOT EXISTS(SELECT 1 FROM agent_control WHERE id=1 AND paused=1)")
     int claim(String id, String owner, long now, long until);
-    @Query("UPDATE agent_runs SET journal=:journal, status=:status, updatedAt=:now, leaseUntil=:until WHERE id=:id AND owner=:owner AND status='RUNNING' AND NOT EXISTS(SELECT 1 FROM agent_control WHERE id=1 AND paused=1)")
+    @Query("UPDATE agent_runs SET journal=:journal, status=:status, updatedAt=:now, leaseUntil=:until WHERE id=:id AND owner=:owner AND leaseUntil>:now AND updatedAt<=:now AND status='RUNNING' AND NOT EXISTS(SELECT 1 FROM agent_control WHERE id=1 AND paused=1)")
     int save(String id, String owner, String journal, String status, long now, long until);
-    @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND owner=:owner AND status='RUNNING'") int release(String id, String owner, long now);
+    @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND owner=:owner AND leaseUntil>:now AND updatedAt<=:now AND status='RUNNING'") int release(String id, String owner, long now);
     @Query("UPDATE agent_runs SET status='CANCELLED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND status IN ('QUEUED','RUNNING','BLOCKED')") int cancel(String id, long now);
     @Query("UPDATE agent_runs SET status='QUEUED', owner='', leaseUntil=0, updatedAt=:now WHERE id=:id AND status IN ('CANCELLED','BLOCKED','PARTIAL')") int resume(String id, long now);
     @Query("UPDATE agent_runs SET journal=:journal WHERE id=:id AND status='QUEUED' AND owner=''") void resetJournal(String id, String journal);

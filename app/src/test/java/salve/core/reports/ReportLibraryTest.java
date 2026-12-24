@@ -99,4 +99,21 @@ public class ReportLibraryTest {
         Files.write(ReportLibrary.metaFile(pending).toPath(), new byte[20_000]);
         assertTrue(ReportLibrary.list(dir, null).isEmpty());
     }
+
+
+    @Test public void malformedCardAndUnconfirmedDeleteRemainDenied() throws Exception {
+        File dir = Files.createTempDirectory("report-integrity").toFile();
+        File pdf = new File(dir,"informe-v2-11111111-1111-1111-1111-111111111111.pdf");
+        Files.write(pdf.toPath(), new byte[]{'%', 'P', 'D', 'F','-'});
+        File meta = ReportLibrary.metaFile(pdf);
+        Files.write(meta.toPath(), "{\"title\":true,\"state\":\"confirmed\",\"created\":\"12\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertNull(ReportLibrary.read(pdf));
+        assertTrue(meta.delete()); assertTrue(meta.mkdir());
+        Files.write(new File(meta,"sentinel").toPath(), new byte[]{1});
+        assertFalse(ReportLibrary.delete(ReportLibrary.describe(pdf,"x",1)));
+        assertTrue(pdf.isFile());
+        assertTrue(new File(meta,"sentinel").isFile());
+        assertNull(ReportLibrary.openRequest("«abre tu biblioteca»"));
+    }
+
 }

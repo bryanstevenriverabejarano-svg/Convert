@@ -26,6 +26,13 @@ public final class SelfReport {
     private static final Pattern NEGATIVE = Pattern.compile("\\b(?:no|nunca|jamas|tampoco|sin|evita|evitar|ni)\\b");
 
     public static boolean requested(String input) {
+        if (input == null || input.trim().isEmpty()) return false;
+        String raw = input.trim();
+        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
+                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
+                || raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT)) return false;
         String normalized = normalize(input);
         if (normalized.matches("(?s).*\\b(?:sin pdf|no (?:lo )?guard\\w*|no (?:lo )?export\\w*|no (?:lo )?gener\\w*|no (?:lo )?hag\\w*)\\b.*"))
             return false;

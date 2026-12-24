@@ -75,4 +75,32 @@ public class ExecutionJournalTest {
         a.finish(first, "TERMINADA");
         assertTrue(new ExecutionJournal(dir).recent().isEmpty());
     }
+
+
+    @Test public void staleReaderCannotReturnPrivateNotesAfterExplicitClear() throws Exception {
+        File dir = temp.newFolder();
+        ExecutionJournal a = new ExecutionJournal(dir);
+        String id = a.begin("Dibujo", "PRIVATE SYNTHETIC");
+        assertNotNull(id); assertFalse(a.recent().isEmpty());
+        new ExecutionJournal(dir).clear();
+        assertTrue(a.recent().isEmpty()); assertFalse(a.notice().isEmpty());
+        a.append(id, "NOTA", "tardía");
+        assertTrue(new ExecutionJournal(dir).recent().isEmpty());
+    }
+    @Test public void symlinkCannotReadOrEraseAnotherJournal() throws Exception {
+        File target = temp.newFolder(); new ExecutionJournal(target).begin("Dibujo", "PRIVATE SYNTHETIC");
+        File original = new File(target,"execution.json");
+        File alias = new File(temp.newFolder(),"execution.json");
+        byte[] before = Files.readAllBytes(original.toPath());
+        try { Files.createSymbolicLink(alias.toPath(), original.toPath()); }
+        catch (UnsupportedOperationException | java.nio.file.FileSystemException unsupported) {
+            org.junit.Assume.assumeNoException(unsupported); return;
+        }
+        ExecutionJournal reader = new ExecutionJournal(alias.getParentFile());
+        assertTrue(reader.recent().isEmpty()); assertFalse(reader.notice().isEmpty());
+        reader.clear();
+        assertArrayEquals(before, Files.readAllBytes(original.toPath()));
+        assertTrue(Files.isSymbolicLink(alias.toPath()));
+    }
+
 }

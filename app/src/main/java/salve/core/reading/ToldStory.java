@@ -44,6 +44,13 @@ public final class ToldStory {
 
     /** null si no pide guardar un cuento; "" si lo pide sin título; si no, el título que le dio. */
     public static String saveRequest(String input) {
+        if (input == null || input.trim().isEmpty()) return null;
+        String raw = input.trim();
+        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
+                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
+                || raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT)) return null;
         String t = REGEX_1.matcher(DocumentReading.normalize(input == null ? "" : input)).replaceAll("").trim();
         Matcher m = SAVE.matcher(t);
         if (!m.matches()) return null;

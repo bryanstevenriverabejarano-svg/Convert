@@ -124,6 +124,8 @@ public final class ReportLibrary {
         java.nio.file.Path stage = null;
         try {
             File dest = metaFile(entry.pdf);
+            if (!safeParent(entry.pdf) || !regularOrMissing(dest)
+                    || !Files.isRegularFile(entry.pdf.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
             stage = Files.createTempFile(dest.getParentFile().toPath(), ".meta-", ".part");
             Files.write(stage, metaBytes(entry));
             Files.move(stage, dest.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
@@ -195,7 +197,24 @@ public final class ReportLibrary {
         if (stage != null) try { Files.deleteIfExists(stage); } catch (java.io.IOException ignored) { }
     }
 
+    private static boolean safeParent(File pdf) {
+        return pdf != null && pdf.getParentFile() != null
+                && !Files.isSymbolicLink(pdf.getParentFile().toPath());
+    }
+    private static boolean regularOrMissing(File file) {
+        java.nio.file.Path path = file.toPath();
+        return !Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    }
+    private static String textField(JsonObject o, String key, String fallback) throws java.io.IOException {
+        if (!o.has(key)) return fallback;
+        com.google.gson.JsonElement e=o.get(key);
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString())
+            throw new java.io.IOException("Campo de ficha inválido");
+        return e.getAsString();
+    }
     public static Entry read(File pdf) {
+        if (!safeParent(pdf) || !Files.isRegularFile(pdf.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
         long created = pdf.lastModified();
         Matcher m = STAMP.matcher(pdf.getName());
         if (m.matches()) try { created = Long.parseLong(m.group(1)); } catch (NumberFormatException ignored) { }
@@ -204,7 +223,7 @@ public final class ReportLibrary {
             try {
                 if (meta.length() <= 0 || meta.length() > MAX_META_BYTES) throw new java.io.IOException("Ficha fuera de límite");
                 byte[] bytes;
-                try (java.io.InputStream in = Files.newInputStream(meta.toPath())) {
+                try (java.io.InputStream in = Files.newInputStream(meta.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                     java.io.ByteArrayOutputStream bounded = new java.io.ByteArrayOutputStream();
                     byte[] buffer = new byte[1024]; int n;
                     while ((n = in.read(buffer)) != -1) {
@@ -214,14 +233,23 @@ public final class ReportLibrary {
                     bytes = bounded.toByteArray();
                 }
                 JsonObject o = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-                if (pdf.getName().startsWith(V2) && (!o.has("state") || !"confirmed".equals(o.get("state").getAsString())))
+                if (pdf.getName().startsWith(V2) && !"confirmed".equals(textField(o,"state","")))
                     throw new java.io.IOException("Ficha no confirmada");
                 Category c = Category.OTHER;
-                try { c = Category.valueOf(o.get("category").getAsString()); } catch (RuntimeException ignored) { }
-                return new Entry(pdf, cut(o.get("title").getAsString(), 90), c,
-                        o.has("preview") ? cut(o.get("preview").getAsString(), 200) : "",
-                        o.has("created") ? o.get("created").getAsLong() : created,
-                        o.has("improvement") ? cut(o.get("improvement").getAsString(), 1000) : "");
+                try { c = Category.valueOf(textField(o,"category","OTHER")); } catch (IllegalArgumentException ignored) { }
+                long cardCreated = created;
+                if (o.has("created")) {
+                    com.google.gson.JsonElement e = o.get("created");
+                    if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber())
+                        throw new java.io.IOException("Fecha inválida");
+                    cardCreated = e.getAsBigDecimal().longValueExact();
+                    if (cardCreated < 0) throw new java.io.IOException("Fecha inválida");
+                }
+                String title=textField(o,"title","");
+                if(title.trim().isEmpty()) throw new java.io.IOException("Título inválido");
+                return new Entry(pdf, cut(title, 90), c,
+                        cut(textField(o,"preview",""), 200), cardCreated,
+                        cut(textField(o,"improvement",""), 1000));
             } catch (Exception broken) { /* ficha rota: como un PDF antiguo */ }
         }
         return pdf.getName().startsWith(V2) ? null : new Entry(pdf, "Informe", Category.OTHER, "", created);
@@ -230,7 +258,7 @@ public final class ReportLibrary {
     /** Todos los informes, el más reciente primero; {@code only} = null para todos. */
     public static List<Entry> list(File directory, Category only) {
         List<Entry> out = new ArrayList<>();
-        File[] files = directory == null ? null : directory.listFiles((d, n) -> n.startsWith("informe-") && n.endsWith(".pdf"));
+        File[] files = directory == null || Files.isSymbolicLink(directory.toPath()) ? null : directory.listFiles((d, n) -> n.startsWith("informe-") && n.endsWith(".pdf"));
         if (files != null) for (File f : files) {
             if (!f.isFile() || Files.isSymbolicLink(f.toPath())) continue;
             Entry e = read(f);
@@ -242,10 +270,15 @@ public final class ReportLibrary {
 
     /** Borra el PDF y su ficha. */
     public static boolean delete(Entry entry) {
-        boolean ok = !entry.pdf.exists() || entry.pdf.delete();
+        if (entry == null || !safeParent(entry.pdf)) return false;
         File meta = metaFile(entry.pdf);
-        if (meta.exists()) meta.delete();
-        return ok;
+        if (!entry.pdf.getName().startsWith("informe-") || !entry.pdf.getName().endsWith(".pdf")
+                || !regularOrMissing(entry.pdf) || !regularOrMissing(meta)) return false;
+        try {
+            Files.deleteIfExists(entry.pdf.toPath());
+            Files.deleteIfExists(meta.toPath());
+            return true;
+        } catch (java.io.IOException | RuntimeException failed) { return false; }
     }
 
     // ───────── pedirlo hablando: «abre tu biblioteca», «registro de ejecución ábrelo» ─────────
@@ -262,6 +295,13 @@ public final class ReportLibrary {
 
     /** {@link #TAB_LIBRARY}, {@link #TAB_EXECUTION} o null si no es una orden de abrir. */
     public static String openRequest(String input) {
+        if (input == null || input.trim().isEmpty()) return null;
+        String raw = input.trim();
+        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
+                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
+                || raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT)) return null;
         String s = FastText.collapseSpaces(REGEX_3.matcher(normalize(input)).replaceAll(" ")).trim();
         if (OPEN_LIBRARY.matcher(s).matches()) return TAB_LIBRARY;
         if (OPEN_JOURNAL.matcher(s).matches()) return TAB_EXECUTION;

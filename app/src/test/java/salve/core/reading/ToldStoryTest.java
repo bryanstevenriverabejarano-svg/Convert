@@ -87,4 +87,13 @@ public class ToldStoryTest {
         assertFalse(DocumentReading.asksForStoryList("el repertorio de trazos"));
         assertEquals("el faro del susurro", DocumentReading.storyToRetell("Léeme el cuento «El faro del susurro»"));
     }
+
+
+    @Test public void quotedOrQuestionarySaveIsNotConsent() {
+        assertNull(ToldStory.saveRequest("¿Guarda ese cuento?"));
+        assertNull(ToldStory.saveRequest("«Guarda ese cuento»"));
+        assertNull(ToldStory.saveRequest("Guarda\nese cuento"));
+        assertEquals("", ToldStory.saveRequest("Guarda ese cuento"));
+    }
+
 }

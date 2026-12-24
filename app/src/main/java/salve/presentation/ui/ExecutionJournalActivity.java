@@ -343,7 +343,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
                 .setPositiveButton("Borrar", (d, w) -> {
                     if (!accessCurrent()) return;
                     final long owner = accessRevision;
-                    worker.execute(() -> { if (!accessCurrent(owner)) return; ReportLibrary.delete(e); main.post(() -> { if (accessCurrent(owner)) { if (e.pdf.exists()) Toast.makeText(this, "No se pudo borrar el informe", Toast.LENGTH_SHORT).show(); refreshLibrary(); } }); });
+                    worker.execute(() -> { if (!accessCurrent(owner)) return; boolean deleted = ReportLibrary.delete(e); main.post(() -> { if (accessCurrent(owner)) { if (!deleted) Toast.makeText(this, "No se pudo confirmar el borrado completo del informe", Toast.LENGTH_SHORT).show(); refreshLibrary(); } }); });
                 })
                 .show());
         card.setOnClickListener(v -> openViewer(e));

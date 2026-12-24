@@ -138,4 +138,30 @@ public class RoomResearchTaskStoreTest {
         store.initializeControl(true); assertTrue(store.paused());
         store.pause(false, now); store.initializeControl(true); assertFalse(store.paused());
     }
+    @Test public void negativeReadQuotaNeverReturnsPrivateTasks() {
+        create();
+        assertTrue(store.recent(-1).isEmpty());
+        assertTrue(store.recent(0).isEmpty());
+        assertEquals(1, store.recent(1).size());
+    }
+
+    @Test public void expiredLeaseCannotStageReleaseOrCompleteBeforeTakeover() {
+        ResearchTask unstaged = create(), staged = create();
+        assertNull(store.claim(unstaged.id, "", now));
+        assertNotNull(store.claim(unstaged.id, "old", now));
+        assertNotNull(store.claim(staged.id, "old", now));
+        String receipt = ResearchReceiptTest.evidence().encode();
+        assertFalse(store.stage(unstaged.id, "old", receipt, now - 1));
+        assertTrue(store.stage(staged.id, "old", receipt, now));
+        now += ResearchTaskEngine.LEASE_MS;
+        assertFalse(store.stage(unstaged.id, "old", receipt, now));
+        assertFalse(store.finish(staged.id, "old", now));
+        store.release(unstaged.id, "old", "fixture", now, false);
+        assertEquals("RUNNING", store.get(unstaged.id).status);
+        assertEquals("STAGED", store.get(staged.id).status);
+        assertEquals(0, memories());
+        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+        assertNull(store.claim(unstaged.id, "old", now));
+        assertNotNull(store.claim(unstaged.id, "fresh-worker", now));
+    }
 }

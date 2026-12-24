@@ -48,6 +48,12 @@ public final class StoryShelf {
                     if (s.places == null) s.places = new ArrayList<>();
                     if (s.scenes == null) s.scenes = new ArrayList<>();
                     if (s.earlier == null) s.earlier = new ArrayList<>();
+                    java.util.Set<String> files = new java.util.HashSet<>();
+                    if (s.file != null) files.add(s.file);
+                    if (s.earlier.size() > MAX) throw new IllegalArgumentException("Invalid story versions");
+                    for (String earlier : s.earlier)
+                        if (!validFile(earlier) || !files.add(earlier))
+                            throw new IllegalArgumentException("Invalid story version path");
                 }
                 list = loaded;
             }
@@ -55,7 +61,14 @@ public final class StoryShelf {
     }
 
     /** Corruption is not an empty library, and must never be overwritten automatically. */
-    public synchronized boolean available() { return available; }
+    public synchronized boolean available() {
+        if (available) {
+            try { if (!java.util.Objects.equals(committedRaw, store.read())) available=false; }
+            catch (Exception unavailable) { available=false; }
+            if (!available) list = new ArrayList<>();
+        }
+        return available;
+    }
 
     /** New work: a title is not a unique identifier. */
     public synchronized Story add(DocumentReading.Analysis a, String file) { return add(a,file,()->true); }
@@ -86,7 +99,8 @@ public final class StoryShelf {
         if (!validFile(file) || summary == null || summary.trim().isEmpty()) return null;
         List<Story> next = copyList();
         Story s = byId(next,id);
-        if (s == null || !s.told || file.equals(s.file)) return null;
+        if (s == null || !s.told || file.equals(s.file) || s.earlier.contains(file)
+                || s.earlier.size() >= MAX) return null;
         s.earlier.add(s.file); s.file = file; s.summary = summary; s.at = clock.getAsLong();
         return commit(next,()->true) ? copy(s) : null;
     }
@@ -103,14 +117,14 @@ public final class StoryShelf {
     }
 
     /** Exact ID selection from UI, or a uniquely matched title / whole word. */
-    public synchronized Story byId(String id) { Story s = available ? byId(list,id) : null; return s == null ? null : copy(s); }
-    public synchronized List<Story> all() { return Collections.unmodifiableList(available ? copyList() : new ArrayList<>()); }
+    public synchronized Story byId(String id) { Story s = available() ? byId(list,id) : null; return s == null ? null : copy(s); }
+    public synchronized List<Story> all() { return Collections.unmodifiableList(available() ? copyList() : new ArrayList<>()); }
     public synchronized boolean ambiguous(String query) { return candidates(query).size() > 1; }
     public synchronized Story find(String query) { List<Story> results = candidates(query); return results.size() == 1 ? copy(results.get(0)) : null; }
 
     private List<Story> candidates(String query) {
         List<Story> exact = new ArrayList<>(), best = new ArrayList<>();
-        if (!available) return best;
+        if (!available()) return best;
         String q = DocumentReading.normalize(query);
         if (q.isEmpty()) return best;
         for (Story s : list) if (DocumentReading.normalize(s.title).equals(q)) exact.add(s);
@@ -128,7 +142,7 @@ public final class StoryShelf {
     }
 
     public synchronized String describe() {
-        if (!available) return "No he podido abrir mi repertorio. Conservo el archivo para recuperar sus datos.";
+        if (!available()) return "No he podido abrir mi repertorio. Conservo el archivo para recuperar sus datos.";
         if (list.isEmpty()) return "Todavía no he leído ningún cuento. Dame uno en PDF desde «Documentos» y elige «Es un cuento».";
         StringBuilder b = new StringBuilder("Tengo ").append(list.size()).append(list.size() == 1 ? " cuento: " : " cuentos: ");
         for (int i = list.size()-1,n=0;i>=0 && n<12;i--,n++) {
@@ -165,6 +179,8 @@ public final class StoryShelf {
     }
     private List<Story> copyList() { List<Story> out = new ArrayList<>(); for (Story s:list) out.add(copy(s)); return out; }
     private static Story copy(Story s) { return GSON.fromJson(GSON.toJson(s),Story.class); }
-    private static boolean validTitle(String t) { return t!=null && !t.trim().isEmpty() && t.length()<=300; }
-    public static boolean validFile(String f) { return f!=null && f.length()<=180 && f.matches("[^/\\\\]+\\.txt") && !f.contains(".."); }
+    private static boolean validTitle(String t) { return t!=null && !t.trim().isEmpty() && t.length()<=300
+            && t.codePoints().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT); }
+    public static boolean validFile(String f) { return f!=null && f.length()<=180 && f.matches("[^/\\\\]+\\.txt") && !f.contains("..") && f.codePoints().noneMatch(c -> Character.isISOControl(c)
+            || Character.getType(c) == Character.FORMAT); }
 }

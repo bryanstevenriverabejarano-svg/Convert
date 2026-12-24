@@ -43,4 +43,13 @@ public class SelfReportTest {
         assertTrue(SelfReport.compose("Código", "Texto").contains("no acredita inspecciones"));
         assertTrue(SelfReport.composeIndexEvidence("Índice").contains("no lectura línea a línea"));
     }
+
+
+    @Test public void questionAndQuoteDoNotAuthorizeWritingPdf() {
+        assertFalse(SelfReport.requested("¿Guarda un informe?"));
+        assertFalse(SelfReport.requested("«Guarda un informe»"));
+        assertFalse(SelfReport.requested("Guarda\nun informe"));
+        assertTrue(SelfReport.requested("Guarda un informe"));
+    }
+
 }

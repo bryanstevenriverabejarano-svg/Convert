@@ -47,6 +47,7 @@ public final class RoomResearchTaskStore implements ResearchTaskEngine.Store {
         return row.snapshot();
     }
     public List<ResearchTask> recent(int limit) {
+        if (limit <= 0) return java.util.Collections.emptyList(); // SQLite LIMIT -1 is unlimited.
         List<ResearchTask> tasks = new ArrayList<>();
         for (ResearchTaskEntity entity : dao.recent(Math.min(50, limit))) tasks.add(entity.snapshot());
         return tasks;
@@ -74,6 +75,7 @@ public final class RoomResearchTaskStore implements ResearchTaskEngine.Store {
     public boolean cancel(String id, long now) { return dao.cancel(id, now) == 1; }
     public boolean resume(String id, long now) { return dao.resume(id, now) == 1; }
     @Override public ResearchTask claim(String id, String owner, long now) {
+        if (!TaskStoreGuards.leaseInput(owner, now, ResearchTaskEngine.LEASE_MS)) return null;
         return db.runInTransaction(() -> {
             if (paused()) return null;
             dao.expireExhausted(id, now);
@@ -81,17 +83,21 @@ public final class RoomResearchTaskStore implements ResearchTaskEngine.Store {
         });
     }
     @Override public boolean owns(String id, String owner) {
+        if (!TaskStoreGuards.owner(owner)) return false;
         ResearchTask task = get(id);
         return task != null && !task.terminal() && owner.equals(task.owner) && !paused();
     }
     @Override public boolean stage(String id, String owner, String receipt, long now) {
+        if (!TaskStoreGuards.leaseInput(owner, now, ResearchTaskEngine.LEASE_MS)) return false;
         ResearchReceipt.decode(receipt);
         return dao.stage(id, owner, receipt, now, now + ResearchTaskEngine.LEASE_MS) == 1;
     }
     @Override public boolean finish(String id, String owner, long now) {
+        if (!TaskStoreGuards.leaseInput(owner, now, ResearchTaskEngine.LEASE_MS)) return false;
         return db.runInTransaction(() -> {
             ResearchTask task = get(id);
             if (task == null || paused() || !owner.equals(task.owner)
+                    || task.leaseUntil <= now || task.updatedAt > now
                     || !("STAGED".equals(task.status) || "RUNNING".equals(task.status))) return false;
             ResearchReceipt receipt = ResearchReceipt.decode(task.receipt);
             if (dao.complete(id, owner, receipt.completionStatus(), now) != 1) return false;
@@ -112,6 +118,7 @@ public final class RoomResearchTaskStore implements ResearchTaskEngine.Store {
         });
     }
     @Override public void release(String id, String owner, String error, long now, boolean retryable) {
+        if (!TaskStoreGuards.leaseInput(owner, now, ResearchTaskEngine.LEASE_MS)) return;
         db.runInTransaction(() -> {
             ResearchTask task = get(id);
             if (task == null || !owner.equals(task.owner)) return;

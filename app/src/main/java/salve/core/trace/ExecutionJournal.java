@@ -40,12 +40,36 @@ public final class ExecutionJournal {
 
     public ExecutionJournal(File directory) { file = new File(directory, "execution.json"); }
 
+    private byte[] diskBytes() throws IOException {
+        java.nio.file.Path path = file.toPath();
+        if (Files.isSymbolicLink(file.getParentFile().toPath()))
+            throw new IOException("Directorio no regular");
+        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
+        if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || Files.size(path) > MAX_FILE_BYTES) throw new IOException("Archivo no regular o fuera de límite");
+        try (java.io.InputStream in = Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192]; int n;
+            while ((n = in.read(buffer)) != -1) {
+                if ((long)out.size() + n > MAX_FILE_BYTES) throw new IOException("size");
+                out.write(buffer,0,n);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private void invalidateIfChanged(byte[] disk) {
+        if (!java.util.Arrays.equals(persisted, disk)) {
+            state = new State(); readOnly = true;
+            notice = "El diario cambió en otra instancia; no se muestra ni sobrescribe la copia anterior.";
+        }
+    }
+
     private void load() {
         if (state != null) return;
         try {
-            if (!file.exists()) { state = new State(); return; }
-            if (file.length() > MAX_FILE_BYTES) throw new IOException("size");
-            persisted = Files.readAllBytes(file.toPath());
+            persisted = diskBytes();
+            if (persisted == null) { state = new State(); return; }
             State loaded = JSON.fromJson(new String(persisted, StandardCharsets.UTF_8), State.class);
             if (loaded == null || loaded.version != 1 || loaded.tasks == null || loaded.tasks.size() > MAX_TASKS)
                 throw new IOException("format");
@@ -69,7 +93,8 @@ public final class ExecutionJournal {
     }
     public synchronized String begin(String type, String request) {
         load();
-        if (readOnly) return null;
+        if (readOnly || type == null || type.trim().isEmpty()
+                || type.length() > 160 || type.codePoints().anyMatch(Character::isISOControl)) return null;
         if (state.tasks.size() >= MAX_TASKS) {
             int terminal = -1;
             for (int i = 0; i < state.tasks.size(); i++)
@@ -80,7 +105,7 @@ public final class ExecutionJournal {
         Task task = new Task(); task.id = UUID.randomUUID().toString(); task.type = type;
         task.started = System.currentTimeMillis(); state.tasks.add(task);
         append(task.id, "PETICIÓN", request == null ? "" : request);
-        return task.id;
+        return readOnly ? null : task.id;
     }
     /** Retains the complete string, including whitespace. Oversized events are omitted, never silently cut. */
     public synchronized void append(String id, String kind, String text) {
@@ -101,13 +126,21 @@ public final class ExecutionJournal {
         task.status = status; task.ended = System.currentTimeMillis(); save();
     }
     public synchronized List<Task> recent() {
-        load(); List<Task> copy = new ArrayList<>();
+        load();
+        if (!readOnly && persisted != null) {
+            try { invalidateIfChanged(diskBytes()); }
+            catch (IOException | RuntimeException inaccessible) {
+                state = new State(); readOnly = true;
+                notice = "El diario ya no se puede comprobar; no se muestra la copia anterior.";
+            }
+        }
+        List<Task> copy = new ArrayList<>();
         for (int i = state.tasks.size() - 1; i >= 0; i--) copy.add(JSON.fromJson(JSON.toJson(state.tasks.get(i)), Task.class));
         return copy;
     }
     public synchronized String notice() { load(); return notice; }
     public synchronized void clear() {
-        try { persisted = file.exists() ? Files.readAllBytes(file.toPath()) : null; }
+        try { persisted = diskBytes(); }
         catch (IOException failure) { notice = "No pude leer el diario antes de borrarlo."; return; }
         state = new State(); readOnly = false; save();
     }
@@ -119,12 +152,8 @@ public final class ExecutionJournal {
         try {
             Files.createDirectories(file.getParentFile().toPath());
             synchronized (ExecutionJournal.class) {
-                byte[] disk = file.exists() ? Files.readAllBytes(file.toPath()) : null;
-                if (!java.util.Arrays.equals(persisted, disk)) {
-                    readOnly = true;
-                    notice = "El diario cambió en otra instancia; no se sobrescribió.";
-                    return;
-                }
+                invalidateIfChanged(diskBytes());
+                if (readOnly) return;
                 java.nio.file.Path tmp = Files.createTempFile(file.getParentFile().toPath(), "execution-", ".tmp");
                 byte[] bytes = JSON.toJson(state).getBytes(StandardCharsets.UTF_8);
                 try {

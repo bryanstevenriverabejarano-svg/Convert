@@ -97,6 +97,7 @@ public final class RoomAgentStore implements AgentEngine.Store {
     }
     public List<AgentRun> pending() { List<AgentRun> result = new ArrayList<>(); for (AgentRunEntity row : dao.pending()) result.add(snapshot(row)); return result; }
     @Override public AgentRun claim(String id, String owner, long now) {
+        if (!TaskStoreGuards.leaseInput(owner, now, AgentEngine.LEASE_MS)) return null;
         return db.runInTransaction(() -> {
             if (dao.claim(id, owner, now, now + AgentEngine.LEASE_MS) != 1) return null;
             AgentRun run = get(id);
@@ -108,9 +109,11 @@ public final class RoomAgentStore implements AgentEngine.Store {
         });
     }
     @Override public boolean owns(String id, String owner) {
+        if (!TaskStoreGuards.owner(owner)) return false;
         AgentRun run = get(id); return run != null && run.status.equals("RUNNING") && run.owner.equals(owner) && !paused();
     }
     @Override public boolean save(AgentRun run, long now) {
+        if (run == null || !TaskStoreGuards.leaseInput(run.owner, now, AgentEngine.LEASE_MS)) return false;
         return db.runInTransaction(() -> {
             AgentRun previous = get(run.id);
             if (!owns(run.id, run.owner)) return false;
@@ -127,6 +130,7 @@ public final class RoomAgentStore implements AgentEngine.Store {
         });
     }
     @Override public boolean finish(AgentRun run, long now) {
+        if (run == null || !TaskStoreGuards.leaseInput(run.owner, now, AgentEngine.LEASE_MS)) return false;
         return db.runInTransaction(() -> {
             if (!owns(run.id, run.owner) || !run.terminal()) return false;
             if (dao.save(run.id, run.owner, run.encode(), run.status, now, 0) != 1) return false;
@@ -153,7 +157,9 @@ public final class RoomAgentStore implements AgentEngine.Store {
             return true;
         });
     }
-    @Override public void release(String id, String owner, long now) { dao.release(id, owner, now); }
+    @Override public void release(String id, String owner, long now) {
+        if (TaskStoreGuards.leaseInput(owner, now, AgentEngine.LEASE_MS)) dao.release(id, owner, now);
+    }
     /** Portable data only; never export credentials, bridge configuration or executable pending work. */
     public int exportHistory(java.io.Writer writer) throws java.io.IOException {
         Gson gson = new Gson();
