@@ -3,7 +3,7 @@ package salve.core.voice;
 /** One software voice turn, using monotonic milliseconds. Never accepts conversational content. */
 public final class VoiceTurnMetrics {
     public enum CaptureStage { STARTING, READY, SPEAKING, FINALIZING, FINISHED }
-    public enum Outcome { COMPLETED, INTERRUPTED, RECOGNITION_ERROR, STOPPED }
+    public enum Outcome { COMPLETED, CAPTURE_FRAGMENT, INTERRUPTED, RECOGNITION_ERROR, STOPPED }
 
     private long token;
     private long captureStart = -1, ready = -1, speechEnd = -1, asrFinal = -1;
@@ -88,6 +88,7 @@ public final class VoiceTurnMetrics {
     }
 
     public boolean complete(long id, long now) { return finish(id, now, Outcome.COMPLETED); }
+    public boolean captureFragment(long id, long now) { return finish(id, now, Outcome.CAPTURE_FRAGMENT); }
     public boolean interrupt(long id, long now) { return finish(id, now, Outcome.INTERRUPTED); }
 
     public boolean recognitionFailed(long id, long now, int errorCode) {
@@ -132,5 +133,14 @@ public final class VoiceTurnMetrics {
 
     private static String duration(long from, long to) {
         return from < 0 || to < from ? "missing" : Long.toString(to - from);
+    }
+    static boolean validLogLine(String line) {
+        return line != null && line.length() <= 600 && line.matches(
+            "voice_turn token=[0-9]+ result=(COMPLETED|CAPTURE_FRAGMENT|INTERRUPTED|RECOGNITION_ERROR|STOPPED)"
+            + " stop_reason=(none|USER|SESSION_LIMIT|NO_SPEECH|RECOGNIZER_ERROR|MICROPHONE_PERMISSION|RECOGNIZER_UNAVAILABLE|RESPONSE_TIMEOUT|RESPONSE_ERROR|SPEECH_TIMEOUT|AUDIO_UNAVAILABLE|AUDIO_ERROR|AUDIO_FOCUS|LIFECYCLE)"
+            + " asr_error=(none|-?[0-9]+)"
+            + " asr_ready_ms=(missing|[0-9]+) asr_finalize_ms=(missing|[0-9]+)"
+            + " response_wait_ms=(missing|[0-9]+) reply_to_tts_start_ms=(missing|[0-9]+)"
+            + " submit_to_tts_start_ms=(missing|[0-9]+) tts_duration_ms=(missing|[0-9]+) turn_total_ms=(missing|[0-9]+)");
     }
 }

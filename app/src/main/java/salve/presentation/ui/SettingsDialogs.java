@@ -50,7 +50,7 @@ final class SettingsDialogs {
                                 })); editor.show();
                             }
                         }).setNegativeButton("Cerrar", null).show())
-                .setNeutralButton("Abrir última búsqueda", (d, w) -> {
+                .setNeutralButton("Abrir buscador sin recuperar consulta", (d, w) -> {
                     String url = salve.core.web.WebSearchSettings.lastUrl(a);
                     if (!salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) return;
                     new AlertDialog.Builder(a).setTitle("Ver la búsqueda")

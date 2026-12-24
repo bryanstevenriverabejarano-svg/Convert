@@ -132,74 +132,8 @@ public class VideoAnalysisManager {
     }
 
     private void procesarReconocimientoFacial(Bitmap bitmap) {
-        if (currentMode == Mode.NORMAL || reconocimiento == null) return;
-
-        if (currentMode == Mode.ENROLL) {
-            // Guardar snapshot + fijar patrón
-            guardarSnapshotYFijarPatron(bitmap, true);
-            Log.i(TAG, "Rostro base registrado. Volviendo a modo NORMAL.");
-            currentMode = Mode.NORMAL;
-            return;
-        }
-
-        if (currentMode == Mode.VERIFY) {
-            if (!isOwnerVerified()) {
-                reconocimiento.verificarRostro(bitmap, esValido -> {
-                    if (esValido) {
-                        Log.i(TAG, "Primera verificación correcta. Marcando owner_verified.");
-                        guardarSnapshotYFijarPatron(bitmap, true);
-                    } else {
-                        Log.w(TAG, "Rostro no reconocido durante primera verificación.");
-                    }
-                    currentMode = Mode.NORMAL;
-                });
-            } else {
-                reconocimiento.verificarRostro(bitmap, esValido -> {
-                    if (esValido) {
-                        Log.d(TAG, "Rostro autorizado (owner ya verificado previamente).");
-                    } else {
-                        Log.w(TAG, "Rostro NO coincide con owner verificado. Protocolo de seguridad.");
-                    }
-                    currentMode = Mode.NORMAL;
-                });
-            }
-        }
-    }
-
-    private void guardarSnapshotYFijarPatron(Bitmap bmp, boolean markVerified) {
-        try {
-            if (context == null) return;
-            // 1) Guardar snapshot en almacenamiento interno
-            File out = new File(context.getFilesDir(), "owner_face.jpg");
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                bmp.compress(Bitmap.CompressFormat.JPEG, 92, fos);
-            }
-
-            // 2) Intentar informar al motor
-            try {
-                reconocimiento.getClass()
-                        .getMethod("establecerRostroBase", Bitmap.class)
-                        .invoke(reconocimiento, bmp);
-                Log.d(TAG, "establecerRostroBase(Bitmap) invocado con éxito.");
-            } catch (Exception e) {
-                Log.d(TAG, "ReconocimientoFacial.establecerRostroBase no existe o falló.");
-            }
-
-            // 3) Marcar preferencias
-            SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            sp.edit()
-                    .putString(KEY_OWNER_SNAPSHOT, out.getAbsolutePath())
-                    .putBoolean(KEY_OWNER_VERIFIED, markVerified)
-                    .apply();
-        } catch (Exception e) {
-            Log.e(TAG, "Error guardando snapshot/fijando patrón", e);
-        }
-    }
-
-    private boolean isOwnerVerified() {
-        if (context == null) return false;
-        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return sp.getBoolean(KEY_OWNER_VERIFIED, false);
+        // Camera observations must never enroll or authenticate anyone.
+        if (currentMode != Mode.NORMAL) currentMode = Mode.NORMAL;
     }
 
     private Bitmap imageToBitmap(ImageProxy image) {

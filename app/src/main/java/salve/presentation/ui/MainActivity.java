@@ -434,19 +434,7 @@ public class MainActivity extends AppCompatActivity {
                         if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                             Bitmap foto = (Bitmap) result.getData().getExtras().get("data");
                             if (esperandoConfirmacionVisual) {
-                                reconocimientoFacial.verificarRostro(foto, esValido -> {
-                                    if (esValido) {
-                                        String resp = "Confirmación visual aceptada. Entrando en modo sueño...";
-                                        motorConversacional.hablar(sanitizeForSpeech(resp));
-                                        guardarEventoNube("sleep_cycle_start", "Confirmación visual aceptada", null);
-                                        memoria.cicloDeSueno();
-                                        GrafoRecuerdos.generar(this);
-                                    } else {
-                                        String resp = "No te reconozco. No puedo dormir aún.";
-                                        motorConversacional.hablar(sanitizeForSpeech(resp));
-                                        guardarEventoNube("sleep_denied", "Rostro no reconocido", null);
-                                    }
-                                });
+                                motorConversacional.hablar("Una foto no verifica tu identidad. Autoriza el modo sueño mediante la verificación de Android.");
                                 esperandoConfirmacionVisual = false;
                             }
                         }

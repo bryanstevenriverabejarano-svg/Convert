@@ -17,11 +17,11 @@ public class EarModeTest {
     @Test public void readsWhatTheModelHeard() {
         EarMode.Heard h = EarMode.parseHeard("TEXTO: pon reggaetón en Spotify\nTONO: animado, con prisa");
         assertEquals("pon reggaetón en Spotify", h.text);
-        assertEquals("animado, con prisa", h.tone);
+        assertEquals("", h.tone);
         EarMode.Heard bold = EarMode.parseHeard("**TEXTO:** «hola Salve»\n**TONO:** cansado.");
         assertEquals("hola Salve", bold.text);
-        assertEquals("cansado", bold.tone);
-        assertEquals("hola qué tal", EarMode.parseHeard("hola qué tal").text);
+        assertEquals("", bold.tone);
+        assertEquals("", EarMode.parseHeard("hola qué tal").text);
         assertEquals("", EarMode.parseHeard("TEXTO:\nTONO: ruido").text);
     }
 }

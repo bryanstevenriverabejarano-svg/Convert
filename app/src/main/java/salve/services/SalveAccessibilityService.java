@@ -469,22 +469,25 @@ public class SalveAccessibilityService extends AccessibilityService {
         mainHandler.post(() -> {
             if (!canAct()) { done.accept("No puedo mirar tu pantalla: el control está en pausa o el móvil bloqueado."); return; }
             String current = getActivePackageName();
-            long wait = 150L;
-            if (current == null || getPackageName().equals(current)) {
-                String target = lastUserApp;
-                Intent back = target == null ? null : getPackageManager().getLaunchIntentForPackage(target);
-                if (back == null) { done.accept("Ahora mismo solo me veo a mí. Abre la app que quieras que te lea y llámame desde ahí."); return; }
-                try { startActivity(back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)); }
-                catch (RuntimeException blocked) { done.accept("Android no me dejó volver a esa app para leerla."); return; }
-                wait = 1100L;
+            if (!salve.core.voice.ScreenReadCommand.isUserApp(current, getPackageName())) {
+                done.accept("Abre la ventana que deseas leer y solicita la lectura otra vez."); return;
             }
+            final String expected = current;
+            AccessibilityNodeInfo originalRoot = focusedApplicationRoot(expected);
+            if (originalRoot == null) { done.accept("No hay ventana visible para leer."); return; }
+            final int expectedWindow = originalRoot.getWindowId(); originalRoot.recycle();
             mainHandler.postDelayed(() -> {
                 String pkg = getActivePackageName();
+                if (!canAct() || !expected.equals(pkg)) { done.accept("La ventana cambió; no leí su contenido."); return; }
+                AccessibilityNodeInfo latest = focusedApplicationRoot(expected);
+                if (latest == null) { done.accept("La ventana cambió; no leí su contenido."); return; }
+                int window = latest.getWindowId(); latest.recycle();
+                if (window != expectedWindow) { done.accept("La ventana cambió; no leí su contenido."); return; }
                 String scan = escanearPantallaParaLLM();
                 invalidateSnapshot(); // solo se lee: no quedan nodos preparados para tocar
                 String text = salve.core.voice.ScreenReadCommand.spoken(appLabel(pkg), scan);
                 done.accept(text != null ? text : "No encuentro texto que leer en esta pantalla.");
-            }, wait);
+            }, 150L);
         });
     }
 

@@ -30,6 +30,7 @@ public final class VoiceEngineCommand {
     private VoiceEngineCommand() { }
 
     public static Target parse(String input) {
+        if (input == null || input.contains("?") || input.contains("¿")) return null;
         String text = normalize(input);
         if (text.isEmpty() || text.split(" ").length > 14 || !VERB.matcher(text).matches()) return null;
         boolean neural = NEURAL.matcher(text).find(), android = ANDROID.matcher(text).find();

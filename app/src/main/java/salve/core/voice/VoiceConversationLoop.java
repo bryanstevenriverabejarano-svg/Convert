@@ -23,6 +23,7 @@ public final class VoiceConversationLoop {
     public static final long FRAGMENT_REARM_MS = 350L;
     public static final int MAX_HELD_FRAGMENTS = 2;
     public static final int MAX_HELD_CHARACTERS = 360;
+    public static final int MAX_TRANSCRIPT_CHARACTERS = 4000;
     /** Manos libres: sesión larga y paciencia con el silencio, para hablar sin mirar ni tocar la pantalla. */
     public static final long HANDS_FREE_SESSION_LIMIT_MS = 30 * 60 * 1000L;
     public static final long HANDS_FREE_SILENCE_PATIENCE_MS = 3 * 60 * 1000L;
@@ -109,6 +110,7 @@ public final class VoiceConversationLoop {
         silenceRetries = transientRetries = 0;
         silentSince = -1L;
         String combined = heldSpeech.isEmpty() ? text : heldSpeech + " " + text;
+        if (combined.length() > MAX_TRANSCRIPT_CHARACTERS) return stop(StopReason.RESPONSE_ERROR);
         if (heldFragments < MAX_HELD_FRAGMENTS
                 && combined.length() <= MAX_HELD_CHARACTERS
                 && looksIncomplete(combined)) {

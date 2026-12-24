@@ -60,6 +60,7 @@ public final class SalventeGuardianBackup {
         try {
             byte[] sealed = remote.get(BLOB);
             if (sealed == null) throw new IllegalStateException("El Guardián todavía no tiene ninguna copia.");
+            if (sealed.length > SalventeArchive.MAX_JSON_CHARS * 4L + 1024) throw new IllegalArgumentException("La copia es demasiado grande.");
             byte[] plain = SealedBox.open(sealed, passphrase.clone());
             List<SalventeArchive.Entry> entries;
             try { entries = SalventeArchive.fromJson(new String(plain, StandardCharsets.UTF_8)); }

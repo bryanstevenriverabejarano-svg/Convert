@@ -87,7 +87,8 @@ public final class SpeechSentences {
                     && Character.isWhitespace(text.charAt(i + 1))) return i + 1;
         }
         for (int i = limit - 1; i > minimum; i--) if (Character.isWhitespace(text.charAt(i))) return i;
-        return limit;
+        return limit < text.length() && Character.isHighSurrogate(text.charAt(limit - 1))
+                && Character.isLowSurrogate(text.charAt(limit)) ? limit - 1 : limit;
     }
 
     private static int[] trim(String text, int s, int e) {

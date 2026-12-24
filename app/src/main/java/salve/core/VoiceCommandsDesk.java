@@ -1,6 +1,7 @@
 package salve.core;
 
 import android.content.Context;
+import salve.avatar.AvatarMotionProtocol;
 
 /**
  * Órdenes de voz, oídos, música y cambio de modelo (qué modelo uso, mi voz, escuchar audio).
@@ -34,7 +35,24 @@ final class VoiceCommandsDesk {
             m.hablar("Para ver tu pantalla necesito «Sistema Motor de Salve» activado en Ajustes > Accesibilidad. Actívalo y vuelve a pedírmelo.");
             return true;
         }
-        eyes.leerPantallaDelUsuario(text -> m.toolHandler.post(() -> m.hablar(text)));
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        if (!identity.privateAccess() || !m.hasOfflineVoice()) {
+            m.hablar("La lectura privada necesita verificación y una voz local."); return true;
+        }
+        try { if (salve.core.driving.DrivingModeManager.get(m.context).isActive()) { m.hablar("Lee la pantalla cuando estés estacionado."); return true; } }
+        catch (RuntimeException unavailable) { return true; }
+        long generation = identity.session().generation();
+        long observation = m.observationGeneration.get();
+        String packageName = eyes.getActivePackageName();
+        if (!salve.core.voice.ScreenReadCommand.isUserApp(packageName,m.context.getPackageName())) {
+            m.hablar("Abre la ventana que deseas leer antes de solicitarlo."); return true;
+        }
+        m.<String>startConversationCallback(callback -> eyes.leerPantallaDelUsuario(callback), text -> {
+            if (m.closed || !identity.privateAccess() || generation != identity.session().generation()
+                    || observation != m.observationGeneration.get() || !packageName.equals(eyes.getActivePackageName())) return;
+            // Do not write to history or publish private content to chat/overlay.
+            m.deliverResponse(text, AvatarMotionProtocol.parse(""), false, false, true);
+        });
         return true;
     }
 
@@ -78,7 +96,7 @@ final class VoiceCommandsDesk {
                 String now = salve.devices.MusicController.hasAccess(m.context) ? salve.devices.MusicController.nowPlaying(m.context) : null;
                 if (now != null) return "Suena " + now + ".";
                 // Ninguna app dice qué suena (radio, la tele, un bar…): si Salve puede oír, escucha.
-                if (m.llm != null && m.llm.supportsAudio()) return escuchar(salve.core.voice.ListenCommand.forSongNobodyReports());
+                // Do not open the microphone as a fallback to a metadata query.
                 if (!salve.devices.MusicController.hasAccess(m.context)) return musicAccessHint(driving, "decirte qué suena");
                 return "Ahora mismo no suena nada que pueda leer.";
             }
@@ -102,27 +120,40 @@ final class VoiceCommandsDesk {
         if (androidx.core.content.ContextCompat.checkSelfPermission(m.context, android.Manifest.permission.RECORD_AUDIO)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED)
             return "Necesito permiso de micrófono para escuchar. Dámelo en los ajustes de la app.";
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        if (!identity.privateAccess() || !m.conversationForeground || m.liveVoiceActive() || m.listening)
+            return "Para analizar un sonido, cierra la conversación de voz y pide una captura explícita en la conversación escrita.";
+        final long session = identity.session().generation();
+        final long generation = m.observationGeneration.get();
+        java.util.function.BooleanSupplier stopped = () -> m.closed || !m.conversationForeground || m.liveVoiceActive()
+                || m.listening || generation != m.observationGeneration.get() || session != identity.session().generation()
+                || !identity.privateAccess() || androidx.core.content.ContextCompat.checkSelfPermission(m.context,
+                   android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (!ambientCapture.compareAndSet(false,true)) return "Ya hay una captura activa. Espera o cancélala.";
         new Thread(() -> {
+            byte[] wav = null;
             try {
                 Thread.sleep(700);
-                for (int i = 0; i < 60; i++) { // hasta 6 s mientras termina «Te escucho…»
-                    boolean speaking;
-                    try { speaking = m.tts != null && m.tts.isSpeaking(); } catch (RuntimeException e) { speaking = false; }
-                    if (!speaking) break;
-                    Thread.sleep(100);
-                }
-            } catch (InterruptedException stop) { return; }
-            if (m.closed) return;
-            byte[] wav;
-            try { wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> m.closed); }
-            catch (SecurityException | IllegalStateException | IllegalArgumentException mic) {
-                m.hablar("No pude usar el micrófono: " + mic.getMessage() + ".");
-                return;
-            }
-            ModelResult heard = m.llm.generateAudioResult(listen.question, wav, () -> m.closed);
-            if (!m.closed) m.hablar(heard.isSuccess() ? heard.getText() : heard.getError());
+                for (int i=0; i<60 && isSpeaking() && !stopped.getAsBoolean(); i++) Thread.sleep(100);
+                if (stopped.getAsBoolean() || isSpeaking()) return;
+                wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> stopped.getAsBoolean() || isSpeaking());
+                if (stopped.getAsBoolean() || wav == null) return;
+                ModelResult heard = m.llm.generateAudioResult(listen.question, wav, stopped);
+                if (!stopped.getAsBoolean())
+                    m.deliverResponse(heard.isSuccess() ? "Interpretación no verificada del audio: " + heard.getText()
+                            : "No pude interpretar la captura.", AvatarMotionProtocol.parse(""), false, true, true);
+            } catch (InterruptedException stoppedThread) { Thread.currentThread().interrupt(); }
+            catch (RuntimeException unavailable) { if (!stopped.getAsBoolean()) m.hablar("No pude usar el micrófono."); }
+            finally { if (wav != null) java.util.Arrays.fill(wav,(byte)0); ambientCapture.set(false); }
         }, "salve-oidos").start();
-        return "Te escucho " + listen.seconds + " segundos…";
+        return "Te escucho " + listen.seconds + " segundos; sólo para esta captura.";
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean ambientCapture = new java.util.concurrent.atomic.AtomicBoolean();
+    boolean ambientCaptureActive() { return ambientCapture.get(); }
+    private boolean isSpeaking() {
+        try { return m.speechOutputPending() || (m.tts != null && m.tts.isSpeaking()); }
+        catch (RuntimeException unavailable) { return true; }
     }
 
     String tonoOido() {
@@ -186,7 +217,7 @@ final class VoiceCommandsDesk {
             salve.work.ModelDownloadWorker.enqueueOptional(m.context, salve.core.voice.NeuralVoice.ID);
             return "Descargo mi voz nueva (77 MB) en cuanto haya Wi-Fi. Cuando termine, hablo con ella sin que hagas nada.";
         }
-        return "Desde ahora hablo con mi voz nueva. Si la prefieres de antes, dime «usa la voz de Android».";
+        return "He seleccionado la voz neuronal local española; aún debe cargar y reproducir. Puedes elegir otra voz de Android si prefieres acento latino.";
     }
 
     String musicAccessHint(boolean driving, String what) {

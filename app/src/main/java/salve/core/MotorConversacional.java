@@ -99,7 +99,12 @@ public class MotorConversacional {
 
     private HipocampoSemantico hipocampo;
     private SistemaSensorial sensores;
-     boolean conversationForeground;
+     volatile boolean conversationForeground;
+    final java.util.concurrent.atomic.AtomicLong observationGeneration = new java.util.concurrent.atomic.AtomicLong();
+    boolean liveVoiceActive() { return liveVoiceChannel.isActive(); }
+    public boolean ambientCaptureActive() { return mesaVoz.ambientCaptureActive(); }
+    boolean speechOutputPending() { return activeUtterance != null; }
+    public void cancelAmbientObservation() { observationGeneration.incrementAndGet(); }
     private ReasoningEngine motorRazonamiento;
     salve.core.reasoning.CausalMemory memoriaCausal;
 
@@ -178,7 +183,7 @@ public class MotorConversacional {
     final salve.avatar.AvatarDesignTool avatarDesignTool;
     private volatile VoiceProfile voiceProfile;
     private volatile String activeVoiceDescription = "Voz: esperando el motor de Android";
-    private volatile boolean listening;
+    volatile boolean listening;
     volatile boolean closed;
     // Only the visible conversation opts in; background workers do not drive the character.
     volatile AvatarMotionController.Session avatarSession;
@@ -190,6 +195,7 @@ public class MotorConversacional {
     private final salve.core.voice.LiveVoiceChannel liveVoiceChannel = new salve.core.voice.LiveVoiceChannel();
     final ThreadLocal<salve.core.voice.LiveVoiceChannel.Ticket> liveVoiceTurn = new ThreadLocal<>();
     private final ThreadLocal<salve.core.voice.VoiceReplyBatch<PendingVoiceResponse>> liveVoiceBatch = new ThreadLocal<>();
+    private volatile salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> currentLiveBatch;
     private final ThreadLocal<Boolean> silentVoiceReplies = new ThreadLocal<>();
     private salve.core.voice.LiveVoiceChannel.Ticket activeUtteranceOwner;
 
@@ -489,6 +495,7 @@ public class MotorConversacional {
                     } else deliverResponse(response.text, response.motion, response.record,
                             response.publish, response.privateResponse);
                 })));
+        currentLiveBatch = batch;
         liveVoiceTurn.set(ticket); // Urgent stop commands can reply before entering the executor.
         liveVoiceBatch.set(batch);
         try { encolarEntrada(entrada, true, false, ticket, batch); }
@@ -497,6 +504,10 @@ public class MotorConversacional {
 
     /** Stops voice output and revokes callbacks; it does not abort native model inference. */
     public synchronized void cancelarTurnoVoz() {
+        observationGeneration.incrementAndGet();
+        salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> old = currentLiveBatch;
+        currentLiveBatch = null;
+        if (old != null) old.cancel();
         liveVoiceChannel.cancel();
         activeUtteranceOwner = null;
         if (!closed) beginVoiceTurn();
@@ -517,6 +528,8 @@ public class MotorConversacional {
                                 salve.core.voice.LiveVoiceChannel.Ticket ticket,
                                 salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch) {
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
+        observationGeneration.incrementAndGet();
+        salve.core.web.SearchLive.endTurn();
         goalAutonomy.userActivity();
         salve.core.tasks.TaskCommand taskControl = salve.core.tasks.TaskCommand.parse(entrada);
         Boolean globalPause = salve.core.tasks.TaskCommand.globalAutonomyPause(entrada);
@@ -645,14 +658,14 @@ public class MotorConversacional {
 
     public synchronized void setConversationForeground(boolean visible) {
         conversationForeground = visible;
-        if (!visible) sensores.detenerSesion();
+        if (!visible) { observationGeneration.incrementAndGet(); sensores.detenerSesion(); }
     }
 
     public synchronized void detenerSensores() { sensores.detenerSesion(); }
 
     /** Ráfaga de solo lectura pedida en este turno (device.sense); no abre ni alarga sesiones. */
     String percibirDispositivo(salve.core.sensors.DeviceSenses.Group group) {
-        if (closed) return "Sin lecturas: la conversación se cerró.";
+        if (closed || !conversationForeground || !salve.core.identity.IdentityManager.get(context).privateAccess()) return "Sin lecturas: sesión no autorizada o conversación cerrada.";
         return sensores.percibir(group);
     }
 
@@ -667,7 +680,7 @@ public class MotorConversacional {
             sensores.detenerSesion();
             return "Sensores desactivados y lecturas temporales descartadas.";
         }
-        if (closed || !conversationForeground) return "La lectura de sensores requiere que la conversación esté abierta.";
+        if (closed || !conversationForeground || !salve.core.identity.IdentityManager.get(context).privateAccess()) return "La lectura de sensores requiere una conversación abierta y autorizada.";
         if (command.action == salve.core.sensors.SensorCommand.Action.START)
             return sensores.iniciarSesion(command.durationMillis);
         return sensores.obtenerEstadoFisico();
@@ -943,7 +956,7 @@ public class MotorConversacional {
         if (!modelFirstSelf) {
             String music = mesaVoz.controlMusica(entrada);
             if (music != null) { aprenderDe(entrada, entrada); hablar(music); return; }
-            if (mesaVoz.leerPantalla(entrada)) { aprenderDe(entrada, entrada); return; }
+            if (mesaVoz.leerPantalla(entrada)) return;
             if (understood != null && hacerLoEntendido(understood)) { aprenderDe(entrada, understood); return; }
             frasesAprendidas().unresolved(entrada, System.currentTimeMillis());
         }
@@ -970,6 +983,10 @@ public class MotorConversacional {
         }
         if (!modelFirstSelf && salve.core.voice.WakeWord.asksToDisable(entrada)) {
             hablar(mesaMente.runSelfCommand(salve.core.cognition.SelfCommandIntent.Command.WAKE_WORD_OFF, entrada));
+            return;
+        }
+        if (salve.core.voice.AssistantLaunch.asksHowTo(entrada)) {
+            hablar("En Ajustes > Aplicaciones predeterminadas, elige Salve como asistente digital. No he cambiado tu configuración.");
             return;
         }
         if (!modelFirstSelf && salve.core.voice.AssistantLaunch.asksToBecomeAssistant(entrada)) {
@@ -2037,7 +2054,7 @@ public class MotorConversacional {
     /** El modelo oye la frase (llamar fuera del hilo principal). Guarda el tono para la respuesta. */
     public salve.core.voice.EarMode.Heard oirFrase(byte[] wav, java.util.function.BooleanSupplier cancelled) {
         salve.core.voice.EarMode.Heard heard = llm.hear(wav, cancelled);
-        pendingTone = heard.tone == null || heard.tone.isEmpty() ? null : heard.tone;
+        pendingTone = null;
         return heard;
     }
 
@@ -3016,7 +3033,7 @@ public class MotorConversacional {
         return visible.startsWith(display[1]) ? display[0] + visible.substring(display[1].length()) : display[0];
     }
 
-    private boolean hasOfflineVoice() {
+    boolean hasOfflineVoice() {
         try {
             android.speech.tts.Voice voice = tts == null ? null : tts.getVoice();
             return voice != null && !voice.isNetworkConnectionRequired();
@@ -3183,7 +3200,9 @@ public class MotorConversacional {
         listening = value;
         voiceTurnGate.listening(value);
         if (value) {
-            goalAutonomy.userActivity();
+            observationGeneration.incrementAndGet();
+        salve.core.web.SearchLive.endTurn();
+        goalAutonomy.userActivity();
             if (activeUtterance != null)
                 salve.core.voice.VoicePlaybackJournal.event(activeUtterance, "APP_LISTEN_STOP", 0);
             activeUtterance = null;
@@ -3262,6 +3281,10 @@ public class MotorConversacional {
         activePhoto = null;
         photoListener = null;
         conversationForeground = false;
+        observationGeneration.incrementAndGet();
+        salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> old = currentLiveBatch;
+        currentLiveBatch = null;
+        if (old != null) old.cancel();
         liveVoiceChannel.cancel();
         activeUtteranceOwner = null;
         sensores.detenerSesion();

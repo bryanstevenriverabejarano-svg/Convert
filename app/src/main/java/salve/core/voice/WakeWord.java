@@ -52,6 +52,7 @@ public final class WakeWord {
 
     /** «Escúchame siempre», «activa la palabra Salve», «quiero llamarte por tu nombre». */
     public static boolean asksToEnable(String input) {
+        if (input == null || input.contains("?") || input.contains("¿")) return false;
         String t = plain(input);
         return t.length() < 120 && t.matches("(?:salve )?(?:activa|enciende|pon|quiero) (?:la )?(?:palabra (?:de activacion|salve)|escucha (?:continua|permanente)"
                 + "|modo escucha|que me escuches siempre)|(?:salve )?escuchame siempre|(?:salve )?quiero (?:llamarte|despertarte) (?:por tu nombre|diciendo salve)");

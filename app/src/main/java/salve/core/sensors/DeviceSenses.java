@@ -108,10 +108,6 @@ public final class DeviceSenses {
 
     /** El modelo propone el grupo; si no es válido se deduce de lo que preguntó el usuario. */
     public static Group resolve(String input, String proposed) {
-        if (proposed != null) {
-            try { return Group.valueOf(normalize(proposed).toUpperCase(Locale.ROOT)); }
-            catch (IllegalArgumentException unknown) { /* se deduce abajo */ }
-        }
         return groupFor(input);
     }
 
@@ -140,18 +136,23 @@ public final class DeviceSenses {
         private boolean compassPresent;
 
         /** El teléfono tiene (o no) ese sensor. */
-        public synchronized void present(Kind kind, boolean available) { if (kind != null) present.put(kind, available); }
+        public synchronized void present(Kind kind, boolean available) { if (kind != null) { present.put(kind, available); if (!available) samples.remove(kind); } }
 
         /** Última muestra del sensor; valores no finitos o incompletos se ignoran. */
         public synchronized void sample(Kind kind, float[] values) {
-            if (kind == null || values == null) return;
+            if (kind == null || values == null || !Boolean.TRUE.equals(present.get(kind))) return;
             int needed = kind.shape == Shape.SCALAR ? 1 : 3;
             if (values.length < needed) return;
             float[] copy = new float[needed];
             for (int i = 0; i < needed; i++) {
-                if (!Float.isFinite(values[i])) return;
+                if (!Float.isFinite(values[i])) { samples.remove(kind); return; }
                 copy[i] = values[i];
             }
+            float value = copy[0];
+            if (kind.shape == Shape.SCALAR && ((kind == Kind.HUMIDITY && (value < 0 || value > 100))
+                    || (kind == Kind.PRESSURE && value <= 0) || (kind == Kind.AMBIENT_TEMPERATURE && value < -273.15f)
+                    || (kind != Kind.AMBIENT_TEMPERATURE && value < 0))) { samples.remove(kind); return; }
+            if (kind.shape != Shape.SCALAR && !Float.isFinite(magnitude(copy))) { samples.remove(kind); return; }
             samples.put(kind, copy);
         }
 
@@ -166,7 +167,7 @@ public final class DeviceSenses {
             if (group == null || line == null || line.trim().isEmpty()) return;
             List<String> lines = facts.get(group);
             if (lines == null) facts.put(group, lines = new ArrayList<>());
-            lines.add(line.trim());
+            if (lines.size() < 32 && line.length() <= 400) lines.add(line.trim());
         }
 
         public synchronized void inventory(String sensorName) {
@@ -258,7 +259,7 @@ public final class DeviceSenses {
     }
 
     static String movement(float metersPerSecondSquared) {
-        if (metersPerSecondSquared < .3f) return "quieto";
+        if (metersPerSecondSquared < .3f) return "aceleración propia baja; no prueba inmovilidad";
         if (metersPerSecondSquared < 1.5f) return "movimiento suave";
         return "movimiento brusco";
     }

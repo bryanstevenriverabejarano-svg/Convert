@@ -75,7 +75,7 @@ public class DeviceSensesTest {
         p.sample(DeviceSenses.Kind.GRAVITY, new float[]{0f, 0f, 9.81f});
         p.heading(true, -90f);
         String all = p.render(DeviceSenses.Group.TODO);
-        assertTrue(all, all.contains("(quieto)"));
+        assertTrue(all, all.contains("aceleración propia baja"));
         assertTrue(all, all.contains("girando rápido"));
         assertTrue(all, all.contains("tumbado boca arriba"));
         assertTrue(all, all.contains("Rumbo: 270° (oeste)"));
