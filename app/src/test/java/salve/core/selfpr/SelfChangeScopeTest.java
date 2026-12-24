@@ -37,8 +37,8 @@ public class SelfChangeScopeTest {
                 "identity/IdentityManager.java", "privatefamily/X.java", "finance/Y.java", "SelfPrDesk.java", "ObjectiveGovernance.java"})
             assertFalse(inside, SelfChangeScope.allowed(root + inside));
         // Todo su código, también fuera del núcleo y en Kotlin (la voz, los servicios, su cuerpo).
-        assertTrue(SelfChangeScope.allowed("app/src/main/java/salve/services/NeuralTtsService.kt"));
-        assertTrue(SelfChangeScope.allowed(root + "LocalModelPolicy.kt"));
+        assertFalse(SelfChangeScope.allowed("app/src/main/java/salve/services/NeuralTtsService.kt"));
+        assertFalse(SelfChangeScope.allowed(root + "LocalModelPolicy.kt"));
         assertFalse(SelfChangeScope.allowed(root + "../../../res/values/strings.xml"));
         assertFalse(SelfChangeScope.allowed("app/src/main/AndroidManifest.xml"));
         assertFalse(SelfChangeScope.allowed(".github/workflows/salve-self-pr.yml"));
@@ -52,7 +52,7 @@ public class SelfChangeScopeTest {
                 + "\"m\":[{\"n\":\"offered\",\"d\":\"cuándo se ofrecen los sensores\"}]},"
                 + "{\"p\":\"salve/avatar/AstralBody.java\",\"l\":240,\"d\":\"Cuerpo astral\",\"m\":[]}]}");
         assertEquals(SelfChangeScope.ROOT + "core/sensors/DeviceSenses.java", SelfChangeScope.choose(index, "leer mejor los sensores"));
-        assertEquals("su cuerpo también es suyo", SelfChangeScope.ROOT + "avatar/AstralBody.java", SelfChangeScope.choose(index, "cuerpo astral"));
+        assertNull("fuera del alcance conservador", SelfChangeScope.choose(index, "cuerpo astral"));
         assertNull("su examen nunca", SelfChangeScope.choose(SelfCode.parse("{\"files\":[{\"p\":\"salve/core/evaluation/ConversationExam.java\","
                 + "\"l\":300,\"d\":\"Examen de conversación\",\"m\":[]}]}"), "examen de conversación"));
         assertNull(SelfChangeScope.choose(SelfCode.parse("{}"), "leer mejor los sensores"));
@@ -71,15 +71,15 @@ public class SelfChangeScopeTest {
         assertEquals(2, all.size());
         assertEquals(1, SelfLineage.read(file, 1).size());
         String worse = SelfLineage.describe(all, 4);
-        assertTrue(worse, worse.contains("DeviceSenses.java: «leer mejor los sensores» (me lo pidió Bryan)"));
+        assertTrue(worse, worse.contains("DeviceSenses.java: «leer mejor los sensores» (solicitud explícita de Bryan registrada)"));
         assertTrue(worse, worse.contains("ReplyReviewer.java: «no repite» (por mi examen)"));
-        assertTrue(worse, worse.contains("tenía 2 casos fallidos; el más reciente tiene 4. Ha empeorado"));
-        assertTrue(SelfLineage.describe(all, 1).contains("Ha mejorado."));
+        assertTrue(worse, worse.contains("2 fallos antes y 4 ahora"));
+        assertTrue(SelfLineage.describe(all, 1).contains("No demuestran una mejora"));
         assertFalse("sin examen no se compara", SelfLineage.describe(all, -1).contains("casos fallidos"));
         assertEquals("", SelfLineage.describe(SelfLineage.read(new File("no-existe.jsonl"), 5), 0));
 
         JsonObject exam = JsonParser.parseString("{\"detail\":{\"cases\":[{\"failed\":[\"no_repite\"]},{\"failed\":[]},{\"question\":\"x\"}]}}").getAsJsonObject();
-        assertEquals(1, SelfLineage.failedCases(exam));
+        assertEquals(-1, SelfLineage.failedCases(exam));
         assertEquals(-1, SelfLineage.failedCases(null));
         assertEquals(-1, SelfLineage.failedCases(new JsonObject()));
         file.delete(); file.getParentFile().delete();

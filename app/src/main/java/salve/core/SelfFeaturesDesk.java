@@ -68,6 +68,14 @@ final class SelfFeaturesDesk {
     volatile java.util.List<salve.core.mind.SelfUpdates.Update> selfUpdates;
 
     volatile MotorConversacional.HomePending pendingHome;
+    private volatile long homeGeneration = -1L;
+    private volatile long featureGeneration = -1L;
+    private volatile salve.core.mind.SelfFeatures.Feature offeredFeature;
+
+    private boolean sessionCurrent(long generation) {
+        return salve.core.identity.PrivateConfirmation.current(generation, motor.privateSessionGeneration(),
+                !motor.closed && motor.conversationForeground);
+    }
 
     /**
      * Autoconocimiento: si se habla de una de sus funciones, el modelo recibe qué es y su estado real
@@ -84,6 +92,10 @@ final class SelfFeaturesDesk {
             String offer = creator ? salve.core.mind.SelfFeatures.offer(feature, identity.biometricAvailable()) : null;
             if (feature == salve.core.mind.SelfFeatures.Feature.PRIVACY_CHECK
                     && !identity.needsPrivateCheckpoint()) offer = null;
+            long generation = motor.privateSessionGeneration();
+            if (!sessionCurrent(generation)) offer = null;
+            featureGeneration = offer == null ? -1L : generation;
+            offeredFeature = offer == null ? null : feature;
             motor.turnFeatureOffer.set(offer == null ? null : feature.name() + "|" + offer);
             return salve.core.mind.SelfFeatures.promptBlock(feature, creator ? estadoFuncion(feature) : "", offer);
         } catch (RuntimeException unavailable) { return ""; }
@@ -164,16 +176,22 @@ final class SelfFeaturesDesk {
     }
 
     /** Orden de casa dicha por Bryan: busca el dispositivo y pide confirmación. Nunca actúa aquí. */
-    String ordenHogar(String entrada) {
+    synchronized String ordenHogar(String entrada) {
         salve.core.home.HomeCommand command = salve.core.home.HomeCommand.parse(entrada);
         if (command == null) return null;
-        if (!motor.creatorSide()) return "Solo Bryan puede controlar los dispositivos de casa.";
+        pendingHome = null;
+        homeGeneration = -1L;
+        final long generation = motor.privateSessionGeneration();
+        if (!sessionCurrent(generation)) return "Solo una sesión verificada de Bryan puede controlar los dispositivos de casa.";
         salve.core.compute.ComputeHttpTransport transport = new salve.core.compute.ComputeHttpTransport(motor.context);
         String lastProblem = null;
-        for (salve.core.compute.ComputeNode node : new salve.core.compute.ComputeNodeStore(motor.context).load()) {
+        salve.core.compute.ComputeNodeStore store = new salve.core.compute.ComputeNodeStore(motor.context);
+        for (salve.core.compute.ComputeNode node : store.load()) {
+            if (!sessionCurrent(generation)) return "Sesión cambiada: no preparé la orden.";
+            if (!store.nodeEnabled(node.id)) continue;
             java.util.List<salve.core.home.HomeCommand.Entity> entities = new java.util.ArrayList<>();
             try {
-                for (com.google.gson.JsonElement el : transport.home(node, () -> motor.closed).getAsJsonArray("entities")) {
+                for (com.google.gson.JsonElement el : transport.home(node, () -> !sessionCurrent(generation)).getAsJsonArray("entities")) {
                     com.google.gson.JsonObject o = el.getAsJsonObject();
                     entities.add(new salve.core.home.HomeCommand.Entity(o.get("entity").getAsString(), o.get("name").getAsString(),
                             o.get("domain").getAsString(), o.get("state").getAsString()));
@@ -189,6 +207,8 @@ final class SelfFeaturesDesk {
                 return names.isEmpty() ? "No encuentro ese dispositivo entre los que me has permitido en " + node.name + "."
                         : "¿Cuál de estos? " + android.text.TextUtils.join(", ", names) + ".";
             }
+            if (!sessionCurrent(generation)) return "Sesión cambiada: no preparé la orden.";
+            homeGeneration = generation;
             pendingHome = new MotorConversacional.HomePending(node, command, match.entity, System.currentTimeMillis() + 60_000);
             return command.confirmation(match.entity) + " Di «sí» para hacerlo.";
         }
@@ -197,15 +217,22 @@ final class SelfFeaturesDesk {
     }
 
     /** Respuesta a la confirmación del hogar: solo un «sí» claro, en el minuto siguiente, actúa. */
-    String respuestaHogar(String entrada) {
+    synchronized String respuestaHogar(String entrada) {
         MotorConversacional.HomePending pending = pendingHome;
+        long generation = homeGeneration;
         pendingHome = null;
+        homeGeneration = -1L;
         if (pending == null || System.currentTimeMillis() > pending.until) return null;
         if (salve.core.mind.SelfFeatures.declines(entrada)) return "Vale, no lo toco.";
         if (!salve.core.mind.SelfFeatures.accepts(entrada)) return null;
+        if (!sessionCurrent(generation)) return "La sesión de autorización cambió; no ejecuté la orden.";
+        salve.core.compute.ComputeNodeStore store = new salve.core.compute.ComputeNodeStore(motor.context);
+        if (!store.nodeEnabled(pending.node.id) || store.load().stream().noneMatch(n -> n.id.equals(pending.node.id)))
+            return "El nodo ya no está habilitado; no ejecuté la orden.";
+        if (!sessionCurrent(generation)) return "La sesión de autorización cambió; no ejecuté la orden.";
         try {
             com.google.gson.JsonObject result = new salve.core.compute.ComputeHttpTransport(motor.context).homeAction(pending.node,
-                    pending.entity.id, pending.command.action.service, pending.command.value, () -> motor.closed);
+                    pending.entity.id, pending.command.action.service, pending.command.value, () -> !sessionCurrent(generation));
             String state = result.getAsJsonObject("entity").get("state").getAsString();
             return "Hecho: «" + pending.entity.name + "» " + homeState(state) + ".";
         } catch (java.io.IOException | RuntimeException failure) {
@@ -218,12 +245,17 @@ final class SelfFeaturesDesk {
     }
 
     /** Respuesta del usuario a la oferta del turno anterior. Solo un «sí» claro abre algo. */
-    String respuestaOfertaPropia(String entrada) {
+    synchronized String respuestaOfertaPropia(String entrada) {
         salve.core.mind.SelfFeatures.Feature feature = motor.pendingFeature;
         motor.pendingFeature = null;
         if (feature == null || System.currentTimeMillis() > motor.pendingFeatureUntil) return null;
         if (salve.core.mind.SelfFeatures.declines(entrada)) return "Vale. Cuando quieras, me lo pides.";
         if (!salve.core.mind.SelfFeatures.accepts(entrada)) return null;
+        long generation = featureGeneration;
+        salve.core.mind.SelfFeatures.Feature exactOffer = offeredFeature;
+        featureGeneration = -1L; offeredFeature = null;
+        if (exactOffer != feature || !sessionCurrent(generation))
+            return "La sesión de autorización cambió; no abrí ninguna función privada.";
         if (feature == salve.core.mind.SelfFeatures.Feature.NODES) {
             try {
                 motor.context.startActivity(new Intent(motor.context, salve.presentation.ui.NodeConstellationActivity.class)

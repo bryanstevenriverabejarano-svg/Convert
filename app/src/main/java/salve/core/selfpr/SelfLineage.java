@@ -51,10 +51,19 @@ public final class SelfLineage {
         List<JsonObject> out = new ArrayList<>();
         if (file == null || !file.isFile()) return out;
         try {
-            for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
-                if (line.trim().isEmpty()) continue;
-                try { out.add(JsonParser.parseString(line).getAsJsonObject()); }
-                catch (RuntimeException damaged) { /* se salta */ }
+            // Reading only a bounded journal prevents untrusted historical data exhausting memory.
+            if (file.length() > 2_000_000L || last <= 0 || last > 1000) return out;
+            try (java.io.BufferedReader reader=Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+                for (String line; (line=reader.readLine())!=null;) {
+                    if (line.trim().isEmpty() || line.length()>100_000) continue;
+                    try {
+                        JsonObject entry=JsonParser.parseString(line).getAsJsonObject();
+                        if (!entry.has("t") || entry.get("t").getAsLong() <= 0) continue;
+                        if (entry.has("fallos_examen")) entry.get("fallos_examen").getAsInt();
+                        if (out.size()==last) out.remove(0);
+                        out.add(entry);
+                    } catch (RuntimeException damaged) { /* preserve file, skip invalid record */ }
+                }
             }
         } catch (IOException unreadable) { return out; }
         return out.size() > last ? new ArrayList<>(out.subList(out.size() - last, out.size())) : out;
@@ -63,7 +72,7 @@ public final class SelfLineage {
     /** Casos fallidos de un examen guardado; −1 si no hay examen o no trae casos. */
     public static int failedCases(JsonObject exam) {
         JsonArray cases = findCases(exam, 0);
-        if (cases == null) return -1;
+        if (!validCases(cases)) return -1;
         int failed = 0;
         for (JsonElement e : cases) {
             if (!e.isJsonObject()) continue;
@@ -76,7 +85,25 @@ public final class SelfLineage {
     /** Cuántos casos tenía un examen guardado; −1 si no se sabe. Dos exámenes de distinto tamaño no se comparan. */
     public static int totalCases(JsonObject exam) {
         JsonArray cases = findCases(exam, 0);
-        return cases == null ? -1 : cases.size();
+        return validCases(cases) ? cases.size() : -1;
+    }
+
+    private static boolean validCases(JsonArray cases) {
+        if (cases == null || cases.size() == 0) return false;
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (JsonElement element : cases) {
+            if (!element.isJsonObject()) return false;
+            JsonObject item = element.getAsJsonObject();
+            if (!item.has("failed") || !item.get("failed").isJsonArray()) return false;
+            if (item.has("id")) {
+                if (!item.get("id").isJsonPrimitive() || item.get("id").getAsString().isEmpty()
+                        || !ids.add(item.get("id").getAsString())) return false;
+            }
+            for (JsonElement failed : item.getAsJsonArray("failed"))
+                if (!failed.isJsonPrimitive() || !failed.getAsJsonPrimitive().isString()
+                        || failed.getAsString().trim().isEmpty()) return false;
+        }
+        return true;
     }
 
     private static JsonArray findCases(JsonObject node, int depth) {
@@ -101,17 +128,20 @@ public final class SelfLineage {
                     .append(path.substring(path.lastIndexOf('/') + 1));
             String goal = text(e, "objetivo");
             if (!goal.isEmpty()) out.append(": «").append(goal).append('»');
-            out.append("examen".equals(text(e, "origen")) ? " (por mi examen)" : " (me lo pidió Bryan)");
+            switch (text(e,"origen")) {
+                case "examen": out.append(" (por mi examen)"); break;
+                case "bryan": out.append(" (solicitud explícita de Bryan registrada)"); break;
+                case "autonomo": out.append(" (origen autónomo histórico)"); break;
+                case "reversion": out.append(" (reversión histórica)"); break;
+                case "adaptador": out.append(" (adaptador)"); break;
+                default: out.append(" (origen desconocido)");
+            }
         }
         JsonObject latest = entries.get(entries.size() - 1);
         int before = latest.has("fallos_examen") ? latest.get("fallos_examen").getAsInt() : -1;
         if (before >= 0 && currentFailures >= 0) {
-            out.append("\nCuando propuse el último, mi examen tenía ").append(before).append(" casos fallidos; el más reciente tiene ")
-                    .append(currentFailures).append('.');
-            if (currentFailures > before) out.append(" Ha empeorado: puede no ser por ese cambio, pero conviene repetir el examen "
-                    + "y, si sigue peor, revertir ese commit.");
-            else if (currentFailures < before) out.append(" Ha mejorado.");
-            else out.append(" Sin cambio medible (si no he repetido el examen desde entonces, es el mismo).");
+            out.append("\nConteos históricos: ").append(before).append(" fallos antes y ").append(currentFailures)
+                    .append(" ahora. No demuestran una mejora ni una instalación vinculada a la propuesta.");
         }
         return out.toString();
     }
