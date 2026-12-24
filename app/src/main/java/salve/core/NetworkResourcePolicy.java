@@ -79,6 +79,7 @@ public final class NetworkResourcePolicy {
     }
 
     public static boolean isPublicAddress(byte[] bytes) {
+        if (bytes == null) return false;
         if (bytes.length == 16) {
             boolean mapped = true;
             for (int i = 0; i < 10; i++) mapped &= bytes[i] == 0;
@@ -86,12 +87,13 @@ public final class NetworkResourcePolicy {
             if (mapped) return isPublicAddress(Arrays.copyOfRange(bytes, 12, 16));
             int first = bytes[0] & 0xff;
             int second = bytes[1] & 0xff;
-            // unspecified, loopback, unique-local, link-local, multicast y rangos documentales
-            if (allZero(bytes) || isIpv6Loopback(bytes) || (first & 0xfe) == 0xfc
-                    || first == 0xfe && (second & 0xc0) == 0x80 || first == 0xff
-                    || first == 0x20 && second == 0x01 && (bytes[2] & 0xff) == 0x0d
-                    && (bytes[3] & 0xff) == 0xb8) return false;
-            return true;
+            // Public global unicast only. Reject special-use prefixes and transition routes;
+            // this is a conservative boundary rather than a permissive reachability test.
+            if ((first & 0xe0) != 0x20) return false;
+            if (first == 0x20 && second == 0x02) return false;
+            if (first == 0x20 && second == 0x01 && ((bytes[2] & 0xff) < 2
+                    || (bytes[2] & 0xff) == 0x0d && (bytes[3] & 0xff) == 0xb8)) return false;
+            return !(first == 0x3f && second == 0xff);
         }
         if (bytes.length != 4) return false;
         int a = bytes[0] & 0xff, b = bytes[1] & 0xff, c = bytes[2] & 0xff;
@@ -99,6 +101,7 @@ public final class NetworkResourcePolicy {
                 || a == 169 && b == 254 || a == 172 && b >= 16 && b <= 31
                 || a == 192 && b == 168 || a == 100 && b >= 64 && b <= 127
                 || a == 192 && b == 0 && (c == 0 || c == 2)
+                || a == 192 && b == 88 && c == 99
                 || a == 198 && (b == 18 || b == 19 || b == 51 && c == 100)
                 || a == 203 && b == 0 && c == 113);
     }

@@ -1638,7 +1638,13 @@ final class DrawingStudio {
             motor.estado("Miro la miniatura " + looked + " de Google Imágenes: «" + c.label() + "»…");
             Bitmap image = null;
             try {
-                image = android.graphics.BitmapFactory.decodeByteArray(thumb.bytes, 0, thumb.bytes.length);
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeByteArray(thumb.bytes, 0, thumb.bytes.length, bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096
+                        || (long)bounds.outWidth * bounds.outHeight > 8_000_000L) continue;
+                bounds.inJustDecodeBounds = false;
+                image = android.graphics.BitmapFactory.decodeByteArray(thumb.bytes, 0, thumb.bytes.length, bounds);
                 if (image == null) continue;
                 ModelResult r = motor.llm.generateImageResult(salve.sketch.SketchTalk.thumbnailPrompt(subject), image);
                 salve.sketch.SketchTalk.Thumbnail seen = r != null && r.isSuccess()

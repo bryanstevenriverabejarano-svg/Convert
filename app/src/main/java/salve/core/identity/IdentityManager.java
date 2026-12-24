@@ -151,6 +151,38 @@ public final class IdentityManager {
         });
     }
 
+    /** Review an immutable local draft; no data is sent anywhere from this dialog. */
+    public void reviewLocal(String title, String content, Consumer<Boolean> result) {
+        final long generation = session().generation();
+        main.post(() -> {
+            FragmentActivity host = activity.get();
+            if (host == null || host.isFinishing() || !privateAccess() || generation != session.generation()
+                    || content == null || content.length() > 100_000) {
+                if (result != null) result.accept(false); return;
+            }
+            java.util.concurrent.atomic.AtomicBoolean delivered = new java.util.concurrent.atomic.AtomicBoolean();
+            java.util.function.Consumer<Boolean> finish = accepted -> {
+                if (delivered.compareAndSet(false, true) && result != null)
+                    result.accept(accepted && privateAccess() && generation == session.generation());
+            };
+            android.widget.TextView text = new android.widget.TextView(host);
+            text.setText(content); text.setTextIsSelectable(true);
+            int pad = (int)(16 * host.getResources().getDisplayMetrics().density);
+            text.setPadding(pad,pad,pad,pad);
+            android.widget.ScrollView scroll = new android.widget.ScrollView(host); scroll.addView(text);
+            androidx.appcompat.app.AlertDialog.Builder builder = new androidx.appcompat.app.AlertDialog.Builder(host)
+                    .setTitle(title).setView(scroll).setNegativeButton("Cerrar / cancelar", (d,w) -> finish.accept(false))
+                    .setOnCancelListener(d -> finish.accept(false));
+            if (result != null) builder.setPositiveButton("Confirmar", (d,w) -> finish.accept(true));
+            try {
+                androidx.appcompat.app.AlertDialog dialog = builder.create();
+                dialog.setOnDismissListener(d -> finish.accept(false));
+                if (dialog.getWindow() != null) dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                dialog.show();
+            } catch (RuntimeException unavailable) { finish.accept(false); }
+        });
+    }
+
     /** Olvida la verificación (por ejemplo, «no soy Bryan»). */
     public void clearVerification() {
         prefs().edit().remove(KEY_VERIFIED_AT).apply();

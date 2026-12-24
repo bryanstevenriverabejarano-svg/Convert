@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  */
 public final class MusicSearchContext {
     /** Pasado este tiempo, «dale play» vuelve a ser reanudar lo que hubiera. */
-    public static final long WINDOW_MS = 10L * 60_000L;
+    public static final long WINDOW_MS = 2L * 60_000L;
 
     private static String query;
     private static long openedAt;

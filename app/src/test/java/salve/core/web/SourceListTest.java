@@ -14,7 +14,10 @@ public class SourceListTest {
                 new String[]{"Repetida", "https://es.wikipedia.org/wiki/Vitoria"},
                 new String[]{"", "https://www.elcorreo.com/alava/noticia"});
         String note = SourceList.note(sources);
-        assertTrue(note.contains("Fuentes que he leído"));
+        assertTrue(note.contains("lectura no comprobada"));
+        assertTrue(SourceList.observedNote(Arrays.asList(SourceList.ReadReceipt.observed("Leída",
+                "https://es.wikipedia.org/wiki/Vitoria", "contenido", 123L))).contains("Fuentes que he leído"));
+        assertNull(SourceList.ReadReceipt.observed("No leída", "https://es.wikipedia.org/wiki/Vitoria", "", 123L));
         assertTrue(note.contains("• Vitoria-Gasteiz - Wikipedia (es.wikipedia.org)\n  https://es.wikipedia.org/wiki/Vitoria"));
         assertTrue(note.contains("• elcorreo.com\n  https://www.elcorreo.com/alava/noticia"));
         assertFalse(note.contains("Repetida"));

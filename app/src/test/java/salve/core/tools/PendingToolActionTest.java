@@ -16,17 +16,15 @@ public class PendingToolActionTest {
 
     @Test
     public void clampsCoordinates() {
-        PendingToolAction action = PendingToolAction.tap(-5, 50_000, 0L);
-        assertEquals(0, action.getFirstNumber());
-        assertEquals(10_000, action.getSecondNumber());
+        org.junit.Assert.assertThrows(IllegalArgumentException.class, () -> PendingToolAction.tap(-5, 50_000, 1L));
+        assertTrue(PendingToolAction.tap(5, 10, 1000).isExpired(999, 1000));
     }
 
     @Test
     public void limitsSensitivePayloadSize() {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 3_000; i++) text.append('a');
-        PendingToolAction action = PendingToolAction.writeText(text.toString(), 0L);
-        assertEquals(2_000, action.getPayload().length());
+        org.junit.Assert.assertThrows(IllegalArgumentException.class, () -> PendingToolAction.writeText(text.toString(), 1L));
     }
 
     @Test

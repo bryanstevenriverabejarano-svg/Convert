@@ -109,9 +109,23 @@ public class MemoriaProcedimental {
             return;
         }
 
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(motor.context);
+        final long generation = identity.session().generation();
+        if (!identity.privateAccess()) { motor.hablar("Rutina privada: verifica tu identidad."); return; }
+        identity.reviewLocal("Revisar rutina " + name, recipe.toJson(), approved -> {
+            if (!approved || motor.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
+            startReviewed(name, recipe, motor, identity, generation);
+        });
+    }
+
+    private void startReviewed(String name, VirtualToolRecipe recipe, MotorConversacional motor,
+                               salve.core.identity.IdentityManager identity, long generation) {
         VirtualToolRecipe.Execution execution = new VirtualToolRecipe.Execution(recipe,
                 new VirtualToolRecipe.StepExecutor() {
                     @Override public void execute(String stepJson, java.util.function.Consumer<Boolean> completed) {
+                        if (motor.closed || !identity.privateAccess() || generation != identity.session().generation()) {
+                            completed.accept(false); return;
+                        }
                         motor.ejecutarPasoRutina(stepJson, completed);
                     }
 
@@ -123,6 +137,8 @@ public class MemoriaProcedimental {
                     }
                     if (outcome == VirtualToolRecipe.Outcome.SUCCESS) {
                         motor.hablar("Rutina " + name + " completada: todos los pasos devolvieron un resultado correcto.");
+                    } else if (outcome == VirtualToolRecipe.Outcome.TIMEOUT) {
+                        motor.hablar("Tiempo agotado; el resultado del último paso es desconocido. No repetiré automáticamente.");
                     } else if (outcome == VirtualToolRecipe.Outcome.CANCELLED) {
                         motor.hablar("He detenido la rutina. Los pasos ya realizados se mantienen.");
                     } else {

@@ -55,8 +55,7 @@ public class ShizukuSettingsService extends Binder {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 // Wifi y Bluetooth tardan un instante en reflejar el cambio.
                 Thread.sleep(700L);
-                run(verify, out);
-                read = out.toString("UTF-8").trim();
+                if (run(verify, out) == 0) read = out.toString("UTF-8").trim();
             } catch (Exception failed) { exit = -2; }
         }
         if (reply != null) {
@@ -69,15 +68,24 @@ public class ShizukuSettingsService extends Binder {
 
     private static int run(String[] command, ByteArrayOutputStream output) throws Exception {
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        try (InputStream in = process.getInputStream()) {
-            byte[] buffer = new byte[1024];
-            int count, total = 0;
-            while ((count = in.read(buffer)) != -1) {
-                if (output != null && total < 4096) output.write(buffer, 0, count);
-                total += count;
-            }
-        }
-        if (!process.waitFor(8, TimeUnit.SECONDS)) { process.destroy(); return -3; }
+        java.util.concurrent.atomic.AtomicBoolean complete = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread drain = new Thread(() -> {
+            try (InputStream in = process.getInputStream()) {
+                byte[] buffer = new byte[1024]; int count, total = 0;
+                while ((count = in.read(buffer)) != -1) {
+                    int take = Math.min(count, 4096 - total);
+                    if (output != null && take > 0) output.write(buffer, 0, take);
+                    total += Math.max(0, take);
+                }
+                complete.set(true);
+            } catch (Exception ignored) { }
+        }, "salve-setting-drain");
+        drain.setDaemon(true); drain.start();
+        try {
+            if (!process.waitFor(8, TimeUnit.SECONDS)) { process.destroyForcibly(); return -3; }
+            drain.join(1000);
+            if (!complete.get()) return -3;
+        } finally { if (process.isAlive()) process.destroyForcibly(); }
         return process.exitValue();
     }
 }

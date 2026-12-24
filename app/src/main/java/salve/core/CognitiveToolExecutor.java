@@ -172,8 +172,11 @@ final class CognitiveToolExecutor {
                 final boolean byNumber = contact.startsWith("+");
                 final salve.devices.WhatsAppDraft draft = byNumber
                         ? salve.devices.WhatsAppDraft.create(contact, message) : null;
+                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+                long generation = identity.session().generation();
                 m.mesaAcciones.postConversationTask(() -> {
-                    if (m.closed) return;
+                    if (m.closed || !identity.privateAccess() || generation != identity.session().generation()
+                            || salve.core.driving.DrivingModeManager.get(m.context).isActive()) return;
                     Intent panel = new Intent(m.context, salve.presentation.ui.DeviceControlActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             .putExtra(salve.presentation.ui.DeviceControlActivity.EXTRA_DIRECT_DRAFT, true);
@@ -214,10 +217,20 @@ final class CognitiveToolExecutor {
                     throw new IllegalArgumentException("Acceso privado requerido para los ajustes del sistema.");
                 salve.core.devicecontrol.SystemSetting.Command setting =
                         salve.core.devicecontrol.SystemSetting.verified(input, CognitiveReply.string(args, "accion"));
-                String state = m.closed ? "AJUSTE_RECHAZADO: la conversación se cerró."
-                        : salve.devices.ShizukuBridge.apply(m.context, setting);
-                salve.core.trace.ExecutionTrace.note("AJUSTE DEL SISTEMA", setting.action.name() + " → " + state);
-                return new CognitiveTurn.Receipt(state);
+                if (setting == null || m.closed) throw new IllegalArgumentException("Ajuste no autorizado.");
+                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+                long generation = identity.session().generation();
+                identity.reviewLocal("Confirmar ajuste del sistema", setting.action.label
+                        + " — " + setting.action.name() + (setting.action.name().equals("BRIGHTNESS_SET") ? " " + setting.value + "%" : ""),
+                        accepted -> {
+                            if (!accepted || m.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
+                            m.conversationExecutor.execute(() -> {
+                                if (m.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
+                                String state = salve.devices.ShizukuBridge.apply(m.context, setting);
+                                m.hablar(state);
+                            });
+                        });
+                return CognitiveTurn.Receipt.handoff();
             }
             case salve.core.cognition.DeviceControlIntent.TOOL: {
                 if (!salve.core.identity.IdentityManager.get(m.context).privateAccess())
@@ -241,9 +254,11 @@ final class CognitiveToolExecutor {
                             ? "REPRODUCTOR_INFORMA: " + observed
                             : "REPRODUCTOR_SIN_DATOS: no puedo confirmar qué está sonando; revisa acceso a notificaciones.");
                 }
+                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+                long generation = identity.session().generation();
                 m.mesaAcciones.postConversationTask(() -> {
                     if (m.closed) return;
-                    if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()) {
+                    if (!identity.privateAccess() || generation != identity.session().generation()) {
                         m.hablar("Ya no tengo permiso para controlar la música.");
                         return;
                     }
@@ -290,17 +305,21 @@ final class CognitiveToolExecutor {
                     throw new IllegalArgumentException("Se necesita identidad verificada para controlar el móvil.");
                 String target = salve.core.cognition.DeviceActionIntent.checkedTarget(
                         kind, input, CognitiveReply.string(args, "target"));
+                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+                long generation = identity.session().generation();
                 m.mesaAcciones.postConversationTask(() -> {
                     if (m.closed) return;
-                    if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()) {
+                    if (!identity.privateAccess() || generation != identity.session().generation()) {
                         m.hablar("Ya no tengo autorización para esa acción. No la he realizado.");
                         return;
                     }
                     try {
                         boolean driving = salve.core.driving.DrivingModeManager.get(m.context).isActive();
-                        // Voice, car and typed mode use the same app/screen launcher.
-                        // Android itself may reject an activity, but Salve does not
-                        // refuse the user's requested screen because of mode coche.
+                        if (driving && (kind == salve.core.cognition.DeviceActionIntent.Kind.OPEN_APP
+                                || kind == salve.core.cognition.DeviceActionIntent.Kind.SEARCH_MUSIC
+                                || kind == salve.core.cognition.DeviceActionIntent.Kind.CALL)) {
+                            m.hablar("No abriré una pantalla de revisión mientras conduces."); return;
+                        }
                         boolean opened;
                         switch (kind) {
                             case OPEN_APP: {
@@ -373,32 +392,44 @@ final class CognitiveToolExecutor {
                 return CognitiveTurn.Receipt.handoff();
             }
             case "TAP": {
+                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()
+                        || !salve.core.cognition.CognitiveToolCatalog.directScreenRequest(input))
+                    throw new IllegalArgumentException("Sólo control de pantalla explícito y autorizado.");
                 m.prepararAccion(PendingToolAction.tap(coordinate(args, "x"),
-                        coordinate(args, "y"), System.currentTimeMillis()));
+                        coordinate(args, "y"), salve.core.identity.IdentityManager.now()));
                 return CognitiveTurn.Receipt.handoff();
             }
             case "TOCAR": {
+                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()
+                        || !salve.core.cognition.CognitiveToolCatalog.directScreenRequest(input))
+                    throw new IllegalArgumentException("Sólo control de pantalla explícito y autorizado.");
                 m.prepararAccion(PendingToolAction.tapTarget(requiredText(args, "objetivo", 160),
-                        System.currentTimeMillis()));
+                        salve.core.identity.IdentityManager.now()));
                 return CognitiveTurn.Receipt.handoff();
             }
             case "ESCRIBIR": {
+                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()
+                        || !salve.core.cognition.CognitiveToolCatalog.directScreenRequest(input))
+                    throw new IllegalArgumentException("Sólo control de pantalla explícito y autorizado.");
                 String text = requiredText(args, "texto", 2000);
                 if (args.has("campo")) {
                     m.prepararAccion(PendingToolAction.writeInto(CognitiveReply.string(args, "campo"), text,
-                            System.currentTimeMillis()));
+                            salve.core.identity.IdentityManager.now()));
                     return CognitiveTurn.Receipt.handoff();
                 }
                 // Sin campo con el cursor, se escribe en el único campo visible (señalado por el puntero).
                 SalveAccessibilityService screen = SalveAccessibilityService.getInstance();
                 boolean focused = screen != null && screen.campoEnfocado() != null;
-                m.prepararAccion(focused ? PendingToolAction.writeText(text, System.currentTimeMillis())
-                        : PendingToolAction.writeInto("", text, System.currentTimeMillis()));
+                m.prepararAccion(focused ? PendingToolAction.writeText(text, salve.core.identity.IdentityManager.now())
+                        : PendingToolAction.writeInto("", text, salve.core.identity.IdentityManager.now()));
                 return CognitiveTurn.Receipt.handoff();
             }
             case "DEPLOY_WEB": {
+                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()
+                        || !GestorDespliegueWeb.explicitDraftRequest(input))
+                    throw new IllegalArgumentException("Borrador web no solicitado directamente.");
                 m.prepararAccion(PendingToolAction.deployWeb(requiredText(args, "codigo", 20000),
-                        System.currentTimeMillis()));
+                        salve.core.identity.IdentityManager.now()));
                 return CognitiveTurn.Receipt.handoff();
             }
             case salve.core.mind.SelfCode.TOOL: {

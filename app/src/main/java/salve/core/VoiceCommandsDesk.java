@@ -42,16 +42,20 @@ final class VoiceCommandsDesk {
      * «Dale play», «pausa la música», «siguiente», «¿qué suena?», «léeme mis listas»: la música de otra
      * app (Spotify). Ver qué suena exige «Acceso a notificaciones»; conduciendo nunca abre ajustes.
      */
+    private volatile long musicGeneration = -1;
     String controlMusica(String input) {
         salve.core.voice.MusicControlCommand.Action action = salve.core.voice.MusicControlCommand.parse(input);
         if (action == null) return null;
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        if (!identity.privateAccess()) return "Necesito acceso autorizado para controlar la música.";
+        if (musicGeneration != identity.session().generation()) salve.core.voice.MusicSearchContext.clear();
         boolean driving;
         try { driving = salve.core.driving.DrivingModeManager.get(m.context).isActive(); }
-        catch (RuntimeException unavailable) { driving = false; }
+        catch (RuntimeException unavailable) { driving = true; }
         // «Dale play» justo después de abrir una búsqueda significa «pon lo que buscamos», no reanudar
         // lo último que sonó (una vez puso la alarma de Bryan en vez del reggaetón que acababa de buscar).
         String searched = action == salve.core.voice.MusicControlCommand.Action.PLAY
-                ? salve.core.voice.MusicSearchContext.pending(System.currentTimeMillis()) : null;
+                ? salve.core.voice.MusicSearchContext.pending(salve.core.identity.IdentityManager.now()) : null;
         if (action != salve.core.voice.MusicControlCommand.Action.NOW_PLAYING
                 && action != salve.core.voice.MusicControlCommand.Action.LIST_PLAYLISTS)
             salve.core.voice.MusicSearchContext.clear();
@@ -134,18 +138,24 @@ final class VoiceCommandsDesk {
      * Spotify ya ha pintado los resultados, sin bloquear la conversación.
      */
     void busquedaDeMusicaAbierta(String query) {
-        salve.core.voice.MusicSearchContext.opened(query, System.currentTimeMillis());
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        if (!identity.privateAccess()) return;
+        long generation = identity.session().generation();
+        musicGeneration = generation;
+        salve.core.voice.MusicSearchContext.opened(query, salve.core.identity.IdentityManager.now());
         Thread t = new Thread(() -> {
             java.util.List<String> options = java.util.Collections.emptyList();
             try {
                 Thread.sleep(2800);
+                if (m.closed || !identity.privateAccess() || generation != identity.session().generation()
+                        || !query.equals(salve.core.voice.MusicSearchContext.pending(salve.core.identity.IdentityManager.now()))) return;
                 salve.services.SalveAccessibilityService screen = salve.services.SalveAccessibilityService.getInstance();
                 if (screen != null && screen.isControlEnabled()
                         && salve.devices.PhoneActions.SPOTIFY.equals(screen.getActivePackageName()))
                     options = salve.core.voice.MusicSearchContext.options(screen.escanearPantallaParaLLM(), 4);
             } catch (InterruptedException stop) { Thread.currentThread().interrupt(); return; }
             catch (RuntimeException unreadable) { salve.core.SafeLog.w("Salve/Musica", "No pude leer la búsqueda de Spotify", unreadable); }
-            if (query.equals(salve.core.voice.MusicSearchContext.pending(System.currentTimeMillis())))
+            if (!m.closed && identity.privateAccess() && generation == identity.session().generation() && query.equals(salve.core.voice.MusicSearchContext.pending(salve.core.identity.IdentityManager.now())))
                 m.hablar(salve.core.voice.MusicSearchContext.afterSearch(query, options));
         }, "salve-busqueda-musica");
         t.setDaemon(true);
