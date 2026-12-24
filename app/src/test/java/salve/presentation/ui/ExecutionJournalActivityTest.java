@@ -19,6 +19,17 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest=Config.NONE, sdk=28, application=Application.class)
 public class ExecutionJournalActivityTest {
+    @Before public void verifiedOwnerFixture() {
+        // Test-only simulated platform authentication; no platform access on a real device.
+        salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
+        if (salve.core.identity.IdentityManager.now() <= 0)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
+        assertTrue(id.session().onBiometricSuccess(salve.core.identity.IdentityManager.now(), id.session().generation()));
+        assertTrue(id.privateAccess());
+    }
+    @After public void revokeFixture() {
+        salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication()).session().onNotCreator();
+    }
     @Test public void showsAndCopiesTheStoredTranscriptAsSelectableLiteralText() throws Exception {
         Application app = RuntimeEnvironment.getApplication(); ExecutionJournal journal = ExecutionTrace.journal(app);
         journal.clear(); String id = journal.begin("Dibujo", "sombrero");
@@ -27,6 +38,7 @@ public class ExecutionJournalActivityTest {
         String expected = ExecutionJournal.transcript(journal.recent().get(0));
         ActivityController<ExecutionJournalActivity> controller = Robolectric.buildActivity(ExecutionJournalActivity.class)
                 .create().start().resume().visible();
+        boolean paused = false;
         try {
             View root = controller.get().findViewById(android.R.id.content); TextView log = null;
             for (int i = 0; i < 150 && log == null; i++) {
@@ -37,8 +49,19 @@ public class ExecutionJournalActivityTest {
             Button copy = (Button) find(root, "Copiar"); assertNotNull(copy); copy.performClick();
             ClipboardManager clipboard = (ClipboardManager) controller.get().getSystemService(Context.CLIPBOARD_SERVICE);
             assertEquals(expected, clipboard.getPrimaryClip().getItemAt(0).getText().toString());
+            assertTrue(clipboard.getPrimaryClipDescription().getExtras().getBoolean("android.content.extra.IS_SENSITIVE"));
             assertNull(org.robolectric.Shadows.shadowOf(app).getNextStartedActivity());
-        } finally { controller.pause().stop().destroy(); }
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("fixture", "unchanged"));
+            salve.core.identity.IdentityManager.get(app).session().onNotCreator();
+            copy.performClick();
+            assertEquals("unchanged", clipboard.getPrimaryClip().getItemAt(0).getText().toString());
+            controller.pause();
+            paused = true;
+            assertEquals("", log.getText().toString());
+        } finally {
+            if (!paused) controller.pause();
+            controller.stop().destroy();
+        }
     }
     private TextView find(View view, String text) {
         if (view instanceof TextView && text.contentEquals(((TextView) view).getText())) return (TextView) view;

@@ -47,4 +47,15 @@ public class WhatsAppDraftTest {
         assertEquals(message, WhatsAppDraft.create("+34612345678", message).getMessage());
         assertTrue(WhatsAppDraft.create("+34612345678", "a&b").getUrl().endsWith("a%26b"));
     }
+
+
+    @Test public void malformedUnicodeAndBidiCannotChangePreviewOrPayload() {
+        for (String text : new String[]{"Texto \uD83D", "Texto \u202Eabcd", "Texto \u0000"})
+            org.junit.Assert.assertThrows(IllegalArgumentException.class, () -> WhatsAppDraft.create("+12025550123", text));
+        org.junit.Assert.assertThrows(IllegalArgumentException.class,
+                () -> WhatsAppDraft.create("+12025550123\n", "Texto"));
+        String valid = "Emoji 👩‍💻 y\nlínea";
+        assertEquals(valid, WhatsAppDraft.create("+12025550123", valid).getMessage());
+    }
+
 }

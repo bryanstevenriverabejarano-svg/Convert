@@ -171,7 +171,12 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         LinearLayout actions = new LinearLayout(this); executionPanel.addView(actions);
         button(actions, "Copiar", v -> {
             if (accessCurrent() && !shown.isEmpty()) {
-                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Registro de Salve", shown));
+                ClipData clip = ClipData.newPlainText("Registro de Salve", shown);
+                android.os.PersistableBundle sensitive = new android.os.PersistableBundle();
+                sensitive.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                clip.getDescription().setExtras(sensitive);
+                if (!accessCurrent()) return;
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);
                 Toast.makeText(this, "Registro copiado", Toast.LENGTH_SHORT).show();
             }
         });
@@ -775,7 +780,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(this);
         if (!id.privateAccess()) { finish(); return; }
         accessGeneration = id.session().generation(); accessRevision++; visible = true; refresh(); if (tab.equals(ReportLibrary.TAB_LIBRARY)) refreshLibrary(); if ("evolucion".equals(tab)) refreshEvolution(); }
-    @Override protected void onPause() { visible = false; accessGeneration = -1; accessRevision++; revision++; if (viewerDialog != null) { viewerDialog.dismiss(); viewerDialog=null; } tasks.clear(); shown=""; log.setText(""); libraryList.removeAllViews(); evolutionList.removeAllViews(); if (localDraftDialog != null) { localDraftDialog.dismiss(); localDraftDialog=null; } main.removeCallbacks(poll); super.onPause(); }
+    @Override protected void onPause() { visible = false; accessGeneration = -1; accessRevision++; revision++; if (viewerDialog != null) { viewerDialog.dismiss(); viewerDialog=null; } tasks.clear(); shown=""; log.setText(""); selector.setAdapter(null); notice.setText(""); libraryCount.setText(""); libraryList.removeAllViews(); evolutionList.removeAllViews(); if (localDraftDialog != null) { localDraftDialog.dismiss(); localDraftDialog=null; } main.removeCallbacks(poll); super.onPause(); }
     @Override protected void onDestroy() { main.removeCallbacksAndMessages(null); worker.shutdownNow(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected", selected); state.putString("tab", tab); super.onSaveInstanceState(state);
@@ -815,6 +820,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
     }
 
     private void render() {
+        if (!accessCurrent()) { shown = ""; log.setText(""); return; }
         String next = "";
         for (ExecutionJournal.Task task : tasks) if (task.id.equals(selected)) next = ExecutionJournal.transcript(task);
         if (!next.equals(shown) || next.isEmpty()) { shown = next; log.setText(next.isEmpty() ? "Todavía no hay tareas registradas." : next); }

@@ -23,4 +23,13 @@ public class AudioClipRecorderTest {
         assertEquals(1000, b.getShort(46));
         assertEquals(-1000, b.getShort(48));
     }
+
+
+    @Test public void invalidPcmIsRejectedBeforeAllocationOrEncoding() {
+        assertThrows(IllegalArgumentException.class, () -> AudioClipRecorder.wav(null, 1, 16000));
+        assertThrows(IllegalArgumentException.class, () -> AudioClipRecorder.wav(new short[0], -1, 16000));
+        assertThrows(IllegalArgumentException.class, () -> AudioClipRecorder.wav(new short[0], 1, 16000));
+        assertThrows(IllegalArgumentException.class, () -> AudioClipRecorder.wav(new short[0], 0, 0));
+    }
+
 }

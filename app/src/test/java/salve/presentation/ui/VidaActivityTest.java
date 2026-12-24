@@ -40,7 +40,12 @@ import salve.core.vida.VidaRuntime;
 @Config(sdk = 34, application = Application.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class VidaActivityTest {
-    @org.junit.Before public void verifiedOwnerFixture() {
+    @org.junit.Rule public org.junit.rules.TemporaryFolder fixtureFolder = new org.junit.rules.TemporaryFolder();
+    @org.junit.Before public void verifiedOwnerFixture() throws Exception {
+        // Test-only repository: isolated temporary file, explicitly no cloud adapter.
+        org.robolectric.util.ReflectionHelpers.setStaticField(VidaRuntime.class, "instance",
+                new salve.core.vida.VidaService(new File(fixtureFolder.getRoot(), "synthetic-vida.tsv")));
+
         // Test-only simulation of a successful platform authentication callback.
         salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
         if(salve.core.identity.IdentityManager.now()<=0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
@@ -49,7 +54,9 @@ public class VidaActivityTest {
         assertEquals(salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR,id.session().state());
         assertTrue(id.privateAccess());
     }
-
+    @org.junit.After public void releaseFixture() {
+        org.robolectric.util.ReflectionHelpers.setStaticField(VidaRuntime.class, "instance", null);
+    }
 
     @Test @Config(qualifiers = "w411dp-h915dp-xxhdpi")
     public void hoyShowsEverySectionInOrderFromRealData() throws Exception {
@@ -175,8 +182,11 @@ public class VidaActivityTest {
 
     /** Pinta la pantalla visible y el panel completo (todo el desplazamiento) en PNG. */
     private static void shot(ActivityController<VidaActivity> c, String name) throws Exception {
+        assertTrue("Vida privada mantiene protección de captura en dispositivo",
+                (c.get().getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0);
         View root = c.get().getWindow().getDecorView();
-        File dir = new File("build/vida-shots"); dir.mkdirs();
+        File dir = new File("build/vida-shots");
+        assertTrue(dir.isDirectory() || dir.mkdirs());
         save(root, root.getWidth(), root.getHeight(), new File(dir, name + "-pantalla.png"));
         ScrollView scroll = findScroll(root);
         assertNotNull(scroll);
@@ -186,11 +196,16 @@ public class VidaActivityTest {
 
     private static void save(View v, int w, int h, File out) throws Exception {
         assertTrue("vista sin tamaño", w > 0 && h > 0);
+        assertTrue("fixture visual excede presupuesto de píxeles", w <= 8192 && h <= 16384 && (long) w * h <= 24_000_000L);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(b);
-        canvas.drawColor(android.graphics.Color.rgb(3, 7, 18));
-        v.draw(canvas);
-        try (FileOutputStream o = new FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        try {
+            Canvas canvas = new Canvas(b);
+            canvas.drawColor(android.graphics.Color.rgb(3, 7, 18));
+            v.draw(canvas);
+            try (FileOutputStream o = new FileOutputStream(out)) {
+                assertTrue("no se pudo guardar PNG de fixture", b.compress(Bitmap.CompressFormat.PNG, 100, o));
+            }
+        } finally { b.recycle(); }
     }
 
     private static ScrollView findScroll(View v) {

@@ -27,6 +27,12 @@ public final class WhatsAppDraft {
         if (message.length() > 4_000) {
             throw new IllegalArgumentException("El borrador admite hasta 4000 caracteres.");
         }
+        // Preview and encoded draft must be the same text; never silently
+        // replace malformed UTF-16 or allow bidi controls to spoof the preview.
+        if (message.codePoints().anyMatch(c -> (c >= 0xD800 && c <= 0xDFFF)
+                || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069)
+                || (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')))
+            throw new IllegalArgumentException("El borrador contiene caracteres no válidos.");
         return new WhatsAppDraft(phone, message);
     }
 
@@ -50,7 +56,9 @@ public final class WhatsAppDraft {
     /** Accept digits and ordinary formatting; reject alternatives, extensions, and post-dial syntax.
      *  In particular, never strip slash, dot, comma, semicolon, #, * or letters. */
     public static String singleNumberOrNull(String number) {
-        if (number == null || number.length() > 64) return null;
+        if (number == null || number.length() > 64
+                || number.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT)) return null;
         String text = number.trim();
         if (text.isEmpty()) return null;
         StringBuilder digits = new StringBuilder();

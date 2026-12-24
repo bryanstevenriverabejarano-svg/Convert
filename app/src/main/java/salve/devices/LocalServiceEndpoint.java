@@ -28,8 +28,12 @@ public final class LocalServiceEndpoint {
     }
 
     private static boolean isLocal(InetAddress address) {
-        if (address.isSiteLocalAddress() || address.isLinkLocalAddress()) return true;
         byte[] bytes = address.getAddress();
+        if (bytes.length == 4) return address.isSiteLocalAddress() || address.isLinkLocalAddress();
+        // Deprecated IPv6 site-local networks and unscoped link-local targets
+        // do not identify a unique local service. Do not select an interface.
+        if (address.isLinkLocalAddress())
+            return address instanceof java.net.Inet6Address && ((java.net.Inet6Address) address).getScopeId() > 0;
         return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc; // IPv6 unique local addresses.
     }
 }

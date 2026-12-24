@@ -55,4 +55,20 @@ public class HomeCommandTest {
         assertNull(HomeCommand.parse("enciende el ventilador del salón").resolve(onlyKitchen).entity);
         assertNull(HomeCommand.parse("enciende la luz y el ventilador").resolve(onlyKitchen).entity);
     }
+
+
+    @Test public void rawAmbiguityAndNegativeSetpointAreDenied() {
+        for (String phrase : new String[]{"¿enciende la luz?", "«enciende la luz»", "enciende\nla luz",
+                "pon la calefacción a -5 grados", "pon la calefacción a −5 grados", "pon la calefacción a +5 grados"})
+            assertNull(phrase, HomeCommand.parse(phrase));
+        assertEquals(21.5, HomeCommand.parse("pon la calefacción a 21,5 grados").value, 1e-9);
+    }
+    @Test public void mismatchedDomainAndControlLabelCannotResolve() {
+        HomeCommand cmd = HomeCommand.parse("enciende la luz del salón");
+        for (HomeCommand.Entity e : Arrays.asList(
+                new HomeCommand.Entity("switch.salon", "Luz salón", "light", "off"),
+                new HomeCommand.Entity("light.salon", "Luz salón\nOTRO", "light", "off")))
+            assertNull(cmd.resolve(java.util.Collections.singletonList(e)).entity);
+    }
+
 }

@@ -134,12 +134,13 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
 
     /** Never present a partially unreadable set as an empty or successful read. */
     public List<Memory> memories(String id, int limit) {
+        if (limit <= 0) return java.util.Collections.emptyList(); // No reads or decryption without a positive quota.
         synchronized (LOCAL_MUTATIONS) {
             String state = db.dao().state(id);
             if ("RETIRANDO".equals(state) || "RETIRADO".equals(state))
                 throw new IllegalStateException("Perfil retirado o retirada pendiente.");
             List<Memory> out = new ArrayList<>();
-            for (SalventeMemoryEntity m : db.dao().memories(id, Math.max(1, Math.min(limit, MAX_MEMORIES)))) {
+            for (SalventeMemoryEntity m : db.dao().memories(id, Math.min(limit, MAX_MEMORIES))) {
                 byte[] plain = null;
                 try {
                     plain = identity.keys().open(id, m.iv, m.ciphertext);

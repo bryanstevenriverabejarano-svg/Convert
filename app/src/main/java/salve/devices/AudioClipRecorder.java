@@ -39,13 +39,14 @@ public final class AudioClipRecorder {
                 if (cancelled.getAsBoolean()) return null;
                 int read = recorder.read(chunk, 0, Math.min(chunk.length, pcm.length - filled), AudioRecord.READ_NON_BLOCKING);
                 if (cancelled.getAsBoolean()) return null;
-                if (read < 0) break;
+                if (read < 0 || read > chunk.length || read > pcm.length - filled)
+                    throw new IllegalStateException("Lectura del micrófono no válida");
                 if (read == 0) { android.os.SystemClock.sleep(10); continue; }
                 System.arraycopy(chunk, 0, pcm, filled, read);
                 filled += read;
             }
             if (cancelled.getAsBoolean()) return null;
-            if (filled < SAMPLE_RATE / 2) throw new IllegalStateException("No llegó sonido del micrófono");
+            if (filled != pcm.length) throw new IllegalStateException("La captura del micrófono quedó incompleta");
             byte[] result = wav(pcm, filled, SAMPLE_RATE);
             if (cancelled.getAsBoolean()) { java.util.Arrays.fill(result, (byte)0); return null; }
             return result;
@@ -59,6 +60,9 @@ public final class AudioClipRecorder {
 
     /** WAV PCM 16 bits mono. Puro: probado en la JVM. */
     public static byte[] wav(short[] pcm, int samples, int rate) {
+        if (pcm == null || rate != SAMPLE_RATE || samples < 1
+                || samples > pcm.length || samples > SAMPLE_RATE * 30)
+            throw new IllegalArgumentException("PCM fuera de límites");
         int data = samples * 2;
         ByteArrayOutputStream out = new ByteArrayOutputStream(44 + data);
         writeAscii(out, "RIFF"); writeInt(out, 36 + data); writeAscii(out, "WAVE");
