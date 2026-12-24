@@ -34,4 +34,12 @@ public class ModelResultTest {
         assertEquals(ModelResult.Status.TIMEOUT, result.getStatus());
         assertEquals("tardó demasiado", result.getError());
     }
+    @Test public void invisibleOnlyTextIsNotPublicSuccess() {
+        assertFalse(ModelResult.success("\u200b\u2060\u00a0",1).isSuccess());
+        assertFalse(ModelResult.success("hola",1).withDisplayText("\u200b").isSuccess());
+    }
+    @Test public void unknownProviderDoesNotInventDeviceOrigin() {
+        assertEquals(null,ModelResult.success("hola",1).withProvider("unsigned route").responseOrigin());
+        assertEquals(null,ModelResult.success("hola",1).withProvider("Nodo secret\nprivate").responseOrigin());
+    }
 }

@@ -42,7 +42,7 @@ public final class SearchLive {
         public final String alt, href;
         public final byte[] bytes;
         public Thumb(int index, String alt, String href, byte[] bytes) {
-            this.index = index; this.alt = alt == null ? "" : alt; this.href = href == null ? "" : href; this.bytes = bytes;
+            this.index = index; this.alt = alt == null ? "" : alt; this.href = href == null ? "" : href; this.bytes = bytes==null?null:bytes.clone();
         }
     }
 
@@ -60,7 +60,8 @@ public final class SearchLive {
     public static java.util.List<Thumb> lookAtImages(Context context, String subject, long timeoutMs, StringBuilder why) {
         java.util.List<Thumb> none = java.util.Collections.emptyList();
         if (Looper.myLooper() == Looper.getMainLooper()) { note(why, "no se puede esperar en el hilo principal"); return none; }
-        if (subject == null || subject.trim().isEmpty()) return none;
+        if (subject == null || subject.trim().isEmpty() || timeoutMs<=0 || !ownerVerified(context)) return none;
+        long identityGeneration=salve.core.identity.IdentityManager.get(context).session().generation();
         if (!enabled(context)) { note(why, "la ventana en directo está desactivada"); return none; }
         Listener current = listener;
         if (current == null) {
@@ -80,9 +81,9 @@ public final class SearchLive {
         java.util.concurrent.atomic.AtomicBoolean accepted = new java.util.concurrent.atomic.AtomicBoolean(true);
         MAIN.post(() -> {
             try {
-                if (listener != target || generation.get()!=requestGeneration || !accepted.get()) return;
+                if (listener != target || generation.get()!=requestGeneration || !accepted.get() || !sameOwner(context,identityGeneration)) return;
                 target.onImages(subject, (thumbs, reason) -> {
-                    if (listener != target || generation.get()!=requestGeneration || !accepted.compareAndSet(true,false)) return; // llegó tarde: ya se siguió sin ella
+                    if (listener != target || generation.get()!=requestGeneration || !sameOwner(context,identityGeneration) || !accepted.compareAndSet(true,false)) return; // llegó tarde: ya se siguió sin ella
                     result.set(thumbs == null ? none : thumbs); problem.set(reason); ready.countDown();
                 });
             } catch (RuntimeException failed) { problem.set("la ventana falló al abrir Google Imágenes"); ready.countDown(); }
@@ -93,6 +94,7 @@ public final class SearchLive {
                 note(why, "Google Imágenes no cargó a tiempo"); return none;
             }
         } catch (InterruptedException stop) { accepted.set(false); Thread.currentThread().interrupt(); return none; }
+        if(listener!=target||generation.get()!=requestGeneration||!sameOwner(context,identityGeneration)||!enabled(context))return none;
         if (problem.get() != null) note(why, problem.get());
         return result.get();
     }
@@ -100,7 +102,7 @@ public final class SearchLive {
     /** Señala en la ventana la miniatura que mira (azul) o la que eligió (verde). */
     public static void markImage(int index, String label, boolean chosen) {
         Listener current = listener;
-        if (current != null && index >= 0) { long owner=generation.get(); MAIN.post(() -> { if (listener==current && owner==generation.get()) current.onMarkImage(index, "", chosen); }); }
+        if (current != null && index >= 0 && index<12) { long owner=generation.get(); MAIN.post(() -> { if (listener==current && owner==generation.get()) current.onMarkImage(index, "", chosen); }); }
     }
 
     private static void note(StringBuilder why, String text) {
@@ -122,9 +124,9 @@ public final class SearchLive {
 
     public static void register(Listener value) {
         listener = value;
-        generation.incrementAndGet();
+        long requestGeneration=generation.incrementAndGet();
         String activity = lastActivity;
-        if (!activity.isEmpty()) MAIN.post(() -> { if (listener == value) value.onActivity(activity); });
+        if (value!=null&&!activity.isEmpty()) MAIN.post(() -> { if (listener == value && generation.get()==requestGeneration) value.onActivity(activity); });
     }
     public static void unregister(Listener value) { if (listener == value) { listener = null; endTurn(); } }
     public static boolean panelOpen() { return listener != null; }
@@ -139,11 +141,18 @@ public final class SearchLive {
     }
 
     public static boolean canShow(Context context) { return Settings.canDrawOverlays(context); }
+    private static boolean ownerVerified(Context context) {
+        return context!=null && salve.core.identity.IdentityManager.get(context).privateAccess();
+    }
+    private static boolean sameOwner(Context context,long expected) {
+        return ownerVerified(context)&&salve.core.identity.IdentityManager.get(context).session().generation()==expected;
+    }
 
     /** Open a status window before planning, without submitting the user's raw request to a browser. */
     public static String prepare(Context context, boolean foreground) {
-        endTurn(); lastActivity = "Interpretando el objetivo antes de buscar…";
-        if (!enabled(context)) return null;
+        endTurn();
+        if (!foreground || !enabled(context) || !ownerVerified(context)) return null;
+        lastActivity="Interpretando el objetivo antes de buscar…";
         if (canShow(context)) return show(context);
         android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (foreground && !prefs.getBoolean(PERMISSION_OFFERED, false)) {
@@ -161,7 +170,7 @@ public final class SearchLive {
 
     /** Called after the user grants the real system permission. No simulated clicks or permission grants. */
     public static boolean resume(Context context) {
-        if (!enabled(context) || !canShow(context) || lowMemory(context)) return false;
+        if (!ownerVerified(context) || !enabled(context) || !canShow(context) || lowMemory(context)) return false;
         return salve.services.MobileWorkspaceService.openLive(context);
     }
 
@@ -170,7 +179,7 @@ public final class SearchLive {
      * una explicación breve si no se pudo.
      */
     public static String begin(Context context, String query) {
-        if (query == null || query.trim().isEmpty() || !enabled(context)) return null;
+        if (query == null || query.trim().isEmpty() || !ownerVerified(context) || !enabled(context)) return null;
         pendingQuery = "";
         Listener current = listener;
         final long owner = generation.get();
@@ -183,7 +192,7 @@ public final class SearchLive {
 
     /** Abre la ventana en directo sin búsqueda. Mismas condiciones que {@link #begin}. */
     public static String show(Context context) {
-        if (!enabled(context)) return null;
+        if (!ownerVerified(context)||!enabled(context)) return null;
         if (listener != null) return null;
         if (!canShow(context)) return "Para enseñarte lo que hago necesito permiso para aparecer sobre otras apps.";
         if (lowMemory(context)) return "Ahora queda poca memoria libre; abro la ventana cuando tenga más.";

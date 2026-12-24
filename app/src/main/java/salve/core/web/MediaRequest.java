@@ -41,6 +41,10 @@ public final class MediaRequest {
                     + "(.+?)(?: (?:en|por|desde) youtube)?$");
 
     public static MediaRequest parse(String input) {
+        if (input == null || input.length()>500 || input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) return null;
+        String raw=input.trim();
+        if(raw.contains("?")||raw.contains("¿")||raw.startsWith("\"")||raw.startsWith("«")||
+                raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`")) return null;
         String text = normalize(salve.core.devicecontrol.AppAliases.normalize(input));
         if (text.isEmpty()) return null;
         // «pon música en Spotify» (o «spoty fay» dictado) es de Spotify, no de YouTube.

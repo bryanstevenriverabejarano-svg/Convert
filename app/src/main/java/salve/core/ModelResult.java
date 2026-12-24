@@ -26,8 +26,12 @@ public final class ModelResult {
         this.inferenceMillis = Math.max(0L, Math.min(this.latencyMillis,inferenceMillis));
     }
 
+    private static boolean hasVisibleText(String text) {
+        return text!=null&&text.codePoints().anyMatch(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c)&&!Character.isISOControl(c)&&Character.getType(c)!=Character.FORMAT&&Character.getType(c)!=Character.SURROGATE&&c!=0x034f);
+    }
+
     public static ModelResult success(String text, long latencyMillis) {
-        if (text == null || text.trim().isEmpty()) return failure(Status.EMPTY, "El modelo no devolvió texto público", latencyMillis);
+        if (!hasVisibleText(text)) return failure(Status.EMPTY, "El modelo no devolvió texto público", latencyMillis);
         return new ModelResult(Status.SUCCESS, text, null, latencyMillis);
     }
 
@@ -54,7 +58,7 @@ public final class ModelResult {
     /** Keep routing evidence when structured output is converted to display text. */
     public ModelResult withDisplayText(String displayText) {
         if (!isSuccess()) throw new IllegalStateException("No hay respuesta para mostrar");
-        if (displayText == null || displayText.trim().isEmpty())
+        if (!hasVisibleText(displayText))
             return new ModelResult(Status.EMPTY, null, "La respuesta pública quedó vacía", latencyMillis, provider, phoneFallback, inferenceMillis);
         return new ModelResult(status, displayText, null, latencyMillis, provider, phoneFallback, inferenceMillis);
     }
@@ -72,9 +76,10 @@ public final class ModelResult {
     public String responseOrigin() {
         if (!isSuccess()) return null;
         if (phoneFallback) return "Móvil (nodo no disponible)";
-        if (provider == null || provider.isEmpty()) return null;
+        if (provider == null || provider.isEmpty() || provider.length()>160 || provider.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT||Character.getType(c)==Character.SURROGATE||Character.getType(c)==Character.LINE_SEPARATOR||Character.getType(c)==Character.PARAGRAPH_SEPARATOR)) return null;
         if (provider.startsWith("Nodo ") || provider.startsWith("Gemini ")) return provider;
-        return "Móvil";
+        if (java.util.Arrays.asList("Gemma","Gemma local","Gemma 4 E2B","Gemma 4 E4B","Gemma 4 E4B sin censura","Gemma 4 E2B sin censura","Dolphin 3.0 Llama 3.1 8B","Dolphin 3.0 Llama 3.2 3B","Modelo importado").contains(provider))return "Móvil";
+        return null;
     }
 
     public String getProvider() { return provider; }

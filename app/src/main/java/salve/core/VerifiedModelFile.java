@@ -1,7 +1,6 @@
 package salve.core;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
@@ -57,8 +56,10 @@ public final class VerifiedModelFile {
         if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("No se pudo crear la carpeta del modelo");
         // Also protects against independent workers/processes writing the same .part file.
         BooleanSupplier stopped = () -> cancelRequested || cancelled.getAsBoolean();
-        try (java.io.RandomAccessFile lockFile = new java.io.RandomAccessFile(target + ".lock", "rw");
-             java.nio.channels.FileLock ignored = acquireLock(lockFile.getChannel(), stopped)) {
+        File lockFile=new File(target+".lock");
+        requireSafeLeaf(target); requireSafeLeaf(new File(target+".part")); requireSafeLeaf(lockFile);
+        try (java.nio.channels.FileChannel channel=java.nio.channels.FileChannel.open(lockFile.toPath(), java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.WRITE,java.nio.file.LinkOption.NOFOLLOW_LINKS);
+             java.nio.channels.FileLock ignored = acquireLock(channel, stopped)) {
             return downloadLocked(url, target, size, sha256, progress, stopped);
         } finally {
             activeCall = null;
@@ -88,9 +89,10 @@ public final class VerifiedModelFile {
     private File downloadLocked(String url, File target, long size, String sha256,
                                 Progress progress, BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
+        requireSafeLeaf(target); requireSafeLeaf(new File(target+".part"));
         if (target.isFile() && target.length() == size) {
             progress.update(size, size, true);
-            if (sha256.equalsIgnoreCase(digest(target, cancelled))) return target;
+            if (sha256.equalsIgnoreCase(digest(target, cancelled))) {checkCancelled(cancelled);return target;}
         }
         File partial = new File(target + ".part");
         if (partial.exists() && partial.length() > size) Files.delete(partial.toPath());
@@ -140,7 +142,8 @@ public final class VerifiedModelFile {
                 long written = offset;
                 long lastProgress = 0L;
                 try (InputStream input = body.byteStream();
-                     FileOutputStream output = new FileOutputStream(partial, offset > 0)) {
+                     java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(partial.toPath(),java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE, java.nio.file.LinkOption.NOFOLLOW_LINKS,offset>0?java.nio.file.StandardOpenOption.APPEND:java.nio.file.StandardOpenOption.TRUNCATE_EXISTING);
+                     java.io.OutputStream output = java.nio.channels.Channels.newOutputStream(channel)) {
                     byte[] buffer = new byte[256 * 1024];
                     while (true) {
                         checkCancelled(cancelled);
@@ -157,7 +160,7 @@ public final class VerifiedModelFile {
                             lastProgress = now;
                         }
                     }
-                    output.getFD().sync();
+                    channel.force(true);
                 }
                 if (written != size) throw new IOException("Descarga interrumpida; puedes reanudarla");
                 progress.update(size, size, true);
@@ -197,19 +200,26 @@ public final class VerifiedModelFile {
 
     private static File publish(File partial, File target, BooleanSupplier cancelled) throws IOException {
         checkCancelled(cancelled);
+        requireSafeLeaf(partial);requireSafeLeaf(target);
         Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         return target;
     }
 
     /** Offline recovery never opens a socket and must verify the cached candidate before activation. */
     public static boolean verifyExisting(File file, long size, String sha256, BooleanSupplier cancelled) throws IOException {
-        return file.isFile() && file.length() == size && sha256.equalsIgnoreCase(digest(file, cancelled));
+        if(file==null||size<=0||sha256==null||!REGEX_1.matcher(sha256).matches()||cancelled==null||!Files.isRegularFile(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)||file.length()!=size)return false;
+        boolean verified=sha256.equalsIgnoreCase(digest(file,cancelled));checkCancelled(cancelled);return verified;
+    }
+
+    private static void requireSafeLeaf(File file)throws IOException{
+        java.nio.file.Path path=file.toPath();
+        if(Files.exists(path,java.nio.file.LinkOption.NOFOLLOW_LINKS)&&!Files.isRegularFile(path,java.nio.file.LinkOption.NOFOLLOW_LINKS))throw new IOException("Ruta de modelo no regular");
     }
 
     private static String digest(File file, BooleanSupplier cancelled) throws IOException {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream input = Files.newInputStream(file.toPath())) {
+            try (InputStream input = Files.newInputStream(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 byte[] buffer = new byte[256 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {

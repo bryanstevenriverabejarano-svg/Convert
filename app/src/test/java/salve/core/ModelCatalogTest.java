@@ -219,4 +219,11 @@ public class ModelCatalogTest {
         assertEquals(TEXT, snapshot.verifiedCapabilities);
         assertThrows(UnsupportedOperationException.class, () -> snapshot.verifiedCapabilities.clear());
     }
+    @Test public void rejectsInvisibleIdentityAndMalformedUtf8() throws Exception {
+        JsonObject root=bundled();first(root).addProperty("id","Gemma\u202e");
+        assertThrows(IllegalArgumentException.class,()->read(root));
+        byte[] raw=bundled().toString().replace("Gemma 4 E2B","Gemma X E2B").getBytes(StandardCharsets.UTF_8);
+        for(int i=0;i<raw.length;i++)if(raw[i]=='X'){raw[i]=(byte)0x80;break;}
+        assertThrows(IllegalArgumentException.class,()->ModelCatalog.read(new ByteArrayInputStream(raw)));
+    }
 }
