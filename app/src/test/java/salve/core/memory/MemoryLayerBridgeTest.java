@@ -125,4 +125,20 @@ public class MemoryLayerBridgeTest {
         assertEquals("", MemoryLayerBridge.renderCheckedData("telescopio lunar", PRIMARY,
                 Collections.singletonList(low), null, null, 200));
     }
+
+    @Test public void invalidEvidenceAndConfidenceNeverSurfaceDerivedClaims() {
+        SelfModel.Belief b = belief("recuerdos:42", "bryan");
+        String empty = PRIMARY.replace("Conversación sobre el telescopio lunar", "");
+        String bool = PRIMARY.replace("\"Conversación sobre el telescopio lunar\"", "true");
+        for (String invalid : Arrays.asList(empty, bool))
+            assertEquals("", MemoryLayerBridge.renderCheckedData("telescopio lunar", invalid,
+                    Collections.singletonList(b), null, null, 900));
+        b.confidence = Double.NaN;
+        assertFalse(MemoryLayerBridge.renderCheckedData("telescopio lunar", PRIMARY,
+                Collections.singletonList(b), null, null, 900).contains("conceptual_hipotesis"));
+        b.confidence = .7;
+        assertEquals("", MemoryLayerBridge.renderCheckedData("hola", PRIMARY,
+                Collections.singletonList(b), null, null, 900));
+    }
+
 }

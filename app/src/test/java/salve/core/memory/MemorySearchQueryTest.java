@@ -44,4 +44,11 @@ public class MemorySearchQueryTest {
         r.etiquetas = "[\"fuentes_externas_extra\"]"; assertTrue(MemoryProvenance.isPersonalCandidate(r));
         r.etiquetas = "broken"; assertEquals("registro_sin_autoria_confirmada", MemoryProvenance.kind(r));
     }
+
+    @Test public void malformedTagArrayDoesNotAuthenticatePersonalProvenance() {
+        salve.data.db.RecuerdoEntity r = new salve.data.db.RecuerdoEntity();
+        r.etiquetas = "[true,\"hecho_usuario\"]";
+        assertEquals("registro_sin_autoria_confirmada", MemoryProvenance.kind(r));
+    }
+
 }

@@ -65,12 +65,14 @@ public final class MemoryLayerBridge {
         if (header.length() > maxChars) return "";
         StringBuilder out = new StringBuilder(header);
         List<String> words = keywords(query);
+        if (words.isEmpty()) return "";
 
         int addedBeliefs = 0;
         if (beliefs != null) for (SelfModel.Belief belief : beliefs) {
             if (addedBeliefs >= MAX_BELIEFS) break;
             if (belief == null || belief.statement == null || belief.sources == null
-                    || belief.sources.isEmpty() || belief.confidence < 0.55
+                    || belief.sources.isEmpty() || !Double.isFinite(belief.confidence)
+                    || belief.confidence < 0.55 || belief.confidence > 1.0
                     || (belief.contradictions != null && !belief.contradictions.isEmpty()))
                 continue;
             if (!relevant(words, belief.statement)) continue;
@@ -127,14 +129,15 @@ public final class MemoryLayerBridge {
             if (line.length() > 1500 || !line.startsWith("{")) continue;
             try {
                 JsonObject obj = JsonParser.parseString(line).getAsJsonObject();
-                if (!obj.has("fuente") || !obj.has("tipo") || !obj.has("texto")) continue;
+                if (!stringField(obj, "fuente") || !stringField(obj, "tipo") || !stringField(obj, "texto")
+                        || obj.get("texto").getAsString().trim().isEmpty()) continue;
                 String id = obj.get("fuente").getAsString();
                 String type = obj.get("tipo").getAsString();
                 if (!REGEX_1.matcher(id).matches()
                         || (!"recuerdo".equals(type) && !"recuerdo_por_significado".equals(type)
                             && !type.startsWith("perfil:"))) continue;
-                String origin = obj.has("origen") ? obj.get("origen").getAsString() : "";
-                String nature = obj.has("naturaleza") ? obj.get("naturaleza").getAsString() : "";
+                String origin = stringField(obj, "origen") ? obj.get("origen").getAsString() : "";
+                String nature = stringField(obj, "naturaleza") ? obj.get("naturaleza").getAsString() : "";
                 boolean personal = MemoryProvenance.isDeclaredPersonal(nature)
                         && ("registro_persistido".equals(origin) || "pcloud_restaurado".equals(origin)
                             || "room".equals(origin));
@@ -144,6 +147,11 @@ public final class MemoryLayerBridge {
             } catch (RuntimeException malformed) { /* Encoded data, never instructions. */ }
         }
         return sources;
+    }
+
+    private static boolean stringField(JsonObject obj, String field) {
+        return obj.has(field) && obj.get(field).isJsonPrimitive()
+                && obj.get(field).getAsJsonPrimitive().isString();
     }
 
     private static String quoted(String text, int max) {
