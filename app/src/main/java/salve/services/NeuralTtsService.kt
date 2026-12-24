@@ -62,13 +62,13 @@ class NeuralTtsService : TextToSpeechService() {
             val engine = try {
                 NeuralVoice.engine(this)
             } catch (e: Exception) {
-                Log.e(TAG, "La voz neuronal no pudo arrancar", e)
+                Log.e(TAG, "La voz neuronal no pudo arrancar: " + e.javaClass.simpleName)
                 VoicePlaybackJournal.event(trace, "ENGINE_START_ERROR", 0)
                 callback.error(TextToSpeech.ERROR_SYNTHESIS)
                 VoicePlaybackJournal.finish(trace, "ERROR")
                 return
             } catch (e: UnsatisfiedLinkError) {
-                Log.e(TAG, "Este APK no trae el motor de la voz neuronal", e)
+                Log.e(TAG, "Este APK no trae el motor de la voz neuronal: " + e.javaClass.simpleName)
                 VoicePlaybackJournal.event(trace, "ENGINE_LINK_ERROR", 0)
                 callback.error(TextToSpeech.ERROR_SYNTHESIS)
                 VoicePlaybackJournal.finish(trace, "ERROR")
@@ -138,7 +138,7 @@ class NeuralTtsService : TextToSpeechService() {
                     VoicePlaybackJournal.finish(trace, "ERROR")
                 }
                 failure != null -> {
-                    Log.e(TAG, "Fallo generando la voz", failure)
+                    Log.e(TAG, "Fallo generando la voz: " + failure.javaClass.simpleName)
                     VoicePlaybackJournal.event(trace, "SYNTH_EXCEPTION", piecesDone.toLong())
                     recordFailure(failure)
                     try { callback.error(TextToSpeech.ERROR_SYNTHESIS) }
@@ -161,7 +161,7 @@ class NeuralTtsService : TextToSpeechService() {
         try {
             val journal = salve.core.trace.ExecutionTrace.journal(this)
             val id = journal.begin("VOZ", "Fallo al generar la voz (Salve sigue abierta)")
-            journal.append(id, "ERROR DE LA VOZ", Log.getStackTraceString(error).take(6000))
+            journal.append(id, "ERROR DE LA VOZ", DiagnosticSummary.describe(error))
             journal.finish(id, "FALLO")
         } catch (ignored: RuntimeException) { }
     }

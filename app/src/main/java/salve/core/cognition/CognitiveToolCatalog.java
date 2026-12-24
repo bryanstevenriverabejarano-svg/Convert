@@ -136,7 +136,7 @@ public final class CognitiveToolCatalog {
                         dispatch, "action");
                 deviceAction = true;
             }
-            // Wifi, Bluetooth, datos, modo avión, no molestar y brillo, mediante Shizuku.
+            // Guidance only for manual Android settings. No privileged adjustment is executable.
             if (salve.core.devicecontrol.SystemSetting.offered(safeInput)) {
                 add(tools, salve.core.devicecontrol.SystemSetting.TOOL,
                         salve.core.devicecontrol.SystemSetting.description(safeInput), dispatch, "accion");
