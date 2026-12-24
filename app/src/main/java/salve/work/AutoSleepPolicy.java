@@ -20,6 +20,7 @@ public final class AutoSleepPolicy {
      */
     public static Action decide(boolean enabled, boolean interactive, boolean charging, long nowMs,
                                 long lastUseMs, boolean sleepActive, boolean autoSleeping) {
+        if (!enabled || nowMs <= 0 || lastUseMs < 0 || nowMs < lastUseMs || autoSleeping && !sleepActive) return Action.NONE;
         if (autoSleeping && sleepActive && (interactive || !charging)) return Action.WAKE;
         if (!enabled || interactive || !charging || sleepActive || lastUseMs <= 0 || nowMs < lastUseMs) return Action.NONE;
         return nowMs - lastUseMs >= IDLE_MS ? Action.SLEEP : Action.NONE;
@@ -27,6 +28,6 @@ public final class AutoSleepPolicy {
 
     /** El último uso conocido tras esta muestra: se mueve a «ahora» si la pantalla está encendida. */
     public static long nextLastUse(boolean interactive, long nowMs, long lastUseMs) {
-        return interactive || lastUseMs <= 0 || nowMs < lastUseMs ? nowMs : lastUseMs;
+        return nowMs <= 0 ? 0 : interactive || lastUseMs <= 0 || nowMs < lastUseMs ? nowMs : lastUseMs;
     }
 }

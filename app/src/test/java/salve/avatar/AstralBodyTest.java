@@ -278,4 +278,27 @@ public class AstralBodyTest {
         parallax.rotate(1f, 1f, -1f);
         assertEquals(0f, parallax.yaw(), .2f);
     }
+    @Test public void quotedQuestionAndInvisibleBodyCommandsAreDenied() {
+        for (String invalid : new String[]{"¿Parpadea?", "Parpadea?", "\"Parpadea\"", "«Brilla»", "mueve\n tu pelo", "Parpa\u200bdea"}) {
+            assertFalse(invalid, AstralBodySense.isCommand(invalid));
+            assertNull(invalid, AstralBodySense.command(invalid));
+        }
+    }
+    @Test public void bodyCommandReceiptDoesNotClaimRenderedFrame() {
+        assertTrue(AstralBodySense.command("Parpadea").contains("solicitada"));
+    }
+    @Test public void unknownPoseDoesNotClaimStanding() {
+        AstralBody body = new AstralBody(new Random(5));
+        String text = AstralBodySense.promptContext(body.advance(10, idle(), .5f, (AvatarState.Pose)null), null, 10, true);
+        assertFalse(text, text.contains("de pie"));
+    }
+    @Test public void malformedRigNumericStringsAndDuplicatesAreRejected() throws Exception {
+        Path p=Paths.get("src/main/assets/avatar/"+AvatarBodyVersions.CURRENT+"/astral.json");
+        if(!Files.exists(p))p=Paths.get("app/src/main/assets/avatar/"+AvatarBodyVersions.CURRENT+"/astral.json");
+        String raw=new String(Files.readAllBytes(p),StandardCharsets.UTF_8);
+        com.google.gson.JsonObject spec=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+        spec.getAsJsonArray("neck").set(0,new com.google.gson.JsonPrimitive("12"));
+        try { AstralBodyRig.parse(spec.toString()); fail("coerced coordinate"); } catch(IllegalArgumentException expected){}
+        try { AstralBodyRig.parse("{\"size\":[1,1],"+raw.substring(raw.indexOf('{')+1)); fail("duplicate size"); } catch(IllegalArgumentException expected){}
+    }
 }

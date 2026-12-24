@@ -39,4 +39,12 @@ public class PendingToolActionTest {
         assertTrue(PendingToolAction.writeInto(null, "hola", 0L).describe().contains("el campo de texto"));
         assertEquals("", PendingToolAction.writeText("hola", 0L).getTarget());
     }
+    @Test public void expiredActionNeverBecomesValidAndBadTimeCannotOverflow() {
+        PendingToolAction action=PendingToolAction.tap(2,2,1000);
+        assertTrue(action.isExpired(999,1000));
+        assertTrue(action.isExpired(1100,1000));
+        assertTrue(PendingToolAction.tap(2,2,Long.MIN_VALUE).isExpired(Long.MAX_VALUE,1000));
+        org.junit.Assert.assertThrows(IllegalArgumentException.class,
+                () -> PendingToolAction.tapTarget("ABC\u202eDEF",100));
+    }
 }

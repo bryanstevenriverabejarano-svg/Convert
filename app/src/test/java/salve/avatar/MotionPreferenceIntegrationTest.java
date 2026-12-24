@@ -4,7 +4,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 import static salve.avatar.MotionPreferenceProfile.Feedback.*;
 
-/** Verifies the user preference affects actual animation without altering voice or session ownership. */
+/** Verifies the user preference affects actual animation using synthetic visual cues only; no audio engine or actual owner session is exercised. */
 public final class MotionPreferenceIntegrationTest {
     private AvatarMotion gesture(AvatarMotion.Gesture gesture) {
         AvatarMotion motion = new AvatarMotion();
@@ -48,7 +48,7 @@ public final class MotionPreferenceIntegrationTest {
         assertEquals(normal.snapshot().gesture, slower.snapshot().gesture);
     }
 
-    @Test public void comfortPreferencesDoNotAlterMouthBlinkGazeBreathingOrAudioExpiry() {
+    @Test public void comfortPreferencesDoNotAlterMouthBlinkGazeBreathingOrVisualCueExpiry() {
         AvatarMotion normal = gesture(AvatarMotion.Gesture.EXPLAIN), adapted = gesture(AvatarMotion.Gesture.EXPLAIN);
         adapted.setPreferences(gentle());
         normal.speechPending(1, 2, "voice"); adapted.speechPending(1, 2, "voice");
@@ -66,7 +66,7 @@ public final class MotionPreferenceIntegrationTest {
         assertEquals(0, adapted.snapshot().mouthOpen, 0);
     }
 
-    @Test public void changingPreferencesDuringSpeechDoesNotRestartOrStopAudio() {
+    @Test public void changingPreferencesDuringSpeechDoesNotRestartOrStopVisualCue() {
         AvatarMotion motion = gesture(AvatarMotion.Gesture.WAVE);
         motion.speechPending(1, 2, "voice"); motion.speechStart(1, "voice"); motion.advance(.1f);
         float mouth = motion.snapshot().mouthOpen;
@@ -75,7 +75,7 @@ public final class MotionPreferenceIntegrationTest {
         motion.speechEnd(1, "voice"); assertEquals(0, motion.snapshot().mouthOpen, 0);
     }
 
-    @Test public void adaptedPendingSpeechStillExpiresOnRealTime() {
+    @Test public void adaptedPendingVisualCueStillExpiresOnSimulatedTime() {
         AvatarMotion motion = gesture(AvatarMotion.Gesture.WAVE); motion.setPreferences(gentle());
         motion.speechPending(1, 2, "late"); motion.advance(10.1f); motion.speechStart(1, "late");
         assertFalse(motion.snapshot().speaking); assertEquals(0, motion.snapshot().mouthOpen, 0);
