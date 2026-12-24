@@ -27,9 +27,15 @@ public final class Sketches {
         return t;
     });
     private static final Map<String, SketchAnimation> ready = new LinkedHashMap<String, SketchAnimation>(16, .75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, SketchAnimation> eldest) { return size() > 24; }
+        @Override protected boolean removeEldestEntry(Map.Entry<String, SketchAnimation> eldest) { return size() > 8; }
     };
-    private static final java.util.Set<String> pending = new java.util.HashSet<>();
+    private static final java.util.Map<String,Long> pending=new java.util.HashMap<>();
+    private static long cacheGeneration=-1,sequence;
+    private static int queued;
+    private static final java.util.LinkedHashSet<String> failed=new java.util.LinkedHashSet<>();
+    private static volatile Context appContext;
+    private static boolean owner(){Context app=appContext;if(app==null)return false;salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(app);return id.privateAccess()&&id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR;}
+    private static long ownerGeneration(){Context app=appContext;return app==null?-1:salve.core.identity.IdentityManager.get(app).session().generation();}
 
     private Sketches() { }
 
@@ -41,22 +47,25 @@ public final class Sketches {
      * Repertorio completo (de serie + aprendido). Bloquea la primera vez (≈0,3 MB de JSON);
      * llámese desde un hilo de fondo o tras {@link #preload}.
      */
+    private static volatile long libraryGeneration=-1;
     public static SketchLibrary library(Context context) {
-        SketchLibrary current = library;
-        if (current != null || context == null) return current;
-        synchronized (Sketches.class) {
-            if (library != null) return library;
-            Context app = context.getApplicationContext();
-            try (InputStream input = app.getAssets().open("sketch/library.json")) {
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                byte[] buffer = new byte[16384]; int n;
-                while ((n = input.read(buffer)) != -1) bytes.write(buffer, 0, n);
-                builtIn = SketchLibrary.parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                library = builtIn.withLearned(learned(app).all());
-            } catch (Exception | OutOfMemoryError error) {
-                Log.e(TAG, "No se pudo cargar el repertorio de trazos", error);
-            }
-            return library;
+        if(context!=null)appContext=context.getApplicationContext();
+        Context app=appContext;
+        if(app==null)return null;
+        synchronized(Sketches.class){
+            if(builtIn==null)try(InputStream input=app.getAssets().open("sketch/library.json")){
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[16384];int n;
+                while((n=input.read(buffer))!=-1){if(bytes.size()+n>2_000_000)throw new java.io.IOException("Biblioteca fuera de presupuesto");bytes.write(buffer,0,n);}
+                builtIn=SketchLibrary.parse(new String(bytes.toByteArray(),StandardCharsets.UTF_8));
+            }catch(Exception|OutOfMemoryError error){Log.e(TAG,"No se pudo cargar el repertorio básico");return null;}
+            if(!owner()){library=builtIn;libraryGeneration=-1;return builtIn;}
+            long generation=ownerGeneration();
+            if(library!=null&&libraryGeneration==generation)return library;
+            SketchLibrary merged;
+            try{merged=builtIn.withLearned(learned(app).all());}
+            catch(RuntimeException|OutOfMemoryError failure){return builtIn;}
+            if(!owner()||ownerGeneration()!=generation)return builtIn;
+            library=merged;libraryGeneration=generation;return merged;
         }
     }
 
@@ -82,11 +91,12 @@ public final class Sketches {
 
     /** Lo que ha aprendido a dibujar (files/sketch/learned.json). */
     public static LearnedSketches learned(Context context) {
+        if(context!=null)appContext=context.getApplicationContext();
         LearnedSketches store = learnedStore;
         if (store != null) return store;
         synchronized (Sketches.class) {
             if (learnedStore == null)
-                learnedStore = new LearnedSketches(new java.io.File(context.getApplicationContext().getFilesDir(), "sketch"));
+                learnedStore = new LearnedSketches(new java.io.File(appContext.getFilesDir(), "sketch"),Sketches::owner);
             return learnedStore;
         }
     }
@@ -95,24 +105,28 @@ public final class Sketches {
 
     /** Su diario de dibujo: cómo entiende cada cosa y cómo la dibujó (files/sketch/journal.json). */
     public static SketchJournal journal(Context context) {
+        if(context!=null)appContext=context.getApplicationContext();
         SketchJournal j = journal;
         if (j != null) return j;
         synchronized (Sketches.class) {
             if (journal == null)
-                journal = new SketchJournal(new java.io.File(context.getApplicationContext().getFilesDir(), "sketch"));
+                journal = new SketchJournal(new java.io.File(appContext.getFilesDir(), "sketch"),Sketches::owner);
             return journal;
         }
     }
 
     /** Olvida un motivo aprendido (p. ej. una versión con la petición pegada al nombre). */
-    public static void forget(Context context, String name) {
-        try {
-            if (!learned(context).forget(name)) return;
-            synchronized (Sketches.class) {
-                if (builtIn != null) library = builtIn.withLearned(learned(context).all());
-                version++;
-            }
-        } catch (java.io.IOException ignored) { /* no es grave: queda como un motivo más */ }
+    public static void forget(Context context,String name){
+        if(context!=null)appContext=context.getApplicationContext();
+        long generation=ownerGeneration();
+        java.util.function.BooleanSupplier valid=()->owner()&&ownerGeneration()==generation;
+        if(!valid.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");
+        try{
+            if(!learned(context).forget(name,valid))throw new IllegalStateException("No se confirmó el olvido del dibujo.");
+            synchronized(Sketches.class){version++;libraryGeneration=-1;library=builtIn;}
+            synchronized(ready){ready.clear();failed.clear();pending.clear();}
+            if(valid.getAsBoolean())library(context);
+        }catch(java.io.IOException failure){throw new IllegalStateException("No se confirmó el olvido del dibujo.",failure);}
     }
 
     /**
@@ -127,14 +141,17 @@ public final class Sketches {
     /** Con sus partes («cabeza», «brazos»…) para trazarlas y contarlas una a una. */
     public static SketchScene learn(Context context, String name, List<float[]> strokes, float aspect, String source,
                                     List<SketchLibrary.Part> parts) throws java.io.IOException {
-        SketchLibrary base = library(context);
-        if (base == null) throw new java.io.IOException("Repertorio no disponible");
-        SketchLibrary.Motif motif = learned(context).learn(name, strokes, aspect, source, parts);
-        synchronized (Sketches.class) {
-            library = builtIn.withLearned(learned(context).all());
-            version++;
-        }
-        main.post(() -> { for (Runnable l : new ArrayList<>(listeners)) l.run(); });
+        if(context!=null)appContext=context.getApplicationContext();
+        long generation=ownerGeneration();
+        java.util.function.BooleanSupplier valid=()->owner()&&ownerGeneration()==generation;
+        if(!valid.getAsBoolean())throw new java.io.IOException("Sesión privada no vigente");
+        SketchLibrary base=library(context);
+        if(base==null||!valid.getAsBoolean())throw new java.io.IOException("Repertorio no disponible");
+        SketchLibrary.Motif motif=learned(context).learn(name,strokes,aspect,source,parts,valid);
+        synchronized(Sketches.class){version++;libraryGeneration=-1;library=builtIn;}
+        if(!valid.getAsBoolean())throw new java.io.IOException("No mostrar el resultado de una sesión revocada.");
+        library(context);
+        main.post(()->{if(valid.getAsBoolean())for(Runnable l:new ArrayList<>(listeners))try{l.run();}catch(RuntimeException ignored){}});
         return SketchScene.compose(java.util.Collections.singletonList(motif));
     }
 
@@ -142,7 +159,7 @@ public final class Sketches {
     public static int version() { return version; }
 
     /** Sólo devuelve la biblioteca si ya está cargada (seguro en el hilo principal). */
-    public static SketchLibrary loaded() { return library; }
+    public static SketchLibrary loaded(){return owner()&&libraryGeneration==ownerGeneration()?library:builtIn;}
 
     public static void preload(Context context) {
         Context app = context.getApplicationContext();
@@ -153,18 +170,23 @@ public final class Sketches {
 
     /** Animación lista para dibujar, o null mientras se calcula (se encola sola). */
     public static SketchAnimation animation(SketchScene scene) {
-        if (scene == null) return null;
-        synchronized (ready) {
-            SketchAnimation done = ready.get(scene.cacheKey);
-            if (done != null || !pending.add(scene.cacheKey)) return done;
+        if(scene==null||!owner())return null;
+        final long generation=ownerGeneration();
+        final long ticket;
+        synchronized(ready){
+            if(cacheGeneration!=generation){cacheGeneration=generation;ready.clear();failed.clear();pending.clear();}
+            SketchAnimation done=ready.get(scene.cacheKey);
+            if(done!=null||failed.contains(scene.cacheKey)||queued>=8||pending.containsKey(scene.cacheKey))return done;
+            ticket=++sequence;pending.put(scene.cacheKey,ticket);queued++;
         }
         worker.execute(() -> {
             SketchAnimation made = null;
-            try { made = new SketchAnimation(scene); }
-            catch (RuntimeException | OutOfMemoryError error) { Log.w(TAG, "Escena no dibujable: " + scene.key, error); }
+            try{boolean wanted;synchronized(ready){wanted=java.util.Objects.equals(pending.get(scene.cacheKey),ticket);}if(wanted&&owner()&&ownerGeneration()==generation)made=new SketchAnimation(scene);}
+            catch(RuntimeException|OutOfMemoryError error){Log.w(TAG,"Escena local no dibujable");}
             synchronized (ready) {
+                queued--;if(!java.util.Objects.equals(pending.get(scene.cacheKey),ticket))return;
                 pending.remove(scene.cacheKey);
-                if (made != null) ready.put(scene.cacheKey, made);
+                if(owner()&&ownerGeneration()==generation){if(made!=null)ready.put(scene.cacheKey,made);else{failed.add(scene.cacheKey);while(failed.size()>32)failed.remove(failed.iterator().next());}}
             }
         });
         return null;
@@ -176,7 +198,10 @@ public final class Sketches {
     public static final class Showing {
         public final SketchScene scene;
         public final long startedAt;
-        Showing(SketchScene scene, long startedAt) { this.scene = scene; this.startedAt = startedAt; }
+        private final java.util.function.BooleanSupplier valid;
+        private final long ownerGeneration;
+        Showing(SketchScene scene,long startedAt,java.util.function.BooleanSupplier valid,long ownerGeneration){this.scene=scene;this.startedAt=startedAt;this.valid=valid;this.ownerGeneration=ownerGeneration;}
+        boolean current(){try{return owner()&&Sketches.ownerGeneration()==ownerGeneration&&valid.getAsBoolean();}catch(RuntimeException invalid){return false;}}
     }
 
     private static volatile Showing showing;
@@ -189,22 +214,28 @@ public final class Sketches {
 
     /** Revalidate at the actual UI publication boundary, not just when posting. */
     public static void showGuarded(SketchScene scene,java.util.function.BooleanSupplier valid) {
-        if(scene==null || valid==null || !valid.getAsBoolean())return;
+        if(scene==null||valid==null||!owner()||!valid.getAsBoolean())return;
+        final long ownerAt=ownerGeneration();
         final long generation=showingGeneration.get();
         animation(scene);
-        main.post(() -> {
-            if(generation!=showingGeneration.get() || !valid.getAsBoolean())return;
-            Showing current=showing;
-            if(current!=null && current.scene.cacheKey.equals(scene.cacheKey)
-                    && android.os.SystemClock.uptimeMillis()-current.startedAt<15000)return;
-            showing=new Showing(scene,android.os.SystemClock.uptimeMillis());
-            salve.avatar.AstralBody.get().setDrawing(scene.title,12f);
-            for(Runnable l:new ArrayList<>(listeners))l.run();
+        main.post(()->{
+            synchronized(Sketches.class){
+                if(generation!=showingGeneration.get()||!owner()||ownerGeneration()!=ownerAt||!valid.getAsBoolean())return;
+                Showing current=showing;
+                if(current!=null&&current.current()&&current.scene.cacheKey.equals(scene.cacheKey)&&android.os.SystemClock.uptimeMillis()-current.startedAt<15000)return;
+                if(current!=null)evict(current.scene);
+                showing=new Showing(scene,android.os.SystemClock.uptimeMillis(),valid,ownerAt);
+                salve.avatar.AstralBody.get().setDrawing("Dibujo local",12f);
+            }
+            for(Runnable l:new ArrayList<>(listeners))try{l.run();}catch(RuntimeException ignored){}
         });
     }
 
-    public static Showing showing() { return showing; }
-    public static void clearShowing() { showingGeneration.incrementAndGet(); showing=null; }
+    public static Showing showing(){Showing s=showing;if(s!=null&&!s.current()){clearShowing(s);return null;}return s;}
+    public static boolean animationFailed(SketchScene scene){synchronized(ready){return scene!=null&&failed.contains(scene.cacheKey);}}
+    public static void evict(SketchScene scene){if(scene==null)return;synchronized(ready){ready.remove(scene.cacheKey);failed.remove(scene.cacheKey);pending.remove(scene.cacheKey);}}
+    public static synchronized void clearShowing(){showingGeneration.incrementAndGet();Showing old=showing;showing=null;if(old!=null)evict(old.scene);main.post(()->{if(showing==null)salve.avatar.AstralBody.get().setDrawing(null);});}
+    public static synchronized void clearShowing(Showing expected){if(showing==expected)clearShowing();}
     public static void addListener(Runnable l) { if (!listeners.contains(l)) listeners.add(l); }
     public static void removeListener(Runnable l) { listeners.remove(l); }
 }

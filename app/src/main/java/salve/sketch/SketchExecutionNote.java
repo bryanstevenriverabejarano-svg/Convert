@@ -43,7 +43,9 @@ public final class SketchExecutionNote {
                     case "photo": origins.add("contornos de una foto proporcionada"); break;
                     case "hand": origins.add("trazos de un dibujo proporcionado a mano"); break;
                     case "model": origins.add("composición de formas generadas por el modelo"); break;
-                    default: origins.add("trazos del repertorio incluido en la aplicación"); break;
+                    case "builtin": origins.add("trazos del repertorio incluido en la aplicación"); break;
+                    case "icon": origins.add("trazos de icono incluido en la aplicación"); break;
+                    default: origins.add("procedencia no confirmada"); break;
                 }
             }
             out.append("Procedencia guardada: ").append(String.join("; ", origins))

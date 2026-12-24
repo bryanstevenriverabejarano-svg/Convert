@@ -81,8 +81,9 @@ public final class SketchLibrary {
     }
 
     public static SketchLibrary parse(String json) {
+        if (json == null || json.length() > 8_000_000) throw new IllegalArgumentException("Biblioteca demasiado grande");
         JsonArray motifs = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("motifs");
-        if (motifs == null || motifs.size() == 0) throw new IllegalArgumentException("Biblioteca de trazos vacía");
+        if (motifs == null || motifs.size() == 0 || motifs.size() > 512) throw new IllegalArgumentException("Biblioteca de trazos vacía");
         List<Motif> list = new ArrayList<>();
         for (JsonElement element : motifs) list.add(parseMotif(element.getAsJsonObject(), "builtin"));
         return new SketchLibrary(list);
@@ -100,16 +101,22 @@ public final class SketchLibrary {
         String id = m.get("id").getAsString();
         if (!REGEX_2.matcher(id).matches()) throw new IllegalArgumentException("Identificador de motivo inválido");
         List<String> words = new ArrayList<>();
-        for (JsonElement w : m.getAsJsonArray("words")) {
+        JsonArray aliases = m.getAsJsonArray("words");
+        if (aliases == null || aliases.size() > 128) throw new IllegalArgumentException("Alias inválidos");
+        for (JsonElement w : aliases) {
+            if (w.getAsString().length() > 160) throw new IllegalArgumentException("Alias demasiado largo");
             String n = normalize(w.getAsString());
             if (!n.isEmpty()) words.add(n);
         }
         JsonArray raw = m.getAsJsonArray("strokes");
         if (raw == null || raw.size() == 0 || raw.size() > 400) throw new IllegalArgumentException("Motivo sin trazos: " + id);
         float[][] strokes = new float[raw.size()][];
+        int totalCoordinates = 0;
         for (int i = 0; i < raw.size(); i++) {
             JsonArray s = raw.get(i).getAsJsonArray();
             if (s.size() < 4 || s.size() % 2 != 0 || s.size() > 4000) throw new IllegalArgumentException("Trazo inválido en " + id);
+            totalCoordinates += s.size();
+            if (totalCoordinates > 100_000) throw new IllegalArgumentException("Motivo demasiado grande");
             strokes[i] = new float[s.size()];
             for (int k = 0; k < s.size(); k++) {
                 float v = s.get(k).getAsFloat();
@@ -118,13 +125,19 @@ public final class SketchLibrary {
             }
         }
         String place = m.has("place") ? m.get("place").getAsString() : "any";
+        float aspect = m.has("aspect") ? m.get("aspect").getAsFloat() : 1f;
+        if (!Float.isFinite(aspect) || aspect < .01f || aspect > 100f) throw new IllegalArgumentException("Aspecto inválido");
         Motif motif = new Motif(id, m.get("name").getAsString(),
                 "sky".equals(place) ? Place.SKY : "ground".equals(place) ? Place.GROUND : Place.ANY,
-                m.has("aspect") ? m.get("aspect").getAsFloat() : 1f,
+                aspect,
                 m.has("self") && m.get("self").getAsBoolean(), Collections.unmodifiableList(words), strokes,
-                m.has("source") ? m.get("source").getAsString() : defaultSource);
+                "builtin".equals(defaultSource) ? "builtin" : learnedSource(m.has("source") ? m.get("source").getAsString() : defaultSource));
         motif.parts = parseParts(m.getAsJsonArray("parts"), strokes.length);
         return motif;
+    }
+
+    private static String learnedSource(String source) {
+        return java.util.Arrays.asList("photo", "hand", "model", "web", "icon").contains(source) ? source : "desconocido";
     }
 
     static List<Part> parseParts(JsonArray raw, int strokeCount) {

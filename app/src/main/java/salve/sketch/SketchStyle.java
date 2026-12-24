@@ -34,8 +34,17 @@ public final class SketchStyle {
 
     /** @param maxStrokes contornos que conserva (los más largos) */
     public static Result ownVersion(List<float[]> traced, int maxStrokes) {
+        if (traced == null) traced = java.util.Collections.emptyList();
+        maxStrokes = Math.max(0, Math.min(MAX_STROKES, maxStrokes));
         List<float[]> source = new ArrayList<>();
-        for (float[] s : traced) if (s != null && s.length >= 4 && length(s) >= 18) source.add(s);
+        int points = 0, considered = 0;
+        for (float[] s : traced) {
+            if (++considered > 400) break;
+            if (source.size() >= 400 || points >= 50_000) break;
+            if (s == null || s.length < 4 || s.length % 2 != 0 || s.length > 4_000) continue;
+            boolean valid = true; for (float v : s) if (!Float.isFinite(v) || v < -1f || v > 1001f) { valid = false; break; }
+            if (valid && length(s) >= 18 && points + s.length / 2 <= 50_000) { source.add(s); points += s.length / 2; }
+        }
         if (source.size() > maxStrokes) {
             List<float[]> sorted = new ArrayList<>(source);
             sorted.sort((a, b) -> Float.compare(length(b), length(a)));
@@ -99,9 +108,10 @@ public final class SketchStyle {
 
     private static float distance(float[] s, int p, int a, int b) {
         float ax = s[2 * a], ay = s[2 * a + 1], bx = s[2 * b], by = s[2 * b + 1], px = s[2 * p], py = s[2 * p + 1];
-        float dx = bx - ax, dy = by - ay, len = (float) Math.hypot(dx, dy);
-        if (len < 1e-3f) return (float) Math.hypot(px - ax, py - ay);
-        return Math.abs(dy * px - dx * py + bx * ay - by * ax) / len;
+        float dx = bx - ax, dy = by - ay, length2 = dx*dx + dy*dy;
+        if (length2 < 1e-6f) return (float) Math.hypot(px - ax, py - ay);
+        float t = Math.max(0, Math.min(1, ((px-ax)*dx + (py-ay)*dy)/length2));
+        return (float) Math.hypot(px - (ax+t*dx), py - (ay+t*dy));
     }
 
     public static float length(float[] s) {

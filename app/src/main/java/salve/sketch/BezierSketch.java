@@ -14,20 +14,23 @@ public final class BezierSketch {
     /** Tramos de una línea; cada tramo: x0 y0 c1x c1y c2x c2y x1 y1. */
     public final List<List<float[]>> curves;
 
-    private BezierSketch(List<List<float[]>> curves) { this.curves = curves; }
+    private final List<List<float[]>> fitted;
+    private BezierSketch(List<List<float[]>> curves){this.fitted=copy(curves);this.curves=copy(curves);}
+    private static List<List<float[]>> copy(List<List<float[]>> source){List<List<float[]>> result=new ArrayList<>();for(List<float[]> line:source){List<float[]> segments=new ArrayList<>();for(float[] c:line)segments.add(c.clone());result.add(java.util.Collections.unmodifiableList(segments));}return java.util.Collections.unmodifiableList(result);}
 
-    public int segments() { int n = 0; for (List<float[]> c : curves) n += c.size(); return n; }
+    public int segments() { int n = 0; for (List<float[]> c : fitted) n += c.size(); return n; }
     public int controlPoints() { return segments() * 2; }
 
     public String describe() {
-        return "lo convertí en mis propios vectores: " + curves.size() + " líneas hechas de " + segments()
+        return "lo convertí en mis propios vectores: " + fitted.size() + " líneas hechas de " + segments()
                 + " curvas de Bézier con " + controlPoints() + " puntos de control";
     }
 
     /** Ajusta curvas a cada trazo. @param tolerance error máximo en unidades del lienzo (≈ 4–10) */
     public static BezierSketch fit(List<float[]> strokes, float tolerance) {
+        SketchLimits.strokes(strokes,2);if(!Float.isFinite(tolerance)||tolerance<=0)throw new IllegalArgumentException("Tolerancia inválida");
         List<List<float[]>> out = new ArrayList<>();
-        for (float[] s : strokes) {
+        for (float[] s : strokes) {SketchLimits.checkInterrupted();
             float[] p = dedupe(s);
             if (p.length < 4) continue;
             List<float[]> segs = new ArrayList<>();
@@ -45,8 +48,10 @@ public final class BezierSketch {
 
     /** Vuelve a trazos (puntos) para los epiciclos. */
     public List<float[]> sample(int perSegment) {
+        if(perSegment<1||perSegment>128)throw new IllegalArgumentException("Muestras por curva fuera de límites");
+        if((long)segments()*perSegment+fitted.size()>SketchLimits.MAX_TOTAL_POINTS)throw new IllegalArgumentException("Presupuesto de muestras excedido");
         List<float[]> out = new ArrayList<>();
-        for (List<float[]> line : curves) {
+        for (List<float[]> line : fitted) {
             int count = line.size() * perSegment + 1;
             float[] r = new float[2 * count];
             int k = 0;
@@ -68,11 +73,12 @@ public final class BezierSketch {
      * @param amount desplazamiento máximo en unidades del lienzo (≈ 20–60)
      */
     public BezierSketch vary(long seed, float amount) {
+        if(!Float.isFinite(amount)||amount<0||amount>1000)throw new IllegalArgumentException("Variación fuera de límites");
         Random r = new Random(seed);
         float fx = .004f + r.nextFloat() * .006f, fy = .004f + r.nextFloat() * .006f;
         float px = r.nextFloat() * 6.3f, py = r.nextFloat() * 6.3f, lean = (r.nextFloat() - .5f) * .25f;
         List<List<float[]>> out = new ArrayList<>();
-        for (List<float[]> line : curves) {
+        for (List<float[]> line : fitted) {
             List<float[]> segs = new ArrayList<>();
             for (float[] b : line) {
                 float[] m = new float[8];
@@ -92,6 +98,7 @@ public final class BezierSketch {
     // ───── ajuste (Schneider) ─────
 
     private static void fitRange(float[] p, int first, int last, float[] t0, float[] t1, float tol, List<float[]> out, int depth) {
+        SketchLimits.checkInterrupted();
         int count = last - first + 1;
         if (count == 2) {
             float d = dist(p, first, last) / 3;
@@ -103,7 +110,8 @@ public final class BezierSketch {
         float[] bez = generate(p, first, last, u, t0, t1);
         int[] split = new int[1];
         float err = maxError(p, first, last, bez, u, split);
-        if (err <= tol || depth > 10) { out.add(bez); return; }
+        if (err <= tol) { out.add(bez); return; }
+        if(depth>10)throw new IllegalArgumentException("No se alcanzó la tolerancia de la curva dentro del presupuesto");
         int s = Math.max(first + 1, Math.min(last - 1, split[0]));
         float[] tc = unit(p[2 * (s - 1)] - p[2 * (s + 1)], p[2 * (s - 1) + 1] - p[2 * (s + 1) + 1]);
         fitRange(p, first, s, t0, tc, tol, out, depth + 1);
@@ -179,5 +187,5 @@ public final class BezierSketch {
         return l < 1e-6f ? new float[]{1, 0} : new float[]{x / l, y / l};
     }
 
-    private static float clamp(float v) { return Math.max(0, Math.min(1000, v)); }
+    private static float clamp(float v) {SketchLimits.finite(v);return Math.max(0, Math.min(1000, v)); }
 }

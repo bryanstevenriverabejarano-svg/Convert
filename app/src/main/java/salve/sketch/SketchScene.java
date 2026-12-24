@@ -13,23 +13,37 @@ public final class SketchScene {
     public final String key, title;
     public final float width, height;
     public final List<float[]> strokes;
+    private final List<float[]> snapshot;
+    List<float[]> snapshotStrokes(){return copyStrokes(snapshot);}
+    private static List<float[]> copyStrokes(List<float[]> source){List<float[]> out=new ArrayList<>();for(float[] s:source)out.add(s.clone());return Collections.unmodifiableList(out);}
     public final List<SketchLibrary.Motif> motifs;
     /** Partes en orden de trazado (siempre al menos una que cubre todo). */
     public final List<SketchLibrary.Part> parts;
 
     private SketchScene(String key, String title, float width, float height, List<float[]> strokes,
                         List<SketchLibrary.Motif> motifs, List<SketchLibrary.Part> parts) {
+        if(!Float.isFinite(width)||!Float.isFinite(height)||width<=0||height<=0||width>2000||height>2000)throw new IllegalArgumentException("Lienzo inválido");
+        SketchLimits.strokes(strokes,2);
         this.key = key; this.title = title; this.width = width; this.height = height;
         this.parts = parts == null || parts.isEmpty()
                 ? Collections.singletonList(new SketchLibrary.Part(title, "", 0, strokes.size()))
-                : Collections.unmodifiableList(parts);
-        this.strokes = Collections.unmodifiableList(strokes);
-        this.motifs = Collections.unmodifiableList(motifs);
-        int hash = 17;
-        for (float[] s : strokes) hash = 31 * hash + java.util.Arrays.hashCode(s);
-        this.cacheKey = key + "#" + Integer.toHexString(hash);
+                : Collections.unmodifiableList(new ArrayList<>(parts));
+        this.snapshot=copyStrokes(strokes);this.strokes=copyStrokes(snapshot);
+        this.motifs=Collections.unmodifiableList(new ArrayList<>(motifs));
+        this.cacheKey=key+"#"+fingerprint();
     }
 
+    private String fingerprint(){
+        try{
+            java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
+            update(md,key);update(md,title);number(md,Float.floatToIntBits(width));number(md,Float.floatToIntBits(height));
+            number(md,isSelfPortrait()?1:0);number(md,snapshot.size());for(float[] line:snapshot){number(md,line.length);for(float v:line)number(md,Float.floatToIntBits(v));}
+            number(md,parts.size());for(SketchLibrary.Part p:parts){update(md,p.name);update(md,p.description);number(md,p.from);number(md,p.to);}
+            StringBuilder hex=new StringBuilder();for(byte b:md.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return hex.toString();
+        }catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
+    private static void number(java.security.MessageDigest md,int n){md.update((byte)(n>>>24));md.update((byte)(n>>>16));md.update((byte)(n>>>8));md.update((byte)n);}
+    private static void update(java.security.MessageDigest md,String s){byte[] b=(s==null?"":s).getBytes(java.nio.charset.StandardCharsets.UTF_8);number(md,b.length);md.update(b);}
     /** Regular playable chess grid, in the same Fourier coordinate system as other drawings. */
     public static SketchScene chessGrid() {
         List<float[]> lines = new ArrayList<>();
@@ -55,16 +69,17 @@ public final class SketchScene {
 
     /** null si la clave no tiene ningún motivo conocido. */
     public static SketchScene fromKey(SketchLibrary library, String key) {
-        if (library == null || key == null || key.length() > 120) return null;
-        if (PLACED.matcher(key.split("\\+")[0].trim()).matches()) {
+        if (library == null || key == null || key.length() > 240) return null;
+        String[] tokens=key.split("\\+",-1);if(tokens.length>MAX_MOTIFS)return null;for(String token:tokens)if(token.trim().isEmpty())return null;
+        if(PLACED.matcher(tokens[0].trim()).matches()) {
             // Una escena con plano: cada motivo en su caja (viene de una foto real).
             List<SketchLibrary.Motif> motifs = new ArrayList<>();
             List<int[]> boxes = new ArrayList<>();
-            for (String part : key.split("\\+")) {
+            for(String part:tokens) {
                 java.util.regex.Matcher m = PLACED.matcher(part.trim());
-                if (!m.matches()) continue;
+                if(!m.matches())return null;
                 SketchLibrary.Motif motif = library.byId(m.group(1));
-                if (motif == null) continue;
+                if(motif==null)return null;
                 motifs.add(motif);
                 boxes.add(new int[]{Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)),
                         Integer.parseInt(m.group(4)), Integer.parseInt(m.group(5))});
@@ -72,19 +87,19 @@ public final class SketchScene {
             return layout(motifs, boxes, null);
         }
         List<SketchLibrary.Motif> motifs = new ArrayList<>();
-        for (String part : key.split("\\+")) {
+        for(String part:tokens) {
             SketchLibrary.Motif m = library.byId(part.trim());
-            if (m == null) m = library.find(part);
+            if(m==null&&!part.matches(".*\\d.*"))m=library.find(part);
             if (m != null) { if (!motifs.contains(m)) motifs.add(m); }
-            else for (SketchLibrary.Mention mention : library.mentions(part, false))
-                if (!motifs.contains(mention.motif)) motifs.add(mention.motif);
+            else return null;
         }
-        if (motifs.size() > MAX_MOTIFS) motifs = new ArrayList<>(motifs.subList(0, MAX_MOTIFS));
+        if(motifs.size()>MAX_MOTIFS)return null;
         return compose(motifs);
     }
 
-    public static SketchScene compose(List<SketchLibrary.Motif> chosen) {
-        if (chosen == null || chosen.isEmpty()) return null;
+    public static SketchScene compose(List<SketchLibrary.Motif> chosen){try{return composeChecked(chosen);}catch(IllegalArgumentException|NullPointerException invalid){return null;}}
+    private static SketchScene composeChecked(List<SketchLibrary.Motif> chosen) {
+        if(chosen==null||chosen.isEmpty()||chosen.size()>MAX_MOTIFS)return null;
         List<SketchLibrary.Motif> motifs = new ArrayList<>(chosen.subList(0, Math.min(MAX_MOTIFS, chosen.size())));
         StringBuilder key = new StringBuilder(), title = new StringBuilder();
         for (int i = 0; i < motifs.size(); i++) {
@@ -136,8 +151,10 @@ public final class SketchScene {
      * sale de una foto: las referencias dicen cómo es cada cosa y la escena dónde va.
      * @param title null para componerlo con los nombres
      */
-    public static SketchScene layout(List<SketchLibrary.Motif> chosen, List<int[]> boxes, String title) {
-        if (chosen == null || boxes == null || chosen.isEmpty() || chosen.size() != boxes.size()) return null;
+    public static SketchScene layout(List<SketchLibrary.Motif> chosen,List<int[]> boxes,String title){try{return layoutChecked(chosen,boxes,title);}catch(IllegalArgumentException|NullPointerException invalid){return null;}}
+    private static SketchScene layoutChecked(List<SketchLibrary.Motif> chosen,List<int[]> boxes,String title) {
+        if(chosen==null||boxes==null||chosen.isEmpty()||chosen.size()!=boxes.size()||chosen.size()>MAX_MOTIFS)return null;
+        for(int[] box:boxes)if(box==null||box.length!=4)return null;
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < Math.min(MAX_MOTIFS, chosen.size()); i++) order.add(i);
         order.sort((a, b) -> Integer.compare(boxes.get(a)[3], boxes.get(b)[3]));
@@ -170,7 +187,7 @@ public final class SketchScene {
     private static int[] clampBox(int[] b) {
         int x1 = Math.max(0, Math.min(99, Math.min(b[0], b[2]))), x2 = Math.max(0, Math.min(99, Math.max(b[0], b[2])));
         int y1 = Math.max(0, Math.min(99, Math.min(b[1], b[3]))), y2 = Math.max(0, Math.min(99, Math.max(b[1], b[3])));
-        return new int[]{x1, y1, Math.max(x2, x1 + 1), Math.max(y2, y1 + 1)};
+        x1=Math.min(98,x1);y1=Math.min(98,y1);return new int[]{x1,y1,Math.max(x2,x1+1),Math.max(y2,y1+1)};
     }
 
     private static void layoutRow(List<SketchLibrary.Motif> row, List<float[]> out, float top, float bottom,

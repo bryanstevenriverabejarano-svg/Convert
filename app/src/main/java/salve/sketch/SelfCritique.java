@@ -40,7 +40,7 @@ public final class SelfCritique {
     }
 
     public static Verdict parse(String answer, List<String> parts) {
-        if (answer == null) return new Verdict(true, null, "");
+        if (answer == null || answer.length() > 32_000) return new Verdict(true, null, "");
         String recognizedLine = "", worstLine = "", why = "";
         for (String raw : answer.split("\\r?\\n")) {
             String n = SketchLibrary.normalize(raw);
@@ -56,7 +56,7 @@ public final class SelfCritique {
             String w = worstLine.trim();
             if (w.isEmpty() || REGEX_2.matcher(w).matches()) worst = WHOLE;
             else if (!REGEX_3.matcher(w).matches())
-                for (String p : parts) {
+                for (String p : parts == null ? java.util.Collections.<String>emptyList() : parts) {
                     String k = PartPlan.key(p);
                     if (!k.isEmpty() && w.contains(k)) { worst = p; break; }
                 }
@@ -68,7 +68,8 @@ public final class SelfCritique {
     public static List<String> nameable(List<SketchLibrary.Part> parts, String subject) {
         List<String> out = new ArrayList<>();
         String main = SketchLibrary.normalize(subject);
-        for (SketchLibrary.Part p : parts) {
+        for (SketchLibrary.Part p : parts == null ? java.util.Collections.<SketchLibrary.Part>emptyList() : parts) {
+            if (p == null) continue;
             String n = p.name == null ? "" : p.name.toLowerCase(Locale.ROOT).trim();
             String k = SketchLibrary.normalize(n);
             if (n.isEmpty() || k.equals(main) || k.equals("silueta") || k.equals("detalles") || k.equals("base") || out.contains(n)) continue;

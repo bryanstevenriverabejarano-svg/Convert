@@ -6,7 +6,8 @@ import salve.core.text.FastText;
 
 /**
  * Lo que Bryan dice junto a una foto (o sobre la foto que ya está en el chat):
- * «esto es un mueble, dibújame uno» → aprender «un mueble» y dibujarlo;
+ * «esto es un mueble, dibújame uno» → dibujarlo sin guardar;
+ * «aprende que esto es un mueble» → solicitud explícita de aprendizaje local;
  * «dibújalo» / «dibuja esta foto» → dibujarla sin guardarle nombre propio.
  */
 public final class PhotoSketchRequest {
@@ -23,13 +24,17 @@ public final class PhotoSketchRequest {
 
     private PhotoSketchRequest(Kind kind, String name) { this.kind = kind; this.name = name == null ? "" : name; }
 
+    private static final Pattern NEGATED = Pattern.compile("\\b(?:no|nunca) (?:lo |la |me |te )?(?:dibujes|dibujas|dibujar|dibuje|copies|copiar)\\b");
+    // Same initial imperative boundary as DrawingStudio.explicitLearning; drawing is not storage consent.
+    private static final Pattern EXPLICIT_LEARN = Pattern.compile("^(?:salve )?(?:por favor )?(?:aprende|aprendete|guarda|recuerda|memoriza) .+");
+    private static final Pattern NO_LEARN = Pattern.compile("\\b(?:no|sin|nunca) (?:(?:lo|la|me|te) )?(?:(?:quiero|deseo) (?:que )?)?(?:(?:lo|la|me|te) )?(?:guard|aprend|memoriz|recuerd)");
     private static final Pattern NAME = Pattern.compile(
             "(?:^|\\b)(?:esto|esta|este|eso|esa|ese|aqui|aquí)\\s+(?:(?:es|son)\\s+(?=(?:un|una|unos|unas|el|la|los|las|mi|mis)\\s)|se llama\\s+)"
             + "((?:(?:un|una|unos|unas|el|la|los|las|mi|mis)\\s+)?[\\p{L}][\\p{L} -]{1,40}?)"
             + "(?=\\s*(?:[,.;:!?¿¡]|\\by\\b|\\bque\\b|\\bpara\\b|\\bdibuj|\\bapr[eé]nd|$))",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern LEARN_NAME = Pattern.compile(
-            "\\b(?:aprende|apr[eé]ndete|recuerda)\\s+(?:a\\s+dibujar\\s+)?(?:(?:que|como)\\s+(?:esto|esta|este)\\s+es\\s+)?"
+            "\\b(?:aprende|apr[eé]ndete|guarda|recuerda|memoriza)\\s+(?:a\\s+dibujar\\s+)?(?:(?:que|como)\\s+(?:esto|esta|este)\\s+es\\s+)?"
             + "((?:(?:un|una|el|la|mi)\\s+)?[\\p{L}][\\p{L} -]{1,40}?)(?=\\s*(?:[,.;:!?¿¡]|\\by\\b|$))",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern DRAW = Pattern.compile(
@@ -47,14 +52,18 @@ public final class PhotoSketchRequest {
     public static PhotoSketchRequest parse(String text, boolean withNewPhoto) {
         if (text == null || text.trim().isEmpty() || text.length() > 300) return new PhotoSketchRequest(Kind.NONE, null);
         String t = text.trim();
+        String normalized = SketchLibrary.normalize(t);
+        if (SketchRequest.deniesDrawing(normalized) || NEGATED.matcher(normalized).find()) return new PhotoSketchRequest(Kind.NONE, null);
         if (REGEX_1.matcher(t).matches() && !DRAW.matcher(t).find())
             return new PhotoSketchRequest(Kind.NONE, null); // una pregunta sobre la foto no es una lección
         String name = clean(match(NAME, t));
         if (name.isEmpty()) name = clean(match(LEARN_NAME, t));
         boolean draw = DRAW.matcher(t).find();
         if (!withNewPhoto && !REFERS_TO_PHOTO.matcher(t).find()) return new PhotoSketchRequest(Kind.NONE, null);
-        if (!name.isEmpty()) return new PhotoSketchRequest(Kind.LEARN, name);
-        return new PhotoSketchRequest(draw ? Kind.DRAW : Kind.NONE, null);
+        if (!name.isEmpty() && EXPLICIT_LEARN.matcher(normalized).matches() && !NO_LEARN.matcher(normalized).find())
+            return new PhotoSketchRequest(Kind.LEARN, name);
+        // A named drawing is a transient preview unless explicit learning was requested.
+        return new PhotoSketchRequest(draw ? Kind.DRAW : Kind.NONE, name);
     }
 
     private static String match(Pattern p, String t) {

@@ -32,6 +32,7 @@ public final class SelfPortraitRequest {
     /** @param input lo que escribió Bryan; @param subject lo que el analizador cree que hay que dibujar */
     public static SelfPortraitRequest of(String input, String subject) {
         String t = normalize(input).trim(), s = normalize(subject).trim();
+        if (SketchRequest.deniesDrawing(t)) return new SelfPortraitRequest(false, false);
         boolean both = BOTH.matcher(t).find();
         boolean salve = SALVE.matcher(t).find() || SUBJECT_SALVE.matcher(s).matches();
         boolean bryan = BRYAN.matcher(t).find() || s.equals("bryan") || s.equals("mi");
