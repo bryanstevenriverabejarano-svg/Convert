@@ -126,4 +126,15 @@ public final class AvatarRigTest {
     @Test(expected=IllegalArgumentException.class) public void incompatibleAssetGeometryIsRejected() throws Exception {
         new AvatarRig(new StringReader(source().replace("\"width\": 1024", "\"width\": 2048")));
     }
+    @Test public void duplicateManifestFieldsAndCoercedCoordinatesAreRejected() throws Exception {
+        String valid=source();
+        assertThrows(IllegalArgumentException.class,()->new AvatarRig(new StringReader(valid.replace("\"version\": 2","\"version\": 1, \"version\": 2"))));
+        String coerced=valid.replaceFirst("(\\\"headPivot\\\"\\s*:\\s*\\[\\s*)([0-9]+)", "$1\"$2\"");
+        assertNotEquals(valid,coerced);
+        assertThrows(IllegalArgumentException.class,()->new AvatarRig(new StringReader(coerced)));
+    }
+    @Test public void extremeFiniteProbeIsRejectedBeforeGeometry() throws Exception {
+        AvatarRig rig=rig();
+        assertThrows(IllegalArgumentException.class,()->rig.deform(Float.MAX_VALUE,Float.MAX_VALUE,0,0,0,0,0,0,0,new float[2],0));
+    }
 }

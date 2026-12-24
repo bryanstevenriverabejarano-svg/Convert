@@ -759,6 +759,7 @@ final class DrawingStudio {
                 Log.w(MotorConversacional.TAG, "No pudo mirarse para corregir", error);
                 break;
             } finally { if (image != null) image.recycle(); }
+            if (!current() || !verdict.assessed) break;
             if (verdict.recognized) { how.append(round == 1 ? " Al mirarlo, se reconoce." : " Tras corregirlo, ya se reconoce."); break; }
             if (verdict.worst == null) break;
             salve.sketch.SketchScene fixed = null;

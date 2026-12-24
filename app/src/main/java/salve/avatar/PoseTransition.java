@@ -17,7 +17,9 @@ public final class PoseTransition {
     private boolean hasTime;
 
     public RealisticSpriteAnimation.Frame frame(AvatarState.Pose pose, float time) {
-        if (pose == null || !Float.isFinite(time)) return null;
+        if (pose == null || !Float.isFinite(time) || time<0) {
+            sequence=null;last=pose;hasTime=false;return null;
+        }
         if(hasTime&&time<lastTime){sequence=null;last=pose;lastTime=time;return null;}
         hasTime=true;lastTime=time;
         if (last == null) last = pose;

@@ -77,6 +77,6 @@ public final class ArticulatedRig {
         out[i]=tx+a*(x-sx)-b*(y-sy);out[i+1]=ty+b*(x-sx)+a*(y-sy);
     }
     static float smooth(float a,float b,float value) {float t=Math.max(0,Math.min(1,(value-a)/(b-a)));return t*t*(3-2*t);}
-    private static void verifyPoint(Part part,float x,float y,float[] out,int i){if(part==null||!Float.isFinite(x)||!Float.isFinite(y)||out==null||i<0||i>=out.length-1)throw new IllegalArgumentException("Punto no válido");}
+    private static void verifyPoint(Part part,float x,float y,float[] out,int i){if(part==null||!Float.isFinite(x)||!Float.isFinite(y)||Math.abs(x)>32768f||Math.abs(y)>32768f||out==null||i<0||i>=out.length-1)throw new IllegalArgumentException("Punto no válido");}
     private ArticulatedRig() { }
 }

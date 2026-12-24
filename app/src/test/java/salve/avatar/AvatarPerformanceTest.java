@@ -3,7 +3,7 @@ package salve.avatar;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-/** Real turn/audio sequences, not screenshots presented as 3D validation. */
+/** Synthetic visual callback sequences only; no audio, device or 3D validation. */
 public class AvatarPerformanceTest {
     @Test public void oldProtocolKeepsBodyWhileNewProtocolCanChangeIt() {
         assertEquals(AvatarBodyCue.KEEP, AvatarMotionProtocol.parse("Sí. [[salve_motion:NOD:WARM]]").body);
@@ -86,5 +86,16 @@ public class AvatarPerformanceTest {
         for(int i=0;i<20;i++){ motion.speechRange(1,"voice",i,i+1); motion.advance(.05f); }
         motion.speechEnd(1,"voice"); motion.endTurn(1,2);
         assertEquals(serial,motion.snapshot().bodyCueSerial); assertEquals(AvatarBodyCue.DANCE_POP,motion.snapshot().bodyCue);
+    }
+    @Test public void sleepingStateWinsEvenWhenAuxiliaryFlagIsStale() {
+        AvatarState body=new AvatarState();body.createBed();body.moveByUser(AvatarState.BED_X,.6f);body.sleep();
+        AvatarMotion motion=new AvatarMotion();motion.previewGesture(AvatarMotion.Gesture.WAVE,AvatarMotion.Expression.WARM);
+        RealisticSpriteAnimation.Frame frame=RealisticSpriteAnimation.select(body,motion.snapshot(),0,0,false);
+        assertEquals("poses",frame.sheet);assertEquals(7,frame.index);
+    }
+    @Test public void noAmplitudeOrInvalidClockCannotSelectOpenMouthFrame() {
+        assertEquals(0,RealisticSpriteAnimation.mouthFrame(0,.5f,2));
+        assertEquals(0,RealisticSpriteAnimation.mouthFrame(Float.NaN,.5f,2));
+        assertEquals(0,RealisticSpriteAnimation.mouthFrame(.8f,Float.NaN,3));
     }
 }

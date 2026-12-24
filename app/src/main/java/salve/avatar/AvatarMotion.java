@@ -41,6 +41,9 @@ public final class AvatarMotion {
     private boolean ownerOpen;
     private boolean acceptsTurn, enabled = true, listening, thinking, speaking, responseCue, responseAccepted;
     private String utterance;
+    // Bounded opaque IDs, only for preventing duplicate visual speech callbacks.
+    private final java.util.Set<String> usedAudioIds = new java.util.HashSet<>();
+    private static final int MAX_AUDIO_IDS = 1024;
     private float age, gestureAge, gesturePhase, expressionAge, audioAge, rangePulse;
     private MotionPreferenceProfile preferences = MotionPreferenceProfile.defaults();
     private Gesture gesture = Gesture.NONE;
@@ -53,9 +56,9 @@ public final class AvatarMotion {
 
     public void activate(long session) {
         if (session <= 0 || session <= owner) return;
-        reset(); owner = session; ownerOpen = true; turn = 0; enabled = true;
+        reset(); usedAudioIds.clear(); owner = session; ownerOpen = true; turn = 0; enabled = true;
     }
-    public void close(long session) { if (owns(session)) { reset(); enabled = false; ownerOpen = false; } }
+    public void close(long session) { if (owns(session)) { reset(); usedAudioIds.clear(); enabled = false; ownerOpen = false; } }
     public void pause(long session) { if (owns(session)) { reset(); enabled = false; } }
     public void beginTurn(long session, long id, String userInput) {
         if (!owns(session) || id <= turn || id <= 0) return;
@@ -109,11 +112,13 @@ public final class AvatarMotion {
         preferences = profile;
     }
     public void speechPending(long session, long id, String audioId) {
-        if (!validTurn(session, id) || audioId == null || audioId.isEmpty() || audioId.length() > 160) return;
+        if (!validTurn(session, id) || audioId == null || audioId.trim().isEmpty() || audioId.length() > 160
+                || usedAudioIds.contains(audioId) || usedAudioIds.size() >= MAX_AUDIO_IDS) return;
+        usedAudioIds.add(audioId);
         stopAudio(); utterance = audioId; audioAge = 0;
     }
     public void speechStart(long session, String audioId) {
-        if (validAudio(session, audioId)) { speaking = true; thinking = false; audioAge = 0; }
+        if (validAudio(session, audioId) && !speaking) { speaking = true; thinking = false; audioAge = 0; }
     }
     public void speechRange(long session, String audioId, int start, int end) {
         if (validAudio(session, audioId) && speaking && start >= 0 && end > start) {

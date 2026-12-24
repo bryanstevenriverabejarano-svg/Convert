@@ -22,10 +22,12 @@ public final class SelfCritique {
 
     public static final class Verdict {
         public final boolean recognized;
+        /** False when there was no unambiguous assessment; cannot support a positive receipt. */
+        public final boolean assessed;
         /** La parte que peor está (una de las pedidas), «todo» si es la forma entera, o null. */
         public final String worst;
         public final String why;
-        Verdict(boolean recognized, String worst, String why) { this.recognized = recognized; this.worst = worst; this.why = why; }
+        Verdict(boolean recognized, String worst, String why, boolean assessed) { this.recognized = recognized; this.worst = worst; this.why = why; this.assessed = assessed; }
     }
 
     /** Nombre especial: lo que falla es la forma entera, no una parte. */
@@ -40,17 +42,32 @@ public final class SelfCritique {
     }
 
     public static Verdict parse(String answer, List<String> parts) {
-        if (answer == null || answer.length() > 32_000) return new Verdict(true, null, "");
+        if (answer == null || answer.length() > 32_000) return new Verdict(true, null, "", false);
         String recognizedLine = "", worstLine = "", why = "";
+        boolean hasRecognized=false, hasWorst=false, hasWhy=false;
         for (String raw : answer.split("\\r?\\n")) {
-            String n = SketchLibrary.normalize(raw);
-            if (n.startsWith("se reconoce")) recognizedLine = n.substring("se reconoce".length());
-            else if (n.startsWith("peor")) worstLine = n.substring(4);
-            else if (n.startsWith("por que")) why = VisualConcept.clip(raw.substring(Math.min(raw.length(), raw.indexOf(':') + 1)), 120);
+            int colon=raw.indexOf(':');
+            if (colon<0) continue;
+            String field=SketchLibrary.normalize(raw.substring(0,colon).trim());
+            // Only literal protocol field names, never a quoted sentence or embedded instruction.
+            String label=raw.substring(0,colon).trim();
+            if (!label.matches("[\\p{L}_ ]{1,32}")) continue;
+            String value=SketchLibrary.normalize(raw.substring(colon+1));
+            if (field.equals("se reconoce")) {
+                if (hasRecognized) return new Verdict(true,null,"",false);
+                hasRecognized=true; recognizedLine=value;
+            } else if (field.equals("peor")) {
+                if (hasWorst) return new Verdict(true,null,"",false);
+                hasWorst=true; worstLine=value;
+            } else if (field.equals("por que")) {
+                if (hasWhy) return new Verdict(true,null,"",false);
+                hasWhy=true; why=VisualConcept.clip(raw.substring(colon+1),120);
+            }
         }
         // Sin respuesta clara, no se toca nada (mejor no estropear un dibujo que no sabe juzgar).
-        boolean recognized = !REGEX_1.matcher(recognizedLine.trim()).matches();
-        if (recognizedLine.isEmpty()) recognized = true;
+        if (!hasRecognized || !(recognizedLine.equals("si") || recognizedLine.equals("no")))
+            return new Verdict(true,null,"",false);
+        boolean recognized = recognizedLine.equals("si");
         String worst = null;
         if (!recognized) {
             String w = worstLine.trim();
@@ -58,11 +75,13 @@ public final class SelfCritique {
             else if (!REGEX_3.matcher(w).matches())
                 for (String p : parts == null ? java.util.Collections.<String>emptyList() : parts) {
                     String k = PartPlan.key(p);
-                    if (!k.isEmpty() && w.contains(k)) { worst = p; break; }
+                    if (!k.isEmpty() && keyOfWorst(w).equals(k)) { if(worst!=null) return new Verdict(true,null,"",false); worst = p; }
                 }
         }
-        return new Verdict(recognized, worst, why);
+        return new Verdict(recognized, worst, why, true);
     }
+
+    private static String keyOfWorst(String value) { return PartPlan.key(value); }
 
     /** Las partes que tiene sentido nombrar (sin repetir y sin las genéricas del calco). */
     public static List<String> nameable(List<SketchLibrary.Part> parts, String subject) {

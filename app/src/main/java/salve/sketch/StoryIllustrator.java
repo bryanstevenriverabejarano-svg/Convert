@@ -41,7 +41,7 @@ public final class StoryIllustrator {
             String part = text.substring(unit[0], unit[1]);
             List<SketchLibrary.Motif> chosen = new ArrayList<>();
             for (SketchLibrary.Mention m : library.mentions(part, true)) {
-                if (used.contains(m.motif.id)) continue;
+                if (m.motif.learned() || used.contains(m.motif.id)) continue; // relato no autoriza reutilizar trazos privados
                 chosen.add(m.motif);
                 if (chosen.size() == 2) break;
             }

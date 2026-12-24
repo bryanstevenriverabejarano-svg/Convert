@@ -5,7 +5,7 @@ public final class AvatarLocomotion {
     private long lastTime;
     private float previousX=Float.NaN, phase, blend;
     public void advance(long now,float x,boolean walking) {
-        if(now<=lastTime || !Float.isFinite(x))return;
+        if(now<=lastTime || !Float.isFinite(x) || x<0 || x>1)return;
         float elapsed=lastTime==0?0:Math.min(.1f,(now-lastTime)/1000f);
         if(Float.isFinite(previousX) && walking) {
             float distance=Math.min(.03f,Math.abs(x-previousX));
