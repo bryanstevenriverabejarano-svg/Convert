@@ -399,4 +399,33 @@ public class VoiceTurnMetricsTest {
         }
         return fields;
     }
+
+    @Test public void terminalSuccessAndFragmentRequireTheirOwnObservedPhase() {
+        VoiceTurnMetrics metrics = new VoiceTurnMetrics();
+        assertTrue(metrics.begin(1L, 100L));
+        assertFalse(metrics.complete(1L, 101L));
+        assertFalse(metrics.captureFragment(1L, 102L));
+        assertFalse(metrics.stop(1L, 103L, null));
+        assertTrue(metrics.recognized(1L, 104L));
+        assertTrue(metrics.submitted(1L, 105L));
+        assertFalse(metrics.recognitionFailed(1L, 106L, 7));
+        assertFalse(metrics.captureFragment(1L, 107L));
+        // Legitimate completion can arrive before reply/start callbacks (missing latency, not fake zero).
+        assertTrue(metrics.speechFinished(1L, 108L));
+        assertTrue(metrics.complete(1L, 109L));
+        assertEquals("missing", fields(metrics.takeLogLine()).get("tts_duration_ms"));
+    }
+
+    @Test public void diagnosticValidationRejectsImpossibleCombinationsAndNumericOverflow() {
+        VoiceTurnMetrics metrics = submittedTurn();
+        assertTrue(metrics.complete(1L, 200L));
+        String valid = metrics.takeLogLine();
+        assertTrue(VoiceTurnMetrics.validLogLine(valid));
+        assertFalse(VoiceTurnMetrics.validLogLine(valid.replace("token=1", "token=0")));
+        assertFalse(VoiceTurnMetrics.validLogLine(valid.replace("token=1", "token=999999999999999999999")));
+        assertFalse(VoiceTurnMetrics.validLogLine(valid.replace("stop_reason=none", "stop_reason=USER")));
+        assertFalse(VoiceTurnMetrics.validLogLine(valid.replace("asr_error=none", "asr_error=7")));
+        assertFalse(VoiceTurnMetrics.validLogLine(valid.replace("turn_total_ms=200", "turn_total_ms=missing")));
+        assertFalse(VoiceTurnMetrics.validLogLine(valid.replace("asr_ready_ms=missing", "asr_ready_ms=201")));
+    }
 }

@@ -20,6 +20,7 @@ final class VoiceCommandsDesk {
     String cambioDeModelo(String input) {
         salve.core.voice.ModelSwitchCommand.Target target = salve.core.voice.ModelSwitchCommand.parse(input);
         if (target == null) return null;
+        if (!verifiedVisibleOwner()) return "Para cambiar el modelo, verifica tu identidad en la conversación visible.";
         String wanted = target == salve.core.voice.ModelSwitchCommand.Target.E2B
                 ? LocalModelPolicy.UNCENSORED_E2B : LocalModelPolicy.UNCENSORED;
         String active = LocalModelPolicy.idForPath(SalveLLM.getInstance(m.context).activeModelPath());
@@ -167,33 +168,16 @@ final class VoiceCommandsDesk {
     }
 
     /**
-     * Tras abrir una búsqueda de música: la recuerda para «dale play» y, si puede leer la pantalla de
-     * Spotify (servicio de accesibilidad activo), dice las opciones que se ven. Lo hace a los ~3 s, cuando
-     * Spotify ya ha pintado los resultados, sin bloquear la conversación.
+     * Tras abrir una búsqueda de música, conserva el término de forma acotada para una petición posterior.
+     * No lee la pantalla ni añade una respuesta automática después de abrir la búsqueda.
      */
     void busquedaDeMusicaAbierta(String query) {
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
         if (!identity.privateAccess()) return;
-        long generation = identity.session().generation();
-        musicGeneration = generation;
+        musicGeneration = identity.session().generation();
+        // Opening search is not consent to inspect its screen or speak account content.
+        // Keep only the bounded context for a separate, explicit follow-up request.
         salve.core.voice.MusicSearchContext.opened(query, salve.core.identity.IdentityManager.now());
-        Thread t = new Thread(() -> {
-            java.util.List<String> options = java.util.Collections.emptyList();
-            try {
-                Thread.sleep(2800);
-                if (m.closed || !identity.privateAccess() || generation != identity.session().generation()
-                        || !query.equals(salve.core.voice.MusicSearchContext.pending(salve.core.identity.IdentityManager.now()))) return;
-                salve.services.SalveAccessibilityService screen = salve.services.SalveAccessibilityService.getInstance();
-                if (screen != null && screen.isControlEnabled()
-                        && salve.devices.PhoneActions.SPOTIFY.equals(screen.getActivePackageName()))
-                    options = salve.core.voice.MusicSearchContext.options(screen.escanearPantallaParaLLM(), 4);
-            } catch (InterruptedException stop) { Thread.currentThread().interrupt(); return; }
-            catch (RuntimeException unreadable) { salve.core.SafeLog.w("Salve/Musica", "No pude leer la búsqueda de Spotify", unreadable); }
-            if (!m.closed && identity.privateAccess() && generation == identity.session().generation() && query.equals(salve.core.voice.MusicSearchContext.pending(salve.core.identity.IdentityManager.now())))
-                m.hablar(salve.core.voice.MusicSearchContext.afterSearch(query, options));
-        }, "salve-busqueda-musica");
-        t.setDaemon(true);
-        t.start();
     }
 
     String cambioModoOidos(salve.core.voice.EarMode.Command command) {
@@ -219,18 +203,27 @@ final class VoiceCommandsDesk {
         return "Guardé la selección de transcripción por el modelo. No inicia una captura por sí sola ni verifica identidad o emociones.";
     }
     /** «Usa tu voz nueva» / «usa la voz de Android». La elección se guarda. */
+    private boolean verifiedVisibleOwner() {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        return !m.closed && m.conversationForeground && identity.privateAccess()
+                && identity.session().state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR;
+    }
+
     String cambioDeVoz(salve.core.voice.VoiceEngineCommand.Target target) {
+        if (target == null) return "No se cambió la voz.";
+        if (!verifiedVisibleOwner()) return "Para cambiar la voz, verifica tu identidad en la conversación visible.";
         if (target == salve.core.voice.VoiceEngineCommand.Target.ANDROID) {
-            salve.core.voice.NeuralVoice.setEnabled(m.context, false);
-            return "Vuelvo a la voz de Android. Para recuperar la nueva, dime «usa tu voz nueva».";
+            if (!salve.core.voice.NeuralVoice.setEnabled(m.context, false)) return "No pude confirmar que la preferencia de voz se guardara.";
+            return "Guardé la selección de voz de Android; todavía debe estar disponible una voz compatible.";
         }
         if (!salve.core.voice.NeuralVoice.packaged(m.context))
             return "Esta versión de la app no trae mi voz nueva; instala la última versión de Salve.";
+        if (!salve.core.voice.NeuralVoice.setEnabled(m.context, true)) return "No pude confirmar que la preferencia de voz se guardara.";
         m.neuralVoiceBroken = false;
-        salve.core.voice.NeuralVoice.setEnabled(m.context, true);
         if (!salve.core.voice.NeuralVoice.ready(m.context)) {
-            salve.work.ModelDownloadWorker.enqueueOptional(m.context, salve.core.voice.NeuralVoice.ID);
-            return "Descargo mi voz nueva (77 MB) en cuanto haya Wi-Fi. Cuando termine, hablo con ella sin que hagas nada.";
+            try { salve.work.ModelDownloadWorker.enqueueOptional(m.context, salve.core.voice.NeuralVoice.ID); }
+            catch (RuntimeException unavailable) { return "Guardé la selección, pero no pude solicitar su descarga."; }
+            return "Solicité la descarga de la voz local (77 MB) por Wi-Fi; aún no está lista.";
         }
         return "He seleccionado la voz neuronal local española; aún debe cargar y reproducir. Puedes elegir otra voz de Android si prefieres acento latino.";
     }
@@ -250,18 +243,23 @@ final class VoiceCommandsDesk {
      * entra, se queda el modelo anterior. Si no, se descarga con Wi-Fi (archivo fijado y verificado por
      * SHA-256) y se activa. La elección se guarda y sigue al volver a abrir la app.
      */
-    String cambioASinCensura(String id) {
+    private String cambioASinCensura(String id) {
+        if (!verifiedVisibleOwner()) return "Para cambiar el modelo, verifica tu identidad en la conversación visible.";
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        final long generation = identity.session().generation();
         boolean small = LocalModelPolicy.UNCENSORED_E2B.equals(id);
         String other = small ? "«usa el modelo Gemma 4 E4B»" : "«usa el modelo Gemma 4 E2B»";
         java.io.File model = new java.io.File(ModelStore.dir(m.context), LocalModelPolicy.uncensoredFile(id));
         if (!model.isFile()) {
-            salve.work.ModelDownloadWorker.enqueueOptional(m.context, id);
-            return "Descargo " + id + " (" + (small ? "3,5" : "5,3") + " GB) en cuanto haya Wi-Fi, compruebo que es el archivo exacto y lo activo; "
-                    + "verás el progreso en la notificación. Para cambiar al otro: " + other + ".";
+            try { salve.work.ModelDownloadWorker.enqueueOptional(m.context, id); }
+            catch (RuntimeException unavailable) { return "No pude solicitar la descarga; no he confirmado ningún cambio de modelo."; }
+            return "Solicité la descarga de " + id + " (" + (small ? "3,5" : "5,3") + " GB) por Wi-Fi; no está activado todavía. "
+                    + "Consulta el progreso en la notificación. Para cambiar al otro: " + other + ".";
         }
         String intent = ModelSelectionIntent.reserve(m.context);
         new Thread(() -> {
-            java.util.function.BooleanSupplier stopped = () -> m.closed || !ModelSelectionIntent.matches(m.context, intent);
+            java.util.function.BooleanSupplier stopped = () -> !verifiedVisibleOwner()
+                    || identity.session().generation() != generation || !ModelSelectionIntent.matches(m.context, intent);
             try {
                 ModelCatalog catalog = ModelCatalog.read(m.context.getAssets().open("config/models_optional.json"));
                 ModelCatalog.Entry entry = catalog.findById(id);
@@ -278,6 +276,7 @@ final class VoiceCommandsDesk {
             ModelResult result = ModelActivationRetry.run(
                     () -> SalveLLM.getInstance(m.context).activateDownloadedModel(model.getAbsolutePath(), false, stopped, intent),
                     stopped);
+            if (stopped.getAsBoolean()) return;
             m.hablar(result.isSuccess()
                     ? "Ya uso " + id + ". Me quedo con él aunque cierres la app; para cambiar al otro: " + other + "."
                     : "No pude cargar " + id + " (" + result.getError() + "). Sigo con el modelo anterior.");

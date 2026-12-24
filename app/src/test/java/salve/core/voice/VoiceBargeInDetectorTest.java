@@ -65,7 +65,7 @@ public class VoiceBargeInDetectorTest {
         assertEquals(VoiceConversationLoop.Action.LISTEN, loop.tick(1000).action);
     }
 
-    @Test public void onlyListensOverHerVoiceWhenItCannotReachTheMicrophone() {
+    @Test public void routeClassificationDoesNotProvePhysicalEchoCancellation() {
         // Altavoz del teléfono (2) y auricular de llamada (1): su voz vuelve al micrófono, no escucha encima.
         assertFalse(VoiceBargeInMonitor.echoFreeRoute(new int[]{2}));
         assertFalse(VoiceBargeInMonitor.echoFreeRoute(new int[]{1, 2}));
@@ -76,6 +76,8 @@ public class VoiceBargeInDetectorTest {
         assertFalse(VoiceBargeInMonitor.echoFreeRoute(new int[]{2, 27}));
         // Auriculares con cable (3, 4), cascos de llamada (7 SCO, 26 LE), USB (22), audífonos (23): sí.
         for (int type : new int[]{3, 4, 7, 22, 23, 26})
-            assertTrue("tipo " + type, VoiceBargeInMonitor.echoFreeRoute(new int[]{2, type}));
+            assertTrue("tipo " + type, VoiceBargeInMonitor.echoFreeRoute(new int[]{type}));
+        for (int type : new int[]{3, 4, 7, 22, 23, 26})
+            assertFalse("ruta ambigua " + type, VoiceBargeInMonitor.echoFreeRoute(new int[]{2, type}));
     }
 }

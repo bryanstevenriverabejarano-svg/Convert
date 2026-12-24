@@ -29,4 +29,11 @@ public class VoiceEngineCommandTest {
         assertNull(VoiceEngineCommand.parse("usa la cuenta de gmail"));
         assertNull(VoiceEngineCommand.parse(null));
     }
+
+    @Test public void quotedOrConflictingChoiceDoesNotChangeVoice() {
+        assertNull(VoiceEngineCommand.parse("«usa tu voz neuronal»"));
+        assertNull(VoiceEngineCommand.parse("desactiva voz neuronal y voz de Android"));
+        assertNull(VoiceEngineCommand.parse("usa tu voz neuronal\n"));
+    }
+
 }
