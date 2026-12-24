@@ -1,0 +1,153 @@
+package salve.core.conversation;
+
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import salve.core.text.FastText;
+
+/** Requisitos del turno actual. Nunca transforma el historial en órdenes ni autoriza herramientas. */
+public final class TurnFocus {
+    private TurnFocus() {}
+    private static final Pattern COUNT = Pattern.compile("\\b(dos|tres|cuatro|cinco|[2-5]) (?:ejemplos|motivos|componentes|razones|alternativas|propuestas|diferencias|mejoras|pasos|ideas)\\b");
+    private static final Pattern END = Pattern.compile("(?:^|\\s)([1-9])[.)](?:\\s*\\.*…?)$");
+    private static final Pattern NEXT = Pattern.compile("^[¿ ]*([1-9])\\s*\\?+$");
+    private static final Pattern SELF = Pattern.compile("\\b(tu propia|tu funcionamiento|sobre ti misma|tus propias|puedes hacer|has cambiado|has aprendido|tu desarrollo|tu ultimo error|tu arquitectura|dedujiste tu)\\b");
+    private static int count(String key) {
+        Matcher m = COUNT.matcher(key);
+        if (!m.find()) return 0;
+        switch (m.group(1)) {
+            case "dos": return 2;
+            case "tres": return 3;
+            case "cuatro": return 4;
+            case "cinco": return 5;
+            default: return Integer.parseInt(m.group(1));
+        }
+    }
+
+    public static boolean unfinished(String answer) {
+        if (answer == null) return false;
+        String t = answer.trim();
+        return END.matcher(t).find() && (t.endsWith("…") || t.endsWith("..")
+                || t.matches("(?s).*(?:^|\\s)1[.)]\\s+\\S.*\\s[2-9][.)]"));
+    }
+
+    public static boolean independent(String input) {
+        String q = FastText.foldWords(input);
+        return q.matches(".*\\b(tengo|hay|si tengo|imagina que|supongamos que|un tren|en una isla)\\b.*")
+                && q.matches(".*\\b(cuant[oa]s?|suman|monedas|probabilidad|acertijo|velocidad|kilometros)\\b.*")
+                && !q.matches(".*\\b(antes|anterior|recuerdas|dijiste|mismo|otra vez)\\b.*");
+    }
+
+    private static int pendingIndex(String input, List<ChatMessage> history) {
+        if (input == null || history == null || history.isEmpty()) return -1;
+        Matcher next = NEXT.matcher(input.trim());
+        if (!next.matches()) return -1;
+        int i = history.size()-1;
+        if (history.get(i).getRole() == ChatMessage.Role.USER && input.equals(history.get(i).getContent())) i--;
+        if (i < 0 || history.get(i).getRole() != ChatMessage.Role.ASSISTANT) return -1;
+        String t = history.get(i).getContent().trim();
+        Matcher end = END.matcher(t);
+        return unfinished(t) && end.find() && next.group(1).equals(end.group(1)) ? i : -1;
+    }
+
+    /** Acorta solo la copia enviada al modelo. El turno real y los permisos quedan intactos. */
+    public static List<ChatMessage> historyForPrompt(String input, List<ChatMessage> history) {
+        int i = pendingIndex(input,history);
+        if (i < 1 || history.get(i-1).getRole() != ChatMessage.Role.USER) return history;
+        ChatMessage answer = history.get(i);
+        String t = answer.getContent();
+        if (t.length() <= 360) return history;
+        int left = t.offsetByCodePoints(0, 60);
+        int right = t.offsetByCodePoints(t.length(), -110);
+        String clipped = t.substring(0,left) + " […] " + t.substring(right);
+        java.util.ArrayList<ChatMessage> copy = new java.util.ArrayList<>(history);
+        copy.set(i, new ChatMessage(answer.getRole(),clipped,answer.getTimestamp()));
+        return copy;
+    }
+
+    private static boolean reflection(String q) {
+        return q.matches(".*\\b(tus (propias )?(limitaciones|errores|fallos)|te equivocaste|sobre ti misma|tu desempeno|que has descubierto de ti)\\b.*");
+    }
+
+    /** Recheck a bounded window. Only the calculator's result, never raw history, becomes a hint. */
+    private static String observedMismatch(List<ChatMessage> history) {
+        if (history == null) return "";
+        for (int i = history.size()-1; i >= Math.max(1, history.size()-16); i--) {
+            ChatMessage a = history.get(i), u = history.get(i-1);
+            if (a.getRole() != ChatMessage.Role.ASSISTANT || u.getRole() != ChatMessage.Role.USER) continue;
+            String answer = a.getContent();
+            if (answer == null || answer.length() > 2000) continue;
+            salve.core.reasoning.ExactCalculator.Result r = salve.core.reasoning.MathGrounding.requested(u.getContent());
+            if (r != null && salve.core.reasoning.MathGrounding.problem(u.getContent(), answer) != null)
+                return " En un turno previo faltó el resultado o hubo una igualdad incorrecta. Comprobación local: "
+                        + r.expression + " = " + r.spanish() + ". ";
+        }
+        return "";
+    }
+
+    public static String guide(String input, List<ChatMessage> history) {
+        if (input == null) return "";
+        String q = FastText.foldWords(input);
+        StringBuilder b = new StringBuilder();
+        int pending = pendingIndex(input, history);
+        if (pending >= 0) {
+            Matcher next = NEXT.matcher(input.trim());
+            if (next.matches()) b.append("Retoma desde el punto ").append(next.group(1))
+                .append(" de la lista pendiente. Usa la petición anterior del historial, sin repetir el inicio ni ejecutar acciones. ");
+        }
+        int n = count(q);
+        if (n > 0) b.append("Entrega los ").append(n).append(" apartados numerados, una frase concreta por punto antes de ampliar. ");
+        if (q.contains("sin que") && q.contains("aprendido"))
+            b.append("Distingue observaciones e inferencias, con un ejemplo y una posible interpretación alternativa. ");
+        if (q.contains("desconoces") && q.contains("dedujiste"))
+            b.append("Separa dato enseñado, deducción y dato ausente con ejemplos. ");
+        if (q.contains("sin internet") || q.contains("desaparece internet"))
+            b.append("Explica una prueba local y cómo aprenderías del resultado sin depender de servicios remotos. ");
+        if (independent(input)) b.append("Problema nuevo. Usa solo los datos actuales. Comprueba cuantificadores y verifica la solución. ");
+        if (SELF.matcher(q).find()) b.append("Habla como Salve en primera persona. Distingue mi propuesta, lo que me dijeron y acciones con recibo. ");
+        if (q.contains("objetivo") && q.contains("24 horas"))
+            b.append("Planifica por horas. No presentes como hecho un plan que solo te pidieron diseñar. ");
+        if (q.contains("experimento") || q.contains("comprobarias") || q.contains("demostrarias"))
+            b.append("Incluye hipótesis, prueba, comparación inicial, métrica y criterio de fracaso. Marca el plan como futuro. ");
+        if (reflection(q) || q.contains("cuestiones") || q.contains("mis ideas") || q.contains("de esta conversacion")) {
+            b.append("Cita un ejemplo real del diálogo y quién lo dijo. Una hipótesis no expresa necesariamente la opinión del usuario. "
+                    + "Distingue lo ocurrido del cambio propuesto y cómo comprobarlo. Si falta evidencia, dilo. ");
+            if (reflection(q)) b.append(observedMismatch(history));
+        }
+        if (q.matches(".*\\b(inventa|disena|propone|propon|modificarias|experimento|mejorarias|sin internet|desaparece internet|relacion profunda)\\b.*"))
+            b.append("Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. "
+                    + "Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. ");
+        if (q.matches(".*\\b(ayer|manana|anteayer|pasado manana|miente|mentira|dice la verdad)\\b.*")
+                && q.matches(".*\\b(si|deduce|logica|que dia|supongamos)\\b.*"))
+            b.append("Comprueba cada alternativa contra todas las condiciones. Si varias son posibles, indícalas. Usa hoy como día cero. ");
+        if (q.contains("palabra") && q.contains("invent") && q.contains("significado"))
+            b.append("Si propones una palabra nueva usa «Término» significa definición. No afirmes que la guardaste. ");
+        return b.length() == 0 ? "" : b.append('\n').toString();
+    }
+
+    static String problem(String input, String answer) {
+        String q = FastText.foldWords(input);
+        int n = count(q);
+        String d = FastText.foldWords(answer);
+        if (reflection(q) && (d.contains("investiga por tu cuenta") ||
+                d.matches(".*\\b(tus propias limitaciones|tu capacidad para|tus propios errores)\\b.*")))
+            return "revisa un fallo tuyo con un ejemplo de esta conversación y conserva los roles";
+        if (q.contains("mis ideas") && d.contains("si asumes"))
+            return "localiza una afirmación real del usuario antes de cuestionarla o reconoce que te falta";
+        if (unfinished(answer)) return "la respuesta acaba al abrir un punto. Completa la lista de forma breve";
+        if (n > 0 && answer.matches("(?s).*(?:^|\\s)1[.)]\\s+.*")
+                && !answer.matches("(?s).*(?:^|\\s)" + n + "[.)]\\s+\\S.*"))
+            return "faltan apartados, entrega los " + n + " numerados y breves";
+        if (SELF.matcher(q).find() && FastText.foldWords(answer).matches(".*\\b(tu funcionamiento|tu memoria|tus capacidades|tu propio codigo|tu objetivo anterior)\\b.*"))
+            return "se han intercambiado los interlocutores. Describe tu propia capacidad en primera persona";
+        if (q.contains("inventa") && q.contains("palabra") && q.contains("significado")
+                && !FastText.foldWords(answer).contains("significa"))
+            return "propón una palabra y su significado explícito";
+        if (q.contains("ejemplos de esta conversacion") && !answer.matches("(?s).*[«“\"].*")
+                && !FastText.foldWords(answer).matches(".*(preguntaste|te dije|respondi|dijiste|cuando me|me pediste|no puedo comprobar).*"))
+            return "falta un ejemplo real del diálogo. Cita un turno o admite que no puedes recuperarlo";
+        if (q.contains("experimento") && !FastText.foldWords(answer).matches(".*\\b(prueba|medir\\w*|compar\\w*|experimento|hipotesis)\\b.*"))
+            return "falta un experimento concreto con una medida y un criterio de éxito";
+        return null;
+    }
+}

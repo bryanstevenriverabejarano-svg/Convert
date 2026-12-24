@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style
+        name="Theme.Salve.Splash"
+        parent="Theme.Material3.DayNight.NoActionBar"
+        tools:targetApi="31">
+
+        <item name="android:windowBackground">@drawable/salve_legacy_splash</item>
+        <item name="android:windowSplashScreenBackground">@color/salve_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/salve_splash_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+
+</resources>

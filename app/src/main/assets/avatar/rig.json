@@ -1,0 +1,70 @@
+{
+  "version": 2,
+  "sourceSha256": "32346faf7219f417eb0983262ae7ac20a2e80063781a0ea32b843d3eb03fb0ec",
+  "width": 1024,
+  "height": 1536,
+  "meshColumns": 64,
+  "meshRows": 96,
+  "headPivot": [
+    479,
+    393
+  ],
+  "bodyPivot": [
+    480,
+    1020
+  ],
+  "leftEye": [
+    417,
+    259
+  ],
+  "rightEye": [
+    538,
+    252
+  ],
+  "mouth": [
+    477,
+    330
+  ],
+  "joints": {
+    "leftShoulder": [
+      363,
+      444
+    ],
+    "rightShoulder": [
+      591,
+      443
+    ],
+    "leftHip": [
+      399,
+      1028
+    ],
+    "rightHip": [
+      535,
+      1025
+    ],
+    "leftElbow": [
+      305,
+      637
+    ],
+    "rightElbow": [
+      635,
+      639
+    ],
+    "leftPalm": [
+      232,
+      870
+    ],
+    "rightPalm": [
+      734,
+      869
+    ],
+    "leftKnee": [
+      405,
+      1218
+    ],
+    "rightKnee": [
+      579,
+      1225
+    ]
+  }
+}

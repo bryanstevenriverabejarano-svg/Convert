@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.salve.app">
+
+    <!-- Solo para que el dueño de un nodo comparta su posición con una lectura GPS puntual y revisada -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <!-- ====== PERMISOS ====== -->
+    <uses-permission
+        android:name="android.permission.POST_NOTIFICATIONS"
+        tools:targetApi="33" />
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" android:maxSdkVersion="33" />
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <!-- Solo para «vibra»: una vibración corta pedida de palabra (device.control) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Solo para «llama a…»: buscar el contacto y llamar tras confirmar en pantalla -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <!-- Órdenes directas: ruta en Maps y música (AppActionCommand / PhoneActions) -->
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.spotify.music" />
+        <intent><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" /></intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent><action android:name="android.intent.action.DIAL" /></intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+    </queries>
+
+    <application
+        android:name="salve.services.SalveApplication"
+        android:largeHeap="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Salve.Splash"
+        tools:targetApi="31">
+
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <!-- FastRPC is needed only by opt-in Snapdragon Hexagon builds; normal APKs remain compatible. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+
+        <!-- Voz neuronal de Salve: su propio motor de texto a voz (sherpa-onnx, sin internet). -->
+        <service
+            android:name="salve.services.NeuralTtsService"
+            android:exported="true"
+            android:label="Voz de Salve">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech.tts" android:resource="@xml/salve_tts_engine" />
+        </service>
+
+        <activity
+            android:name="salve.presentation.ui.MainActivity"
+            android:theme="@style/Theme.Salve.Stage"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Asistente del móvil: botón lateral / gesto de esquina (ASSIST) y botón de voz de los
+                 auriculares Bluetooth (VOICE_COMMAND) abren directamente la conversación por voz. -->
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <!-- CSV exportado de Hevy → módulo Vida -->
+                <data android:mimeType="application/csv" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name="salve.presentation.ui.BusinessFinanceActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.ChessActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.VidaActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <receiver android:name="salve.core.vida.VidaReminders$Receiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name="salve.presentation.ui.GymActivity" android:exported="false" android:theme="@style/Theme.Salve"
+            android:windowSoftInputMode="adjustResize" />
+        <activity android:name="salve.presentation.ui.AvatarCoreActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.AvatarPoseActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.AvatarRoomActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.DeviceControlActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.NodeConstellationActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.PrivateFamilyActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.HomeActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.ContinuityActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.SalventeGenesisActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.SalventeChatActivity" android:exported="false" android:theme="@style/Theme.Salve"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="salve.presentation.ui.MindMapActivity"
+            android:exported="false" />
+
+        <activity android:name="salve.presentation.ui.StoryRepertoireActivity" android:exported="false"
+            android:label="Repertorio de cuentos" />
+        <activity android:name="salve.presentation.ui.ExecutionJournalActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.AgentPlansActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+        <activity android:name="salve.presentation.ui.ToolBridgeActivity" android:exported="false" android:theme="@style/Theme.Salve" />
+
+        <activity
+            android:name="salve.presentation.ui.GaleriaVisualActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+
+        <service
+            android:name="salve.core.CicloConcienciaService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- Palabra de activación «Salve»: la activa Bryan, escucha solo sin Internet, notificación fija. -->
+        <service
+            android:name="salve.services.WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Conversación por voz que sigue fuera de la app: solo mientras Bryan la tiene abierta, con notificación y «Terminar». -->
+        <service
+            android:name="salve.services.VoiceForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- «Acceso a notificaciones» solo para ver y controlar la música de otras apps (Spotify):
+             no lee ninguna notificación. -->
+        <service
+            android:name="salve.services.SalveMusicListener"
+            android:exported="true"
+            android:label="Salve · música"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="salve.services.MobileWorkspaceService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started floating browser and reviewed device controls, with visible foreground notification and stop action" />
+        </service>
+
+        <service
+            android:name="salve.services.BurbujaFlotanteService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started interactive companion overlay with walking and wardrobe controls; visible notification and stop action" />
+        </service>
+
+        <service
+            android:name="salve.services.SalveAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="Sistema Motor de Salve"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/acceso_salve" />
+        </service>
+
+        <!-- Descarga al instalar el lector QR y el recorte de sujetos (para calcar dibujos), no al primer uso -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui,subject_segment" />
+
+        <!-- Shizuku entrega aquí su binder; el permiso impide que otras apps normales usen este proveedor -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Salve en la pantalla del coche (Android Auto): imagen, estado de la voz y Hablar/Terminar -->
+        <service
+            android:name="salve.car.SalveCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <!-- Android Auto (móvil) no lista apps solo IOT: POI hace que aparezca. Ambas en el MISMO filtro. -->
+                <category android:name="androidx.car.app.category.POI" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+        <!-- Salve en el coche como reproductor: Android Auto 17.7+ solo deja pasar apps multimedia
+             instaladas fuera de la Play Store («Fuentes desconocidas» no cubre las de plantillas). -->
+        <service
+            android:name="salve.car.SalveMediaService"
+            android:exported="true"
+            android:label="Salve">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+    </application>
+
+</manifest>
