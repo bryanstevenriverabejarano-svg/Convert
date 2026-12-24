@@ -37,4 +37,11 @@ public class MemoryForgetRequestTest {
         assertEquals("name", MemoryForgetRequest.parse("Olvida mi nombre").getCategory());
         assertNull(MemoryForgetRequest.parse("Olvida tu nombre y mi nombre"));
     }
+
+    @Test public void questionAndControlTextDoNotPrepareDeletion() {
+        assertNull(MemoryForgetRequest.parse("Olvida mi nombre?"));
+        assertNull(MemoryForgetRequest.parse("Olvida mi nombre\n"));
+        assertNull(MemoryForgetRequest.parse("Olvida mi preferencia sobre respuestas?"));
+    }
+
 }

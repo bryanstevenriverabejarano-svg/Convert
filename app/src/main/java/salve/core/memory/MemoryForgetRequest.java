@@ -49,6 +49,8 @@ public final class MemoryForgetRequest {
     }
 
     public static MemoryForgetRequest parse(String input) {
+        if (input == null || input.matches("(?s).*[¿?«»“”\"].*")
+                || input.codePoints().anyMatch(Character::isISOControl)) return null;
         String normalized = normalize(input);
         if (!looksLikeForgetCommand(normalized) || REGEX_2.matcher(normalized).matches()) {
             return null;

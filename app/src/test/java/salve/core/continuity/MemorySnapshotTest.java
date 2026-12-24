@@ -76,4 +76,37 @@ public class MemorySnapshotTest {
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) { zip.putNextEntry(new ZipEntry(name)); zip.write(data); zip.closeEntry(); }
         return bytes.toByteArray();
     }
+
+    @Test public void manifestRejectsDuplicateEntriesAndFractionalSchema() throws Exception {
+        byte[] packed = MemorySnapshot.pack(mind(8), 99, 8);
+        assertThrows(IllegalArgumentException.class, () -> MemorySnapshot.unpack(
+                rewriteManifest(packed, manifest -> {
+                    com.google.gson.JsonArray entries = manifest.getAsJsonArray("entries");
+                    entries.set(2, entries.get(0).deepCopy()); // third file has no digest coverage
+                }), 4, 8));
+        assertThrows(IllegalArgumentException.class, () -> MemorySnapshot.unpack(
+                rewriteManifest(packed, manifest -> manifest.addProperty("schema", 8.5)), 4, 8));
+        assertThrows(IllegalArgumentException.class, () -> MemorySnapshot.unpack(
+                rewriteManifest(packed, manifest -> manifest.addProperty("created_at", -1)), 4, 8));
+    }
+
+    private static byte[] rewriteManifest(byte[] packed, java.util.function.Consumer<com.google.gson.JsonObject> edit)
+            throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(packed));
+             ZipOutputStream out = new ZipOutputStream(bytes)) {
+            ZipEntry entry;
+            while ((entry = in.getNextEntry()) != null) {
+                byte[] data = in.readAllBytes();
+                if (MemorySnapshot.MANIFEST.equals(entry.getName())) {
+                    com.google.gson.JsonObject manifest = com.google.gson.JsonParser.parseString(
+                            new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
+                    edit.accept(manifest);
+                    data = manifest.toString().getBytes(StandardCharsets.UTF_8);
+                }
+                out.putNextEntry(new ZipEntry(entry.getName())); out.write(data); out.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
 }

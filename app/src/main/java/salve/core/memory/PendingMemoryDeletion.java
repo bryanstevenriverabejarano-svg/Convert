@@ -4,6 +4,7 @@ package salve.core.memory;
 public final class PendingMemoryDeletion {
     private final MemoryForgetRequest request;
     private final long requestedAtMillis, generation;
+    private boolean expired;
 
     public PendingMemoryDeletion(MemoryForgetRequest request, long requestedAtMillis) {
         this(request, requestedAtMillis, -1);
@@ -21,7 +22,9 @@ public final class PendingMemoryDeletion {
         return request;
     }
 
-    public boolean isExpired(long nowMillis, long ttlMillis) {
-        return ttlMillis < 0 || nowMillis < requestedAtMillis || nowMillis - requestedAtMillis > ttlMillis;
+    public synchronized boolean isExpired(long nowMillis, long ttlMillis) {
+        if (requestedAtMillis < 0 || ttlMillis < 0 || nowMillis < requestedAtMillis
+                || nowMillis - requestedAtMillis > ttlMillis) expired = true;
+        return expired;
     }
 }
