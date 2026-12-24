@@ -57,6 +57,7 @@ public final class DeviceActionIntent {
      * su frase exacta (llamar es delicado; buscar se confunde con poner).
      */
     public static boolean offered(Kind kind, String userInput) {
+        if (!safe(kind,userInput))return false;
         if (offeredExact(kind, userInput)) return true;
         String tool = tool(kind);
         return tool != null && ActionMeaning.canonicalFor(userInput, tool) != null;
@@ -72,6 +73,7 @@ public final class DeviceActionIntent {
     }
 
     static boolean offeredExact(Kind kind, String userInput) {
+        if(!safe(kind,userInput))return false;
         String s = normalize(userInput);
         if (s.isEmpty() || s.length() > 450 || NEGATED.matcher(s).find()
                 || (kind != Kind.NAVIGATE && META.matcher(s).find())) return false;
@@ -94,7 +96,7 @@ public final class DeviceActionIntent {
         if (!offered(kind, userInput)) {
             throw new IllegalArgumentException("El usuario no autorizó esta clase de acción.");
         }
-        if (target == null || target.trim().length() < 2 || target.length() > 120
+        if (!IntentSafety.clean(target,120) || target.trim().length() < 2 || target.length() > 120
                 || target.indexOf('\n') >= 0 || target.indexOf('\r') >= 0) {
             throw new IllegalArgumentException("Falta un destino válido.");
         }
@@ -104,6 +106,14 @@ public final class DeviceActionIntent {
             throw new IllegalArgumentException("El destino no aparece en la orden original.");
         }
         return target.trim();
+    }
+
+    private static boolean safe(Kind kind,String input){
+        if(kind==null||!IntentSafety.clean(input,450)||IntentSafety.ambiguous(input)||ActionMeaning.refused(input))return false;
+        String s=IntentSafety.words(input);
+        if(s.matches(".*\\b(?:no|nunca|jamas|o bien|en vez de)\\b.*"))return false;
+        if(kind==Kind.NAVIGATE&&s.matches("^(?:como|por donde) (?:llego|llegamos|voy|ir|puedo llegar)\\b.*"))return true;
+        return IntentSafety.explicitEffectQuestion(input)&&!s.matches("^(?:que|como|por que|cuando|cual|dime como|explica|explicame)\\b.*");
     }
 
     private static String normalize(String raw) {

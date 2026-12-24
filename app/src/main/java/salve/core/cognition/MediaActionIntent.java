@@ -10,14 +10,15 @@ public final class MediaActionIntent {
 
     /** La acción de la frase exacta o, si su modelo de significado la entendió, la de su canónica. */
     static MusicControlCommand.Action expected(String input) {
+        if(!IntentSafety.clean(input,200)||IntentSafety.ambiguous(input)||ActionMeaning.refused(input))return null;
         MusicControlCommand.Action exact = MusicControlCommand.parse(input);
-        if (exact != null || input == null) return exact;
+        if (exact != null || IntentSafety.question(input)) return exact;
         String canonical = ActionMeaning.canonicalFor(input, TOOL);
         return canonical == null ? null : MusicControlCommand.parse(canonical);
     }
 
     /** Solo la frase exacta (lo que el controlador puede exigir sin que lo elija el modelo). */
-    static boolean offeredExact(String input) { return controllable(MusicControlCommand.parse(input)); }
+    static boolean offeredExact(String input) { return IntentSafety.clean(input,200)&&!IntentSafety.ambiguous(input)&&!ActionMeaning.refused(input)&&controllable(MusicControlCommand.parse(input)); }
 
     public static boolean offered(String input) { return controllable(expected(input)); }
 
@@ -32,7 +33,7 @@ public final class MediaActionIntent {
     /** The LLM must never turn "pause" into "play" or "next" into "previous". */
     public static MusicControlCommand.Action verifiedAction(String userInput, String proposed) {
         MusicControlCommand.Action expected = expected(userInput);
-        if (!offered(userInput) || proposed == null
+        if (expected==null || !controllable(expected) || !IntentSafety.clean(proposed,50)
                 || !expected.name().equalsIgnoreCase(proposed.trim())) {
             throw new IllegalArgumentException("Acción de música distinta de la petición original.");
         }

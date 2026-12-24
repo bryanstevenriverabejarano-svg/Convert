@@ -721,10 +721,13 @@ public class SalveLLM {
             // Los Qwen 3.5 (2,7 y 5,6 GB) se sustituyeron por Gemma 4 E4B sin censura: también se borran,
             // incluidas descargas a medias.
             // El Gemma 4 E4B normal también: ahora solo se descargan los dos Gemma sin censura.
-            boolean retired = (name.startsWith("Dolphin3.0-") && !dolphinActive) || LocalModelPolicy.isRetiredQwen(name)
+            boolean retired = (LocalModelPolicy.isDolphin(name) && !dolphinActive) || LocalModelPolicy.isRetiredQwen(name)
                     || LocalModelPolicy.isRetiredNormalE4b(name)
                     || (LocalModelPolicy.isRetiredNormalE2b(name) && LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(active)));
-            if (!retired || file.getAbsolutePath().equals(active)) continue;
+            if (!retired || name.endsWith(".part") || !java.nio.file.Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+            try {
+                if (java.nio.file.Files.isSameFile(file.toPath(), new File(active).toPath())) continue;
+            } catch (java.io.IOException | RuntimeException unavailable) { continue; }
             long size = file.length();
             if (file.delete()) freed += size;
         }

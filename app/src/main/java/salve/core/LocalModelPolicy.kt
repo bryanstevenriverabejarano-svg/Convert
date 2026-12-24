@@ -22,7 +22,10 @@ object LocalModelPolicy {
     const val UNCENSORED_E2B = "Gemma 4 E2B sin censura"
     const val UNCENSORED_E2B_FILE = "Gemma-4-E2B-Uncensored-HauhauCS-Aggressive-Q4_K_P-da8593c.gguf"
     @JvmStatic fun isUncensored(id: String?): Boolean = id == UNCENSORED || id == UNCENSORED_E2B
-    @JvmStatic fun uncensoredFile(id: String): String = if (id == UNCENSORED_E2B) UNCENSORED_E2B_FILE else UNCENSORED_FILE
+    @JvmStatic fun uncensoredFile(id: String): String = when (id) {
+        UNCENSORED_E2B -> UNCENSORED_E2B_FILE; UNCENSORED -> UNCENSORED_FILE
+        else -> throw IllegalArgumentException("Modelo no identificado")
+    }
     /** Visión (y audio) de cada uno: el «mmproj» que se descarga aparte (~1 GB) y se carga al llegar una foto. */
     const val UNCENSORED_VISION = "Gemma 4 E4B sin censura · visión"
     const val UNCENSORED_E2B_VISION = "Gemma 4 E2B sin censura · visión"
@@ -58,16 +61,17 @@ object LocalModelPolicy {
     @JvmStatic fun isDolphin(path: String?): Boolean = idForPath(path) in listOf(PRIMARY, LIGHT)
     /** Los Qwen 3.5 que se descargaban antes: sustituidos por Gemma 4 E4B sin censura, se borran. */
     /** El Gemma 4 E4B normal (LiteRT, 3,66 GB): sustituido por el sin censura, se borra si no está en uso. */
-    @JvmStatic fun isRetiredNormalE4b(name: String?): Boolean = name != null && name.startsWith("gemma-4-E4B-it-")
+    @JvmStatic fun isRetiredNormalE4b(name: String?): Boolean = name == "gemma-4-E4B-it-2eee7ac.litertlm" || name == "gemma-4-E4B-it-2eee7ac.litertlm.part"
     /**
      * El Gemma 4 E2B normal (LiteRT, 2,6 GB) ya no se descarga (Bryan, 9/12/2026): solo los dos sin
      * censura. Se borra cuando ya funciona uno sin censura; mientras sea el único que tiene, se conserva.
      */
-    @JvmStatic fun isRetiredNormalE2b(name: String?): Boolean = name != null && name.startsWith("gemma-4-E2B-it-")
+    @JvmStatic fun isRetiredNormalE2b(name: String?): Boolean = name == "gemma-4-E2B-it-6e5c4f1.litertlm" || name == "gemma-4-E2B-it-6e5c4f1.litertlm.part"
     /** Lo que baja Salve cuando no se pide un modelo concreto (primer arranque, «descarga el modelo»…). */
     const val DEFAULT_DOWNLOAD = UNCENSORED_E2B
     @JvmStatic fun isRetiredQwen(name: String?): Boolean =
-        name != null && name.startsWith("Qwen3.5-") && name.contains("Uncensored-HauhauCS")
+        name != null && name.removeSuffix(".part") in setOf("Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M-0a41c68.gguf",
+            "Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M-c09cdbc.gguf")
     @JvmStatic fun isLarge(path: String?): Boolean = idForPath(path) == PRIMARY
     @JvmStatic fun failureKey(id: String): String = when (id) { PRIMARY -> LARGE_FAILURE_KEY; UNCENSORED -> GEMMA_FAILURE_KEY; else -> FAILURE_KEY }
     @JvmStatic fun next(id: String?): String? = when (id) { UNCENSORED -> UNCENSORED_E2B; PRIMARY -> LIGHT; LIGHT -> FALLBACK; else -> null }
@@ -79,7 +83,9 @@ object LocalModelPolicy {
         candidate != null && pending != null && (next(pending) == candidate || downloadFallback(pending) == candidate)
 
     @JvmStatic fun confirmRecovery(probe: java.util.function.Supplier<ModelResult>, onRecovered: Runnable): ModelResult {
-        val result = probe.get()
+        if (Thread.currentThread().isInterrupted) return ModelResult.failure(ModelResult.Status.CANCELLED, "Comprobación cancelada", 0)
+        val result = probe.get() ?: return ModelResult.failure(ModelResult.Status.ERROR, "Comprobación sin resultado", 0)
+        if (Thread.currentThread().isInterrupted) return ModelResult.failure(ModelResult.Status.CANCELLED, "Comprobación cancelada", result.latencyMillis)
         if (!result.isSuccess) return result
         if (result.text.isNullOrBlank()) return ModelResult.failure(ModelResult.Status.ERROR,
             "El modelo recargado no devolvió texto", result.latencyMillis)
@@ -93,7 +99,11 @@ object LocalModelPolicy {
         require(startId in ladder)
         for (id in ladder.dropWhile { it != startId }) {
             currentCoroutineContext().ensureActive()
-            try { return attempt(id) }
+            try {
+                val result = attempt(id)
+                currentCoroutineContext().ensureActive()
+                return result
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (stale: SupersededFallbackException) { throw stale }
             catch (failure: Exception) {

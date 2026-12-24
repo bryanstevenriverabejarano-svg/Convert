@@ -83,7 +83,8 @@ public class IntentRecognizer {
      */
     private static boolean explicitPayload(String phrase) {
         String folded = phrase.toLowerCase(Locale.ROOT);
-        return !phrase.isEmpty() && !folded.matches("^(?:si|quiz[aá]s|tal vez|a lo mejor|en caso de)\\b.*");
+        return !phrase.isEmpty() && phrase.codePoints().anyMatch(Character::isLetterOrDigit)
+                && !folded.matches("^(?:si|quiz[aá]s|tal vez|a lo mejor|en caso de)\\b.*");
     }
 
     public Intent recognize(String input) {
@@ -91,22 +92,27 @@ public class IntentRecognizer {
             return new Intent(IntentType.NINGUNO);
         }
 
+        if (input.length() > 8192 || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                || Character.getType(c)==Character.FORMAT || Character.getType(c)==Character.SURROGATE))
+            return new Intent(IntentType.NINGUNO);
         String original = input.trim();
         String text = original.toLowerCase(Locale.ROOT);
         // No interpretar citas ni peticiones negadas como acciones. Un argumento del comando
         // conserva su forma original; la normalización solo sirve para clasificar.
-        if (text.startsWith("\"") || text.startsWith("«") || text.startsWith("“")
+        String first = text.replaceFirst("^(?:(?:salve|oye|por favor)[, ]+)*", "");
+        if (first.startsWith("\"") || first.startsWith("«") || first.startsWith("“") || first.startsWith("‘") || first.startsWith("`") || first.startsWith("'")
                 || text.matches("^(?:(?:salve|oye|por favor)[, ]+)*(?:no|nunca|ni se te ocurra)\\b.*")
-                || text.matches("^(?:en (?:un|una) (?:cuento|historia|ejemplo)|alguien dijo|[eé]l dijo|ella dijo|me dijeron)\\b.*"))
+                || first.matches("^(?:en (?:un|una) (?:cuento|historia|ejemplo)|alguien dijo|[eé]l dijo|ella dijo|me dijeron)\\b.*"))
             return new Intent(IntentType.NINGUNO);
-        boolean deliberate = !original.startsWith("¿") && !original.endsWith("?");
+        boolean deliberate = !original.contains("¿") && !original.contains("?");
 
         // --------------------------------------------------------
         // 1) GUARDAR_RECUERDO
         // --------------------------------------------------------
         Matcher save = EXPLICIT_SAVE.matcher(original);
         if (!save.matches()) save = COLON_SAVE.matcher(original);
-        if (deliberate && save.matches()) {
+        if (save.matches()) {
+            if (!deliberate) return new Intent(IntentType.NINGUNO);
             // Only the explicit payload is stored, never incidental wording about a command.
             String phrase = save.group(1).trim();
             if (explicitPayload(phrase)) {
@@ -114,6 +120,7 @@ public class IntentRecognizer {
                 i.slots.put("frase", phrase);
                 return i;
             }
+            return new Intent(IntentType.NINGUNO);
         }
 
         // --------------------------------------------------------
@@ -162,7 +169,7 @@ public class IntentRecognizer {
         // 5) CICLO_SUENO
         // --------------------------------------------------------
         // A discussion of sleep is NOT consent to schedule DreamWorker or mutate memories.
-        if (EXPLICIT_SLEEP.matcher(text).matches()) {
+        if (deliberate && EXPLICIT_SLEEP.matcher(text).matches()) {
             return new Intent(IntentType.CICLO_SUENO);
         }
 

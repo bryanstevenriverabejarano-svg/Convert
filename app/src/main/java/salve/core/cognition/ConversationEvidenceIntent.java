@@ -38,6 +38,7 @@ public final class ConversationEvidenceIntent {
     private ConversationEvidenceIntent() { }
 
     public static Scope classify(String input, List<ChatMessage> history) {
+        if(!IntentSafety.clean(input,240)||IntentSafety.ambiguous(input)||ActionMeaning.refused(input))return Scope.NONE;
         String s = normalize(input);
         if (s.isEmpty() || s.length() > 240 || REGEX_1.matcher(s).matches())
             return Scope.NONE;
@@ -87,12 +88,12 @@ public final class ConversationEvidenceIntent {
         int seen = 0;
         for (int i = history.size() - 1; i >= 0 && seen < 4; i--) {
             ChatMessage message = history.get(i);
-            if (message == null || message.getContent() == null) continue;
+            if(message==null)continue;seen++;
+            if(message.getRole()!=ChatMessage.Role.USER||!IntentSafety.clean(message.getContent(),240)||IntentSafety.ambiguous(message.getContent()))continue;
             String content = normalize(message.getContent());
             if (content.length() > 600) content = content.substring(0, 600);
-            if (REGEX_19.matcher(content).matches())
+            if (REGEX_19.matcher(content).matches()&&(likelyQuestion(content)||SleepImprovementCycle.asksStatus(message.getContent())))
                 return true;
-            seen++;
         }
         return false;
     }

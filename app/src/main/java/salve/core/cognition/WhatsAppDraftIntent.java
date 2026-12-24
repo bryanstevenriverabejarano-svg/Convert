@@ -33,7 +33,9 @@ public final class WhatsAppDraftIntent {
 
     /** Offers a draft tool; the LLM still decides if it actually needs to use it. */
     public static boolean offered(String userInput) {
+        if(!IntentSafety.effect(userInput,700))return false;
         String s = normalize(userInput);
+        if(s.matches(".*\\b(?:no|nunca|jamas) (?:me |le |les )?(?:dile|digas|manda|mandes|envia|envies|escribe|escribas|redacta|redactes|avisa|avises)\\b.*"))return false;
         boolean channel = contains(s, "whatsapp") || contains(s, "whats app")
                 || contains(s, "watsapp") || contains(s, "wasap") || contains(s, "guasap");
         boolean communication = MESSAGE_ACTION.matcher(s).find();
@@ -51,13 +53,14 @@ public final class WhatsAppDraftIntent {
     public static void validate(String userInput, String contact, String message) {
         if (!offered(userInput))
             throw new IllegalArgumentException("No hay solicitud explícita de comunicación.");
-        if (contact == null || contact.trim().length() < 2 || contact.trim().length() > 60
+        if (!IntentSafety.clean(contact,60) || contact.trim().length() < 2 || contact.trim().length() > 60
                 || message == null || message.trim().isEmpty() || message.length() > 4000)
             throw new IllegalArgumentException("Destinatario o borrador ausente.");
         if (contact.indexOf('\n') >= 0 || contact.indexOf('\r') >= 0)
             throw new IllegalArgumentException("Destinatario inválido.");
         String input = normalize(userInput), name = normalize(contact);
-        if (name.isEmpty() || !contains(input, name))
+        String envelope=input.split("\\b(?:diciendo|que|porque|con el mensaje)\\b",2)[0];
+        if (envelope.matches(".*\\b(?:y|o) (?:a|al|para|con)\\b.*") || name.isEmpty() || !contains(envelope,name) || !envelope.matches(".*\\b(?:a|al|para|con) (?:(?:mi|mis|el|la) )?"+Pattern.quote(name)+"(?:\\s.*)?$"))
             throw new IllegalArgumentException("El destinatario debe aparecer en la petición del usuario.");
         // The LLM may compose/rephrase the message. WhatsApp only receives a
         // draft, never an instruction to send; human review owns the final text.
