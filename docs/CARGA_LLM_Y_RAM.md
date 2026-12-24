@@ -1,3 +1,7 @@
+# Documento histórico: Carga LLM y RAM
+
+> **Obsoleto como guía de configuración vigente.** La configuración vigente indicada por el propietario utiliza exclusivamente Gemma 4 E4B y Gemma 4 E2B, ambos en variantes sin censura. El modo rápido prioriza la aceleración NPU mediante el runtime compatible de Google (LiteRT) en el Samsung Galaxy S24 Ultra. El propietario informa que funcionaba correctamente antes de las regresiones recientes; la ejecución NPU actual debe verificarse en el dispositivo. GPU y CPU son backends distintos; no presentar un fallback como NPU activa. No seguir las instrucciones históricas de descarga o selección de Dolphin. Se conserva el contenido siguiente únicamente como registro técnico.
+
 # Carga de LLM y RAM en Salve
 
 El primer modelo del catálogo es Dolphin 3.0 Llama 3.1 8B Q4_K_M: su archivo tiene 4 920 749 472 bytes (unos 4921 MB). Esto no es su contexto ni toda la memoria que necesita para funcionar. El motor usaba siempre 4096 tokens de contexto; ahora puede trabajar también con 2048.
