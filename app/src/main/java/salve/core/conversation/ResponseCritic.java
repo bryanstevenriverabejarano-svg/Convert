@@ -79,7 +79,8 @@ public final class ResponseCritic {
 
     /** Arreglo mínimo sin reescribir: «Sí, Salve sabe inglés» → «Sí, sé inglés». */
     public static String firstPerson(String text) {
-        if (text == null || ReplyStyle.structured(text)) return text;
+        if (text == null || ReplyStyle.structured(text)
+                || text.indexOf('\'') >= 0 || text.indexOf('‘') >= 0 || text.indexOf('’') >= 0) return text;
         return REGEX_8.matcher(REGEX_7.matcher(REGEX_6.matcher(REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(text).replaceAll("sé")).replaceAll("puedo")).replaceAll("tengo")).replaceAll("quiero")).replaceAll("$1Sé")).replaceAll("$1Puedo")).replaceAll("$1Tengo")).replaceAll("$1Quiero");
     }
 

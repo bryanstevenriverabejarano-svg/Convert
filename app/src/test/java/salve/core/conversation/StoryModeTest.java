@@ -45,4 +45,17 @@ public class StoryModeTest {
         assertEquals(StoryMode.MAX_BEATS, s.beats.size());
         assertTrue(StoryMode.promptBlock(s, "sigo").contains("HISTORIA_HASTA_AHORA: Escena número 4"));
     }
+
+
+    @Test public void quotedStartQuestionResumeAndRealExitRemainOutsideFiction() {
+        StoryMode.State s = new StoryMode.State();
+        assertFalse(StoryMode.startsStory("‘juguemos a una fantasía’"));
+        s.beats.add("Bosque");
+        assertFalse(StoryMode.enter(s, "¿Continuemos la historia?", 1));
+        assertTrue(StoryMode.enter(s, "Continuemos la historia", 2));
+        assertFalse(StoryMode.enter(s, "Esto no es ficción, necesito hablar en serio", 3));
+        assertFalse(s.active);
+        assertTrue(StoryMode.promptBlock(s, "decídelo tú").isEmpty());
+    }
+
 }

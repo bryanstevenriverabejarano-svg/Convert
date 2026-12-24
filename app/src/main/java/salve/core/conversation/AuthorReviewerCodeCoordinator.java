@@ -107,8 +107,17 @@ public final class AuthorReviewerCodeCoordinator {
             } catch (RuntimeException unavailable) { return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Política no disponible.", 0); }
         }
         if (run.calls >= MAX_PROVIDER_CALLS) return ModelResult.failure(ModelResult.Status.ERROR, "Se alcanzó el límite de llamadas.", 0);
-        run.calls++;
         String name = provider.name();
+        // Metadata callbacks may outlive consent. Discard rather than transmit after revocation.
+        if (Thread.currentThread().isInterrupted()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Petición cancelada.", 0);
+        if (remote) {
+            try {
+                if (run.localContext || localOnly.getAsBoolean()) return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Modo local activado.", 0);
+            } catch (RuntimeException unavailable) {
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Política no disponible.", 0);
+            }
+        }
+        run.calls++;
         if (reviewing) run.reviewer = name; else run.author = name;
         ModelResult result = provider.generate(prompt);
         if (result != null && result.isSuccess() && result.getText().length() > (reviewing ? MAX_REVIEW_CHARS : MAX_CODE_CHARS + 80)) {
@@ -120,7 +129,12 @@ public final class AuthorReviewerCodeCoordinator {
     private static Result failed(Run run, ModelResult result, boolean review, String code) {
         Status status = result.getStatus() == ModelResult.Status.CANCELLED ? Status.CANCELLED
                 : review ? Status.REVIEW_FAILED : Status.AUTHOR_FAILED;
-        return new Result(status, code, result.getError() == null ? "No se completó la generación." : result.getError(), run);
+        if (status == Status.CANCELLED) return new Result(status, "", "Petición cancelada.", run);
+        // Provider diagnostics can contain prompts, tokens or local paths; never return them as a receipt.
+        String budget = "El contexto supera el presupuesto. Divide la petición en una función más pequeña.";
+        String summary = budget.equals(result.getError()) ? budget
+                : review ? "No se completó la revisión; el borrador sigue sin revisar." : "No se completó la generación.";
+        return new Result(status, code, summary, run);
     }
     private static String cleanCode(String raw) {
         String value = raw == null ? "" : raw.trim();
