@@ -54,6 +54,27 @@ public final class CognitiveTurn {
             return new Outcome(ModelResult.pending(0), true, receipts);
         }
     }
+    /** A style revision has immutable previous receipts and no tools or action retries. */
+    public static Outcome reviseText(Model model, Outcome original, BooleanSupplier cancelled) {
+        if (original == null || original.handedOff || !original.result.isSuccess())
+            throw new IllegalArgumentException("La revisión exige una respuesta previa");
+        JsonArray receipts = original.receipts();
+        if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted())
+            return stopped(ModelResult.Status.CANCELLED, "Revisión cancelada", receipts);
+        try {
+            ModelResult revised = model.generate(receipts.deepCopy(), true, 0);
+            if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted())
+                return stopped(ModelResult.Status.CANCELLED, "Revisión cancelada", receipts);
+            if (!revised.isSuccess()) return new Outcome(revised, false, receipts);
+            CognitiveReply reply = CognitiveReply.parseForConversation(revised.getText());
+            if (reply.name != null) return stopped(ModelResult.Status.ERROR,
+                    "La revisión de texto no puede invocar herramientas", receipts);
+            return new Outcome(revised.withDisplayText(reply.message), false, receipts);
+        } catch (RuntimeException invalid) {
+            return stopped(ModelResult.Status.ERROR, "La revisión no devolvió texto válido", receipts);
+        }
+    }
+
     private CognitiveTurn() { }
     public static Outcome run(Model model, Map<String, Tool> available, BooleanSupplier cancelled) {
         return run(model, available, cancelled, null);

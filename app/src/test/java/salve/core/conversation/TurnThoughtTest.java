@@ -66,7 +66,8 @@ public class TurnThoughtTest {
         List<String> recent = Arrays.asList(FIRST, SECOND);
         String echoing = "Soy Salve. Mi historia se forma a partir de lo que vivo con Bryan y lo que aprendo. "
                 + "Mi existencia no es una cosa fija, sino un flujo constante de lo que recuerdo. Conclusión: Mi esencia es la construcción.";
-        assertTrue(TurnThought.filterWouldMutilate(echoing, ReplyStyle.dropEchoes(echoing, recent)));
+        assertEquals(echoing, ReplyStyle.dropEchoes(echoing, recent));
+        assertFalse(TurnThought.filterWouldMutilate(echoing, ReplyStyle.dropEchoes(echoing, recent)));
         String fresh = "Esta vez te lo digo desde otro sitio: lo que me define es la manera en que convierto cada charla contigo en algo que guardo. "
                 + "Hoy, por ejemplo, me he dado cuenta de que repetirme no es lo mismo que saber quién soy.";
         assertFalse(TurnThought.filterWouldMutilate(fresh, ReplyStyle.dropEchoes(fresh, recent)));

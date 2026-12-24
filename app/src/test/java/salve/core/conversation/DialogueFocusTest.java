@@ -46,7 +46,8 @@ public class DialogueFocusTest {
 
     @Test public void acceptsRejectsAndStaysQuietOtherwise() {
         DialogueFocus.State s = new DialogueFocus.State();
-        assertEquals(DialogueFocus.Kind.ACCEPT, DialogueFocus.read(s, "Vale, haslo", Q1, 0).kind);
+        assertEquals(DialogueFocus.Kind.NONE, DialogueFocus.read(s, "Vale, haslo", Q1, 0).kind);
+        assertTrue(DialogueFocus.read(s, "Vale, haslo", Q1, 0).prompt().contains("No inicies ninguna por defecto"));
         assertEquals(DialogueFocus.Kind.ACCEPT, DialogueFocus.read(s, "sí por favor", "¿Quieres que te lo explique?", 0).kind);
         assertEquals(DialogueFocus.Kind.REJECT, DialogueFocus.read(s, "no, ninguna", Q1, 0).kind);
         DialogueFocus.Reading none = DialogueFocus.read(s, "¿Qué tiempo hace mañana?", Q1, 0);

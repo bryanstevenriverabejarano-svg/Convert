@@ -15,7 +15,7 @@ public final class ConversationOutcomeAudit {
 
     public enum Status {
         FAILED, PENDING_APPROVAL, NEEDS_REVISION,
-        EVIDENCE_UNAVAILABLE, EVIDENCE_OBSERVED_NOT_VERIFIED, RESPONSE_UNVERIFIED
+        EVIDENCE_UNAVAILABLE, EVIDENCE_PARTIAL_NOT_VERIFIED, EVIDENCE_OBSERVED_NOT_VERIFIED, RESPONSE_UNVERIFIED
     }
     public final Status status;
     public final String demandIssue;
@@ -59,6 +59,7 @@ public final class ConversationOutcomeAudit {
         Status status = !delivered || answer == null || answer.trim().isEmpty()
                 ? Status.FAILED
                 : handoff ? Status.PENDING_APPROVAL
+                : (completed > 0 && failed > 0) || (evidence != null && evidence.state == ConversationOutcomeEvidence.State.PARTIAL) ? Status.EVIDENCE_PARTIAL_NOT_VERIFIED
                 : evidence != null && (evidence.state == ConversationOutcomeEvidence.State.ABSENT
                         || evidence.state == ConversationOutcomeEvidence.State.ERROR) ? Status.EVIDENCE_UNAVAILABLE
                 : issue != null ? Status.NEEDS_REVISION

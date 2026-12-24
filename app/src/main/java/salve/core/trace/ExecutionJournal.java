@@ -36,6 +36,7 @@ public final class ExecutionJournal {
     private State state;
     private boolean readOnly;
     private String notice = "";
+    private byte[] persisted;
 
     public ExecutionJournal(File directory) { file = new File(directory, "execution.json"); }
 
@@ -44,7 +45,8 @@ public final class ExecutionJournal {
         try {
             if (!file.exists()) { state = new State(); return; }
             if (file.length() > MAX_FILE_BYTES) throw new IOException("size");
-            State loaded = JSON.fromJson(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8), State.class);
+            persisted = Files.readAllBytes(file.toPath());
+            State loaded = JSON.fromJson(new String(persisted, StandardCharsets.UTF_8), State.class);
             if (loaded == null || loaded.version != 1 || loaded.tasks == null || loaded.tasks.size() > MAX_TASKS)
                 throw new IOException("format");
             Set<String> ids = new HashSet<>();
@@ -68,9 +70,15 @@ public final class ExecutionJournal {
     public synchronized String begin(String type, String request) {
         load();
         if (readOnly) return null;
+        if (state.tasks.size() >= MAX_TASKS) {
+            int terminal = -1;
+            for (int i = 0; i < state.tasks.size(); i++)
+                if (!"EN_CURSO".equals(state.tasks.get(i).status)) { terminal = i; break; }
+            if (terminal < 0) { notice = "Registro lleno de tareas activas; no se inició otra."; return null; }
+            state.tasks.remove(terminal);
+        }
         Task task = new Task(); task.id = UUID.randomUUID().toString(); task.type = type;
         task.started = System.currentTimeMillis(); state.tasks.add(task);
-        while (state.tasks.size() > MAX_TASKS) state.tasks.remove(0);
         append(task.id, "PETICIÓN", request == null ? "" : request);
         return task.id;
     }
@@ -98,7 +106,11 @@ public final class ExecutionJournal {
         return copy;
     }
     public synchronized String notice() { load(); return notice; }
-    public synchronized void clear() { state = new State(); readOnly = false; save(); }
+    public synchronized void clear() {
+        try { persisted = file.exists() ? Files.readAllBytes(file.toPath()) : null; }
+        catch (IOException failure) { notice = "No pude leer el diario antes de borrarlo."; return; }
+        state = new State(); readOnly = false; save();
+    }
     private Task find(String id) {
         if (id != null) for (Task task : state.tasks) if (id.equals(task.id)) return task;
         return null;
@@ -106,11 +118,23 @@ public final class ExecutionJournal {
     private void save() {
         try {
             Files.createDirectories(file.getParentFile().toPath());
-            File tmp = new File(file.getParentFile(), "execution.tmp");
-            Files.write(tmp.toPath(), JSON.toJson(state).getBytes(StandardCharsets.UTF_8));
-            try { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-            catch (AtomicMoveNotSupportedException unsupported) { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING); }
-            notice = "";
+            synchronized (ExecutionJournal.class) {
+                byte[] disk = file.exists() ? Files.readAllBytes(file.toPath()) : null;
+                if (!java.util.Arrays.equals(persisted, disk)) {
+                    readOnly = true;
+                    notice = "El diario cambió en otra instancia; no se sobrescribió.";
+                    return;
+                }
+                java.nio.file.Path tmp = Files.createTempFile(file.getParentFile().toPath(), "execution-", ".tmp");
+                byte[] bytes = JSON.toJson(state).getBytes(StandardCharsets.UTF_8);
+                try {
+                    Files.write(tmp, bytes);
+                    try { Files.move(tmp, file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
+                    catch (AtomicMoveNotSupportedException unsupported) { Files.move(tmp, file.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+                    persisted = bytes;
+                    notice = "";
+                } finally { Files.deleteIfExists(tmp); }
+            }
         } catch (IOException | RuntimeException failure) {
             notice = "No pude guardar los últimos cambios. Lo mostrado sigue en memoria hasta que se cierre la aplicación.";
         }

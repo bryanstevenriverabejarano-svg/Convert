@@ -57,8 +57,7 @@ public final class ReplyStyle {
      */
     public static String clean(String reply, java.util.List<String> previousReplies) {
         if (reply == null) return null;
-        String labelFree = REGEX_2.matcher(REGEX_1.matcher(LABEL.matcher(reply).replaceAll(" ")).replaceAll("$1")).replaceAll(" ");
-        if (labelFree.trim().length() >= 12) reply = labelFree;
+        if (structured(reply)) return reply;
         String trimmed = reply.trim();
         if (trimmed.isEmpty()) return reply;
         List<String> sentences = sentences(trimmed);
@@ -98,12 +97,15 @@ public final class ReplyStyle {
      * apoyo…» en cada respuesta). Nunca deja la respuesta vacía.
      */
     public static String dropEchoes(String reply, java.util.List<String> previousReplies) {
-        if (reply == null || previousReplies == null) return reply;
+        if (reply == null || previousReplies == null || structured(reply)) return reply;
         List<String> own = sentences(reply.trim());
         if (own.size() < 2) return reply;
         StringBuilder out = new StringBuilder();
         for (String sentence : own) {
-            if (echoes(sentence, previousReplies)) continue;
+            String n = normalize(sentence);
+            boolean recitedFiller = FILLER_OPENING.matcher(n).matches()
+                    || GENERIC_CLOSING.matcher(n).matches() || n.startsWith("recuerda que soy ");
+            if (recitedFiller && echoes(sentence, previousReplies)) continue;
             if (out.length() > 0) out.append(' ');
             out.append(sentence);
         }
@@ -112,19 +114,41 @@ public final class ReplyStyle {
     }
 
     static boolean echoes(String sentence, java.util.List<String> previousReplies) {
+        if (structured(sentence)) return false;
         java.util.Set<String> words = words(sentence);
         if (words.size() < 5) return false;
         for (String previous : previousReplies) {
             if (previous == null) continue;
             for (String old : sentences(previous.trim())) {
+                if (structured(old) || negated(sentence) != negated(old)) continue;
                 java.util.Set<String> other = words(old);
                 if (other.size() < 5) continue;
                 java.util.Set<String> common = new java.util.HashSet<>(words); common.retainAll(other);
                 java.util.Set<String> union = new java.util.HashSet<>(words); union.addAll(other);
-                if (common.size() * 10 >= union.size() * 7) return true;
+                if (normalize(sentence).equals(normalize(old))) return true;
+                String candidate = normalize(sentence);
+                boolean recited = FILLER_OPENING.matcher(candidate).matches()
+                        || GENERIC_CLOSING.matcher(candidate).matches() || candidate.startsWith("recuerda que soy ");
+                if (recited && common.size() * 10 >= union.size() * 7) return true;
             }
         }
         return false;
+    }
+
+    static boolean structured(String value) {
+        if (value == null) return false;
+        return value.contains("\n") || value.contains("\r") || value.contains("`")
+                || value.contains("«") || value.contains("»") || value.contains("\"")
+                || value.contains("“") || value.contains("”") || value.contains("~~~")
+                || value.contains("{") || value.contains("}");
+    }
+
+    public static boolean explicitRepeat(String request) {
+        return request != null && normalize(request).matches("(?s).*\\b(repite|repiteme|repetir|dilo otra vez|otra vez|exactamente igual|literalmente)\\b.*");
+    }
+
+    private static boolean negated(String text) {
+        return normalize(text).matches("(?s).*\\b(no|nunca|jamas|tampoco|sin|ni)\\b.*");
     }
 
     private static java.util.Set<String> words(String sentence) {

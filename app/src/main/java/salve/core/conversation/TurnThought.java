@@ -198,12 +198,7 @@ public final class TurnThought {
     /** Misma pregunta: idéntica o, si tiene varias palabras, casi las mismas palabras. */
     static boolean same(String a, String b) {
         if (a.isEmpty() || b.isEmpty()) return false;
-        if (a.equals(b)) return true;
-        Set<String> wa = words(a), wb = words(b);
-        if (wa.size() < 3 || wb.size() < 3) return false;
-        Set<String> common = new HashSet<>(wa); common.retainAll(wb);
-        Set<String> union = new HashSet<>(wa); union.addAll(wb);
-        return common.size() * 10 >= union.size() * 8;
+        return a.equals(b) || a.equals("y " + b) || b.equals("y " + a); // Only a leading conjunction may differ.
     }
 
     private static Set<String> words(String key) {

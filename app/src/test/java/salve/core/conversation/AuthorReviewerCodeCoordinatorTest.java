@@ -39,7 +39,7 @@ public class AuthorReviewerCodeCoordinatorTest {
         String revise = "{\"decision\":\"revise\",\"code\":\"long sum(long a, long b) { return a + b; }\",\"summary\":\"Usa long.\"}";
         AuthorReviewerCodeCoordinator.Result result = new AuthorReviewerCodeCoordinator(() -> true,
                 provider("a", CODE, calls), provider("b", revise, calls), null, null).generate("Suma long");
-        assertEquals(AuthorReviewerCodeCoordinator.Status.REVIEWED, result.status);
+        assertEquals(AuthorReviewerCodeCoordinator.Status.REVISED_UNVERIFIED, result.status);
         assertTrue(result.code.startsWith("long sum"));
     }
     @Test public void modelFailureIsNeverReturnedAsProgramCode() {
