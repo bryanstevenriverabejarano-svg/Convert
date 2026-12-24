@@ -18,7 +18,7 @@ public final class ThinkingDotsView extends View {
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RadialGradient[] gradients = new RadialGradient[3];
-    private boolean animate() {
+    private boolean shouldAnimateDots() {
         return isShown() && isAttachedToWindow() && getWindowVisibility() == VISIBLE
             && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
     }
@@ -41,7 +41,7 @@ public final class ThinkingDotsView extends View {
         float r = Math.min(h * 0.22f, w / 12f);
         float gap = (w - 6 * r) / 4f;
         if (r <= 0) return;
-        boolean moving=animate();
+        boolean moving=shouldAnimateDots();
         float t = (SystemClock.uptimeMillis() - start) / 1000f;
         for (int i = 0; i < 3; i++) {
             // Ola: cada punto sube y se ilumina un poco después del anterior.

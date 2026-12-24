@@ -391,7 +391,7 @@ public final class MindRuntime {
         for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
             if (b.sources != null) for (String src : b.sources) {
                 java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(src == null ? "" : src.trim());
-                if (m.matches()) { int id = Integer.parseInt(m.group(1)); if (have.add(id)) wanted.add(id); }
+                if (m.matches()) { int sourceMemoryId = Integer.parseInt(m.group(1)); if (have.add(sourceMemoryId)) wanted.add(sourceMemoryId); }
             }
         if (!wanted.isEmpty()) rows.addAll(memories.porIds(wanted));
         List<salve.core.mind.MindMap.Memory> mems = new ArrayList<>();
