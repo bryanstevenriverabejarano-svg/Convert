@@ -137,6 +137,7 @@ final class IdentityDesk {
                 && !salve.core.mind.Interlocutor.asksOwnName(entrada)
                 && !salve.core.mind.MindCommand.laboratory(entrada)
                 && salve.core.mind.MindCommand.parse(entrada) != salve.core.mind.MindCommand.Action.SELF_DISCOVER_NOW
+                && salve.core.memory.MemoryForgetRequest.parse(entrada) == null
                 && !entrada.equalsIgnoreCase("olvida tu nombre")) return null;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
         salve.core.agent.AgentCommand plan = salve.core.agent.AgentCommand.parse(entrada);
@@ -146,7 +147,7 @@ final class IdentityDesk {
                 && task.action != salve.core.tasks.TaskCommand.Action.PAUSE_ALL;
         if (privateWork && !identity.privateAccess() && !identity.biometricAvailable())
             return "No puedo verificar al propietario. Configura el bloqueo de pantalla de Android para abrir sus planes.";
-        if (!identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) {
+        if (!identity.needsPrivateCheckpoint()) {
             if (privateWork && !identity.privateAccess())
                 return "Los planes son privados. El propietario puede decir «verifícame» para acceder.";
             return null;
@@ -174,7 +175,7 @@ final class IdentityDesk {
         boolean wasCreator = session.isCreatorSide();
         if (declared != null && (known != null || !session.isCreatorSide())) {
             salve.core.identity.PeopleGraph graph = m.mind().peopleGraph();
-            long now = System.currentTimeMillis();
+            long now = salve.core.identity.IdentityManager.now();
             session.expire(now);
             // Solo una sesión ya verificada puede abreviar el nombre sin cambiar de interlocutor.
             boolean sameSpeaker = session.state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
@@ -182,6 +183,7 @@ final class IdentityDesk {
             if (!sameSpeaker) session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), now);
         }
         if (wasCreator && !session.isCreatorSide()) {
+            salve.core.identity.IdentityManager.get(m.context).clearVerification();
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
             m.limpiarContextoConversacional();
             m.conversationSession.addUser(entrada);

@@ -10,7 +10,9 @@ public final class IdentityPrompt {
     private IdentityPrompt() {}
 
     public static String render(SessionIdentity identity, PeopleGraph graph, boolean biometricAvailable, long now) {
-        String creator = graph.creator().name;
+        identity.expire(now);
+        boolean privateAllowed = identity.privateAccess(biometricAvailable, now);
+        String creator = privateAllowed ? graph.creator().name : PeopleGraph.DEFAULT_CREATOR_NAME;
         String first = creator.split(" ")[0];
         SessionIdentity.State state = identity.state();
         StringBuilder out = new StringBuilder("INTERLOCUTOR: ");
@@ -35,7 +37,8 @@ public final class IdentityPrompt {
                 out.append(identity.name() == null ? "alguien que no es " + first : identity.name() + " (invitado)")
                         .append(". Amable; protege la privacidad de ").append(first).append('.');
         }
-        String family = graph.familyFor(state, identity.name());
+        String family = privateAllowed ? graph.familyFor(state, identity.name()) : "";
+
         if (!family.isEmpty()) out.append('\n').append(family);
         return out.toString();
     }

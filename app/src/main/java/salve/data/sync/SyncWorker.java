@@ -40,6 +40,13 @@ public class SyncWorker extends Worker {
             // Recover history before a slow upload queue consumes the whole worker window.
             CloudSyncManager.RestoreBatch restored = CloudSyncManager.restoreMemoryBatch(getApplicationContext(), 200);
             CloudAutoSync.noteRestored(getApplicationContext(), restored.restored);
+            if (restored.retry || restored.more || !CloudSyncManager.memoryRestoreComplete(getApplicationContext())) {
+                // Journal paths are immutable/content-addressed; backup new local events without replacing remote snapshots.
+                CloudSyncManager.flush(getApplicationContext(), 10);
+                if (restored.retry) return Result.retry();
+                if (restored.more) enqueueNextBatch(getApplicationContext());
+                return Result.success();
+            }
             CloudSyncManager.syncKnowledge(getApplicationContext());
             boolean memoriesPending = CloudSyncManager.enqueueExistingMemories(getApplicationContext());
             CloudSyncManager.enqueueExistingProfiles(getApplicationContext());

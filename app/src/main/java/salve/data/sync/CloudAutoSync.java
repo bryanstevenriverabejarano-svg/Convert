@@ -40,10 +40,7 @@ public final class CloudAutoSync {
         Context app = context.getApplicationContext();
         try {
             if (!CloudSyncManager.isPCloudConfigured(app)) return false;
-            if (!CloudSyncManager.isEnabled(app)) {
-                if (CloudSyncManager.pausedByUser(app)) return false;
-                CloudSyncManager.setEnabled(app, true, false); // conectada pero sin activar: la activa ella
-            }
+            if (!CloudSyncManager.isEnabled(app)) return false; // only the visible opt-in can enable sync
             schedulePeriodic(app);
             SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             long now = System.currentTimeMillis();

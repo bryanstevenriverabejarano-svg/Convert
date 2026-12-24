@@ -19,6 +19,10 @@ public final class MemoryProvenance {
             return "declaracion_usuario";
         return "registro_sin_autoria_confirmada";
     }
+    /** Unknown and derived records can be searched but cannot ground personal inferences. */
+    public static boolean isDeclaredPersonal(String kind) {
+        return "declaracion_usuario".equals(kind) || "hecho_usuario".equals(kind);
+    }
     public static boolean isPersonalCandidate(RecuerdoEntity record) {
         String kind = kind(record);
         return !kind.equals("investigacion_publica") && !kind.equals("configuracion_sistema") && !kind.equals("sintesis_agente");

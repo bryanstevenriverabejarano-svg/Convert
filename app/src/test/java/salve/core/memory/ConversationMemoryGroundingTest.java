@@ -66,6 +66,17 @@ public class ConversationMemoryGroundingTest {
         assertFalse(unavailable.getDirectAnswer().contains("no tengo"));
     }
 
+    @Test public void clippedProfileAndIncompleteCloudAreNotEmpty() {
+        Store store = new Store();
+        store.record(1, 1000, "Me llamo " + "x".repeat(900), "[\"hecho_usuario\",\"profile:name\"]");
+        ConversationMemoryGrounding.Result clipped = new ConversationMemoryGrounding(store.memories, store.nodes, store.relations, 512)
+                .retrieve("¿Cómo me llamo?");
+        assertEquals(ConversationMemoryGrounding.Status.PARTIAL, clipped.getStatus());
+        assertTrue(clipped.getContext().contains("LIMITE_CONTEXTO"));
+        assertEquals(ConversationMemoryGrounding.Status.PARTIAL, new Store().service().retrieve("Tu primer recuerdo")
+                .withCloudStatus("pendiente", false).getStatus());
+    }
+
     @Test public void writeBarrierFailureSupportsSameExplicitError() {
         ConversationMemoryGrounding.Result result = ConversationMemoryGrounding.Result.unavailable("Cuál fue tu primer recuerdo");
         assertEquals(ConversationMemoryGrounding.Status.ERROR, result.getStatus());

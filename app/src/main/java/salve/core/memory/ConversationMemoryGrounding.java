@@ -104,7 +104,7 @@ public final class ConversationMemoryGrounding {
             }
             return new Result(context + "\nESTADO_PERSISTENCIA: " + cloudStatus
                     + " No confundas una recuperación incompleta con ausencia de historia.",
-                    answer, complete ? status : (evidence ? Status.PARTIAL : status),
+                    answer, complete ? status : (status == Status.ERROR ? Status.ERROR : Status.PARTIAL),
                     evidence, emittedMemoryIds, !complete || cloudIncompleteForEvaluation);
         }
         public static Result unavailable() { return unavailable(null); }
@@ -167,12 +167,12 @@ public final class ConversationMemoryGrounding {
                 || REGEX_2.matcher(text).matches();
     }
     public Result retrieve(String input) {
-        Evidence.now = clock.getAsLong();
+        long now = clock.getAsLong();
         int chronological = simpleChronology(input);
-        if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"));
+        if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"), now);
         String normalized = normalize(input);
         Set<String> categories = profileCategories(normalized);
-        Evidence out = new Evidence(maxChars);
+        Evidence out = new Evidence(maxChars, now);
         if (!categories.isEmpty()) {
             int requestedProfiles = 0;
             for (String category : categories) {
@@ -301,8 +301,8 @@ public final class ConversationMemoryGrounding {
         return Collections.unmodifiableList(out);
     }
 
-    private Result chronology(int direction, boolean shared) {
-        Evidence out = new Evidence(maxChars);
+    private Result chronology(int direction, boolean shared, long now) {
+        Evidence out = new Evidence(maxChars, now);
         String qualifier = direction < 0 ? "más antiguo" : "más reciente";
         try {
             RecuerdoEntity record = direction < 0 ? (shared ? memories.primerRecuerdoCompartido() : memories.primerRecuerdo())
@@ -448,12 +448,12 @@ public final class ConversationMemoryGrounding {
     }
     private static final class Evidence {
         /** Para «hace 3 días» junto a cada recuerdo (0 = sin reloj: no se pone). */
-        static volatile long now;
+        private final long now;
         private final int budget;
         private final StringBuilder body = new StringBuilder();
         private boolean failed, evidence, clipped;
         private final List<Integer> emittedMemoryIds = new ArrayList<>();
-        private Evidence(int budget) { this.budget = budget; }
+        private Evidence(int budget, long now) { this.budget = budget; this.now = now; }
         private boolean append(String line) {
             if (HEADER.length() + body.length() + line.length() + 101 > budget) { clipped = true; return false; }
             body.append(line).append('\n'); return true;
@@ -488,7 +488,8 @@ public final class ConversationMemoryGrounding {
             evidence |= added; return added;
         }
         private Result result(String answer) {
-            Status status = failed ? (evidence ? Status.PARTIAL : Status.ERROR) : (evidence ? Status.FOUND : Status.EMPTY);
+            Status status = failed ? (evidence ? Status.PARTIAL : Status.ERROR)
+                    : clipped ? Status.PARTIAL : (evidence ? Status.FOUND : Status.EMPTY);
             String terminal = (failed ? "ERROR_DE_LECTURA: consulta incompleta; no equivale a ausencia.\n" : "")
                     + (clipped ? "LIMITE_CONTEXTO: se omitieron datos.\n" : "");
             String context = body.length() == 0 && terminal.isEmpty() ? "" : HEADER + body + terminal;

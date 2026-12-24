@@ -56,6 +56,16 @@ public class MemoryLayerBridgeTest {
         assertTrue(general.contains("conceptual_hipotesis"));
     }
 
+    @Test public void synthesisUnknownAndSemanticCandidatesAreNotPersonalProof() {
+        for (String row : new String[]{PRIMARY.replace("hecho_usuario", "sintesis_agente"),
+                PRIMARY.replace("hecho_usuario", "registro_sin_autoria_confirmada"),
+                PRIMARY.replace("\"recuerdo\"", "\"recuerdo_por_significado\"")}) {
+            String actual = MemoryLayerBridge.renderCheckedData("telescopio lunar", row,
+                    Collections.singletonList(belief("recuerdos:42", "bryan")), null, null, 900);
+            assertFalse(actual.contains("conceptual_hipotesis"));
+        }
+    }
+
     @Test public void allCitationsMustAppearInTheCurrentAuthorisedRead() {
         SelfModel.Belief b = belief("recuerdos:42", "bryan");
         b.sources.add("recuerdos:45");

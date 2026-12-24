@@ -24,6 +24,14 @@ public class MemoryForgetRequestTest {
         assertFalse(MemoryForgetRequest.looksLikeForgetCommand("Elimina una misión terminada"));
     }
 
+    @Test public void ambiguousSubjectsNeverDeleteAnOwnerCategory() {
+        assertNull(MemoryForgetRequest.parse("Olvida el nombre del perro"));
+        assertNull(MemoryForgetRequest.parse("Olvida mi nombre y mi trabajo"));
+        assertNull(MemoryForgetRequest.parse("Borra el trabajo de mi hermana"));
+        assertNull(MemoryForgetRequest.parse("Olvida mi preferencia sobre respuestas y café"));
+        assertEquals("preference_salir", MemoryForgetRequest.parse("Olvida mi preferencia sobre no salir").getCategory());
+    }
+
     @Test public void ownNameNeverDeletesTheSpeakersName() {
         assertEquals("self_name", MemoryForgetRequest.parse("Olvida tu nombre").getCategory());
         assertEquals("name", MemoryForgetRequest.parse("Olvida mi nombre").getCategory());

@@ -83,7 +83,7 @@ final class SelfFeaturesDesk {
             salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(motor.context);
             String offer = creator ? salve.core.mind.SelfFeatures.offer(feature, identity.biometricAvailable()) : null;
             if (feature == salve.core.mind.SelfFeatures.Feature.PRIVACY_CHECK
-                    && !identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) offer = null;
+                    && !identity.needsPrivateCheckpoint()) offer = null;
             motor.turnFeatureOffer.set(offer == null ? null : feature.name() + "|" + offer);
             return salve.core.mind.SelfFeatures.promptBlock(feature, creator ? estadoFuncion(feature) : "", offer);
         } catch (RuntimeException unavailable) { return ""; }

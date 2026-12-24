@@ -60,7 +60,8 @@ public final class CloudSyncManager {
         android.content.SharedPreferences.Editor e = ctx.getSharedPreferences(PRIVACY_PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(CLOUD_SYNC_ENABLED, enabled);
         if (byUser) e.putBoolean("cloud_sync_paused_by_user", !enabled);
-        e.apply();
+        if (!e.commit()) return;
+        if (!enabled) PCloudProvider.cancelSync();
         if (enabled) {
             requestRestore(ctx);
             try { CloudAutoSync.schedulePeriodic(ctx); } catch (RuntimeException ignored) { }
@@ -117,10 +118,17 @@ public final class CloudSyncManager {
                 }
                 if (local.isFile()) {
                     byte[] bytes = java.nio.file.Files.readAllBytes(local.toPath());
-                    String hash = Integer.toHexString(java.util.Arrays.hashCode(bytes));
-                    if (hash.equals(prefs.getString("hash:" + k[2], null))) continue;
+                    String hash = sha256(bytes);
+                    String key = "hash_v2:" + provider.scope() + ":" + k[2];
+                    if (hash.equals(prefs.getString(key, null))) continue;
+                    String remoteHash = remoteRevision(provider, k[2], 4 * 1024 * 1024);
+                    if (remoteHash.equals(hash)) { prefs.edit().putString(key, hash).apply(); continue; }
+                    if (!remoteHash.isEmpty() && !remoteHash.equals(prefs.getString(key, null))) {
+                        prefs.edit().putBoolean("snapshot_conflict", true).apply();
+                        continue; // preserve both versions
+                    }
                     if (provider.uploadJson(k[2], new String(bytes, StandardCharsets.UTF_8))) {
-                        prefs.edit().putString("hash:" + k[2], hash).apply();
+                        prefs.edit().putString(key, hash).apply();
                         moved++;
                     }
                 } else {
@@ -132,7 +140,7 @@ public final class CloudSyncManager {
                     File tmp = new File(dir, local.getName() + ".tmp");
                     java.nio.file.Files.write(tmp.toPath(), remote);
                     java.nio.file.Files.move(tmp.toPath(), local.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    prefs.edit().putString("hash:" + k[2], Integer.toHexString(java.util.Arrays.hashCode(remote))).apply();
+                    prefs.edit().putString("hash_v2:" + provider.scope() + ":" + k[2], sha256(remote)).apply();
                     moved++;
                 }
             } catch (Exception skip) { /* uno que falle no frena los demás */ }
@@ -350,7 +358,7 @@ public final class CloudSyncManager {
             for (SyncEventEntity e : batch) {
                 if (!isEnabled(ctx) || Thread.currentThread().isInterrupted()
                         || android.os.SystemClock.elapsedRealtime() >= deadline) break;
-                String path = ROOT + "/events/" + e.createdAt + "-" + e.id + ".json";
+                String path = ROOT + "/events/" + e.createdAt + "-" + sha256(e.payload.getBytes(StandardCharsets.UTF_8)) + ".json";
                 if (uploadPhotoAttachment(ctx, provider, e.payload) && provider.uploadJson(path, e.payload)) {
                     dao.markSynced(e.id);
                     sent++;
@@ -414,8 +422,9 @@ public final class CloudSyncManager {
     public static String memoryStatus(Context ctx) {
         if (!isPCloudConfigured(ctx)) return "pCloud sin conectar; consulto los recuerdos disponibles en este móvil.";
         if (!isEnabled(ctx)) return "pCloud en pausa; consulto la copia disponible en este móvil.";
-        return ctx.getSharedPreferences(RESTORE_PREFS, Context.MODE_PRIVATE).getString("status",
-                "Recuperación de pCloud pendiente; la historia disponible puede estar incompleta.");
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences(RESTORE_PREFS, Context.MODE_PRIVATE);
+        return prefs.getString("status", "Recuperación de pCloud pendiente; la historia disponible puede estar incompleta.")
+                + (prefs.getBoolean("snapshot_conflict", false) ? " Hay una revisión de respaldo en conflicto; se conservan ambas copias, sin sobrescribir." : "");
     }
 
     public static boolean memoryRestoreComplete(Context ctx) {
@@ -448,6 +457,8 @@ public final class CloudSyncManager {
             if (progress != null && batch.more) progress.accept(memoryStatus(ctx));
             if (batch.retry || !batch.more) break;
         }
+        if (cancelled != null && cancelled.getAsBoolean() || !isEnabled(ctx))
+            return "Recuperación detenida. " + memoryStatus(ctx);
         boolean mind = restoreMind(ctx);
         // Reinicia el trabajo en segundo plano sin el retraso acumulado de reintentos antiguos.
         try { SyncWorker.restartNow(ctx.getApplicationContext()); } catch (RuntimeException ignored) { salve.core.SafeLog.w(TAG, "No se pudo reiniciar la sincronización", ignored); }
@@ -488,12 +499,21 @@ public final class CloudSyncManager {
         if (!isEnabled(ctx) || !isPCloudConfigured(ctx)) return false;
         String snapshot = salve.core.MindRuntime.get(ctx).exportMindSnapshot();
         if (snapshot == null) return false;
-        String hash = Integer.toHexString(snapshot.hashCode());
+        String hash = sha256(snapshot.getBytes(StandardCharsets.UTF_8));
         android.content.SharedPreferences prefs = ctx.getSharedPreferences(RESTORE_PREFS, Context.MODE_PRIVATE);
         if (hash.equals(prefs.getString("mind_hash", null))) return true;
-        boolean ok = new PCloudProvider(ctx).uploadJson(MIND_REMOTE, snapshot);
-        if (ok) prefs.edit().putString("mind_hash", hash).apply();
-        return ok;
+        try {
+            PCloudProvider provider = new PCloudProvider(ctx);
+            String remote = remoteRevision(provider, MIND_REMOTE, 2 * 1024 * 1024);
+            if (hash.equals(remote)) return true;
+            if (!remote.isEmpty() && !remote.equals(prefs.getString("mind_remote_hash", null))) {
+                prefs.edit().putBoolean("snapshot_conflict", true).apply();
+                return false;
+            }
+            boolean ok = provider.uploadJson(MIND_REMOTE, snapshot);
+            if (ok) prefs.edit().putString("mind_hash", hash).putString("mind_remote_hash", hash).apply();
+            return ok;
+        } catch (Exception unavailable) { return false; }
     }
 
     /** En una instalación nueva (o con una copia más reciente en pCloud) recupera su mente. */
@@ -505,13 +525,30 @@ public final class CloudSyncManager {
         android.content.SharedPreferences prefs = ctx.getSharedPreferences(RESTORE_PREFS, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
         if (!force && now - prefs.getLong("mind_checked_at", 0L) < 12L * 60 * 60 * 1000) return false;
-        prefs.edit().putLong("mind_checked_at", now).apply();
         try {
             byte[] bytes = new PCloudProvider(ctx).downloadBounded(MIND_REMOTE, 2 * 1024 * 1024);
-            return bytes != null && salve.core.MindRuntime.get(ctx).importMindSnapshot(new String(bytes, StandardCharsets.UTF_8));
+            if (bytes == null || !isEnabled(ctx)) return false;
+            boolean restored = salve.core.MindRuntime.get(ctx).importMindSnapshot(new String(bytes, StandardCharsets.UTF_8));
+            if (restored) prefs.edit().putLong("mind_checked_at", now).putString("mind_remote_hash", sha256(bytes)).apply();
+            return restored;
         } catch (RuntimeException unavailable) { return false; }
     }
 
+    private static String sha256(byte[] bytes) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder out = new StringBuilder();
+            for (byte b : hash) out.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            return out.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+    /** Empty means confirmed absent, not a failed download. No blind write on network failure. */
+    private static String remoteRevision(PCloudProvider provider, String path, int max) throws java.io.IOException {
+        if (!provider.listFilesChecked(path.substring(0, path.lastIndexOf('/'))).contains(path)) return "";
+        byte[] remote = provider.downloadBounded(path, max);
+        if (remote == null) throw new java.io.IOException("No se pudo comprobar la revisión remota");
+        return sha256(remote);
+    }
     private static void restoreStatus(Context ctx, String status, boolean complete) {
         ctx.getSharedPreferences(RESTORE_PREFS, Context.MODE_PRIVATE).edit()
                 .putString("status", status).putBoolean("complete", complete).apply();
@@ -524,7 +561,7 @@ public final class CloudSyncManager {
         RestoreBatch(int restored, boolean retry, boolean more) { this.restored = restored; this.retry = retry; this.more = more; }
     }
 
-    /** Restartable batches, oldest first. Import receipts avoid downloading the same journal again. */
+    /** Restartable newest-first batches. Do not expose an older revision across an unresolved newer event. */
     public static RestoreBatch restoreMemoryBatch(Context ctx, int maxEvents) {
         if (!isEnabled(ctx) || !isPCloudConfigured(ctx) || maxEvents <= 0) return new RestoreBatch(0, false);
         synchronized (RESTORE_LOCK) {
@@ -536,15 +573,65 @@ public final class CloudSyncManager {
                 MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
                 CloudMemoryImporter importer = new CloudMemoryImporter(db.recuerdoDao(), db.memorySyncStateDao());
                 List<String> files = new java.util.ArrayList<>(provider.listFilesChecked(ROOT + "/events"));
+                long listed = files.stream().filter(path -> path != null && path.endsWith(".json")).count();
                 CloudMemoryImporter.orderRestorePaths(files);
-                for (String remote : files) {
-                    MemorySyncStateEntity receipt = db.memorySyncStateDao().get("remote:" + remote);
-                    if (receipt != null) { if (receipt.deleted) invalid++; else verified++; continue; }
-                    if (scanned >= maxEvents || android.os.SystemClock.elapsedRealtime() >= deadline || Thread.currentThread().isInterrupted() || !isEnabled(ctx)) { pending++; continue; }
-                    scanned++;
-                    byte[] bytes = provider.downloadBounded(remote, 256 * 1024);
-                    if (bytes == null) { errors++; continue; }
-                    String payload = new String(bytes, StandardCharsets.UTF_8);
+                // Unexpected non-event files are not journal revisions.
+                invalid += (int) (listed - files.size());
+                if (!MemoryRevocationQueue.drain(db.memorySyncStateDao(),
+                        (ids, rows) -> salve.core.MindRuntime.get(ctx).revokeMemorySources(ids, rows))) errors++;
+                boolean newerUnresolved = invalid > 0;
+                final String accountScope = provider.scope();
+                java.util.Map<Long, java.util.List<String>> revisions = new java.util.LinkedHashMap<>();
+                for (String path : files) revisions.computeIfAbsent(CloudMemoryImporter.timestampFromEventPath(path),
+                        ignored -> new java.util.ArrayList<>()).add(path);
+                for (java.util.List<String> group : revisions.values()) {
+                    java.util.Map<String, String> staged = new java.util.LinkedHashMap<>();
+                    java.util.List<String> unread = new java.util.ArrayList<>();
+                    for (String remote : group) {
+                        MemorySyncStateEntity receipt = db.memorySyncStateDao().get("remote_v2:" + accountScope + ":" + remote);
+                        if (receipt == null) unread.add(remote);
+                        else if (receipt.deleted) { invalid++; newerUnresolved = true; }
+                        else verified++;
+                    }
+                    if (unread.isEmpty()) continue;
+                    if (newerUnresolved || scanned >= maxEvents || android.os.SystemClock.elapsedRealtime() >= deadline
+                            || Thread.currentThread().isInterrupted() || !isEnabled(ctx)) {
+                        pending += unread.size(); continue;
+                    }
+                    // A timestamp tie is one revision window. Fetch all payloads before exposing any of it.
+                    if (unread.size() > 256 || (scanned > 0 && scanned + unread.size() > maxEvents)) {
+                        pending += unread.size();
+                        if (unread.size() > 256) { invalid++; newerUnresolved = true; }
+                        else scanned = maxEvents;
+                        continue;
+                    }
+                    for (String remote : unread) {
+                        if (android.os.SystemClock.elapsedRealtime() >= deadline || !isEnabled(ctx)
+                                || Thread.currentThread().isInterrupted()) { newerUnresolved = true; errors++; break; }
+                        scanned++;
+                        byte[] bytes = provider.downloadBounded(remote, 256 * 1024);
+                        if (bytes == null) { errors++; newerUnresolved = true; break; }
+                        String filename = remote.substring(remote.lastIndexOf('/') + 1);
+                        String suffix = filename.substring(filename.indexOf('-') + 1, filename.length() - 5);
+                        if (suffix.matches("[a-f0-9]{64}") && !suffix.equals(sha256(bytes))) {
+                            errors++; newerUnresolved = true; break;
+                        }
+                        String raw = new String(bytes, StandardCharsets.UTF_8);
+                        try { com.google.gson.JsonParser.parseString(raw).getAsJsonObject(); }
+                        catch (RuntimeException corrupt) { invalid++; newerUnresolved = true; break; }
+                        staged.put(remote, raw);
+                    }
+                    if (newerUnresolved) { pending += unread.size(); continue; }
+                    // Delete before other events at the same timestamp; tombstones win ties.
+                    unread.sort(java.util.Comparator.comparingInt(path -> {
+                        com.google.gson.JsonObject event = com.google.gson.JsonParser.parseString(staged.get(path)).getAsJsonObject();
+                        return event.has("type") && event.get("type").isJsonPrimitive()
+                                && "profile_delete".equals(event.get("type").getAsString()) ? 0 : 1;
+                    }));
+                    for (String remote : unread) {
+                    if (newerUnresolved || !provider.isCurrentAuthorization()) { pending++; newerUnresolved = true; continue; }
+                    String receiptKey = "remote_v2:" + accountScope + ":" + remote;
+                    String payload = staged.get(remote);
                     long createdAt = CloudMemoryImporter.timestampFromEventPath(remote);
                     try {
                         VisualMemoryRecord photo = visualRecord(payload);
@@ -552,7 +639,7 @@ public final class CloudSyncManager {
                             VisualMemoryRepository archive = new VisualMemoryRepository(ctx);
                             byte[] image = archive.store.imageFile(photo.id).isFile() ? null
                                     : provider.downloadBounded(ROOT + "/images/" + photo.id + ".jpg", VisualMemoryStore.MAX_IMAGE_BYTES);
-                            if (image == null && !archive.store.imageFile(photo.id).isFile()) { errors++; continue; }
+                            if (image == null && !archive.store.imageFile(photo.id).isFile()) { errors++; newerUnresolved = true; continue; }
                             archive.restore(photo, image);
                         }
                         // Capture exact live Room IDs BEFORE applying a cloud tombstone.
@@ -562,6 +649,7 @@ public final class CloudSyncManager {
                         final java.util.concurrent.atomic.AtomicReference<java.util.List<Integer>> revokedIds =
                                 new java.util.concurrent.atomic.AtomicReference<>(java.util.Collections.emptyList());
                         final boolean[] changed = {false};
+                        if (!provider.isCurrentAuthorization()) { pending++; newerUnresolved = true; continue; }
                         db.runInTransaction(() -> {
                             // Snapshot the exact affected rows in the SAME Room transaction
                             // as the accepted tombstone: concurrent profile updates must not
@@ -569,30 +657,36 @@ public final class CloudSyncManager {
                             revokedIds.set(CloudMemoryImporter.profileDeletionIds(payload, db.recuerdoDao()));
                             if (!revokedIds.get().isEmpty()) revokedRows.addAll(db.recuerdoDao().porIds(revokedIds.get()));
                             changed[0] = importer.ingest(payload, createdAt);
+                            if (changed[0] && !revokedRows.isEmpty())
+                                MemoryRevocationQueue.enqueue(db.memorySyncStateDao(), revokedRows, createdAt);
                             if (db.syncEventDao().countExact(createdAt, payload) == 0) {
                                 SyncEventEntity event = new SyncEventEntity();
                                 event.payload = payload; event.createdAt = createdAt; event.tries = -1;
                                 db.syncEventDao().insert(event);
                             }
-                            db.memorySyncStateDao().put(MemorySyncStateEntity.of("remote:" + remote, createdAt, false));
+                            db.memorySyncStateDao().put(MemorySyncStateEntity.of(receiptKey, createdAt, false));
                         });
                         if (changed[0] && !revokedIds.get().isEmpty()
-                                && !salve.core.MindRuntime.get(ctx).revokeMemorySources(revokedIds.get(), revokedRows)) {
+                                && !MemoryRevocationQueue.drain(db.memorySyncStateDao(),
+                                        (ids, rows) -> salve.core.MindRuntime.get(ctx).revokeMemorySources(ids, rows))) {
                             errors++;
                             Log.w(TAG, "La nube confirmó el borrado, pero quedaron fuentes derivadas por reconciliar.");
                         }
                         restored++; verified++;
                     } catch (com.google.gson.JsonParseException | IllegalArgumentException invalidData) {
-                        // Retain a rejection receipt without letting one malformed file block older siblings.
-                        db.memorySyncStateDao().put(MemorySyncStateEntity.of("remote:" + remote, createdAt, true));
+                        // Retain a rejection receipt. Do not expose older profiles until this newer revision is reconciled.
+                        db.memorySyncStateDao().put(MemorySyncStateEntity.of(receiptKey, createdAt, true));
                         invalid++;
-                    } catch (Exception unavailable) { errors++; }
+                        newerUnresolved = true;
+                    } catch (Exception unavailable) { errors++; newerUnresolved = true; }
+                }
                 }
                 boolean complete = pending == 0 && errors == 0 && invalid == 0;
                 restoreStatus(ctx, "pCloud: " + verified + " de " + files.size() + " eventos recuperados. "
                         + (complete ? "Historial de eventos disponible hasta la última sincronización."
                         : pending + " pendientes; " + errors + " sin descargar; " + invalid + " no legibles. La historia puede estar incompleta."), complete);
-                return new RestoreBatch(restored, errors > 0, pending > 0);
+                // Invalid newer entries need explicit reconciliation, not an infinite immediate loop.
+                return new RestoreBatch(restored, errors > 0, pending > 0 && !newerUnresolved);
             } catch (Exception failure) {
                 restoreStatus(ctx, "No pude recuperar pCloud. " + PCloudProvider.safeFailure(failure)
                         + " Los recuerdos locales se conservan.", false);
@@ -603,6 +697,9 @@ public final class CloudSyncManager {
 
     /** Repair journals downloaded by older app versions, including while offline. */
     public static void indexLocalJournal(Context ctx) {
+        // Cleanup is local, including when network consent is paused.
+        MemoryRevocationQueue.drain(MemoriaDatabase.getInstance(ctx).memorySyncStateDao(),
+                (ids, rows) -> salve.core.MindRuntime.get(ctx).revokeMemorySources(ids, rows));
         synchronized (LOCAL_INDEX_LOCK) {
             MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
             MemorySyncStateEntity cursor = db.memorySyncStateDao().get("local_cursor_v1");

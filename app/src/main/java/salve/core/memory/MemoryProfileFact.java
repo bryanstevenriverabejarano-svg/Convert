@@ -62,7 +62,7 @@ public final class MemoryProfileFact {
 
         Matcher preference = PREFERENCE.matcher(normalized);
         if (preference.matches()) {
-            String topic = firstMeaningfulWord(preference.group(2));
+            String topic = preferenceTopic(preference.group(2));
             if (!topic.isEmpty()) {
                 return new MemoryProfileFact("preference_" + topic, input.trim());
             }
@@ -70,13 +70,27 @@ public final class MemoryProfileFact {
         return null;
     }
 
-    private static String firstMeaningfulWord(String value) {
-        for (String word : value.split("\\s+")) {
-            if (!REGEX_2.matcher(word).matches()) {
-                return REGEX_3.matcher(word).replaceAll("");
-            }
-        }
+    /** The old classifier was first-word based. Honor old tombstones before reclassifying. */
+    public static String legacyPreferenceCategory(String input) {
+        if (input == null || input.trim().endsWith("?")) return "";
+        Matcher m = PREFERENCE.matcher(REGEX_1.matcher(normalize(input)).replaceFirst(""));
+        if (!m.matches()) return "";
+        for (String word : m.group(2).split(" +"))
+            if (!REGEX_2.matcher(word).matches()) return "preference_" + REGEX_3.matcher(word).replaceAll("");
         return "";
+    }
+
+    /** Shared with forgetting. Do not collapse unrelated propositions to "no" or a verb. */
+    static String preferenceTopic(String value) {
+        String clean = value.trim().replaceFirst("^no +", "").replaceFirst("^(el|la|los|las|un|una|unos|unas) +", "");
+        String words = clean.replaceAll("[^a-z0-9 ]", "").trim().replaceAll(" +", " ");
+        if (words.isEmpty()) return "";
+        // Existing, explicitly modelled topics retain compatibility with saved profiles.
+        String first = words.split(" ")[0];
+        if (first.equals("respuestas") || first.equals("cafe")) return first;
+        String key = words.replace(' ', '_');
+        // Long propositions are not stable categories; keep them as ordinary episodic memories.
+        return key.length() <= 53 ? key : "";
     }
 
     private static String normalize(String input) {

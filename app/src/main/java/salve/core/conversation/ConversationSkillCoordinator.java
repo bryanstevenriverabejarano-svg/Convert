@@ -45,7 +45,7 @@ public final class ConversationSkillCoordinator {
     public synchronized void recordDecision(SkillLab.Decision decision) {
         if (decision == null) return;
         journal.accept(decision);
-        turnNotes.append(" | LABORATORIO (hecho de este turno, de mis resultados verificados): ")
+        turnNotes.append(" | LABORATORIO (resultados observados y valoraciones de este turno): ")
                 .append("experimento".equals(decision.verdict) ? "empiezo un experimento: "
                         : decision.verdict + ": ")
                 .append(decision.why)
@@ -113,7 +113,7 @@ public final class ConversationSkillCoordinator {
         try {
             if (!SkillLab.asksAbout(input)) return notes;
             String facts = laboratory.get().render(700);
-            return notes + " | MIS_HABILIDADES (hechos de mi laboratorio: resultados verificados, experimentos y decisiones)"
+            return notes + " | MIS_HABILIDADES (resultados observados, valoraciones, experimentos y decisiones; no prueba de inteligencia general)"
                     + (facts.isEmpty() ? ": aún no tengo suficientes resultados verificados; dilo así, con honestidad."
                     : ":" + facts + "\nCuéntalo con tus palabras y criterio propio; no inventes cifras ni habilidades.");
         } catch (RuntimeException unavailable) { return notes; }

@@ -320,7 +320,7 @@ public final class SelfModelJournal {
         for (SelfModel.Belief b : data.retired) {
             out.addAll(b.sources); out.addAll(b.contradictions); out.addAll(b.revisionSources); out.addAll(b.reconsider);
         }
-        for (SelfModel.Belief b : data.beliefs) { out.addAll(b.sources); out.addAll(b.contradictions); out.addAll(b.revisionSources); }
+        for (SelfModel.Belief b : data.beliefs) { out.addAll(b.sources); out.addAll(b.contradictions); out.addAll(b.revisionSources); out.addAll(b.reconsider); }
         for (SelfModel.Question q : data.questions) out.addAll(q.sources);
         for (SelfModel.Thought t : data.thoughts) out.addAll(t.sources);
         out.addAll(data.narrativeSources);
@@ -369,6 +369,30 @@ public final class SelfModelJournal {
         }
     }
 
+    public static String remapMemorySources(String json, java.util.Map<Integer, Integer> ids) {
+        if (!snapshotMemoryIds(json).equals(ids.keySet())) throw new IllegalArgumentException("Mapa de citas incompleto");
+        if (new java.util.HashSet<>(ids.values()).size() != ids.size()) throw new IllegalArgumentException("Citas ambiguas");
+        SelfModel.State candidate = GSON.fromJson(json, SelfModel.State.class);
+        normalizeLoaded(candidate);
+        for (SelfModel.Belief b : candidate.retired) { remap(b.sources, ids); remap(b.contradictions, ids); remap(b.revisionSources, ids); remap(b.reconsider, ids); }
+        for (SelfModel.Belief b : candidate.beliefs) { remap(b.sources, ids); remap(b.contradictions, ids); remap(b.revisionSources, ids); remap(b.reconsider, ids); }
+        for (SelfModel.Question q : candidate.questions) remap(q.sources, ids);
+        for (SelfModel.Thought t : candidate.thoughts) remap(t.sources, ids);
+        remap(candidate.narrativeSources, ids); remap(candidate.previousSources, ids);
+        if (candidate.pendingNarrative != null) remap(candidate.pendingNarrative.sources, ids);
+        candidate.metrics.lastDreamMemoryId = 0; // local cursor, not a portable identifier
+        return GSON.toJson(candidate);
+    }
+    private static void remap(List<String> refs, java.util.Map<Integer, Integer> ids) {
+        for (int i = 0; i < refs.size(); i++) {
+            String source = refs.get(i);
+            if (source != null && source.startsWith("recuerdos:")) {
+                Integer local = ids.get(Integer.parseInt(source.substring(10)));
+                if (local == null || local <= 0) throw new IllegalArgumentException("Cita sin comprobar");
+                refs.set(i, Episode.memoryId(local));
+            }
+        }
+    }
     public static boolean snapshotReferencesAvailable(String json, java.util.Set<Integer> existingIds) {
         if (json == null || existingIds == null || json.length() > MAX_STATE_CHARS) return false;
         try {

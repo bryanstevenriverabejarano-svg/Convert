@@ -88,6 +88,35 @@ public class CloudMemoryImporterTest {
         assertFalse(store.importer.ingest(event("memoria_manual", "Manifiesto instalado", 1001), 1001));
     }
 
+    @Test public void legacyPreferenceDeletionCannotBeReclassifiedIntoNewProfile() {
+        Store store = new Store();
+        store.importer.ingest("{\"type\":\"profile_delete\",\"category\":\"preference_no\",\"time_ms\":2000}", 2000);
+        assertFalse(store.importer.ingest(event("user_message", "Prefiero no salir", 1000), 1000));
+        assertNull(store.profile("profile:preference_salir"));
+        assertTrue(store.importer.ingest(event("user_message", "Prefiero no salir", 3000), 3000));
+    }
+
+    @Test public void typedLegacyProfileIsValidatedAndTombstoneStillWins() {
+        Store store = new Store();
+        String old = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Me llamo Ana\",\"time_ms\":1000}";
+        assertTrue(store.importer.ingest(old, 1000));
+        assertEquals("Me llamo Ana", store.profile("profile:name").frase);
+        assertTrue(store.importer.ingest("{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":2000}", 2000));
+        assertFalse(store.importer.ingest(old, 1000));
+        assertTrue(store.rows.isEmpty());
+        String mismatch = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Vivo en Lima\",\"time_ms\":3000}";
+        assertFalse(store.importer.ingest(mismatch, 3000));
+        assertTrue(store.rows.isEmpty());
+    }
+
+    @Test public void synthesizedTaggedProfileDoesNotInventIdentity() {
+        Store store = new Store();
+        store.importer.ingest("{\"type\":\"memory\",\"content\":\"Me llamo Inventado\",\"time_ms\":1000,\"tags\":[\"sintesis_agente\",\"profile:name\",\"hecho_usuario\"]}", 1000);
+        assertNull(store.profile("profile:name"));
+        assertEquals(1, store.rows.size());
+        assertFalse(store.rows.get(0).etiquetas.contains("profile:name"));
+    }
+
     @Test public void localJournalRepairDoesNotClaimARemoteDownload() {
         Store store = new Store();
         store.importer.ingest(event("memory", "Un dato local", 1000), 1000, false);

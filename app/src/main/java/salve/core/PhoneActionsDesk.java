@@ -616,14 +616,14 @@ final class PhoneActionsDesk {
         }
         PendingMemoryDeletion pending = m.pendingMemoryDeletion;
         m.pendingMemoryDeletion = null;
-        if (pending.isExpired(System.currentTimeMillis(), MEMORY_DELETION_TTL_MS)) {
+        if (pending.isExpired(salve.core.identity.IdentityManager.now(), MEMORY_DELETION_TTL_MS)) {
             m.hablar("La solicitud de olvido ha caducado. Pídemela de nuevo si todavía quieres borrar ese dato.");
             return;
         }
         MemoryForgetRequest request = pending.getRequest();
-        if (salve.core.mind.Interlocutor.SELF_NAME.equals(request.getCategory())
-                && !salve.core.identity.IdentityManager.get(m.context).privateAccess()) {
-            m.hablar("Necesito verificar tu identidad antes de borrar mi nombre. No he borrado nada.");
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
+        if (!identity.privateAccess() || !pending.sameSession(identity.session().generation())) {
+            m.hablar("La sesión de identidad cambió o no está verificada. Pide el olvido de nuevo desde la sesión autorizada; no he borrado nada.");
             return;
         }
         boolean deleted = m.memoria.eliminarDatoPerfil(request.getCategory());

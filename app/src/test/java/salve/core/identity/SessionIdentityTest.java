@@ -48,7 +48,20 @@ public class SessionIdentityTest {
         SessionIdentity verified = new SessionIdentity();
         verified.onBiometricSuccess(NOW);
         verified.onVoiceSession(NOW + 10);
-        assertEquals("una verificación reciente se mantiene en voz", SessionIdentity.State.VERIFIED_CREATOR, verified.state());
+        assertEquals("la huella anterior no identifica al nuevo hablante", SessionIdentity.State.UNCERTAIN, verified.state());
+        assertFalse(verified.privateAccess(true, NOW + 10));
+    }
+
+    @Test public void futureClockAndStaleBiometricCallbackNeverVerifyGuest() {
+        SessionIdentity s = new SessionIdentity();
+        s.restore(NOW + 1000, NOW);
+        assertFalse(s.privateAccess(true, NOW));
+        long request = s.generation();
+        s.onNotCreator();
+        assertFalse(s.onBiometricSuccess(NOW, request));
+        assertEquals(SessionIdentity.State.GUEST, s.state());
+        s.onBiometricSuccess(NOW);
+        assertFalse(s.privateAccess(true, NOW - 1));
     }
 
     @Test public void declaredNamesMoveToFamilyOrGuest() {
