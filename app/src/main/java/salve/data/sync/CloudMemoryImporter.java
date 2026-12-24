@@ -81,8 +81,18 @@ public final class CloudMemoryImporter {
         boolean derived = tags.contains("sintesis_agente") || tags.contains("investigacion_publica")
                 || tags.contains("fuentes_externas") || tags.contains("manifiesto") || tags.contains("identidad_creativa");
         // A profile must be an original declaration, not just an arbitrary profile:* tag.
-        boolean declared = !derived && (user || tags.contains("hecho_usuario"));
+        // The legacy explicit profile event is a typed declaration, but its category must match
+        // the actual statement. A derived record or an arbitrary tag alone is never enough.
+        boolean explicitProfile = type.equals("profile");
+        if (explicitProfile) requireCategory(category);
+        boolean declared = !derived && (user || explicitProfile || tags.contains("hecho_usuario"));
         MemoryProfileFact fact = declared ? MemoryProfileFact.parse(text) : null;
+        if (explicitProfile && (fact == null || !category.equals(fact.getCategory())
+                && !category.equals(MemoryProfileFact.legacyPreferenceCategory(text)))) {
+            // Do not fall back to indexing a failed profile event as an ordinary memory: that
+            // would bypass the tombstone and put forgotten text back into full-text search.
+            return false;
+        }
         if (fact != null) {
             category = fact.getCategory();
             String legacyCategory = MemoryProfileFact.legacyPreferenceCategory(text);
