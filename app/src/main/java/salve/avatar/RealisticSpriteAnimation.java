@@ -13,7 +13,15 @@ public final class RealisticSpriteAnimation {
     }
     public static Frame select(AvatarState state, AvatarMotion.Snapshot motion,
                                float gaitPhase, float time, boolean sleeping) {
-        if (sleeping) return new Frame("poses", 7, false, 1);
+        if(sleeping)return new Frame("poses",7,false,1);
+        if(state==null)return new Frame("base",0,false,1);
+        if(motion==null){switch(state.getPose()){
+            case SEATED:return new Frame("poses",0,false,.72f);
+            case KNEELING:return new Frame("poses",1,false,.67f);
+            case CROUCHED:return new Frame("poses",2,false,.62f);
+            case SLEEPING:return new Frame("poses",7,false,1);
+            default:return new Frame("base",0,false,1);
+        }}
         switch (state.getPose()) {
             case WALKING: {
                 // Preserve gait speed: each original step gets one new midpoint frame.
