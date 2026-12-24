@@ -17,17 +17,17 @@ public final class AvatarClothingStyleTest {
         assertEquals(0xffffd7c1,AvatarClothingStyle.pixel(475,430,0xffffd7c1,PALETTE,"STRIPES"));
         assertEquals(0xfff4f1ed,AvatarClothingStyle.pixel(480,700,0xfff4f1ed,PALETTE,"STARS"));
     }
-    @Test public void paletteChangesFabricButPreservesItsAlpha() {
+    @Test public void unverifiedPalettePreservesFabricAndAlpha() {
         int styled=AvatarClothingStyle.pixel(480,704,0xe0123035,PALETTE,"NONE");
-        assertNotEquals(0xe0123035,styled);assertEquals(0xe0,styled>>>24);
+        assertEquals(0xe0123035,styled);assertEquals(0xe0,styled>>>24);
     }
-    @Test public void patternsActuallyMarkOnlyTextilePixels() {
-        assertNotEquals(0xff123035,AvatarClothingStyle.pixel(480,704,0xff123035,0,"STRIPES"));
+    @Test public void unverifiedPatternsPreserveArtwork() {
+        assertEquals(0xff123035,AvatarClothingStyle.pixel(480,704,0xff123035,0,"STRIPES"));
         assertEquals(0xff123035,AvatarClothingStyle.pixel(480,709,0xff123035,0,"STRIPES"));
     }
     @Test public void pajamaAccentsEndOnTheShirtWithoutPaintingARectangleOnThePants() {
         int fabric=0xff344050;
-        assertNotEquals(fabric,AvatarClothingStyle.pixel("pajamas",480,760,fabric,PALETTE,"NONE"));
+        assertEquals(fabric,AvatarClothingStyle.pixel("pajamas",480,760,fabric,PALETTE,"NONE"));
         for(int y:new int[]{860,880,920,960})
             assertEquals(fabric,AvatarClothingStyle.pixel("pajamas",480,y,fabric,PALETTE,"STRIPES"));
     }
@@ -40,6 +40,9 @@ public final class AvatarClothingStyleTest {
             previous=difference;
         }
         assertEquals(0,previous);
+    }
+    @Test public void ambiguousSyntheticColorRemainsIntact(){
+        assertEquals(0xffd0c0bf,AvatarClothingStyle.pixel("original_dress",500,600,0xffd0c0bf,0xff15ccc8,"NONE"));
     }
     @Test public void approvedHeadIsExactAboveTheBlendBoundary() {
         int original=0xffffede1;

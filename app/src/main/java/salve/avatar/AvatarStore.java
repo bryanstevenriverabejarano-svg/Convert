@@ -11,7 +11,7 @@ public final class AvatarStore {
     private static AvatarStore instance;
     private final SharedPreferences preferences;
     private final List<Runnable> listeners = new ArrayList<>();
-    private final AvatarState state;
+    private AvatarState state;
     private long lastFrame;
 
     private AvatarStore(Context context) {
@@ -23,17 +23,18 @@ public final class AvatarStore {
         return instance;
     }
     public AvatarState state() { return state; }
-    public void change(Consumer<AvatarState> action) { action.accept(state); save(); notifyViews(); }
+    public boolean change(Consumer<AvatarState> action) { if(action==null)throw new IllegalArgumentException("Missing avatar action");String before=state.encode();AvatarState next=AvatarState.decode(before);action.accept(next);String after=next.encode();if(!before.equals(after)){if(!preferences.edit().putString("state",after).commit()){android.util.Log.w("Salve/Avatar","No pude guardar el estado visual");return false;}state=next;notifyViews();}return true; }
     public void addListener(Runnable listener) { if (!listeners.contains(listener)) listeners.add(listener); }
     public void removeListener(Runnable listener) { listeners.remove(listener); }
-    public void save() { preferences.edit().putString("state", state.encode()).apply(); }
+    public void save() { if(!preferences.edit().putString("state",state.encode()).commit())android.util.Log.w("Salve/Avatar","No pude guardar el estado visual"); }
     public void advance(long nowMillis) {
         // Two simultaneous views share elapsed wall time; they cannot double movement speed.
+        if(nowMillis<=lastFrame)return;
         float delta = lastFrame == 0 ? 0f : (nowMillis - lastFrame) / 1000f;
         lastFrame = nowMillis;
         AvatarState.Pose before = state.getPose();
         state.advance(delta);
         if (before != state.getPose()) { save(); notifyViews(); }
     }
-    private void notifyViews() { for (Runnable listener : new ArrayList<>(listeners)) listener.run(); }
+    private void notifyViews() { for (Runnable listener : new ArrayList<>(listeners)) try{listener.run();}catch(RuntimeException invalid){ android.util.Log.w("Salve/Avatar","Vista no disponible"); } }
 }

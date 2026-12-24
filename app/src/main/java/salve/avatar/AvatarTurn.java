@@ -29,6 +29,7 @@ public final class AvatarTurn {
     private static final float GLIDE = .45f;
     private boolean grabbing, gliding;
     private float manual, glideFrom, glideStart, lastTime;
+    private boolean hasTime;
 
     /** Ida por el camino hasta la posición {@code reach}, se queda {@code hold} pasos y vuelve al frente. */
     private static int[] there(int[] path, int reach, int hold) {
@@ -46,7 +47,8 @@ public final class AvatarTurn {
      */
     public int view(boolean facingRight, boolean walking, boolean idle, float spin, float time) {
         if (!Float.isFinite(time)) return -1;
-        lastTime = time;
+        if(hasTime&&time<lastTime){sequence=null;gliding=false;nextLook=time+22f;start=time;lastRight=facingRight;}
+        lastTime = time;hasTime=true;
         // El dedo manda: mientras la agarra, muestra la vista girada; al soltar, glisa de vuelta al frente.
         if (grabbing) { sequence = null; return Math.round(manual) & 7; }
         if (gliding) {
@@ -87,7 +89,7 @@ public final class AvatarTurn {
         grabbing = true;
         gliding = false;
         sequence = null;
-        float v = (turns * 8f) % 8f;
+        float v = (turns % 1f) * 8f;
         manual = v < 0 ? v + 8f : v;
     }
 

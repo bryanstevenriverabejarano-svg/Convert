@@ -53,7 +53,8 @@ public final class AvatarBodyVersions {
     public static String selected(Context context) {
         String value = selected;
         if (value == null) {
-            String saved = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, CURRENT);
+            String saved;
+            try{saved=context.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(KEY,CURRENT);}catch(ClassCastException invalid){saved=CURRENT;}
             value = find(saved) == null ? CURRENT : saved;
             selected = value;
         }
@@ -63,9 +64,9 @@ public final class AvatarBodyVersions {
     public static void select(Context context, String id) {
         if (find(id) == null) throw new IllegalArgumentException("Esa versión de Salve no existe.");
         SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY, id).apply();
+        if(!prefs.edit().putString(KEY,id).commit())throw new IllegalStateException("No se pudo confirmar la versión guardada.");
         selected = id;
-        for (Runnable listener : LISTENERS) listener.run();
+        for (Runnable listener : LISTENERS)try{listener.run();}catch(RuntimeException ignored){}
     }
 
     public static void addListener(Runnable listener) { if (!LISTENERS.contains(listener)) LISTENERS.add(listener); }
