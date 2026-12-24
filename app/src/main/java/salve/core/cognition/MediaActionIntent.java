@@ -13,6 +13,8 @@ public final class MediaActionIntent {
         if(!IntentSafety.clean(input,200)||IntentSafety.ambiguous(input)||ActionMeaning.refused(input))return null;
         MusicControlCommand.Action exact = MusicControlCommand.parse(input);
         if (exact != null || IntentSafety.question(input)) return exact;
+        // A dislike or negative observation is not an instruction to change playback.
+        if (IntentSafety.words(input).matches(".*\\b(?:no|nunca|jamas)\\b.*")) return null;
         String canonical = ActionMeaning.canonicalFor(input, TOOL);
         return canonical == null ? null : MusicControlCommand.parse(canonical);
     }
