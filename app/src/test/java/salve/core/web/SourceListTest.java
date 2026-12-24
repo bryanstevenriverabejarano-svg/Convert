@@ -35,4 +35,11 @@ public class SourceListTest {
         assertTrue(note.contains("/4"));
         assertFalse(note.contains("/5"));
     }
+    @Test public void invisibleTextCannotProveReadingAndTitleCannotReverseUi() {
+        assertNull(SourceList.ReadReceipt.observed("x","https://example.org/a","\u200b",1));
+        assertNull(SourceList.ReadReceipt.observed("x","https://example.org/a","texto",Long.MAX_VALUE));
+        String title=SourceList.note(java.util.Collections.singletonList(new String[]{"ABC\u202eDEF","https://example.org/a"}));
+        assertFalse(title.contains("\u202e"));
+        assertTrue(title.contains("ABC DEF"));
+    }
 }

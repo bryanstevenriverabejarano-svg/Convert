@@ -105,7 +105,7 @@ public final class ModelCatalog {
                 buffer.write(chunk, 0, count);
             }
             byte[] bytes = buffer.toByteArray();
-            try (JsonReader reader = new JsonReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)))) {
+            try (JsonReader reader = new JsonReader(new StringReader(StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString()))) {
                 reader.setStrictness(Strictness.STRICT);
                 JsonElement root = readValue(reader, 0);
                 if (reader.peek() != JsonToken.END_DOCUMENT || !root.isJsonObject()) throw invalid("Catálogo inválido");
@@ -220,7 +220,7 @@ public final class ModelCatalog {
         }
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) throw invalid(field + " debe ser texto");
         String text = value.getAsString();
-        if (text.isEmpty() || text.length() > 2048 || !text.equals(text.trim()) || text.chars().anyMatch(Character::isISOControl)) {
+        if (text.isEmpty() || text.length() > 2048 || !text.equals(text.trim()) || text.codePoints().anyMatch(c -> Character.isISOControl(c)||Character.getType(c)==Character.FORMAT||Character.getType(c)==Character.SURROGATE||Character.getType(c)==Character.LINE_SEPARATOR||Character.getType(c)==Character.PARAGRAPH_SEPARATOR||c==0x034f)) {
             throw invalid("Texto inválido en " + field);
         }
         return text;

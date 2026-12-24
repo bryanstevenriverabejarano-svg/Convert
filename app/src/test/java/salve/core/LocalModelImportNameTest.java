@@ -31,4 +31,8 @@ public class LocalModelImportNameTest {
             fail("Expected extension validation");
         } catch (IllegalArgumentException expected) { }
     }
+    @Test public void oversizedAndInvisibleProviderNamesAreRejected() {
+        for(String invalid:new String[]{"a".repeat(4096)+".gguf","hidden\u202e.gguf","control\n.gguf","only\u0000.gguf"})
+            assertThrows(IllegalArgumentException.class,()->LocalModelImportName.forDisplayName(invalid,ID));
+    }
 }

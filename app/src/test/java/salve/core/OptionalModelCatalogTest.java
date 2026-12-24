@@ -19,7 +19,7 @@ public class OptionalModelCatalogTest {
         return file.isFile() ? file : new File("app/src/main/assets/config/models_optional.json");
     }
 
-    @Test public void everyOptionalModelCanBeDownloaded() throws Exception {
+    @Test public void optionalCatalogDeclaresArtifactsWithoutDownloading() throws Exception {
         try (InputStream in = new FileInputStream(optional())) {
             ModelCatalog catalog = ModelCatalog.read(in);
             Set<String> ids = new HashSet<>();
@@ -28,7 +28,7 @@ public class OptionalModelCatalogTest {
             assertTrue(ids.contains(LocalModelPolicy.UNCENSORED_E2B));
             assertTrue(ids.contains(LocalModelPolicy.UNCENSORED_VISION));
             assertTrue(ids.contains(LocalModelPolicy.UNCENSORED_E2B_VISION));
-            assertTrue("la voz neuronal también se descarga", ids.contains(salve.core.voice.NeuralVoice.ID));
+            assertTrue("el catálogo declara el artefacto de voz", ids.contains(salve.core.voice.NeuralVoice.ID));
             for (ModelCatalog.Entry entry : catalog.getEntries()) {
                 if (salve.core.voice.NeuralVoice.ID.equals(entry.id))
                     assertEquals(salve.core.voice.NeuralVoice.MODEL_FILE, entry.filename);

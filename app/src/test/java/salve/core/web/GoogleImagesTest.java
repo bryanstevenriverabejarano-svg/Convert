@@ -67,9 +67,21 @@ public class GoogleImagesTest {
     @Test public void marksOnlyANumberedThumbnail() {
         String js = GoogleImages.markJs(3, true);
         assertTrue(js.contains("data-salve-idx=\"3\""));
-        assertTrue(GoogleImages.markJs(-5, false).contains("data-salve-idx=\"0\""));
+        assertFalse("índice inválido no marca otra miniatura",GoogleImages.markJs(-5, false).contains("data-salve-idx"));
         assertTrue(GoogleImages.COLLECT_JS.startsWith("(function(){"));
         assertFalse("no ejecuta nada de la página", GoogleImages.COLLECT_JS.contains("eval("));
         assertEquals("ascii", GoogleImages.COLLECT_JS, new String(GoogleImages.COLLECT_JS.getBytes(StandardCharsets.US_ASCII), StandardCharsets.US_ASCII));
+    }
+    @Test public void ordinaryOrConflictingSearchTabDoesNotAuthorizeCollector() {
+        assertEquals(GoogleImages.Blocker.OTHER, GoogleImages.blocker("https://www.google.com/search?q=figura"));
+        assertEquals(GoogleImages.Blocker.OTHER, GoogleImages.blocker("https://www.google.com/search?udm=2&udm=1"));
+    }
+    @Test public void bytesOutsideVisibleViewportRemainUnavailable() {
+        String json="{\"vw\":360,\"vh\":640,\"items\":[{\"alt\":\"sintético\",\"data\":\""+dataUri(500)+"\",\"x\":10,\"y\":900,\"w\":160,\"h\":160}]}";
+        GoogleImages.Page page=GoogleImages.parse(evaluated(json));
+        assertEquals(1,page.spots.size());
+        assertNull(page.spots.get(0).bytes);
+        assertFalse(page.spots.get(0).visible(page.viewportW,page.viewportH));
+        assertFalse(GoogleImages.markJs(1,true).contains("scrollIntoView"));
     }
 }

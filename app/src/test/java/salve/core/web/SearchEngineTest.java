@@ -46,4 +46,9 @@ public class SearchEngineTest {
         assertEquals("la colada", SearchEngine.cleanQuery("busca en brave la colada"));
         assertTrue(new SearchEngine("brave", "").url("x").startsWith("https://search.brave.com/search?q="));
     }
+    @Test public void ambiguousRedirectAndInactiveMarkupAreNotLinks() {
+        assertTrue(SearchEngine.links("<a href='/url?q=https%3A%2F%2Fexample.org%2Fa&q=https%3A%2F%2Fexample.net%2Fb'>a</a>","https://www.google.com/search?q=x").isEmpty());
+        assertTrue(SearchEngine.links("<script>var a=\"<a href='https://example.org/a'>x</a>\"</script>","https://www.google.com/search?q=x").isEmpty());
+        assertTrue(SearchEngine.links("<!-- <a href='https://example.org/a'>x</a>","https://www.google.com/search?q=x").isEmpty());
+    }
 }

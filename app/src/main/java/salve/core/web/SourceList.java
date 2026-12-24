@@ -28,7 +28,7 @@ public final class SourceList {
             this.title = title; this.url = url; this.observedAt = observedAt;
         }
         public static ReadReceipt observed(String title, String url, String readText, long now) {
-            if (readText == null || readText.trim().isEmpty() || now <= 0 || url == null || url.length() > 500
+            if (readText == null || readText.codePoints().noneMatch(c->!Character.isWhitespace(c)&&!Character.isISOControl(c)&&Character.getType(c)!=Character.FORMAT) || now <= 0 || now > System.currentTimeMillis() || url == null || url.length() > 500
                     || !salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) return null;
             return new ReadReceipt(title, url, now);
         }
@@ -49,7 +49,7 @@ public final class SourceList {
             String url = source[1].trim();
             if (url.length() > 500 || !salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) continue;
             if (!seen.add(url) || seen.size() > MAX) continue;
-            String title = source[0] == null ? "" : FastText.collapseSpaces(source[0]).trim();
+            String title = source[0] == null ? "" : FastText.collapseSpaces(source[0].replaceAll("[\\p{Cc}\\p{Cf}]", " ")).trim();
             if (title.length() > 80) title = title.substring(0, 79) + "…";
             out.append("\n• ").append(title.isEmpty() ? host(url) : title + " (" + host(url) + ")").append("\n  ").append(url);
             if (read && source.length > 2) out.append("\n  Leído: ").append(source[2]);

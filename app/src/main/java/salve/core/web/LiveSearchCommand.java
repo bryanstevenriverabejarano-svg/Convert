@@ -18,6 +18,10 @@ public final class LiveSearchCommand {
     private LiveSearchCommand() { }
 
     public static Action parse(String input) {
+        if (input == null || input.length()>500 || input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) return null;
+        String raw=input.trim();
+        if(raw.contains("?")||raw.contains("¿")||raw.startsWith("\"")||raw.startsWith("«")||
+                raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`")) return null;
         String t = input == null ? "" : REGEX_3.matcher(REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("");
         if (REGEX_4.matcher(t).matches())
             return Action.HIDE;
