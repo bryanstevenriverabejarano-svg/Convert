@@ -40,14 +40,17 @@ import salve.core.vida.VidaRuntime;
 @Config(sdk = 34, application = Application.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class VidaActivityTest {
+    private salve.core.identity.IdentityManager fixtureIdentity;
     @org.junit.Rule public org.junit.rules.TemporaryFolder fixtureFolder = new org.junit.rules.TemporaryFolder();
     @org.junit.Before public void verifiedOwnerFixture() throws Exception {
         // Test-only repository: isolated temporary file, explicitly no cloud adapter.
         org.robolectric.util.ReflectionHelpers.setStaticField(VidaRuntime.class, "instance",
                 new salve.core.vida.VidaService(new File(fixtureFolder.getRoot(), "synthetic-vida.tsv")));
 
-        // Test-only simulation of a successful platform authentication callback.
+        // Test-only singleton isolation plus simulation of a platform callback.
+        org.robolectric.util.ReflectionHelpers.setStaticField(salve.core.identity.IdentityManager.class, "instance", null);
         salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
+        fixtureIdentity = id;
         if(salve.core.identity.IdentityManager.now()<=0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
         long generation=id.session().generation();
         assertTrue(id.session().onBiometricSuccess(salve.core.identity.IdentityManager.now(),generation));
@@ -55,7 +58,16 @@ public class VidaActivityTest {
         assertTrue(id.privateAccess());
     }
     @org.junit.After public void releaseFixture() {
-        org.robolectric.util.ReflectionHelpers.setStaticField(VidaRuntime.class, "instance", null);
+        try {
+            if (fixtureIdentity != null) fixtureIdentity.session().onNotCreator();
+        } finally {
+            fixtureIdentity = null;
+            try {
+                org.robolectric.util.ReflectionHelpers.setStaticField(salve.core.identity.IdentityManager.class, "instance", null);
+            } finally {
+                org.robolectric.util.ReflectionHelpers.setStaticField(VidaRuntime.class, "instance", null);
+            }
+        }
     }
 
     @Test @Config(qualifiers = "w411dp-h915dp-xxhdpi")

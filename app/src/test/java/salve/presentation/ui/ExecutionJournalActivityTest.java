@@ -19,16 +19,25 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest=Config.NONE, sdk=28, application=Application.class)
 public class ExecutionJournalActivityTest {
+    private salve.core.identity.IdentityManager fixtureIdentity;
     @Before public void verifiedOwnerFixture() {
+        // Test-only singleton isolation: never share a simulated session across Robolectric tests.
+        org.robolectric.util.ReflectionHelpers.setStaticField(salve.core.identity.IdentityManager.class, "instance", null);
         // Test-only simulated platform authentication; no platform access on a real device.
         salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
+        fixtureIdentity = id;
         if (salve.core.identity.IdentityManager.now() <= 0)
             org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
         assertTrue(id.session().onBiometricSuccess(salve.core.identity.IdentityManager.now(), id.session().generation()));
         assertTrue(id.privateAccess());
     }
     @After public void revokeFixture() {
-        salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication()).session().onNotCreator();
+        try {
+            if (fixtureIdentity != null) fixtureIdentity.session().onNotCreator();
+        } finally {
+            fixtureIdentity = null;
+            org.robolectric.util.ReflectionHelpers.setStaticField(salve.core.identity.IdentityManager.class, "instance", null);
+        }
     }
     @Test public void showsAndCopiesTheStoredTranscriptAsSelectableLiteralText() throws Exception {
         Application app = RuntimeEnvironment.getApplication(); ExecutionJournal journal = ExecutionTrace.journal(app);
