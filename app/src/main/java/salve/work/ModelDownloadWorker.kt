@@ -59,6 +59,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
      */
     private suspend fun prepareOptional(id: String, intent: String, fallbackFrom: String? = null): Result {
         return try {
+            if (isStopped || !salve.core.ModelSelectionIntent.matches(applicationContext, intent))
+                return Result.failure(workDataOf(KEY_STATUS to "cancelled", KEY_MESSAGE to "Solicitud sustituida o cancelada; no inicié la descarga"))
             val jsonBytes = withContext(Dispatchers.IO) {
                 applicationContext.assets.open("config/models_optional.json").use { it.readBytes() }
             }
@@ -75,6 +77,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                 }
             }
             val file = completed ?: throw java.io.IOException("No se confirmó el archivo de $id")
+            if (isStopped || !salve.core.ModelSelectionIntent.matches(applicationContext, intent))
+                return Result.failure(workDataOf(KEY_STATUS to "cancelled", KEY_MESSAGE to "Solicitud sustituida o cancelada; no activé el archivo descargado"))
             // La visión (mmproj) no se activa: queda junto a su modelo y se carga cuando llegue una foto.
             // La voz neuronal tampoco se activa como modelo: Salve cambia de motor de voz ella sola.
             if (id == salve.core.voice.NeuralVoice.ID) {
@@ -104,6 +108,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     salve.core.ModelActivationRetry.run(activate, stopped)
                 else activate.get()
             }
+            if (result.isSuccess && (isStopped || !salve.core.ModelSelectionIntent.matches(applicationContext, intent)))
+                return Result.failure(workDataOf(KEY_STATUS to "cancelled", KEY_MESSAGE to "La elección cambió; no confirmo que el modelo siga activo"))
             if (result.isSuccess) {
                 // Activo: ahora sus ojos (~1 GB, también solo con Wi-Fi), si aún no están.
                 salve.core.LocalModelPolicy.visionFor(id)?.let { vision ->

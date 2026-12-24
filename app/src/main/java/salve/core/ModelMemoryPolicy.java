@@ -24,7 +24,7 @@ public final class ModelMemoryPolicy {
         public Snapshot(long available, long total, long threshold, boolean low) {
             this.available = available; this.total = total; this.threshold = threshold; this.low = low;
         }
-        public boolean known() { return total > 0 && available > 0 && available <= total; }
+        public boolean known() { return total > 0 && available > 0 && available <= total && threshold>=0 && threshold<=total; }
     }
     public static long required(String id, boolean loaded, long threshold) {
         return required(id, loaded, threshold, GgufContextPolicy.STANDARD);
@@ -42,7 +42,7 @@ public final class ModelMemoryPolicy {
             if (LocalModelPolicy.PRIMARY.equals(id)) overhead = 768 * MIB;
             else if (LocalModelPolicy.LIGHT.equals(id) || isUncensored(id)) overhead = 384 * MIB;
         }
-        return (loaded ? 0 : weights) + overhead + Math.max(RESERVE, threshold);
+        return threshold<0?Long.MAX_VALUE:sum(loaded?0:weights,overhead,Math.max(RESERVE,threshold));
     }
     /**
      * Caché KV y lotes extra al pasar de 4.096 a 7.168 tokens en llama.cpp (Gemma 4: casi todas sus
@@ -95,13 +95,12 @@ public final class ModelMemoryPolicy {
     public static long requiredLiteRt(String id, boolean weightsResident, long threshold, boolean vision, int contextTokens) {
         long weights = LocalModelPolicy.LIGHT.equals(id) ? 2019382400L
                 : LocalModelPolicy.GEMMA_E4B.equals(id) ? 3659530240L : 2588147712L;
-        return (weightsResident ? 0 : weights) + LITERT_RUNTIME_OVERHEAD + (vision ? VISION_OVERHEAD : 0)
-                + contextOverhead(contextTokens) + Math.max(LITERT_RESERVE, threshold);
+        return threshold<0?Long.MAX_VALUE:sum(weightsResident?0:weights,LITERT_RUNTIME_OVERHEAD,vision?VISION_OVERHEAD:0,contextOverhead(contextTokens),Math.max(LITERT_RESERVE,threshold));
     }
 
     /** Mayor contexto que cabe con la RAM «disponible» medida (16.384 … 4.096), o 0 si ni el estándar cabe. */
     public static int selectLiteRtContext(String id, Snapshot ram, boolean weightsResident, boolean vision) {
-        if (!ram.known() || ram.low) return 0;
+        if (!isLiteRt(id)||ram==null||!ram.known() || ram.low) return 0;
         for (int tokens : liteRtTiers(id))
             if (ram.available >= requiredLiteRt(id, weightsResident, ram.threshold, vision, tokens)) return tokens;
         return 0;
@@ -122,7 +121,7 @@ public final class ModelMemoryPolicy {
      */
     public static int admitLiteRt(String id, Snapshot ram, boolean weightsResident, boolean vision) {
         // Large devices may use mmap admission, but measured pressure wins over total RAM.
-        if (!ram.known() || ram.low) return 0;
+        if (!isLiteRt(id)||ram==null||!ram.known() || ram.low) return 0;
         if (alwaysLiteRtLong(id, ram, vision)
                 && ram.available >= requiredLiteRt(id, weightsResident || ram.total >= LARGE_PHONE_TOTAL,
                         ram.threshold, vision, LITERT_LONG)) return LITERT_LONG;
@@ -145,7 +144,7 @@ public final class ModelMemoryPolicy {
         for (int tokens : liteRtTiers(id)) {
             if (tokens <= LITERT_STANDARD) break; // el estándar ya lo cubre roomyDevice
             if (ram.available >= requiredLiteRt(id, true, ram.threshold, vision, tokens)
-                    && ram.total >= requiredLiteRt(id, false, ram.threshold, vision, tokens) + LARGE_PHONE_HEADROOM)
+                    && ram.total >= sum(requiredLiteRt(id, false, ram.threshold, vision, tokens),LARGE_PHONE_HEADROOM))
                 return tokens;
         }
         return 0;
@@ -156,17 +155,17 @@ public final class ModelMemoryPolicy {
         if (!ram.known() || ram.low || weightsResident) return false; // con pesos residentes ya se mide bien
         long need = requiredLiteRt(id, false, ram.threshold, vision, LITERT_STANDARD);
         long withoutWeights = requiredLiteRt(id, true, ram.threshold, vision, LITERT_STANDARD);
-        return ram.total >= 2 * need && ram.available >= withoutWeights;
+        return ram.total >= sum(need,need) && ram.available >= withoutWeights;
     }
 
     public static boolean canLoad(String id, Snapshot ram, boolean loaded) {
-        return ram.known() && !ram.low && ram.available >= required(id, loaded, ram.threshold);
+        return knownModel(id)&&ram!=null&&ram.known() && !ram.low && ram.available >= required(id, loaded, ram.threshold);
     }
     /** Choose the largest budget that fits. Reducing context never removes the weight/reserve cost. */
     public static int selectContext(String id, Snapshot ram, boolean loaded) {
         // Prefer extended context only when measured non-weight overhead and headroom fit;
         // allocation failures still step down in GgufContextPolicy.
-        if (!ram.known() || ram.low || underPressure(ram)) return 0;
+        if (!knownModel(id)||ram==null||!ram.known() || ram.low || underPressure(ram)) return 0;
         if (alwaysExtended(id, ram) && (fits(id, ram, loaded, GgufContextPolicy.EXTENDED)
                 || largePhoneGguf(id, ram, loaded, GgufContextPolicy.EXTENDED))) return GgufContextPolicy.EXTENDED;
         // En otros móviles: 7k siempre que quepa (núcleo de identidad completo); si no, 4k como antes.
@@ -179,7 +178,7 @@ public final class ModelMemoryPolicy {
         // Sin censura: si no cabe ni con la regla de móvil grande, se intenta con contexto compacto antes de rendirse.
         if (isUncensored(id) && ram.known() && !ram.low && ram.total >= LARGE_PHONE_TOTAL
                 && ram.available >= required(id, true, ram.threshold, GgufContextPolicy.COMPACT)
-                && ram.total >= required(id, false, ram.threshold, GgufContextPolicy.COMPACT) + LARGE_PHONE_HEADROOM)
+                && ram.total >= sum(required(id, false, ram.threshold, GgufContextPolicy.COMPACT),LARGE_PHONE_HEADROOM))
             return GgufContextPolicy.COMPACT;
         return 0;
     }
@@ -197,19 +196,19 @@ public final class ModelMemoryPolicy {
     static boolean largePhoneGguf(String id, Snapshot ram, boolean loaded, int contextTokens) {
         if (!isUncensored(id) || !ram.known() || ram.low || ram.total < LARGE_PHONE_TOTAL) return false;
         return ram.available >= required(id, true, ram.threshold, contextTokens)
-                && ram.total >= required(id, false, ram.threshold, contextTokens) + LARGE_PHONE_HEADROOM;
+                && ram.total >= sum(required(id, false, ram.threshold, contextTokens),LARGE_PHONE_HEADROOM);
     }
 
     /** Móvil grande (≥10 GiB) cuya RAM total cubre el modelo con 7k y 3 GiB de margen. */
     public static boolean alwaysExtended(String id, Snapshot ram) {
-        return isUncensored(id) && ram.total >= LARGE_PHONE_TOTAL && ram.total > 0
-                && ram.total >= required(id, false, ram.threshold, GgufContextPolicy.EXTENDED) + LARGE_PHONE_HEADROOM;
+        return isUncensored(id) && ram!=null && ram.known() && ram.total >= LARGE_PHONE_TOTAL && ram.total > 0
+                && ram.total >= sum(required(id, false, ram.threshold, GgufContextPolicy.EXTENDED),LARGE_PHONE_HEADROOM);
     }
 
     /** Gemma LiteRT (E2B o E4B) en un móvil grande cuya RAM total cubre 7.000 tokens con 3 GiB de margen. */
     public static boolean alwaysLiteRtLong(String id, Snapshot ram, boolean vision) {
-        return isLiteRt(id) && ram.total > 0 && ram.total >= LARGE_PHONE_TOTAL
-                && ram.total >= requiredLiteRt(id, false, ram.threshold, vision, LITERT_LONG) + LARGE_PHONE_HEADROOM;
+        return isLiteRt(id) && ram!=null && ram.known() && ram.total > 0 && ram.total >= LARGE_PHONE_TOTAL
+                && ram.total >= sum(requiredLiteRt(id, false, ram.threshold, vision, LITERT_LONG),LARGE_PHONE_HEADROOM);
     }
 
     /** ¿Conviene cerrar las apps en caché antes de cargar Gemma LiteRT con 7.000? */
@@ -229,18 +228,19 @@ public final class ModelMemoryPolicy {
 
     /** An already resident engine will be released on activation; do not charge both models here. */
     public static boolean canPrepare(String id, Snapshot ram, boolean residentEngine) {
+        if(!knownModel(id)||ram==null||!ram.known())return false;
         if (residentEngine || selectContext(id, ram, false) != 0) return true;
         // Descargar no gasta RAM: el modelo sin censura solo se frena si el móvil, con toda su RAM, no podría con él.
         if (isUncensored(id))
             return ram.known() && ram.total >= LARGE_PHONE_TOTAL
-                    && ram.total >= required(id, false, ram.threshold) + LARGE_PHONE_HEADROOM;
+                    && ram.total >= sum(required(id, false, ram.threshold),LARGE_PHONE_HEADROOM);
         // Descargar Gemma no gasta RAM y la carga vuelve a medir: solo se frena si el móvil, aun
         // con toda su RAM libre, no podría con ella. Antes bastaban unas apps en caché para no descargar.
         return isLiteRt(id) && ram.known() && ram.total >= requiredLiteRt(id, false, ram.threshold, false, LITERT_STANDARD);
     }
     /** During evaluation the KV/context is already allocated: do not charge its budget twice. */
     public static boolean underPressure(Snapshot ram) {
-        return !ram.known() || ram.low || ram.available < Math.max(RESERVE, ram.threshold);
+        return ram==null||!ram.known() || ram.low || ram.available < Math.max(RESERVE, ram.threshold);
     }
     /** Margen por encima de la presión a partir del cual ya conviene soltar lo que no se está usando. */
     static final long TIGHT_MARGIN = 1024 * MIB;
@@ -250,8 +250,10 @@ public final class ModelMemoryPolicy {
      * cargar solos con la próxima foto o audio. Sin medición fiable no se suelta nada.
      */
     public static boolean shouldReleaseVision(Snapshot ram) {
-        return ram.known() && (ram.low || ram.available < Math.max(RESERVE, ram.threshold) + TIGHT_MARGIN);
+        return ram!=null&&ram.known() && (ram.low || ram.available < sum(Math.max(RESERVE, ram.threshold),TIGHT_MARGIN));
     }
+    private static boolean knownModel(String id){return isUncensored(id)||isLiteRt(id)||LocalModelPolicy.PRIMARY.equals(id)||LocalModelPolicy.LIGHT.equals(id);}
+    private static long sum(long... values){long out=0;for(long n:values){if(n<0||Long.MAX_VALUE-out<n)return Long.MAX_VALUE;out+=n;}return out;}
     public static class PressureException extends IllegalStateException {
         public PressureException(String message) { super(message); }
     }

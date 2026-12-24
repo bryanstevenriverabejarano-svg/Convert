@@ -70,7 +70,7 @@ public final class NetworkResourcePolicy {
                 return Validation.denied("Solo se permite HTTPS");
             }
             if (uri.getUserInfo() != null || host == null || uri.getPort() != -1
-                    || host.endsWith(".") || (host.indexOf('.') < 0 && host.indexOf(':') < 0)) {
+                    || host.contains("%") || host.endsWith(".") || (host.indexOf('.') < 0 && host.indexOf(':') < 0)) {
                 return Validation.denied("Autoridad de URL no permitida");
             }
             return Validation.allowed(uri.normalize().toString());
@@ -124,7 +124,9 @@ public final class NetworkResourcePolicy {
                 || value.endsWith(".internal") || value.equals("internal")
                 || value.endsWith(".home.arpa") || value.equals("home.arpa")
                 || value.endsWith(".invalid") || value.endsWith(".test")
-                || value.endsWith(".example") || value.equals("example");
+                || value.endsWith(".example") || value.equals("example")
+                || value.endsWith(".onion") || value.endsWith(".alt") || value.endsWith(".localdomain")
+                || value.endsWith(".lan") || value.endsWith(".home") || value.endsWith(".corp");
     }
 
     private static boolean isIpLiteral(String host) {

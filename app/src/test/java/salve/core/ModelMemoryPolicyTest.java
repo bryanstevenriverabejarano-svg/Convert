@@ -120,4 +120,13 @@ public class ModelMemoryPolicyTest {
         // Sin medición fiable no se suelta a ciegas.
         assertFalse(ModelMemoryPolicy.shouldReleaseVision(new ModelMemoryPolicy.Snapshot(0, 0, 0, true)));
     }
+    @Test public void invalidThresholdAndOverflowCannotAdmitOrPrepare() {
+        for(long threshold:new long[]{-1,Long.MAX_VALUE}) {
+            ModelMemoryPolicy.Snapshot invalid=new ModelMemoryPolicy.Snapshot(8L*1024*ModelMemoryPolicy.MIB,12L*1024*ModelMemoryPolicy.MIB,threshold,false);
+            assertFalse(invalid.known());assertFalse(ModelMemoryPolicy.canLoad(LocalModelPolicy.PRIMARY,invalid,false));
+            assertEquals(0,ModelMemoryPolicy.selectContext(LocalModelPolicy.PRIMARY,invalid,false));
+            assertFalse(ModelMemoryPolicy.canPrepare(LocalModelPolicy.PRIMARY,invalid,true));
+        }
+        assertEquals(Long.MAX_VALUE,ModelMemoryPolicy.required(LocalModelPolicy.PRIMARY,false,Long.MAX_VALUE));
+    }
 }

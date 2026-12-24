@@ -116,7 +116,7 @@ public final class AutonomousToolRuntime {
 
     /** Exact commands from the user channel, not inferred from quoted documents or memory. */
     private static int learningCommand(String input) {
-        if (input == null || input.length() > 160) return 0;
+        if (input == null || input.length() > 160 || input.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c)==Character.FORMAT)) return 0;
         String text = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(input.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD))).trim();
         switch (text) {
             case "estado aprendizaje experimental": return 1;
@@ -420,6 +420,7 @@ public final class AutonomousToolRuntime {
         if (learning != 0) {
             if (Thread.currentThread().isInterrupted() || (stopped != null && stopped.getAsBoolean()))
                 return "Solicitud cancelada; no cambié la configuración experimental.";
+            if (learning == 2 && paused.get()) return "Laboratorio pausado; no cambié la configuración experimental.";
             try {
                 return learning == 1 ? lab().learningStatus() : lab().setExperimentalLearning(learning == 2);
             } catch (Exception unavailable) {

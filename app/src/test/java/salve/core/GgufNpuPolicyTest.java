@@ -38,4 +38,9 @@ public class GgufNpuPolicyTest {
         assertTrue(new GgufGpuGuard(store).allowed(3)); // GPU remains available
         assertTrue(GgufGpuGuard.forNpu(store).allowed(4)); // new installation
     }
+    @Test public void deceptiveSocAndAuxiliarySuffixAreDenied() {
+        assertFalse(GgufNpuPolicy.eligible("SM8650-UNKNOWN","fixture-Q4_0.gguf"));
+        assertFalse(GgufNpuPolicy.eligible("SM8650","mmproj-fixture-Q4_0.gguf"));
+        assertFalse(GgufNpuPolicy.eligible("SM8650","import-0123-mmproj-fixture-Q4_0.gguf"));
+    }
 }

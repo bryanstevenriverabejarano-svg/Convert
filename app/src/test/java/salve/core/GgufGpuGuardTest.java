@@ -63,4 +63,9 @@ public class GgufGpuGuardTest {
         crash.trying(); // si el driver tumba la app durante el reintento...
         assertFalse("...el próximo arranque usa el procesador", new GgufGpuGuard(map(m)).allowed(5));
     }
+    @Test public void invalidStampAndPendingCrashCannotReopenQuarantine() {
+        Map<String,Integer> m=new HashMap<>();GgufGpuGuard g=new GgufGpuGuard(map(m));
+        assertTrue(g.allowed(5));g.disable();assertFalse(g.allowed(-1));assertFalse(g.allowed(5));
+        m.clear();assertTrue(g.allowed(5));g.trying();g.retry();assertFalse(g.allowed(5));
+    }
 }

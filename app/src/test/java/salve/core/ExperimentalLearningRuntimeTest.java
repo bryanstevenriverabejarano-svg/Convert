@@ -12,6 +12,10 @@ public class ExperimentalLearningRuntimeTest {
             assertTrue(runtime.respond("desactiva aprendizaje experimental", () -> false).contains("desactivado"));
             assertTrue(new AutonomousToolRuntime(file).respond("estado aprendizaje experimental", () -> false).contains("desactivado"));
             assertTrue(runtime.respond("activa aprendizaje experimental", () -> true).contains("cancelada"));
+            runtime.pause();
+            assertTrue(runtime.respond("activa aprendizaje experimental", () -> false).contains("pausado"));
+            assertTrue(new AutonomousToolRuntime(file).respond("estado aprendizaje experimental", () -> false).contains("desactivado"));
+            assertFalse(AutonomousToolRuntime.handles("activa\n aprendizaje experimental"));
         } finally { file.delete(); file.getParentFile().delete(); }
     }
 }

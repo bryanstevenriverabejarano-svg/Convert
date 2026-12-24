@@ -64,4 +64,10 @@ public class LiteRtMemoryPolicyTest {
         assertFalse("los Dolphin siguen como antes", ModelMemoryPolicy.canPrepare(LocalModelPolicy.PRIMARY,
                 new ModelMemoryPolicy.Snapshot(3L * GIB, 16L * GIB, 768 * ModelMemoryPolicy.MIB, false), false));
     }
+    @Test public void invalidThresholdAndUnsupportedArtifactNeverAdmit() {
+        ModelMemoryPolicy.Snapshot invalid=new ModelMemoryPolicy.Snapshot(8L*GIB,12L*GIB,Long.MAX_VALUE,false);
+        assertEquals(0,ModelMemoryPolicy.admitLiteRt(LocalModelPolicy.FALLBACK,invalid,false,false));
+        assertEquals(0,ModelMemoryPolicy.admitLiteRt("auxiliary fixture",ram,false,false));
+        assertEquals(Long.MAX_VALUE,ModelMemoryPolicy.requiredLiteRt(LocalModelPolicy.FALLBACK,false,Long.MAX_VALUE,false,4096));
+    }
 }
