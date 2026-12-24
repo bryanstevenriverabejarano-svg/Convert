@@ -33,7 +33,11 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
     private static final java.util.Map<String, Route> ROUTES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final long PREFERENCE_MS = 10 * 60 * 1000L;
     private final salve.core.privatefamily.FamilyVault vault;
-    public ComputeHttpTransport(android.content.Context context) { vault = new salve.core.privatefamily.FamilyVault(context); }
+    private final ComputeNodeStore registry;
+    public ComputeHttpTransport(android.content.Context context) {
+        vault = new salve.core.privatefamily.FamilyVault(context);
+        registry = new ComputeNodeStore(context);
+    }
 
     private static final class Route {
         final OkHttpClient client; final java.util.List<String> bases;
@@ -55,7 +59,8 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
         try { credential = vault.read().credentials.get(node.id); }
         catch (RuntimeException unreadable) { throw new IOException("No se pudo abrir el perfil privado del nodo"); }
         if (credential == null) {
-            if (requireMutualTls) throw new IOException("Vincula el certificado del nodo para compartir o consultar ubicación");
+            if (requireMutualTls || registry.requiresProfile(node.id))
+                throw new IOException("Vincula de nuevo el perfil seguro de este nodo; no se usará una conexión degradada");
             return new Route(LEGACY, java.util.Collections.singletonList(node.endpoint));
         }
         String key = node.id + "|" + node.endpoint + "|" + credential.remote + "|" + credential.cert.hashCode() + "|" + credential.ca.hashCode();

@@ -78,23 +78,22 @@ final class VoiceCommandsDesk {
                 && action != salve.core.voice.MusicControlCommand.Action.LIST_PLAYLISTS)
             salve.core.voice.MusicSearchContext.clear();
         if (searched != null) {
-            boolean started = driving ? salve.devices.MusicController.playFromSearch(m.context, searched, null)
-                    : salve.devices.PhoneActions.playMusic(m.context, searched);
-            return started ? "Pongo «" + searched + "», lo que acabamos de buscar. Si prefieres una lista o canción concreta de la búsqueda, dime cuál."
-                    : "No pude poner «" + searched + "» en Spotify.";
+            if (driving) return salve.devices.MusicController.playFromSearch(m.context, searched, null)
+                    ? "Envié la petición a Spotify; reproducción no confirmada." : "No pude solicitar la reproducción.";
+            return salve.devices.PhoneActions.requestMusic(m.context, searched).message();
         }
         switch (action) {
             case PLAY:
-                return salve.devices.MusicController.play(m.context) ? "Le doy al play." : "No encontré qué música reanudar.";
+                return salve.devices.MusicController.play(m.context) ? "Envié la petición de reproducir; no está confirmada." : "No encontré qué música reanudar.";
             case PAUSE:
-                return salve.devices.MusicController.pause(m.context) ? "En pausa." : "No encontré música sonando.";
+                return salve.devices.MusicController.pause(m.context) ? "Envié la petición de pausa; no está confirmada." : "No encontré música sonando.";
             case NEXT:
-                return salve.devices.MusicController.next(m.context) ? "Siguiente." : "No encontré música sonando.";
+                return salve.devices.MusicController.next(m.context) ? "Envié la petición de siguiente; no está confirmada." : "No encontré música sonando.";
             case PREVIOUS:
-                return salve.devices.MusicController.previous(m.context) ? "La anterior." : "No encontré música sonando.";
+                return salve.devices.MusicController.previous(m.context) ? "Envié la petición de anterior; no está confirmada." : "No encontré música sonando.";
             case NOW_PLAYING: {
                 String now = salve.devices.MusicController.hasAccess(m.context) ? salve.devices.MusicController.nowPlaying(m.context) : null;
-                if (now != null) return "Suena " + now + ".";
+                if (now != null) return "Estado comunicado por el reproductor: " + now + ".";
                 // Ninguna app dice qué suena (radio, la tele, un bar…): si Salve puede oír, escucha.
                 // Do not open the microphone as a fallback to a metadata query.
                 if (!salve.devices.MusicController.hasAccess(m.context)) return musicAccessHint(driving, "decirte qué suena");
@@ -138,8 +137,8 @@ final class VoiceCommandsDesk {
                 if (stopped.getAsBoolean()) return;
                 if (isSpeaking()) { m.hablar("No inicié la captura porque el audio todavía estaba sonando."); return; }
                 wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> stopped.getAsBoolean() || isSpeaking());
-                if (stopped.getAsBoolean() || wav == null) return;
-                ModelResult heard = m.llm.generateAudioResult(listen.question, wav, stopped);
+                if (stopped.getAsBoolean() || isSpeaking() || wav == null) return;
+                ModelResult heard = m.llm.generateAudioResult(listen.question, wav, () -> stopped.getAsBoolean() || isSpeaking());
                 if (!stopped.getAsBoolean())
                     m.deliverResponse(heard.isSuccess() ? "Interpretación no verificada del audio: " + heard.getText()
                             : "No pude interpretar la captura.", AvatarMotionProtocol.parse(""), false, true, true);
@@ -147,7 +146,7 @@ final class VoiceCommandsDesk {
             catch (RuntimeException unavailable) { if (!stopped.getAsBoolean()) m.hablar("No pude usar el micrófono."); }
             finally { if (wav != null) java.util.Arrays.fill(wav,(byte)0); ambientCapture.set(false); }
         }, "salve-oidos").start();
-        return "Te escucho " + listen.seconds + " segundos; sólo para esta captura.";
+        return "Solicité una captura de " + listen.seconds + " segundos; solo si el micrófono está disponible y el turno sigue vigente.";
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean ambientCapture = new java.util.concurrent.atomic.AtomicBoolean();

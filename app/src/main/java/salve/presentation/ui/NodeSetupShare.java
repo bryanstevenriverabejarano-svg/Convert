@@ -23,7 +23,7 @@ final class NodeSetupShare {
             + "2. Se abre un QR. En Salve: Nodos de cómputo → Añadir un nodo → Escanear QR → Guardar.\n"
             + "   (O pasa salve-perfil.json al móvil e impórtalo en Conexión segura.)\n"
             + "3. Deja la ventana abierta. Si Windows pregunta por el cortafuegos, permite redes privadas.\n"
-            + "4. Fuera de casa: reenvía TCP 8443 del router a este PC y usa tu IP pública o DDNS.\n\n"
+            + "4. Utiliza únicamente equipos y redes bajo tu control. No abras el servicio directamente a Internet ni compartas credenciales.\n\n"
             + "Con Python (Windows, Linux o macOS): python -m pip install -r requirements-family.txt\n"
             + "y después python salve_nodo_app.py. Detalles en PRIVATE_FAMILY_NETWORK.md.\n"
             + "El QR y salve-perfil.json contienen la clave del móvil: no los compartas.";
@@ -31,6 +31,11 @@ final class NodeSetupShare {
     private NodeSetupShare() { }
 
     static void share(Activity activity) {
+        OwnerSettingsGate.confirm(activity, "Compartir documentación y archivos del nodo",
+                "Se prepararán únicamente los archivos de instalación existentes para abrir el selector de Android. No se incluye memoria, token ni perfil de Salve. Elige tú el destinatario.",
+                () -> true, () -> shareAuthorized(activity));
+    }
+    private static void shareAuthorized(Activity activity) {
         try {
             File folder = new File(activity.getCacheDir(), "nodo");
             if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("sin carpeta");

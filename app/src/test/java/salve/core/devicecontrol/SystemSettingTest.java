@@ -9,7 +9,7 @@ import salve.core.cognition.CognitivePrompt;
 import salve.core.cognition.CognitiveToolCatalog;
 import salve.core.cognition.CognitiveTurn;
 
-/** Ajustes del sistema por Shizuku: lista cerrada, valor de la frase del usuario, nunca shell libre. */
+/** Ajustes manuales: se conserva la intención, no una ruta privilegiada. */
 public class SystemSettingTest {
     private static SystemSetting.Action action(String input) {
         SystemSetting.Command command = SystemSetting.parse(input);
@@ -42,28 +42,15 @@ public class SystemSettingTest {
         assertEquals(SystemSetting.Verification.DIFFERENT, SystemSetting.verify(SystemSetting.parse("activa wifi"), "0"));
     }
 
-    @Test public void everySettingMapsToFixedCommandsAndNothingElseRuns() {
+    @Test public void privilegedCommandsAreRetiredForEverySetting() {
         for (SystemSetting.Action a : SystemSetting.Action.values()) {
-            String[][] commands = SystemSetting.commands(a.ordinal(), 50);
-            assertNotNull(a.name(), commands);
-            for (String[] argv : commands) {
-                assertTrue(a.name(), argv[0].equals("svc") || argv[0].equals("cmd") || argv[0].equals("settings"));
-                for (String arg : argv) assertTrue(a.name() + " " + arg, arg.matches("[a-z0-9_-]+"));
-            }
-            String[] verify = SystemSetting.verification(a.ordinal());
-            assertEquals(a.name(), "settings", verify[0]);
-            assertEquals("la comprobación solo lee", "get", verify[1]);
+            assertNull(a.name(), SystemSetting.commands(a.ordinal(), 50));
+            assertNull(a.name(), SystemSetting.verification(a.ordinal()));
         }
-        assertArrayEquals(new String[]{"svc", "wifi", "disable"}, SystemSetting.commands(SystemSetting.Action.WIFI_OFF.ordinal(), 0)[0]);
-        String[][] brightness = SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), 40);
-        assertArrayEquals(new String[]{"settings", "put", "system", "screen_brightness_mode", "0"}, brightness[0]);
-        assertArrayEquals(new String[]{"settings", "put", "system", "screen_brightness", "102"}, brightness[1]);
-        assertEquals("1", SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), 0)[1][4]);
-        assertNull(SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), 101));
-        assertNull(SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), -1));
-        assertNull("un número de ajuste desconocido no ejecuta nada", SystemSetting.commands(999, 0));
+        assertNull(SystemSetting.commands(999, 0));
         assertNull(SystemSetting.commands(-1, 0));
         assertNull(SystemSetting.verification(999));
+        assertTrue(SystemSetting.description("activa wifi").contains("manualmente"));
     }
 
     @Test public void theModelCannotInvertOrSwapASetting() {
@@ -88,7 +75,7 @@ public class SystemSettingTest {
         AtomicReference<String> executed = new AtomicReference<>();
         Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(request, false, true, true, (name, args) -> {
             executed.set(name + ":" + SystemSetting.verified(request, args.get("accion").getAsString()).action);
-            return new CognitiveTurn.Receipt("AJUSTE_REAL: wifi: activado.");
+            return CognitiveTurn.Receipt.handoff();
         });
         assertTrue(tools.containsKey(SystemSetting.TOOL));
         assertEquals(SystemSetting.TOOL, CognitivePrompt.prioritize(tools, request).keySet().iterator().next());
@@ -104,7 +91,8 @@ public class SystemSettingTest {
         CognitiveTurn.Outcome result = CognitiveTurn.run(
                 (receipts, repair, left) -> ModelResult.success(receipts.size() == 0 ? call : answer, 1), tools, () -> false);
         assertEquals("device.setting:WIFI_ON", executed.get());
-        assertEquals("completed", result.receipts().get(0).getAsJsonObject().get("status").getAsString());
+        assertTrue(result.handedOff);
+        assertEquals("handoff", result.receipts().get(0).getAsJsonObject().get("status").getAsString());
     }
 
     private static void reject(String input, String proposed) {

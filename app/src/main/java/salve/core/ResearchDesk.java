@@ -196,9 +196,13 @@ final class ResearchDesk {
         // enseña y controla desde el volante. Si no hay ninguna que la acepte, sigue como siempre.
         boolean driving;
         try { driving = salve.core.driving.DrivingModeManager.get(m.context).isActive(); }
-        catch (RuntimeException unavailable) { driving = false; }
-        if (driving && media.autoplay && salve.devices.PhoneActions.playMusic(m.context, media.query))
-            return "Pongo «" + media.query + "» en tu app de música, que se ve en el coche.";
+        catch (RuntimeException unavailable) { driving = true; }
+        if (driving) {
+            if (!media.autoplay) return "No abriré una búsqueda visual mientras conduces.";
+            boolean requested = salve.devices.MusicController.playFromSearch(m.context, media.query, null);
+            return requested ? "Solicité la reproducción al reproductor. No tengo confirmación de que esté sonando."
+                    : "No encontré una sesión de reproducción disponible. No abriré la pantalla mientras conduces.";
+        }
         if (salve.core.web.SearchLive.canShow(m.context) && !salve.core.web.SearchLive.lowMemory(m.context)
                 && salve.services.MobileWorkspaceService.openMedia(m.context, media.query, media.autoplay))
             return media.autoplay ? "Pongo «" + media.query + "» en la mini ventana. Puedes moverla, minimizarla o cerrarla con ×."

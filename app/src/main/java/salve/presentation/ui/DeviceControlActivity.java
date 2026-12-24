@@ -404,7 +404,9 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void resolveDraftContact(String name, String body) {
-        List<PhoneActions.Contact> found = PhoneActions.findContacts(this, name);
+        PhoneActions.ContactLookup lookup = PhoneActions.findContacts(this, name);
+        if (!reportContactLookup(lookup)) return;
+        List<PhoneActions.Contact> found = lookup.contacts;
         if (found.isEmpty()) {
             // If the user says "mi madre", the address book may store "Mami".
             // Search common labels without allowing the LLM to guess a contact
@@ -418,9 +420,12 @@ public final class DeviceControlActivity extends Activity {
                 alternatives = new String[] {"papi", "papa", "padre"};
             if (alternatives != null) {
                 Map<String, PhoneActions.Contact> unique = new LinkedHashMap<>();
-                for (String variant : alternatives)
-                    for (PhoneActions.Contact candidate : PhoneActions.findContacts(this, variant))
+                for (String variant : alternatives) {
+                    PhoneActions.ContactLookup alternative = PhoneActions.findContacts(this, variant);
+                    if (!reportContactLookup(alternative)) return;
+                    for (PhoneActions.Contact candidate : alternative.contacts)
                         unique.putIfAbsent(candidate.number, candidate);
+                }
                 found = new ArrayList<>(unique.values());
             }
         }
@@ -436,9 +441,13 @@ public final class DeviceControlActivity extends Activity {
 
     private void draftFor(PhoneActions.Contact contact, String body) {
         String international = WhatsAppDraft.internationalOrNull(contact.number);
-        if (international == null) international = toE164(contact.number);
         if (international == null) {
-            appStatus.setText("El número de " + contact.name + " no tiene prefijo de país. Añádelo en Contactos (+34…) o díctame el número.");
+            String local = WhatsAppDraft.localNumberOrNull(contact.number);
+            if (local != null) international = toE164(local);
+        }
+        if (international == null) {
+            appStatus.setText("Elige o corrige un único número internacional de " + contact.name
+                    + " en Contactos; no uniré alternativas, extensiones ni separadores ambiguos.");
             return;
         }
         try { chooseWhatsApp(WhatsAppDraft.create(international, body)); }
@@ -473,7 +482,9 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void resolveCall(String name) {
-        List<PhoneActions.Contact> found = PhoneActions.findContacts(this, name);
+        PhoneActions.ContactLookup lookup = PhoneActions.findContacts(this, name);
+        if (!reportContactLookup(lookup)) return;
+        List<PhoneActions.Contact> found = lookup.contacts;
         if (found.isEmpty()) { appStatus.setText("No encuentro a «" + name + "» en tus contactos."); return; }
         if (found.size() == 1) { confirmCall(found.get(0)); return; }
         String[] choices = new String[found.size()];
@@ -483,7 +494,19 @@ public final class DeviceControlActivity extends Activity {
                 .setNegativeButton("Cancelar", null).show();
     }
 
+    private boolean reportContactLookup(PhoneActions.ContactLookup result) {
+        if (result.status == PhoneActions.ContactLookup.Status.OK) return true;
+        appStatus.setText(result.status == PhoneActions.ContactLookup.Status.PERMISSION_DENIED
+                ? "No tengo permiso vigente para consultar Contactos. No he seleccionado ningún número."
+                : "No se pudo consultar la agenda. No sé si el contacto existe.");
+        return false;
+    }
+
     private void confirmCall(PhoneActions.Contact contact) {
+        if (WhatsAppDraft.singleNumberOrNull(contact.number) == null) {
+            appStatus.setText("Selecciona o corrige un único número sin alternativas ni extensiones antes de llamar.");
+            return;
+        }
         new AlertDialog.Builder(this).setTitle("¿Llamar a " + contact.name + "?")
                 .setMessage(contact.number + (contact.label.isEmpty() ? "" : " · " + contact.label))
                 .setPositiveButton("Llamar", (d, w) -> {
@@ -553,8 +576,12 @@ public final class DeviceControlActivity extends Activity {
                 if (!visible) return;
                 wifiStatus.setText("Dirección resuelta: " + url);
                 new AlertDialog.Builder(DeviceControlActivity.this).setTitle("Abrir servicio elegido")
-                        .setMessage(service.getName() + "\n" + url + "\n\nEl navegador abrirá la interfaz que ofrece este dispositivo.")
+                        .setMessage(service.getName() + "\n" + url + "\n\nLa dirección local no verifica la identidad del equipo. Ábrela solo si reconoces este destino.")
                         .setPositiveButton("Abrir navegador", (dialog, which) -> {
+                            if (!visible || !localBrowser.consumeResolved(service, url)) {
+                                wifiStatus.setText("La selección caducó o cambió. Busca y confirma de nuevo.");
+                                return;
+                            }
                             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
                             catch (RuntimeException error) { wifiStatus.setText("No hay un navegador disponible para esa dirección."); }
                         }).setNegativeButton("Cancelar", null).show();

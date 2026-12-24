@@ -6,15 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.text.FastText;
 
-/**
- * Ajustes del sistema que una app normal no puede cambiar (wifi, Bluetooth, datos, modo avión, no
- * molestar, brillo) y que Salve acciona a través de Shizuku con identidad de shell, sin root.
- *
- * Es una lista cerrada. La frase de Bryan fija el ajuste y su valor; el modelo solo decide usarlo.
- * Cada ajuste se traduce aquí a órdenes fijas: ni la app ni el modelo envían texto de shell. El
- * servicio privilegiado ({@code ShizukuSettingsService}) recibe solo el número del ajuste y un entero,
- * y vuelve a consultar esta tabla en su propio proceso.
- */
+/** Recognizes explicit Android settings requests. Privileged execution has been retired: guidance only. */
 public final class SystemSetting {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]+");
@@ -22,26 +14,21 @@ public final class SystemSetting {
     public static final String TOOL = "device.setting";
 
     public enum Action {
-        WIFI_ON("wifi", "svc wifi enable", "settings get global wifi_on"),
-        WIFI_OFF("wifi", "svc wifi disable", "settings get global wifi_on"),
-        BLUETOOTH_ON("Bluetooth", "svc bluetooth enable", "settings get global bluetooth_on"),
-        BLUETOOTH_OFF("Bluetooth", "svc bluetooth disable", "settings get global bluetooth_on"),
-        MOBILE_DATA_ON("datos móviles", "svc data enable", "settings get global mobile_data"),
-        MOBILE_DATA_OFF("datos móviles", "svc data disable", "settings get global mobile_data"),
-        AIRPLANE_ON("modo avión", "cmd connectivity airplane-mode enable", "settings get global airplane_mode_on"),
-        AIRPLANE_OFF("modo avión", "cmd connectivity airplane-mode disable", "settings get global airplane_mode_on"),
-        DND_ON("no molestar", "cmd notification set_dnd on", "settings get global zen_mode"),
-        DND_OFF("no molestar", "cmd notification set_dnd off", "settings get global zen_mode"),
-        BRIGHTNESS_AUTO_ON("brillo automático", "settings put system screen_brightness_mode 1",
-                "settings get system screen_brightness_mode"),
-        BRIGHTNESS_AUTO_OFF("brillo automático", "settings put system screen_brightness_mode 0",
-                "settings get system screen_brightness_mode"),
-        /** El valor (0..100 %) se convierte al nivel 1..255 del sistema. */
-        BRIGHTNESS_SET("brillo", null, "settings get system screen_brightness");
-
+        WIFI_ON("wifi"),
+        WIFI_OFF("wifi"),
+        BLUETOOTH_ON("Bluetooth"),
+        BLUETOOTH_OFF("Bluetooth"),
+        MOBILE_DATA_ON("datos móviles"),
+        MOBILE_DATA_OFF("datos móviles"),
+        AIRPLANE_ON("modo avión"),
+        AIRPLANE_OFF("modo avión"),
+        DND_ON("no molestar"),
+        DND_OFF("no molestar"),
+        BRIGHTNESS_AUTO_ON("brillo automático"),
+        BRIGHTNESS_AUTO_OFF("brillo automático"),
+        BRIGHTNESS_SET("brillo");
         public final String label;
-        private final String command, verify;
-        Action(String label, String command, String verify) { this.label = label; this.command = command; this.verify = verify; }
+        Action(String label) { this.label = label; }
     }
 
     public static final class Command {
@@ -53,28 +40,9 @@ public final class SystemSetting {
 
     private SystemSetting() { }
 
-    // ---------------------------------------------------------------- órdenes fijas (proceso privilegiado)
-
-    /** Las órdenes exactas de un ajuste, ya partidas en argumentos; null si el ajuste o el valor no son válidos. */
-    public static String[][] commands(int actionOrdinal, int value) {
-        Action[] all = Action.values();
-        if (actionOrdinal < 0 || actionOrdinal >= all.length) return null;
-        Action action = all[actionOrdinal];
-        if (action == Action.BRIGHTNESS_SET) {
-            if (value < 0 || value > 100) return null;
-            int level = Math.max(1, Math.min(255, Math.round(value * 255f / 100f)));
-            // Con el brillo automático puesto, el sistema ignoraría el nivel manual.
-            return new String[][]{{"settings", "put", "system", "screen_brightness_mode", "0"},
-                    {"settings", "put", "system", "screen_brightness", String.valueOf(level)}};
-        }
-        return new String[][]{action.command.split(" ")};
-    }
-
-    /** La consulta fija que lee el estado después del cambio. */
-    public static String[] verification(int actionOrdinal) {
-        Action[] all = Action.values();
-        return actionOrdinal < 0 || actionOrdinal >= all.length ? null : all[actionOrdinal].verify.split(" ");
-    }
+    /** Compatibility: no shell commands or privileged verification calls are provided. */
+    @Deprecated public static String[][] commands(int actionOrdinal, int value) { return null; }
+    @Deprecated public static String[] verification(int actionOrdinal) { return null; }
 
     /** Lo que significa la lectura del sistema, en palabras; nunca afirma más de lo leído. */
     public static String explain(Action action, String read) {
@@ -191,8 +159,8 @@ public final class SystemSetting {
     public static String description(String input) {
         Command command = parse(input);
         if (command == null) throw new IllegalArgumentException("Sin ajuste pedido.");
-        return "{accion:'" + command.action.name() + "'}: cambia ese ajuste (" + command.action.label
-                + ") que pidió el usuario. Cuenta solo lo que el sistema informa; si falta Shizuku, dilo.";
+        return "{accion:'" + command.action.name() + "'}: ofrece orientación para cambiar " + command.action.label
+                + " manualmente en Android. No cambia el sistema ni confirma ningún efecto.";
     }
 
     /** El modelo nunca convierte «apaga» en «enciende» ni cambia de ajuste. */

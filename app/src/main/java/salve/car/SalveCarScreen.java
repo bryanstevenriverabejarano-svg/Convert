@@ -23,7 +23,6 @@ import androidx.lifecycle.LifecycleOwner;
  * que cada cambio de estado sea un refresco y no un paso nuevo (Android Auto limita los pasos).
  */
 final class SalveCarScreen extends Screen {
-    private static final long START_CHECK_MS = 5000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CarVoiceStatus.Listener statusListener = () -> main.post(this::refresh);
@@ -49,15 +48,16 @@ final class SalveCarScreen extends Screen {
     }
 
     @NonNull @Override public Template onGetTemplate() {
-        boolean active = CarVoiceStatus.active();
+        String id = CarVoiceStatus.sessionId();
+        boolean active = id != null;
         Pane.Builder pane = new Pane.Builder()
                 .addRow(new Row.Builder().setTitle(CarVoiceStatus.line()).addText(CarVoiceStatus.hint()).build())
                 .addRow(new Row.Builder().setTitle(notice != null ? notice
-                        : active ? "Te oigo por el micrófono del móvil." : "Su voz sale por los altavoces del coche.").build())
+                        : active ? "Sesión iniciada en el móvil." : "Inicia en el móvil mientras estás estacionado.").build())
                 .addAction(new Action.Builder()
-                        .setTitle(active ? "Terminar" : "Hablar con Salve")
+                        .setTitle(active ? "Terminar" : "Cómo iniciar")
                         .setBackgroundColor(active ? CarColor.RED : CarColor.BLUE)
-                        .setOnClickListener(active ? this::end : this::talk)
+                        .setOnClickListener(() -> { if (active) end(id); else talk(); })
                         .build());
         if (getCarContext().getCarAppApiLevel() >= CarAppApiLevels.LEVEL_4) {
             pane.setImage(new CarIcon.Builder(
@@ -69,22 +69,12 @@ final class SalveCarScreen extends Screen {
                 .build();
     }
 
-    /** Abre la conversación por voz de Salve (la misma que «Toca para hablar» de la notificación). */
     private void talk() {
-        notice = CarVoiceControl.talk(getCarContext())
-                ? "Abriendo la conversación…" : "Ábrela con la notificación «Modo conducción» del móvil.";
+        notice = "Estacionado, abre Salve y toca Hablar en el móvil.";
         invalidate();
-        // Android puede bloquear abrir la app desde segundo plano sin avisar: si no empieza, decirlo.
-        main.postDelayed(() -> {
-            if (!CarVoiceStatus.active()) {
-                notice = "Si no empieza: antes de arrancar, toca «Modo conducción» en el móvil.";
-                invalidate();
-            }
-        }, START_CHECK_MS);
     }
-
-    private void end() {
-        CarVoiceControl.end();
+    private void end(String id) {
+        CarVoiceControl.end(id);
         notice = null;
         invalidate();
     }

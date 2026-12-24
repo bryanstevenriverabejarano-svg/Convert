@@ -198,18 +198,8 @@ final class CognitiveToolExecutor {
                 salve.core.devicecontrol.SystemSetting.Command setting =
                         salve.core.devicecontrol.SystemSetting.verified(input, CognitiveReply.string(args, "accion"));
                 if (setting == null || m.closed) throw new IllegalArgumentException("Ajuste no autorizado.");
-                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-                long generation = identity.session().generation();
-                identity.reviewLocal("Confirmar ajuste del sistema", setting.action.label
-                        + " — " + setting.action.name() + (setting.action.name().equals("BRIGHTNESS_SET") ? " " + setting.value + "%" : ""),
-                        accepted -> {
-                            if (!accepted || m.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
-                            m.conversationExecutor.execute(() -> {
-                                if (m.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
-                                String state = salve.devices.ShizukuBridge.apply(m.context, setting);
-                                m.hablar(state);
-                            });
-                        });
+                // Privileged adjustment interface is retired; guidance is not an execution receipt.
+                m.hablar("No he cambiado " + setting.action.label + ". Haz ese ajuste manualmente desde Android.");
                 return CognitiveTurn.Receipt.handoff();
             }
             case salve.core.cognition.DeviceControlIntent.TOOL: {

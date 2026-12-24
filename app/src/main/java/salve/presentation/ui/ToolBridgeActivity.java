@@ -24,20 +24,48 @@ public final class ToolBridgeActivity extends AppCompatActivity {
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         token.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(256)});
         token.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS); layout.addView(token);
-        ToolBridgeConfig existing = ToolBridgeConfig.load(this); if (existing != null) endpoint.setText(existing.endpoint);
+        endpoint.setSaveEnabled(false); endpoint.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        token.setSaveEnabled(false);
+        Button load = new Button(this); load.setText("Consultar destino actual"); layout.addView(load);
+        load.setOnClickListener(v -> OwnerSettingsGate.ensure(this, "Abrir conexión privada", () -> {
+            ToolBridgeConfig existing = ToolBridgeConfig.load(this);
+            endpoint.setText(existing == null ? "" : existing.endpoint); token.setText("");
+        }));
         TextView status = new TextView(this); layout.addView(status);
         Button save = new Button(this); save.setText("Guardar conexión"); layout.addView(save);
         save.setOnClickListener(v -> {
             try {
-                String secret = token.getText().toString();
-                ToolBridgeConfig current = ToolBridgeConfig.load(this);
-                if (secret.isEmpty() && current != null && current.endpoint.equals(endpoint.getText().toString().trim())) secret = current.token;
-                ToolBridgeConfig.save(this, endpoint.getText().toString(), secret); token.setText("");
-                status.setText("Configuración guardada. Cada herramienta comprobará el servicio al ejecutarse. Los planes anteriores conservan su destino original.");
-            } catch (RuntimeException invalid) { status.setText(invalid.getMessage()); }
+                final String reviewedEndpoint = endpoint.getText().toString().trim(), reviewedToken = token.getText().toString();
+                OwnerSettingsGate.confirm(this, "Guardar servicio de herramientas",
+                        "Destino futuro de las consultas autorizadas:\n" + reviewedEndpoint + "\nConfirma que administras el servicio.",
+                        () -> reviewedEndpoint.equals(endpoint.getText().toString().trim()) && reviewedToken.equals(token.getText().toString()),
+                        () -> {
+                            try {
+                                String secret = reviewedToken;
+                                ToolBridgeConfig current = ToolBridgeConfig.load(this);
+                                if (secret.isEmpty() && current != null && current.endpoint.equals(reviewedEndpoint)) secret = current.token;
+                                ToolBridgeConfig.save(this, reviewedEndpoint, secret); token.setText("");
+                                status.setText("Configuración guardada. La conexión aún no está comprobada. Los planes anteriores conservan su destino original.");
+                            } catch (RuntimeException invalid) { status.setText("No se pudo guardar la conexión."); }
+                        });
+            } catch (RuntimeException invalid) { status.setText("No se pudo preparar la configuración."); }
         });
         Button remove = new Button(this); remove.setText("Desconectar servicio"); layout.addView(remove);
-        remove.setOnClickListener(v -> { ToolBridgeConfig.clear(this); token.setText(""); status.setText("Desconectado. Los planes que necesiten el puente quedarán bloqueados."); });
+        remove.setOnClickListener(v -> OwnerSettingsGate.ensure(this, "Abrir servicio privado", () -> {
+            ToolBridgeConfig reviewed = ToolBridgeConfig.load(this);
+            String reviewedDestination = reviewed == null ? "Credencial no legible o sin configurar" : reviewed.endpoint;
+            OwnerSettingsGate.confirm(this, "Desconectar servicio", "Retirar la autorización local:\n" + reviewedDestination
+                            + "\nLos planes vinculados quedarán bloqueados.",
+                    () -> sameConfig(reviewed, ToolBridgeConfig.load(this)), () -> {
+                        try {
+                            ToolBridgeConfig.clear(this); token.setText(""); endpoint.setText("");
+                            status.setText("Desconectado. Los planes que necesiten el puente quedarán bloqueados.");
+                        } catch (RuntimeException unconfirmed) { status.setText("No se pudo confirmar la retirada. Servicio en pausa."); }
+                    });
+        }));
         ScrollView scroll = new ScrollView(this); scroll.addView(layout); setContentView(scroll);
+    }
+    private static boolean sameConfig(ToolBridgeConfig a, ToolBridgeConfig b) {
+        return a == null ? b == null : b != null && a.endpoint.equals(b.endpoint) && a.token.equals(b.token);
     }
 }

@@ -10,7 +10,6 @@ import android.media.session.PlaybackState;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.service.media.MediaBrowserService;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,40 +18,33 @@ import java.util.List;
  * Salve en la pantalla del coche como «reproductor». Android Auto 17.7+ no deja pasar las apps de
  * plantillas instaladas fuera de la Play Store («Fuentes desconocidas» solo cubre multimedia, avisos,
  * SMS…), pero sí las multimedia. Así el coche enseña su imagen, su estado («Te escucho…»,
- * «Hablando…») y la última frase que dijo; Play (en la pantalla o en el volante) abre la conversación
- * por voz y Pausa la termina. No reproduce audio propio: la voz sigue siendo la de siempre.
- * Solo Android Auto puede conectarse (la última frase puede ser privada).
+ * «Hablando…») y una ayuda genérica. Los eventos multimedia no abren micrófono. La acción Terminar
+ * identifica la sesión autorizada actual; no se publica ningún contenido de conversación.
  */
 public final class SalveMediaService extends MediaBrowserService {
     private static final String ROOT = "salve_root", TALK = "salve_talk", END = "salve_end";
-    /** Al conectar el coche, Android Auto puede pulsar Play solo («Iniciar música automáticamente»). */
-    private static final long IGNORE_AUTOPLAY_MS = 8000;
-    private static final long START_CHECK_MS = 5000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CarVoiceStatus.Listener statusListener = () -> main.post(this::publish);
     private MediaSession session;
     private Bitmap art;
-    private long createdAt;
     private String notice;
 
     @Override public void onCreate() {
         super.onCreate();
-        createdAt = SystemClock.elapsedRealtime();
         try { art = BitmapFactory.decodeResource(getResources(), com.salve.app.R.drawable.salve_car); }
         catch (RuntimeException | OutOfMemoryError ignored) { art = null; }
         session = new MediaSession(this, "Salve-coche");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() {
-                // Play automático al conectar el coche: no abrir el micrófono sin que Bryan lo pida.
-                if (SystemClock.elapsedRealtime() - createdAt < IGNORE_AUTOPLAY_MS) return;
-                talk();
-            }
+            @Override public void onPlay() { talk(); }
             @Override public void onPlayFromMediaId(String mediaId, Bundle extras) {
-                if (END.equals(mediaId)) end(); else talk();
+                if (TALK.equals(mediaId)) talk();
+                else if (mediaId != null && mediaId.startsWith(END + ":"))
+                    end(mediaId.substring(END.length() + 1));
             }
-            @Override public void onPause() { end(); }
-            @Override public void onStop() { end(); }
+            // Transport buttons may be automatic or stale; they have no session credential.
+            @Override public void onPause() { publish(); }
+            @Override public void onStop() { publish(); }
         }, main);
         setSessionToken(session.getSessionToken());
         session.setActive(true);
@@ -74,8 +66,8 @@ public final class SalveMediaService extends MediaBrowserService {
     @Override public void onLoadChildren(String parentId, Result<List<MediaBrowser.MediaItem>> result) {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         if (ROOT.equals(parentId)) {
-            boolean active = CarVoiceStatus.active();
-            items.add(item(active ? END : TALK, active ? "Terminar conversación" : "Hablar con Salve",
+            String active = CarVoiceStatus.sessionId();
+            items.add(item(active != null ? END + ":" + active : TALK, active != null ? "Terminar conversación" : "Cómo iniciar en el móvil",
                     CarVoiceStatus.line()));
         }
         result.sendResult(items);
@@ -88,15 +80,12 @@ public final class SalveMediaService extends MediaBrowserService {
     }
 
     private void talk() {
-        notice = CarVoiceControl.talk(this) ? "Abriendo la conversación…" : CarMediaPolicy.TAP_PHONE;
+        notice = CarMediaPolicy.TAP_PHONE;
         publish();
-        main.postDelayed(() -> {
-            if (!CarVoiceStatus.active()) { notice = CarMediaPolicy.TAP_PHONE; publish(); }
-        }, START_CHECK_MS);
     }
 
-    private void end() {
-        CarVoiceControl.end();
+    private void end(String id) {
+        CarVoiceControl.end(id);
         notice = null;
         publish();
     }
@@ -104,16 +93,16 @@ public final class SalveMediaService extends MediaBrowserService {
     /** Estado, imagen y última frase para la pantalla del coche. */
     private void publish() {
         if (session == null) return;
-        boolean active = CarVoiceStatus.active();
+        String id = CarVoiceStatus.sessionId();
+        boolean active = id != null;
         if (active) notice = null;
         String title = notice != null ? notice : CarVoiceStatus.line();
-        String reply = CarVoiceStatus.lastReply();
         MediaMetadata.Builder m = new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, active ? END : TALK)
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, active ? END + ":" + id : TALK)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Salve")
-                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, reply != null ? reply : CarVoiceStatus.hint());
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, CarVoiceStatus.hint());
         if (art != null) {
             m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
             m.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art);
@@ -122,8 +111,7 @@ public final class SalveMediaService extends MediaBrowserService {
         session.setPlaybackState(new PlaybackState.Builder()
                 .setState(active ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN, active ? 1f : 0f)
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP
-                        | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
+                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
                 .build());
         notifyChildrenChanged(ROOT);
     }

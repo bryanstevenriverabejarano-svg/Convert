@@ -19,11 +19,19 @@ public final class ComputeNodeStore {
 
     private static final String PREFS = "salve_compute_nodes", ALIAS = "salve.compute.nodes.v1";
     private final SharedPreferences prefs;
-    public ComputeNodeStore(Context context) { prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    private final Context app;
+    public ComputeNodeStore(Context context) {
+        app = context.getApplicationContext();
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
     public long revision() { return prefs.getLong("revision", 0); }
     public boolean enabled() { return prefs.getBoolean("enabled", false); }
     public void setEnabled(boolean enabled) { synchronized (ComputeNodeStore.class) {
-        if (enabled && readRegistry().isEmpty()) throw new IllegalStateException("Añade un nodo primero");
+        if (enabled) {
+            Set<String> disabled = prefs.getStringSet("disabled_ids", Collections.emptySet());
+            if (readRegistry().stream().noneMatch(n -> !disabled.contains(n.id)))
+                throw new IllegalStateException("Activa un nodo autorizado primero");
+        }
         if (!prefs.edit().putBoolean("enabled", enabled).putLong("revision", revision() + 1).commit()) throw new IllegalStateException("No se pudo guardar el modo");
     } }
     public synchronized List<ComputeNode> load() {
@@ -48,19 +56,49 @@ public final class ComputeNodeStore {
             return Collections.unmodifiableList(nodes);
         } catch (Exception unreadable) { throw new IllegalStateException("Registro cifrado inaccesible; se conservan los datos originales"); }
     } }
-    public ComputeNode add(String name, String endpoint, String token) { synchronized (ComputeNodeStore.class) {
-        List<ComputeNode> nodes = new ArrayList<>(readRegistry());
-        ComputeNode node = new ComputeNode(UUID.randomUUID().toString(), name.trim(), endpoint, token.trim());
-        if (nodes.size() >= ComputeRouter.MAX_NODES) throw new IllegalArgumentException("Máximo cuatro nodos");
-        for (ComputeNode existing : nodes) if (existing.endpoint.equalsIgnoreCase(node.endpoint)) throw new IllegalArgumentException("Este servidor ya está registrado");
-        nodes.add(node); save(nodes);
-        return node;
-    } }
+    public ComputeNode add(String name, String endpoint, String token) {
+        return addInternal(name, endpoint, token, false, false);
+    }
+    /** Pairing never enables sending. Profile and paused flags are committed with the registry. */
+    public ComputeNode addPaused(String name, String endpoint, String token, boolean requiresProfile) {
+        return addInternal(name, endpoint, token, true, requiresProfile);
+    }
+    private ComputeNode addInternal(String name, String endpoint, String token, boolean paused, boolean requiresProfile) {
+        synchronized (ComputeNodeStore.class) {
+            List<ComputeNode> nodes = new ArrayList<>(readRegistry());
+            ComputeNode node = new ComputeNode(UUID.randomUUID().toString(), name.trim(), endpoint, token.trim());
+            if (nodes.size() >= ComputeRouter.MAX_NODES) throw new IllegalArgumentException("Máximo cuatro nodos");
+            for (ComputeNode existing : nodes) if (existing.endpoint.equalsIgnoreCase(node.endpoint)) throw new IllegalArgumentException("Este servidor ya está registrado");
+            Set<String> disabled = new HashSet<>(prefs.getStringSet("disabled_ids", Collections.emptySet()));
+            Set<String> required = new HashSet<>(prefs.getStringSet("profile_required_ids", Collections.emptySet()));
+            if (paused) disabled.add(node.id);
+            if (requiresProfile) required.add(node.id);
+            nodes.add(node);
+            save(nodes, disabled, required);
+            return node;
+        }
+    }
+
+    /** Once a node has a mutual-TLS profile, revocation must never turn it into a legacy route. */
+    public boolean requiresProfile(String id) { return prefs.getStringSet("profile_required_ids", Collections.emptySet()).contains(id); }
+    public void requireProfileAndPause(String id) {
+        synchronized (ComputeNodeStore.class) {
+            if (readRegistry().stream().noneMatch(n -> n.id.equals(id))) throw new IllegalArgumentException("El nodo ya no está registrado");
+            Set<String> disabled = new HashSet<>(prefs.getStringSet("disabled_ids", Collections.emptySet()));
+            Set<String> required = new HashSet<>(prefs.getStringSet("profile_required_ids", Collections.emptySet()));
+            disabled.add(id); required.add(id);
+            if (!prefs.edit().putStringSet("disabled_ids", disabled).putStringSet("profile_required_ids", required)
+                    .putLong("revision", revision() + 1).commit()) throw new IllegalStateException("No se pudo pausar el nodo; no se cambió su perfil");
+        }
+    }
+
     public void remove(String id) { synchronized (ComputeNodeStore.class) {
         List<ComputeNode> nodes = new ArrayList<>(readRegistry()); nodes.removeIf(n -> n.id.equals(id)); save(nodes);
         Set<String> disabled = new HashSet<>(prefs.getStringSet("disabled_ids", Collections.emptySet()));
         disabled.remove(id);
-        prefs.edit().putStringSet("disabled_ids", disabled).remove("label_" + id).commit();
+        Set<String> required = new HashSet<>(prefs.getStringSet("profile_required_ids", Collections.emptySet()));
+        required.remove(id);
+        prefs.edit().putStringSet("disabled_ids", disabled).putStringSet("profile_required_ids", required).remove("label_" + id).commit();
     } }
 
     /** Nodos que pueden recibir tareas: los registrados menos los que el dueño ha pausado. */
@@ -77,7 +115,11 @@ public final class ComputeNodeStore {
 
     /** Pausar un nodo cambia la revisión: una tarea en curso hacia él se detiene. */
     public void setNodeEnabled(String id, boolean enabled) { synchronized (ComputeNodeStore.class) {
-        if (enabled) readRegistry(); // never re-enable a node whose registry is inaccessible
+        if (enabled) {
+            if (readRegistry().stream().noneMatch(n -> n.id.equals(id))) throw new IllegalArgumentException("El nodo ya no está registrado");
+            if (requiresProfile(id) && !new salve.core.privatefamily.FamilyVault(app).read().credentials.containsKey(id))
+                throw new IllegalStateException("El perfil seguro fue retirado. Debes vincularlo de nuevo antes de activar este nodo.");
+        }
         Set<String> disabled = new HashSet<>(prefs.getStringSet("disabled_ids", Collections.emptySet()));
         if (enabled) disabled.remove(id); else disabled.add(id);
         if (!prefs.edit().putStringSet("disabled_ids", disabled).putLong("revision", revision() + 1).commit())
@@ -95,6 +137,10 @@ public final class ComputeNodeStore {
         else prefs.edit().putString("label_" + id, value).apply();
     }
     private void save(List<ComputeNode> nodes) {
+        save(nodes, new HashSet<>(prefs.getStringSet("disabled_ids", Collections.emptySet())),
+                new HashSet<>(prefs.getStringSet("profile_required_ids", Collections.emptySet())));
+    }
+    private void save(List<ComputeNode> nodes, Set<String> disabled, Set<String> required) {
         try {
             JsonArray array = new JsonArray();
             for (ComputeNode n : nodes) {
@@ -104,11 +150,15 @@ public final class ComputeNodeStore {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
             String oldRegistry = prefs.getString("registry", null), oldIv = prefs.getString("iv", null);
             long previousRevision = revision();
+            Set<String> oldDisabled = new HashSet<>(prefs.getStringSet("disabled_ids", Collections.emptySet()));
+            Set<String> oldRequired = new HashSet<>(prefs.getStringSet("profile_required_ids", Collections.emptySet()));
             SharedPreferences.Editor edit = prefs.edit().putLong("revision", previousRevision + 1).putString("registry", Base64.encodeToString(cipher.doFinal(array.toString().getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP))
-                    .putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP));
+                    .putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+                    .putStringSet("disabled_ids", disabled).putStringSet("profile_required_ids", required);
             // Keep owned routing even with no nodes; removing the last one must never enable Gemini.
             if (!edit.commit()) {
-                prefs.edit().putString("registry", oldRegistry).putString("iv", oldIv).putLong("revision", previousRevision).commit();
+                prefs.edit().putString("registry", oldRegistry).putString("iv", oldIv).putLong("revision", previousRevision)
+                        .putStringSet("disabled_ids", oldDisabled).putStringSet("profile_required_ids", oldRequired).commit();
                 throw new IllegalStateException();
             }
         } catch (Exception failure) { throw new IllegalStateException("No se pudo guardar el registro cifrado"); }

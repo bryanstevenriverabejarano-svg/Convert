@@ -111,18 +111,17 @@ final class PhoneActionsDesk {
         if (followup == null) return false;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
         long generation = identity.session().generation();
+        long turn = m.observationGeneration.get();
         postConversationTask(() -> {
-            if (m.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
+            if (m.closed || !identity.privateAccess() || generation != identity.session().generation() || turn != m.observationGeneration.get()) return;
             if (isDriving()) {
                 m.hablar(drivingMusic(followup.target, "MUSIC_FOLLOWUP"));
             } else {
-                boolean accepted = followup.kind == salve.core.devicecontrol.MusicFollowupCommand.Kind.FAVORITES
-                        ? salve.devices.PhoneActions.playLiked(m.context)
-                        : salve.devices.PhoneActions.playMusic(m.context, followup.target);
-                recordControl("MUSIC_FOLLOWUP", accepted ? "REQUESTED" : "FAILED", false);
-                m.hablar(accepted ? "He solicitado reproducir «" + followup.target
-                        + "». Todavía no he confirmado que esté sonando."
-                        : "No pude solicitar esa música en Spotify.");
+                salve.devices.PhoneActions.MusicResult result = followup.kind == salve.core.devicecontrol.MusicFollowupCommand.Kind.FAVORITES
+                        ? salve.devices.PhoneActions.requestLiked(m.context)
+                        : salve.devices.PhoneActions.requestMusic(m.context, followup.target);
+                recordControl("MUSIC_FOLLOWUP", result.name(), false);
+                m.hablar(result.message());
             }
         });
         return true;
@@ -149,8 +148,9 @@ final class PhoneActionsDesk {
         if (action != null) {
             salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
             long generation = identity.session().generation();
+            long turn = m.observationGeneration.get();
             postConversationTask(() -> {
-                if (m.closed || !identity.privateAccess() || generation != identity.session().generation()) return;
+                if (m.closed || !identity.privateAccess() || generation != identity.session().generation() || turn != m.observationGeneration.get()) return;
                 boolean driving = isDriving();
                 if (driving && (action.type == salve.core.devicecontrol.AppActionCommand.Type.OPEN_APP
                         || action.type == salve.core.devicecontrol.AppActionCommand.Type.MUSIC_SEARCH
@@ -169,11 +169,9 @@ final class PhoneActionsDesk {
                         if (driving) {
                             m.hablar(drivingMusic(action.target, action.type.name()));
                         } else {
-                            boolean accepted = salve.devices.PhoneActions.playMusic(m.context, action.target);
-                            recordControl(action.type.name(), accepted ? "REQUESTED" : "FAILED", false);
-                            m.hablar(accepted ? "Solicité reproducir «" + action.target
-                                    + "» en Spotify. No tengo confirmación de que ya esté sonando."
-                                    : "No pude solicitar la reproducción en Spotify.");
+                            salve.devices.PhoneActions.MusicResult result = salve.devices.PhoneActions.requestMusic(m.context, action.target);
+                            recordControl(action.type.name(), result.name(), false);
+                            m.hablar(result.message());
                         }
                         break;
                     }
@@ -184,12 +182,11 @@ final class PhoneActionsDesk {
                                     ? "Tus me gusta" : action.target;
                             m.hablar(drivingMusic(query, action.type.name()));
                         } else {
-                            boolean accepted = action.type == salve.core.devicecontrol.AppActionCommand.Type.LIKED
-                                    ? salve.devices.PhoneActions.playLiked(m.context)
-                                    : salve.devices.PhoneActions.playPlaylist(m.context, action.target);
-                            recordControl(action.type.name(), accepted ? "REQUESTED" : "FAILED", false);
-                            m.hablar(accepted ? "Solicité reproducir tu música en Spotify. No he confirmado que suene."
-                                    : "No pude iniciar esa música en Spotify.");
+                            salve.devices.PhoneActions.MusicResult result = action.type == salve.core.devicecontrol.AppActionCommand.Type.LIKED
+                                    ? salve.devices.PhoneActions.requestLiked(m.context)
+                                    : salve.devices.PhoneActions.requestPlaylist(m.context, action.target);
+                            recordControl(action.type.name(), result.name(), false);
+                            m.hablar(result.message());
                         }
                         break;
                     }
