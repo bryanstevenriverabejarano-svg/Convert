@@ -269,4 +269,33 @@ public class PersonalBudgetConversationTest {
         local.resetPending();
         assertFalse(local.handle("EUR netos al mes", initial).changed);
     }
+
+    @Test public void malformedControlInputDoesNotBecomeADeclaration() {
+        say("mi sueldo es 100 EUR netos al mes");
+        unchanged("mi sueldo es\n200 EUR netos al mes");
+        unchanged("cobro\t300 EUR netos al mes");
+        unchanged("borra\nmi presupuesto");
+    }
+
+    @Test public void pendingClarificationIsDiscardedOnRegressingClock() {
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong(100L);
+        PersonalBudgetConversation local = new PersonalBudgetConversation(clock::get);
+        PersonalBudget empty = new PersonalBudget();
+        assertFalse(local.handle("cobro 100", empty).changed);
+        assertTrue(local.hasPendingClarification());
+        clock.set(99L);
+        assertFalse(local.hasPendingClarification());
+        assertFalse(local.handle("EUR netos al mes", empty).changed);
+    }
+
+    @Test public void deletionOfAbsentAmountsDoesNotClaimTheyWereRemoved() {
+        PersonalBudget empty = new PersonalBudget();
+        PersonalBudgetConversation local = new PersonalBudgetConversation();
+        PersonalBudgetConversation.Response income = local.handle("olvida mi sueldo", empty);
+        assertFalse(income.changed);
+        assertTrue(income.reply, income.reply.contains("No había"));
+        PersonalBudgetConversation.Response expenses = local.handle("borra mis gastos", empty);
+        assertFalse(expenses.changed);
+        assertTrue(expenses.reply, expenses.reply.contains("No había"));
+    }
 }

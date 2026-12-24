@@ -39,14 +39,14 @@ public class LocationSyncTest {
         assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, "pc", bogus, NOW));
     }
 
-    @Test public void withdrawalAndExpiredGpsRemoveTheLocalCopy() {
+    @Test public void withdrawalRemovesCopyAndExpiredGpsIsNotDisplayed() {
         LocationSync.apply(locations, versions, received, "pc", status("0123456789abcdef", place("Vitoria", "static", NOW)), NOW);
         assertTrue(LocationSync.apply(locations, versions, received, "pc", status("none", "null"), NOW));
         assertNull(LocationSync.current(locations, "pc", NOW));
         assertEquals("none", versions.get("pc"));
-        LocationSync.apply(locations, versions, received, "pc", status("aaaaaaaaaaaaaaaa", place("Bilbao", "gps", NOW)), NOW);
+        LocationSync.apply(locations, versions, received, "pc", status("aaaaaaaaaaaaaaaa", place("Bilbao", "gps", NOW + 1)), NOW + 1);
         assertNotNull(LocationSync.current(locations, "pc", NOW + 60));
-        assertNull("un GPS caduca a los 15 min", LocationSync.current(locations, "pc", NOW + 901));
+        assertNull("un GPS caduca a los 15 min", LocationSync.current(locations, "pc", NOW + 902));
     }
 
     @Test public void invalidAnswersNeverTouchTheCopy() {
@@ -87,5 +87,24 @@ public class LocationSyncTest {
         assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, beforeWithdrawal,
                 status("bbbbbbbbbbbbbbbb", place("B", "static", NOW+1)), NOW+3));
         assertNull(LocationSync.current(locations, "pc", NOW+3));
+    }
+
+    @Test public void withdrawalCannotBeUndoneByOldFixAndRollbackCannotWrite() {
+        LocationSync.apply(locations, versions, received, "pc", status("aaaaaaaaaaaaaaaa", place("A", "gps", NOW)), NOW);
+        LocationSync.apply(locations, versions, received, "pc", status("none", "null"), NOW+1);
+        assertNull(locations.get("pc"));
+        assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, "pc",
+                status("aaaaaaaaaaaaaaaa", place("A", "gps", NOW)), NOW+2));
+        assertNull(locations.get("pc"));
+        assertTrue(LocationSync.apply(locations, versions, received, "pc",
+                status("bbbbbbbbbbbbbbbb", place("B", "gps", NOW+3)), NOW+3));
+        assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, "pc",
+                status("cccccccccccccccc", place("Old", "static", NOW-200)), NOW-200));
+        assertEquals("B · Casa",LocationSync.place(LocationSync.current(locations,"pc",NOW+3)));
+        // A legacy withdrawal without a timestamp cannot prove freshness.
+        locations.clear(); versions.put("pc","none"); received.clear();
+        assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, "pc",
+                status("aaaaaaaaaaaaaaaa", place("A", "gps", NOW)), NOW+4));
+        assertNull(locations.get("pc"));
     }
 }

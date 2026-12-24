@@ -84,4 +84,16 @@ public class PersonalBudgetServiceTest {
             assertFalse(file.exists());
         } finally {for(File child:dir.listFiles())child.delete();dir.delete();}
     }
+
+    @Test public void formattedSyntheticIdentifierNeverCreatesLedgerOrEchoesDigits() throws Exception {
+        File dir = Files.createTempDirectory("budget-fixture").toFile(); File file = new File(dir,"budget.json");
+        try {
+            PersonalBudgetService service = new PersonalBudgetService(file);
+            String fixture = "0000.0000.0000.0000";
+            assertTrue(service.handles(fixture));
+            String reply = service.respond(fixture);
+            assertFalse(reply, reply.contains(fixture));
+            assertFalse(file.exists());
+        } finally {for(File child:dir.listFiles())child.delete();dir.delete();}
+    }
 }

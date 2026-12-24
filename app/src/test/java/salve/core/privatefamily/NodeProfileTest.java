@@ -42,4 +42,11 @@ public class NodeProfileTest {
         assertThrows(IllegalArgumentException.class, () -> NodeProfile.parse("no es json"));
         assertThrows(IllegalArgumentException.class, () -> NodeProfile.parse(null));
     }
+
+    @Test public void ambiguousVersionAndNonTextNamesAreRejectedWithoutConnecting() {
+        assertThrows(IllegalArgumentException.class, () -> NodeProfile.parse(profile("").replace("\"v\":2","\"v\":2.5")));
+        assertThrows(IllegalArgumentException.class, () -> NodeProfile.parse(profile("").replace("\"v\":2","\"v\":\"2\"")));
+        assertThrows(IllegalArgumentException.class, () -> NodeProfile.parse(profile("").replace("\"Mi PC\"","true")));
+    }
+
 }
