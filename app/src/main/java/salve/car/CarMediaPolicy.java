@@ -13,7 +13,7 @@ public final class CarMediaPolicy {
      * cualquier app que sepa listar reproductores.
      */
     public static boolean allowed(String clientPackage, String ownPackage) {
-        if (clientPackage == null) return false;
+        if (clientPackage == null || clientPackage.isEmpty() || ownPackage == null || ownPackage.isEmpty()) return false;
         return ANDROID_AUTO.equals(clientPackage) || clientPackage.equals(ownPackage);
     }
 }

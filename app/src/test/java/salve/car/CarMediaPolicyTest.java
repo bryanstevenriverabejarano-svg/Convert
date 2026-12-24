@@ -3,7 +3,7 @@ package salve.car;
 import static org.junit.Assert.*;
 import org.junit.Test;
 
-/** Solo Android Auto (y la propia Salve) ven el reproductor: su última frase puede ser privada. */
+/** Solo Android Auto y la propia Salve pueden conectar; metadatos nunca contienen la última frase. */
 public class CarMediaPolicyTest {
     @Test public void androidAutoAndSalveCanConnect() {
         assertTrue(CarMediaPolicy.allowed("com.google.android.projection.gearhead", "com.salve.app"));
@@ -15,4 +15,11 @@ public class CarMediaPolicyTest {
         assertFalse(CarMediaPolicy.allowed("com.android.systemui", "com.salve.app"));
         assertFalse(CarMediaPolicy.allowed(null, "com.salve.app"));
     }
+
+
+    @Test public void missingPackageIdentityIsDenied() {
+        assertFalse(CarMediaPolicy.allowed("", ""));
+        assertFalse(CarMediaPolicy.allowed("com.google.android.projection.gearhead", null));
+    }
+
 }

@@ -186,6 +186,16 @@ public class SalventeRepositoryTest {
         assertEquals(1, repo.memoryCount(profile.id));
     }
 
+    @Test public void nonPositiveReadQuotaDoesNotDecrypt() {
+        SalventeProfile profile = approve("propósito de prueba", "Nyra");
+        repo.remember(profile.id, "synthetic");
+        vault.destroy(profile.id);
+        assertTrue(repo.memories(profile.id, 0).isEmpty());
+        assertTrue(repo.memories(profile.id, -1).isEmpty());
+        assertEquals(1, repo.memoryCount(profile.id));
+        assertThrows(IllegalStateException.class, () -> repo.memories(profile.id, 1));
+    }
+
     @Test public void pauseKeepsIdentity() {
         SalventeProfile nyra = approve("acompañar a la abuela", "Nyra");
         assertTrue(repo.setState(nyra.id, SalventeProfile.State.PAUSADO));

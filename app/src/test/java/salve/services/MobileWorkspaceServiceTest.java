@@ -19,12 +19,33 @@ public class MobileWorkspaceServiceTest {
     private ServiceController<MobileWorkspaceService> controller;
     private MobileWorkspaceService service;
     private boolean destroyed;
-    @Before public void setup() {
+    private salve.core.identity.IdentityManager identity;
+    private static void resetIdentityFixture() throws Exception {
+        java.lang.reflect.Field singleton = salve.core.identity.IdentityManager.class.getDeclaredField("instance");
+        singleton.setAccessible(true);
+        singleton.set(null, null);
+    }
+    @Before public void setup() throws Exception {
+        resetIdentityFixture();
+        identity = salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
+        if (salve.core.identity.IdentityManager.now() <= 0)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
+        assertTrue("simulated owner callback", identity.session().onBiometricSuccess(
+                salve.core.identity.IdentityManager.now(), identity.session().generation()));
+        assertTrue("owner fixture must be verified before opening the private panel", identity.privateAccess());
         ShadowSettings.setCanDrawOverlays(true);
         controller = Robolectric.buildService(MobileWorkspaceService.class).create(); service = controller.get();
         service.onStartCommand(new Intent(), 0, 1);
+        assertNotNull("verified owner should have a browser before each test", field("web"));
     }
-    @After public void cleanup() { if (!destroyed) controller.destroy(); }
+    @After public void cleanup() throws Exception {
+        try { if (controller != null && !destroyed) controller.destroy(); }
+        finally {
+            if (identity != null) identity.session().onNotCreator();
+            resetIdentityFixture();
+            ShadowSettings.setCanDrawOverlays(false);
+        }
+    }
     private Object field(String name) throws Exception {
         java.lang.reflect.Field field = MobileWorkspaceService.class.getDeclaredField(name); field.setAccessible(true); return field.get(service);
     }
@@ -42,6 +63,17 @@ public class MobileWorkspaceServiceTest {
         client.onFormResubmission(web, Message.obtain(handler, () -> called[0] = true), Message.obtain(handler, () -> called[1] = true));
         shadowOf(Looper.getMainLooper()).idle(); assertTrue(called[0]); assertFalse(called[1]);
         assertEquals(BrowserRecovery.State.PAUSED, ((BrowserRecovery)field("recovery")).state());
+    }
+    @Test public void revocationDestroysTheBrowserAndPausesRecovery() throws Exception {
+        assertNotNull(field("web"));
+        identity.session().onNotCreator();
+        assertFalse(identity.privateAccess());
+        // Drive the actual scheduled guard without a URL load or network I/O.
+        java.lang.reflect.Method tick = MobileWorkspaceService.class.getDeclaredMethod("tick");
+        tick.setAccessible(true);
+        tick.invoke(service);
+        assertNull(field("web"));
+        assertEquals(BrowserRecovery.State.PAUSED, ((BrowserRecovery) field("recovery")).state());
     }
     @Test public void rendererDeathRemovesWebViewWithoutRecoveryLoop() throws Exception {
         WebView web = (WebView)field("web"); assertTrue(shadowOf(web).getWebViewClient().onRenderProcessGone(web, null));

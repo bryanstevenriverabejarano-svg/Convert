@@ -66,6 +66,15 @@ public final class HomeCommand {
 
     public static HomeCommand parse(String input) {
         if (input == null || input.length() > 200) return null;
+        String raw = input.trim();
+        // Inspect before folding punctuation; otherwise a question, quote or
+        // negative setpoint can silently become an imperative or positive value.
+        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
+                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
+                || raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
+                || raw.matches("(?s).*[+\\-−]\\s*[0-9].*")
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT)) return null;
         String text = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(norm(input)).replaceFirst("")).replaceFirst("")).replaceAll("");
         Matcher m;
         if ((m = TEMPERATURE.matcher(text)).matches()) {
@@ -98,6 +107,14 @@ public final class HomeCommand {
      * La entidad más parecida a lo dicho, entre las compatibles. Si hay empate o nada se parece,
      * no se elige: se devuelven los candidatos para preguntar.
      */
+    private static boolean validEntity(Entity e) {
+        return e != null && e.domain != null && e.id != null && e.name != null
+                && e.id.matches(Pattern.quote(e.domain) + "\\.[a-z0-9_]{1,128}")
+                && !e.name.trim().isEmpty() && e.name.length() <= 160
+                && e.name.indexOf('«') < 0 && e.name.indexOf('»') < 0
+                && e.name.codePoints().noneMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT);
+    }
     public Match resolve(List<Entity> entities) {
         Set<String> requested = canonicalWords(target);
         Set<String> knownDeviceWords = new HashSet<>();
@@ -109,8 +126,9 @@ public final class HomeCommand {
         qualifiers.removeAll(knownDeviceWords);
 
         List<Entity> compatible = new ArrayList<>(), exact = new ArrayList<>();
+        if (entities == null) return new Match(null, java.util.Collections.emptyList());
         for (Entity e : entities) {
-            if (e == null || e.id == null || e.name == null || !fits(e.domain)) continue;
+            if (!validEntity(e) || !fits(e.domain)) continue;
             Set<String> type = domainWords(e.domain);
             if (!requestedDevices.isEmpty()
                     && requestedDevices.stream().noneMatch(type::contains)) continue;
