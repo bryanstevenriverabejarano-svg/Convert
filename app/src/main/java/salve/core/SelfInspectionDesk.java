@@ -140,7 +140,7 @@ final class SelfInspectionDesk {
             case EVOLUTION_STATUS: {
                 salve.core.selfpr.EvolutionCycle.Plan plan = salve.core.selfpr.EvolutionCycle.load(m.context);
                 StringBuilder out = new StringBuilder("Estudio: ").append(plan.title).append(" (fuente: ").append(plan.source)
-                        .append("). Estado: ").append(plan.status).append(". Evolución autónoma: ")
+                        .append("). Estado: ").append(plan.status).append(". Revisión local de propuestas: ")
                         .append(salve.core.selfpr.EvolutionCycle.autonomous(m.context) ? "encendida" : "apagada").append('.');
                 for (salve.core.selfpr.EvolutionCycle.Phase phase : plan.phases)
                     out.append("\n").append(phase.number).append(". ").append(phase.name).append(" [").append(phase.state)

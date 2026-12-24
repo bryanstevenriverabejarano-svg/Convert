@@ -55,8 +55,7 @@ class ModelZipExtractor(
             throw IllegalStateException("Existe una carpeta incompleta; se conserva. Elige otro nombre para importar.")
         }
         val parent = targetDir.parentFile!!
-        if (total > parent.usableSpace - 256L * 1024 * 1024)
-            throw IllegalStateException("Espacio insuficiente para el tamaño descomprimido.")
+        StorageSpaceUtil.requireImportSpace(total, parent)
         val stage = java.nio.file.Files.createTempDirectory(parent.toPath(), ".model-stage-").toFile()
         ModelConsoleOverlay.show()
         ModelConsoleOverlay.log("Descomprimiendo en carpeta temporal…")

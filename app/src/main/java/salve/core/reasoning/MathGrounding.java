@@ -98,10 +98,17 @@ public final class MathGrounding {
             "^(?:salve[,:]?\\s+)?(?:y\\s+)?(?:cuanto (?:es|son|da|sale|seria|serian)|calcula(?:me)?|calcular|resuelve|"
             + "dime cuanto (?:es|son|da)|cual es el resultado de|resultado de|haz la cuenta(?: de)?|opera)\\s*:?\\s+(.+)$");
     /** Una cuenta sin pregunta: «345*12», «2^10». Solo símbolos, para no confundir frases. */
-    private static final Pattern BARE = Pattern.compile("^[0-9.,()\\s]+[-+*/^x×÷%][0-9.,()\\s+*/^x×÷%-]+$");
+    private static final Pattern BARE = Pattern.compile("^[0-9.,()\\s+\\-*/^x×÷%·−]+$");
+    private static final String ANSWER_NUMBER = "-?[0-9]+(?:[.,][0-9]+)*(?:[eE][+-]?[0-9]{1,4})?";
     private static final Pattern EQUATION = Pattern.compile(
-            "(?<![0-9.,])([0-9]+(?:[.,][0-9]+)*)\\s*([-+×x*/÷])\\s*([0-9]+(?:[.,][0-9]+)*)\\s*=\\s*(-?[0-9]+(?:[.,][0-9]+)*)(?![0-9])");
-    private static final Pattern NUMBER = Pattern.compile("-?[0-9]+(?:[.,][0-9]+)*");
+            "(?<![0-9.,])([+−\\-]?[0-9()]+(?:[.,0-9() +\\-×x*/÷^%·−]*))\\s*=\\s*(" + ANSWER_NUMBER + ")(?!(?:[0-9]|[.,][0-9]|[eE][+-]?[0-9]))");
+    // Una sola afirmación; cualquier texto adicional requiere volver a la salida determinista.
+    private static final Pattern SINGLE_ANSWER = Pattern.compile(
+            "^(?:(?:es|son|da|sale|(?:el )?resultado(?: exacto)?(?: es)?[:]?)[ \\t]+)?("
+            + ANSWER_NUMBER + ")(?: (?:euros?|€))?[.!]?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SINGLE_EXPRESSION = Pattern.compile(
+            "^(?:resultado(?: exacto)?[:]?\\s+)?(.+?)\\s*(?:=| es | son )\\s*("
+            + ANSWER_NUMBER + ")(?: (?:euros?|€))?[.!]?$", Pattern.CASE_INSENSITIVE);
 
     /** La cuenta que pide Bryan en este mensaje, ya calculada; null si no pide ninguna. */
     public static ExactCalculator.Result requested(String input) {
@@ -118,47 +125,71 @@ public final class MathGrounding {
     public static String promptBlock(String input) {
         ExactCalculator.Result r = requested(input);
         if (r == null) return "";
-        return " | CALCULO_EXACTO (hecho con calculadora, no lo rehagas ni lo redondees): "
-                + r.expression + " = " + r.spanish()
-                + ". Da este resultado tal cual y, si ayuda, explica en una frase cómo se obtiene.";
+        return " | CALCULO_VERIFICADO (hecho con calculadora, no lo rehagas): "
+                + canonical(r)
+                + " Da este resultado tal cual, sin otro número como respuesta.";
     }
 
-    /** Corrección para la reescritura, o null si las cuentas del borrador están bien. */
+    /** Corrección para la reescritura. Una mención no es una afirmación del resultado. */
     public static String problem(String input, String draft) {
-        if (draft == null || draft.trim().isEmpty()) return null;
         ExactCalculator.Result r = requested(input);
-        if (r != null && !mentions(draft, r.value))
-            return "el resultado exacto de " + r.expression + " es " + r.spanish()
-                    + " (calculado): dilo así, sin otro número como resultado";
+        if (r != null && !verifiedAnswer(r, draft))
+            return "la respuesta verificada es: " + canonical(r)
+                    + " Dila así, sin otra afirmación del resultado";
+        if (draft == null || draft.trim().isEmpty()) return null;
+        if (r != null) return null;
         String wrong = falseEquation(draft);
         return wrong == null ? null : "escribiste " + wrong + ", y es falso: corrige esa cuenta";
     }
 
-    /** Último recurso tras la reescritura: garantiza que el número correcto llega a Bryan. */
-    public static String ensureResult(String input, String reply) {
-        ExactCalculator.Result r = requested(input);
-        if (r == null || reply == null) return reply;
-        if (mentions(reply, r.value) && falseEquation(reply) == null) return reply;
-        return "Resultado exacto: " + r.expression + " = " + r.spanish() + ".";
+    private static String canonical(ExactCalculator.Result r) {
+        return r.approximate
+                ? "Resultado aproximado: " + r.expression + " ≈ " + r.spanish() + "."
+                : "Resultado exacto: " + r.expression + " = " + r.spanish() + ".";
     }
 
-    /** ¿Aparece el valor en el texto, aunque sea redondeado a los decimales que escribió? */
-    static boolean mentions(String text, BigDecimal value) {
-        Matcher m = NUMBER.matcher(text);
-        while (m.find()) {
-            String raw = m.group();
-            boolean negative = raw.startsWith("-");
-            BigDecimal said;
-            try { said = ExactCalculator.parseNumber(negative ? raw.substring(1) : raw); }
-            catch (NumberFormatException skip) { continue; }
-            if (negative) said = said.negate();
-            if (sameAsWritten(said, value)) return true;
-        }
-        return false;
+    /** Preserve only an unambiguous single result (or a fully matching equation).
+     *  Anything else is generated anew from the verified value, not from prose. */
+    public static String ensureResult(String input, String reply) {
+        ExactCalculator.Result r = requested(input);
+        if (r == null) return reply;
+        return verifiedAnswer(r, reply) ? reply : canonical(r);
+    }
+
+    private static boolean verifiedAnswer(ExactCalculator.Result r, String text) {
+        if (text == null) return false;
+        String answer = text.trim();
+        if (canonical(r).equals(answer)) return true;
+        // A rounded result must carry its approximation label — use the canonical form.
+        if (r.approximate) return false;
+        Matcher single = SINGLE_ANSWER.matcher(answer);
+        if (single.matches()) return equalsResult(single.group(1), r);
+        Matcher equation = SINGLE_EXPRESSION.matcher(answer);
+        if (!equation.matches()) return false;
+        ExactCalculator.Result left = ExactCalculator.evaluate(equation.group(1));
+        return left != null && left.expression.equals(r.expression) && equalsResult(equation.group(2), r);
+    }
+
+    private static BigDecimal answerNumber(String raw) {
+        boolean negative = raw.startsWith("-");
+        String unsigned = negative ? raw.substring(1) : raw;
+        try {
+            int e = Math.max(unsigned.indexOf('E'), unsigned.indexOf('e'));
+            BigDecimal n = e >= 0
+                    ? ExactCalculator.parseNumber(unsigned.substring(0, e)).scaleByPowerOfTen(Integer.parseInt(unsigned.substring(e+1)))
+                    : ExactCalculator.parseNumber(unsigned);
+            return negative ? n.negate() : n;
+        } catch (NumberFormatException | ArithmeticException invalid) { return null; }
+    }
+
+    private static boolean equalsResult(String raw, ExactCalculator.Result result) {
+        BigDecimal value = answerNumber(raw);
+        return value != null && value.compareTo(result.value) == 0;
     }
 
     /** 397,8 cuenta como 397,80 y 0,33 como 0,3333…; 400 no cuenta como 397,8. */
     static boolean sameAsWritten(BigDecimal said, BigDecimal exact) {
+        if (said.signum() == 0 && exact.signum() != 0) return false;
         int decimals = decimalsOf(said);
         // Redondear está bien con 2 o más decimales (0,33 por 0,333…); con menos, cambia la respuesta (397 no es 397,8).
         if (decimals < 2 && decimalsOf(exact) > decimals) return false;
@@ -171,14 +202,10 @@ public final class MathGrounding {
     static String falseEquation(String draft) {
         Matcher m = EQUATION.matcher(draft);
         while (m.find()) {
-            ExactCalculator.Result r = ExactCalculator.evaluate(m.group(1) + " " + m.group(2) + " " + m.group(3));
+            ExactCalculator.Result r = ExactCalculator.evaluate(m.group(1));
             if (r == null) continue;
-            String rhs = m.group(4);
-            boolean negative = rhs.startsWith("-");
-            BigDecimal said;
-            try { said = ExactCalculator.parseNumber(negative ? rhs.substring(1) : rhs); }
-            catch (NumberFormatException skip) { continue; }
-            if (negative) said = said.negate();
+            BigDecimal said = answerNumber(m.group(2));
+            if (said == null) continue;
             if (!sameAsWritten(said, r.value)) return m.group().trim() + " (es " + r.spanish() + ")";
         }
         return null;

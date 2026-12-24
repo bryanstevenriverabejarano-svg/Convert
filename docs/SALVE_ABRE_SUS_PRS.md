@@ -1,6 +1,6 @@
-# Salve abre (y fusiona) sus propios PR
+# Salve propone PR para revisión humana
 
-Desde el 25-10-2026 Salve puede proponer cambios en su propio código desde el teléfono. Si la compilación completa pasa, los fusiona sola.
+Desde el 25-10-2026 Salve puede proponer cambios en su propio código desde el teléfono. Desde la auditoría 06B todos quedan como borradores pendientes de revisión humana; no se fusionan automáticamente.
 
 ## Cómo se usa
 
@@ -21,16 +21,16 @@ Desde el 25-10-2026 Salve puede proponer cambios en su propio código desde el t
 | 4 | Teléfono | Abre una issue `[Salve] Propuesta…` con el diff legible y la propuesta JSON (esquema 3 de `auto_improvement_runner`, con `sourceRevision` y `sourceSha256`). |
 | 5 | Actions, job `probar` (solo lectura, sin secretos) | Solo actúa con issues del dueño. Valida la propuesta, vuelve a comprobar los límites, exige la misma huella de la fuente, aplica el parche y ejecuta `:app:testDebugUnitTest`. |
 | 6 | Actions, job `publicar` (escritura, sin ejecutar el código propuesto) | Vuelve a aplicar el parche sobre la misma revisión, exige el **mismo árbol probado**, sube `salve/auto-…` y abre el PR. |
-| 7 | Actions, `merge` | Lanza `android.yml` (pruebas, APK, firmas y alineación) sobre esa rama. Si termina en verde sobre **exactamente ese commit** y el PR no ha cambiado, lo fusiona (squash), pide el APK de `main` y borra la rama. |
+| 7 | Actions | Lanza `android.yml` sobre esa rama. Bryan revisa el borrador y decide si integra el cambio; no hay fusión automática. |
 | 8 | Issue | Comenta el resultado (`merged`, `passed`, `failed` o `rejected`) y la cierra. Salve lo lee con «¿cómo van tus PR?». |
 
-## Cómo apagar la fusión automática
+## Revisión obligatoria
 
-Crea la variable de repositorio `SALVE_AUTOMERGE` con valor `false` en *Settings → Secrets and variables → Actions → Variables*. Los PR seguirán abriéndose con la compilación completa lanzada, pero esperarán tu revisión. Para deshacer un cambio ya fusionado basta con revertir su commit.
+Todos los PR de este flujo requieren revisión humana. Una variable antigua de autofusión ya no concede permiso; la reversión de un cambio fusionado también requiere decisión humana.
 
 ## Límites honestos
 
 - El modelo del teléfono (Gemma 4 E2B) es pequeño y ve unas 2.000 letras de código. Es probable que muchas propuestas no compilen o no pasen las pruebas; el flujo lo dirá en la issue.
 - «Pasa las pruebas» no significa que mejore a Salve: las pruebas JVM no miden la calidad de la conversación. Lo que lo mide es repetir el examen en el teléfono tras actualizar.
 - Por su examen solo toca los módulos de la lista de `SynergyEvolution`. Desde el 10-11-2026, si Bryan le da un objetivo («abre un PR para que…») puede proponer el cambio en casi cualquier archivo de `app/src/main/java/salve/core`, salvo su examen, la puerta de sus PR, la identidad y los datos privados: ver [cambio de estructura dirigido](CAMBIO_DE_ESTRUCTURA_DIRIGIDO.md).
-- No puede añadir procesos, carga de código, red, reflexión ni borrado de archivos, y las propuestas que se fusionan solas no pueden añadir suites de prueba generadas.
+- No puede añadir procesos, carga de código, red, reflexión ni borrado de archivos, y las propuestas no pueden añadir suites de prueba generadas.

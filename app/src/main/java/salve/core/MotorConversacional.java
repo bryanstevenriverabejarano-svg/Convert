@@ -449,7 +449,7 @@ public class MotorConversacional {
         SalveLLM tmpLlm = null;
         try { tmpLlm = SalveLLM.getInstance(context); } catch (Exception e) { Log.e(TAG, "SalveLLM no disponible", e); }
         this.llm = tmpLlm;
-        this.cortexSeguridad = new CortexSeguridad(this.llm, this.memoria);
+        this.cortexSeguridad = new CortexSeguridad();
         // Móvil con RAM de sobra (S24 Ultra): pasa una vez a Gemma 4 E4B por Wi-Fi; si no carga, sigue E2B.
         if (this.llm != null) AutoModelUpgrade.maybeUpgrade(context);
 
@@ -537,6 +537,12 @@ public class MotorConversacional {
                                 salve.core.voice.LiveVoiceChannel.Ticket ticket,
                                 salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch) {
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
+        // New input revokes the outstanding native confirmation immediately, not behind model inference.
+        boolean resetCancelled = cortexSeguridad.cancel();
+        if (resetCancelled && CortexSeguridad.cancelRequested(entrada)) {
+            hablar("Reinicio cancelado. No he borrado el contexto.");
+            return;
+        }
         observationGeneration.incrementAndGet();
         salve.core.web.SearchLive.endTurn();
         goalAutonomy.userActivity();
@@ -669,7 +675,7 @@ public class MotorConversacional {
 
     public synchronized void setConversationForeground(boolean visible) {
         conversationForeground = visible;
-        if (!visible) { observationGeneration.incrementAndGet(); sensores.detenerSesion(); }
+        if (!visible) { cortexSeguridad.cancel(); observationGeneration.incrementAndGet(); sensores.detenerSesion(); }
     }
 
     public synchronized void detenerSensores() { sensores.detenerSesion(); }
@@ -699,6 +705,8 @@ public class MotorConversacional {
 
     private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn) {
         if (entrada == null || entrada.trim().isEmpty()) return;
+        // A second queued turn must also supersede a request begun after its enqueue.
+        cortexSeguridad.cancel();
         refreshConversationScope();
         if (IdentityDesk.NOT_CREATOR.matcher(entrada).find()) {
             String notice = mesaIdentidad.comandoIdentidad(entrada);
@@ -719,6 +727,18 @@ public class MotorConversacional {
         turnSketchStatus = null;
         turnSketchSubject = null;
         estado("Leyendo lo que me dices…");
+        if (!storyState().active && CortexSeguridad.broadForgetRequested(entrada)) {
+            hablar("No borraré toda la memoria. Pide una categoría concreta; los recuerdos se conservan.");
+            return;
+        }
+        if (!storyState().active && CortexSeguridad.resetRequested(entrada)) {
+            if (entradaPorVoz || deferLegacyVoiceFlow()) {
+                hablar("Para reiniciar el contexto escribe la orden en el chat y confirma en pantalla.");
+                return;
+            }
+            reiniciarContextoLLM();
+            return;
+        }
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // A guest has a tool-free local chat; the owner's direct routes and data are never entered.
@@ -1140,26 +1160,6 @@ public class MotorConversacional {
             return;
         }
 
-        // 🛡️ 1. MODO INTERROGATORIO (Si Salve está esperando que demuestres quién eres)
-        if (cortexSeguridad.estaEnBloqueo()) {
-            if (entrada.toLowerCase().contains("cancelar")) {
-                cortexSeguridad.cancelarBloqueo();
-                hablar("Protocolo de seguridad cancelado. Seguimos en modo estándar.");
-                return;
-            }
-
-            // Evaluamos la respuesta del usuario. Si es correcta, se ejecuta el comando original.
-            if (deferLegacyVoiceFlow()) return;
-            cortexSeguridad.evaluarRespuesta(entrada, this, () -> {
-                String original = cortexSeguridad.getComandoPeligrosoEnPausa();
-                String lower = original.toLowerCase();
-                if (lower.contains("reinicia tu mente") || lower.contains("olvida todo")) {
-                    ejecutarReinicioMente();
-                }
-            });
-            return; // Cortamos aquí para que no charle mientras te interroga
-        }
-
         String inputLower = entrada.toLowerCase(Locale.ROOT);
         // «Abre el registro de ejecución», «registro de ejecución ábrelo», «abre tu biblioteca», «tus informes».
         if (!modelFirstSelf && salve.core.reports.ReportLibrary.openRequest(entrada) != null) {
@@ -1252,13 +1252,6 @@ public class MotorConversacional {
             return;
         }
 
-        // 🔴 1. COMANDO DE EMERGENCIA (Para curar la mente de Salve)
-        if (inputLower.contains("reinicia tu mente") || inputLower.contains("olvida todo")) {
-            if (deferLegacyVoiceFlow()) return;
-            cortexSeguridad.iniciarProtocoloVerificacion(entrada, this);
-            return;
-        }
-
         // 🟢 2. DETECTOR DE AUTO-PROGRAMACIÓN
         if (inputLower.contains("programa") ||
             inputLower.contains("escribe código") ||
@@ -1280,7 +1273,9 @@ public class MotorConversacional {
             List<String> entries = diario.leerTodoDecodificado();
             String content = android.text.TextUtils.join("\n\n", entries);
             if (content.length() > 100000) content = content.substring(0, 100000) + "\n[Vista parcial]";
-            identity.reviewLocal("Diario privado", content.isEmpty() ? "Sin entradas" : content, null);
+            identity.reviewLocal("Diario privado",
+                    "Las entradas antiguas codificadas no estaban cifradas; las nuevas se guardan cifradas en este dispositivo.\n\n"
+                            + (content.isEmpty() ? "Sin entradas" : content), null);
             hablar("El diario sólo se consulta en una vista privada local.");
             return; // Cortamos para que no procese nada más
         }
@@ -2756,6 +2751,7 @@ public class MotorConversacional {
     }
 
     private void resetTransientConversation() {
+        cortexSeguridad.cancel();
         researchConversation.clear(); setActivePhoto(null);
         dialogueFocus.clear(); lastReading = null;
         guestStory = new salve.core.conversation.StoryMode.State();
@@ -3392,6 +3388,7 @@ public class MotorConversacional {
 
     public synchronized void shutdown() {
         closed = true;
+        cortexSeguridad.cancel();
         conversationScope.close();
         activePhoto = null;
         photoListener = null;
@@ -3510,15 +3507,57 @@ public class MotorConversacional {
         return REGEX_7.matcher(frase.toLowerCase()).replaceAll("").trim();
     }
 
-    public void reiniciarContextoLLM() {
-        try { conversationExecutor.execute(() -> {
-            if (closed) return;
-            limpiarContextoConversacional();
-            String warning = conversationSession.persistenceWarning();
-            deliverResponse(warning.isEmpty() ? "He reiniciado el contexto de conversación a corto plazo."
-                    : "He limpiado el contexto en memoria, pero no pude confirmar el borrado en disco.",
-                    AvatarMotionProtocol.parse(""), false, true, true);
-        }); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    /** Only the Android verification + specific onscreen consent, never a model verdict. */
+    private void reiniciarContextoLLM() {
+        final salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+        if (closed || !conversationForeground || !creatorSide()
+                || salve.core.driving.DrivingModeManager.get(context).isActive()
+                || !identity.biometricAvailable()) {
+            hablar("Para reiniciar el contexto necesitas abrir el chat y verificarte mediante el sistema Android. No he borrado nada.");
+            return;
+        }
+        final long token = cortexSeguridad.begin(salve.core.identity.IdentityManager.now(), identity.session().generation());
+        // Do not speak or deliver a conversation response between authentication and review:
+        // the normal delivery boundary refreshes identity scopes and revokes pending requests.
+        identity.requestVerification("Reiniciar únicamente el contexto de conversación", verified -> {
+            if (closed || !conversationForeground || !verified
+                    || !cortexSeguridad.authenticated(token, salve.core.identity.IdentityManager.now(),
+                            identity.session().generation())) {
+                cortexSeguridad.cancel(token);
+                return;
+            }
+            identity.reviewLocal("¿Reiniciar el contexto reciente?",
+                    "Esto borrará el historial conversacional de corto plazo y el estado temporal del cuento. "
+                            + "No borra recuerdos de largo plazo ni pCloud. Confirma solo si quieres iniciar un chat limpio.",
+                    confirmed -> {
+                        if (closed || !conversationForeground
+                                || !cortexSeguridad.confirm(token, salve.core.identity.IdentityManager.now(),
+                                        identity.session().generation(), confirmed)) {
+                            cortexSeguridad.cancel(token);
+                            return;
+                        }
+                        try { conversationExecutor.execute(() -> {
+                            synchronized (MotorConversacional.this) {
+                                if (closed || !conversationForeground
+                                        || salve.core.driving.DrivingModeManager.get(context).isActive()
+                                        || !identity.privateAccess()
+                                        || !cortexSeguridad.consume(token, salve.core.identity.IdentityManager.now(),
+                                                identity.session().generation())) {
+                                    cortexSeguridad.cancel(token);
+                                    return;
+                                }
+                                limpiarContextoConversacional();
+                                String warning = conversationSession.persistenceWarning();
+                                deliverResponse(warning.isEmpty()
+                                        ? "He reiniciado el contexto de conversación a corto plazo. Los recuerdos de largo plazo siguen intactos."
+                                        : "He limpiado el contexto en memoria, pero no pude confirmar el borrado en disco.",
+                                        AvatarMotionProtocol.parse(""), false, true, true);
+                            }
+                        }); } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                            cortexSeguridad.cancel(token);
+                        }
+                    });
+        });
     }
 
      void limpiarContextoConversacional() {
@@ -3598,11 +3637,6 @@ public class MotorConversacional {
         if (m != null) { memoria.agregarMision(m); return "Nueva misión aceptada: " + m; }
         return null;
     }
-
-    private void ejecutarReinicioMente() {
-        reiniciarContextoLLM();
-    }
-
 
     // Delegados para quien llama desde fuera (la lógica vive en DrawingStudio).
     public void aprenderDibujoAMano(String nombre, List<float[]> trazos, float proporcion) { dibujo.aprenderDibujoAMano(nombre, trazos, proporcion); }

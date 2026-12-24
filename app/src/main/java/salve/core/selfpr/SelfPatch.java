@@ -285,8 +285,8 @@ public final class SelfPatch {
         }
         b.append("\n**Modelo que escribió el cambio:** ").append(model == null || model.isEmpty() ? "desconocido" : model).append('\n');
         b.append("\nGitHub Actions aplicará el parche sobre `").append(proposal.get("sourceRevision").getAsString(), 0, 12)
-                .append("`, pasará las pruebas y abrirá un PR. Si la compilación completa de Android pasa, Salve lo fusiona sola "
-                + "(Bryan puede apagarlo con la variable SALVE_AUTOMERGE=false).\n\n");
+                .append("`, ejecutará las pruebas y, si pasan, abrirá un PR borrador para revisión explícita. "
+                + "Las pruebas no autorizan la fusión; solo Bryan decide.\n\n");
         b.append("```diff\n").append(proposal.get("patch").getAsString()).append("```\n\n");
         b.append(MARKER).append("\n```json\n")
                 .append(new GsonBuilder().disableHtmlEscaping().create().toJson(proposal)).append("\n```\n");
