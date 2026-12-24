@@ -81,8 +81,23 @@ public final class MediaRequest {
     /** Identificador de vídeo de un enlace /watch?v=… de YouTube, o null. */
     public static String videoId(String href) {
         if (href == null) return null;
-        Matcher m = YOUTUBE_ID_PATTERN.matcher(href);
-        return m.find() ? m.group(1) : null;
+        try {
+            java.net.URI uri = java.net.URI.create(href);
+            if (uri.isAbsolute()) {
+                if (!salve.core.NetworkResourcePolicy.validateKnowledgeUrl(href).allowed) return null;
+                String host = uri.getHost().toLowerCase(Locale.ROOT);
+                if (!host.equals("www.youtube.com") && !host.equals("m.youtube.com") && !host.equals("youtube.com")) return null;
+            } else if (uri.getRawAuthority() != null || !href.startsWith("/watch?")) return null;
+            if (!"/watch".equals(uri.getPath())) return null;
+            String found = null;
+            if (uri.getRawQuery() == null) return null;
+            for (String part : uri.getRawQuery().split("&")) {
+                if (!part.startsWith("v=")) continue;
+                if (found != null || !part.substring(2).matches("[A-Za-z0-9_-]{11}")) return null;
+                found = part.substring(2);
+            }
+            return found;
+        } catch (RuntimeException invalid) { return null; }
     }
 
     private static String clean(String value) {

@@ -39,6 +39,7 @@ public final class MobileWorkspaceService extends Service {
     private static final int NOTIFICATION = 3103;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final BrowserRecovery recovery = new BrowserRecovery();
+    private String externalTarget;
     private WindowManager manager;
     private WindowManager.LayoutParams layout;
     private LinearLayout panel, body, browserPage, controlPage;
@@ -214,7 +215,7 @@ public final class MobileWorkspaceService extends Service {
         query = input(browserPage, "Busca o pega una dirección HTTPS", 1000);
         LinearLayout searchButtons = row(browserPage); searchRow = searchButtons;
         button(searchButtons, "Buscar", this::search);
-        button(searchButtons, "Atrás web", () -> { recovery.pause(); if (web != null && web.canGoBack()) { paused = false; web.goBack(); } });
+        button(searchButtons, "Atrás web", () -> { recovery.pause(); if (web != null && web.canGoBack()) { recovery.userInteraction(); webAttempt = recovery.generation(); paused = false; web.goBack(); } });
         button(searchButtons, "Navegador", this::externalBrowser);
         trace = message(browserPage, ""); trace.setTextSize(12); trace.setMaxLines(4); trace.setVisibility(View.GONE);
         // Páginas que ha leído: tocar una la abre aquí para revisarla juntos.
@@ -293,8 +294,10 @@ public final class MobileWorkspaceService extends Service {
             switch (id) { case "google": return "Google"; case "bing": return "Bing"; case "duckduckgo": return "DuckDuckGo"; case "brave": return "Brave"; default: return id; }
         } catch (RuntimeException unknown) { return "internet"; }
     }
+    private long webAttempt;
     @SuppressWarnings("SetJavaScriptEnabled") private void createWebView() {
         web = new WebView(this);
+        webAttempt = recovery.generation();
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
@@ -303,7 +306,7 @@ public final class MobileWorkspaceService extends Service {
         // Solo la reproducción pedida a Salve («pon música…») puede sonar sin tocar la pantalla.
         settings.setMediaPlaybackRequiresUserGesture(mediaQuery == null); settings.setGeolocationEnabled(false); settings.setSaveFormData(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
-        web.setOnTouchListener((v, event) -> { if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { recovery.userInteraction(); paused = false; focus(); } return false; });
+        web.setOnTouchListener((v, event) -> { if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { recovery.userInteraction(); webAttempt = recovery.generation(); paused = false; focus(); } return false; });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) { callback.onReceiveValue(null); report("Para adjuntar archivos, abre la página en tu navegador."); return true; }
@@ -314,34 +317,40 @@ public final class MobileWorkspaceService extends Service {
                 if (view != web) return true;
                 String url = request.getUrl().toString();
                 if (request.isForMainFrame()) recovery.navigation(request.getMethod(), url);
-                if (MobileBrowserPolicy.allowed(url)) return false;
-                if (request.isForMainFrame()) report("Esta ventana abre páginas HTTPS. Usa la app correspondiente para otros enlaces.");
+                if (MobileBrowserPolicy.embeddedAllowed(url)) return false;
+                if (request.isForMainFrame()) {
+                    externalTarget = MobileBrowserPolicy.allowed(url) ? url : null;
+                    report(externalTarget != null ? "Página fuera del navegador acotado. Pulsa Abrir navegador si deseas visitarla."
+                            : "Dirección no compatible con esta ventana.");
+                }
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (view != web) return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
                 String url = request.getUrl().toString();
                 if (request.isForMainFrame()) recovery.navigation(request.getMethod(), url);
-                if (MobileBrowserPolicy.allowed(url)) return null;
+                if (MobileBrowserPolicy.embeddedDestination(url)) return null;
                 return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 if (view != web || paused) return;
                 pageFailed = false;
-                if (!MobileBrowserPolicy.allowed(url)) { pageFailed = true; view.stopLoading(); recovery.failed(false); report("Dirección no compatible con esta ventana."); return; }
+                if (!MobileBrowserPolicy.embeddedAllowed(url)) { pageFailed = true; view.stopLoading(); recovery.failed(false); report("Dirección no compatible con esta ventana."); return; }
+                recovery.started(webAttempt, url);
                 recovery.navigation("GET", url); report("Cargando · " + Uri.parse(url).getHost());
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (view != web || pageFailed || paused || recovery.state() == BrowserRecovery.State.WAITING_NETWORK
                         || recovery.state() == BrowserRecovery.State.FAILED) return;
-                recovery.ready();
+                if (!java.util.Objects.equals(view.getUrl(), url) || !recovery.ready(webAttempt, url)) return;
                 if (pendingImages != null) { imagesPageReady(url); return; }
-                if (mediaQuery != null && mediaAutoplay && url.contains("/results")) { mediaAttempts = 0; findFirstVideo(); return; }
-                if (mediaQuery != null && url.contains("/watch")) { startVideo(); return; }
+                if (mediaQuery != null && mediaAutoplay && videoPage(url, "/results")) { mediaAttempts = 0; findFirstVideo(); return; }
+                if (mediaQuery != null && videoPage(url, "/watch")) { startVideo(); return; }
                 report("Página cargada · " + Uri.parse(url).getHost() + ". Puedes abrir los resultados. Si pide verificación, complétala aquí o en tu navegador.");
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (view != web || !request.isForMainFrame() || paused) return;
+                if (view != web || !request.isForMainFrame() || paused
+                        || !recovery.current(webAttempt, request.getUrl().toString())) return;
                 pageFailed = true;
                 boolean retry = error.getErrorCode() == ERROR_HOST_LOOKUP || error.getErrorCode() == ERROR_CONNECT || error.getErrorCode() == ERROR_TIMEOUT;
                 recovery.failed(retry); nextRetry = SystemClock.elapsedRealtime() + 3000;
@@ -349,14 +358,14 @@ public final class MobileWorkspaceService extends Service {
                 report(recovery.state() == BrowserRecovery.State.WAITING_NETWORK ? "Conexión interrumpida. Recuperaré esta búsqueda si vuelve la red (máximo 2 intentos)." : "No se pudo cargar esta página. Puedes volver a buscar o abrir el navegador.");
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (view == web && request.isForMainFrame()) {
+                if (view == web && request.isForMainFrame() && !paused && recovery.current(webAttempt, request.getUrl().toString())) {
                     pageFailed = true; recovery.failed(false); report("El sitio respondió HTTP " + response.getStatusCode() + ". No repetiré esta petición automáticamente.");
                     if (pendingImages != null) finishImages(null, response.getStatusCode() == 429
                             ? "Google pidió verificación (puedes completarla en la ventana)" : "Google respondió HTTP " + response.getStatusCode());
                 }
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                handler.cancel(); if (view == web) { pageFailed = true; recovery.failed(false); report("El certificado HTTPS no es válido. Carga detenida."); }
+                handler.cancel(); if (view == web && !paused && recovery.current(webAttempt, error.getUrl())) { pageFailed = true; recovery.failed(false); report("El certificado HTTPS no es válido. Carga detenida."); }
             }
             @Override public void onFormResubmission(WebView view, Message dontResend, Message resend) {
                 dontResend.sendToTarget();
@@ -377,9 +386,14 @@ public final class MobileWorkspaceService extends Service {
             finishImages(null, "empezó otra búsqueda en la ventana");
             String value = query.getText().toString();
             String url = MobileBrowserPolicy.searchUrl(WebSearchSettings.load(this, value), value);
+            if (!MobileBrowserPolicy.embeddedAllowed(url)) {
+                externalTarget = url; recovery.pause();
+                report("Buscador o página externo. Pulsa Abrir navegador para continuar."); return;
+            }
             disposeBrowser(); createWebView(); // Isolates callbacks from the old search and any old forms.
             paused = false; pageFailed = false;
             recovery.begin(url, online(), SystemClock.elapsedRealtime());
+            webAttempt = recovery.generation(); externalTarget = null;
             browsing = true; tab(true); collapse(false); releaseFocus(); applyMode();
             if (recovery.state() == BrowserRecovery.State.LOADING) web.loadUrl(url);
             else report("Sin conexión. Buscaré cuando vuelva la red durante los próximos 2 minutos.");
@@ -404,6 +418,7 @@ public final class MobileWorkspaceService extends Service {
             paused = false; pageFailed = false;
             pendingImages = callback; imagesAttempts = 0;
             recovery.begin(url, online(), SystemClock.elapsedRealtime());
+            webAttempt = recovery.generation(); externalTarget = null;
             browsing = true; tab(true); collapse(false); releaseFocus(); applyMode();
             query.setText(subject);
             feed("🖼 Miro Google Imágenes: «" + shortText(subject, 60) + "»");
@@ -505,9 +520,14 @@ public final class MobileWorkspaceService extends Service {
     /** Abre aquí una de las páginas que leyó Salve, para revisarla juntos. */
     private void openSource(String url) {
         if (!MobileBrowserPolicy.allowed(url) || reviewing || locked()) return;
+        if (!MobileBrowserPolicy.embeddedAllowed(url)) {
+            externalTarget = url; recovery.pause();
+            report("Fuente externa. Pulsa Abrir navegador para revisarla."); return;
+        }
         try {
             mediaQuery = null; disposeBrowser(); createWebView(); paused = false; pageFailed = false;
             recovery.begin(url, online(), SystemClock.elapsedRealtime());
+            webAttempt = recovery.generation(); externalTarget = null;
             browsing = true; applyMode();
             if (recovery.state() == BrowserRecovery.State.LOADING) web.loadUrl(url);
         } catch (RuntimeException unavailable) { report("No pude abrir esa página aquí."); }
@@ -521,16 +541,24 @@ public final class MobileWorkspaceService extends Service {
         disposeBrowser(); createWebView();
         paused = false; pageFailed = false;
         recovery.begin(url, online(), SystemClock.elapsedRealtime());
+        webAttempt = recovery.generation(); externalTarget = null;
         browsing = true; tab(true); collapse(false); releaseFocus(); applyMode(); query.setText(value);
         if (recovery.state() == BrowserRecovery.State.LOADING) { web.loadUrl(url); report("Buscando en YouTube: " + value); }
         else report("Sin conexión. Pondré «" + value + "» cuando vuelva la red.");
     }
+    private static boolean videoPage(String url, String path) {
+        if (!MobileBrowserPolicy.embeddedAllowed(url)) return false;
+        Uri uri = Uri.parse(url);
+        return ("m.youtube.com".equals(uri.getHost()) || "www.youtube.com".equals(uri.getHost()) || "youtube.com".equals(uri.getHost()))
+                && path.equals(uri.getPath());
+    }
     /** Los resultados de YouTube se dibujan tras cargar: se reintenta unos segundos. */
     private void findFirstVideo() {
         WebView view = web;
-        if (view == null || destroyed || mediaQuery == null) return;
+        if (view == null || destroyed || mediaQuery == null || !videoPage(view.getUrl(), "/results")) return;
+        final long attempt = webAttempt;
         view.evaluateJavascript("(function(){var a=document.querySelector('a[href*=\"/watch?v=\"]');return a?a.getAttribute('href'):'';})()", value -> {
-            if (destroyed || web != view || mediaQuery == null) return;
+            if (destroyed || web != view || mediaQuery == null || webAttempt != attempt || !videoPage(view.getUrl(), "/results")) return;
             String id = salve.core.web.MediaRequest.videoId(value == null ? "" : value.replace("\\u0026", "&").replace("\"", ""));
             if (id != null) { report("Abriendo el primer resultado de «" + mediaQuery + "»…"); view.loadUrl("https://m.youtube.com/watch?v=" + id); return; }
             if (++mediaAttempts < 12) main.postDelayed(this::findFirstVideo, 700);
@@ -624,7 +652,7 @@ public final class MobileWorkspaceService extends Service {
         if (!destroyed) try { attach(); visibility(); } catch (RuntimeException unavailable) { stopSelf(); }
     }
     private void externalBrowser() {
-        String url = web == null ? "" : web.getUrl();
+        String url = externalTarget != null ? externalTarget : web == null ? "" : web.getUrl();
         if (!MobileBrowserPolicy.allowed(url)) { report("Primero abre una búsqueda HTTPS."); return; }
         try { recovery.pause(); startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); collapse(true); }
         catch (RuntimeException unavailable) { report("No hay un navegador disponible para esta página."); }

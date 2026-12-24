@@ -10,9 +10,11 @@ public final class BrowserRecovery {
     private String url = "";
     private boolean retryable;
     private int retries;
-    private long started, attemptStarted;
+    private long started, attemptStarted, generation;
+    private String destination = "";
+    public synchronized long generation() { return generation; }
     public synchronized void begin(String url, boolean network, long now) {
-        this.url = url; retryable = true; retries = 0; started = now; attemptStarted = now;
+        this.url = url; destination = url; generation++; retryable = true; retries = 0; started = now; attemptStarted = now;
         state = network ? State.LOADING : State.WAITING_NETWORK;
     }
     public synchronized void userInteraction() {
@@ -23,19 +25,32 @@ public final class BrowserRecovery {
     public synchronized void navigation(String method, String destination) {
         if (!"GET".equals(method) || !url.equals(destination)) retryable = false;
     }
-    public synchronized void ready() { if (state == State.LOADING) state = State.READY; }
+    public synchronized void started(long attempt, String url) {
+        if (attempt == generation && url != null) destination = url;
+    }
+    public synchronized boolean ready(long attempt, String url) {
+        if (attempt != generation || !destination.equals(url) || state == State.PAUSED || state == State.FAILED
+                || state == State.WAITING_NETWORK) return false;
+        if (state == State.LOADING) state = State.READY;
+        return true;
+    }
+    /** For non-network pure tests that have no separate callback identity. */
+    @Deprecated public synchronized void ready() { ready(generation, destination); }
+    public synchronized boolean current(long attempt, String url) {
+        return attempt == generation && destination.equals(url);
+    }
     public synchronized void failed(boolean transientFailure) {
         if (state != State.LOADING) return;
         state = transientFailure && retryable && retries < MAX_RETRIES ? State.WAITING_NETWORK : State.FAILED;
     }
-    public synchronized void pause() { state = State.PAUSED; retryable = false; }
+    public synchronized void pause() { generation++; state = State.PAUSED; retryable = false; }
     public synchronized boolean retry(boolean network, long now) {
         if (state != State.WAITING_NETWORK) return false;
         if (!retryable || retries >= MAX_RETRIES || now < started || now - started >= SESSION_TIMEOUT_MS) {
             state = State.FAILED; return false;
         }
         if (!network) return false;
-        retries++; attemptStarted = now; state = State.LOADING; return true;
+        retries++; generation++; destination = url; attemptStarted = now; state = State.LOADING; return true;
     }
     public synchronized boolean timedOut(long now) {
         return state == State.LOADING && (now < attemptStarted || now - attemptStarted >= ATTEMPT_TIMEOUT_MS || now - started >= SESSION_TIMEOUT_MS);

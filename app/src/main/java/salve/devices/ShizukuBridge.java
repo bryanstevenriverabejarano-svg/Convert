@@ -54,7 +54,10 @@ public final class ShizukuBridge {
                 String read = reply.readString();
                 if (exit != 0) return "AJUSTE_FALLIDO: el sistema rechazó la orden (código " + exit + "). Ahora mismo, "
                         + SystemSetting.explain(command.action, read);
-                return "AJUSTE_REAL (leído del sistema después de la orden): " + SystemSetting.explain(command.action, read);
+                SystemSetting.Verification verified = SystemSetting.verify(command, read);
+                return (verified == SystemSetting.Verification.MATCHED ? "AJUSTE_REAL: "
+                        : verified == SystemSetting.Verification.DIFFERENT ? "AJUSTE_DISTINTO: "
+                        : "AJUSTE_NO_CONFIRMADO: ") + SystemSetting.explain(command.action, read);
             } finally { data.recycle(); reply.recycle(); }
         } catch (Exception failed) {
             synchronized (LOCK) { service = null; }

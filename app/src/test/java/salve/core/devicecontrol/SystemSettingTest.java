@@ -36,7 +36,10 @@ public class SystemSettingTest {
         assertNull(SystemSetting.parse("¿Por qué el bluetooth gasta batería?"));
         assertNull(SystemSetting.parse("Cuéntame un cuento"));
         assertNull(SystemSetting.parse(null));
-        assertEquals("«apaga» manda aunque la frase siga", SystemSetting.Action.WIFI_OFF, action("apaga el wifi y luego enciende el wifi"));
+        assertNull(action("apaga el wifi y luego enciende el wifi"));
+        assertNull(action("si te digo apaga el wifi"));
+        assertEquals(SystemSetting.Verification.UNKNOWN, SystemSetting.verify(SystemSetting.parse("activa wifi"), "2"));
+        assertEquals(SystemSetting.Verification.DIFFERENT, SystemSetting.verify(SystemSetting.parse("activa wifi"), "0"));
     }
 
     @Test public void everySettingMapsToFixedCommandsAndNothingElseRuns() {
@@ -75,7 +78,7 @@ public class SystemSettingTest {
         assertTrue(SystemSetting.explain(SystemSetting.Action.WIFI_ON, "1\n").startsWith("wifi: activado."));
         assertTrue(SystemSetting.explain(SystemSetting.Action.WIFI_ON, "0").startsWith("wifi: desactivado."));
         assertEquals("no molestar: desactivado.", SystemSetting.explain(SystemSetting.Action.DND_OFF, "0"));
-        assertEquals("brillo: nivel 102 de 255 (≈ 40 %), en manual.", SystemSetting.explain(SystemSetting.Action.BRIGHTNESS_SET, "102"));
+        assertEquals("brillo: nivel 102 de 255 (≈ 40 %).", SystemSetting.explain(SystemSetting.Action.BRIGHTNESS_SET, "102"));
         assertTrue(SystemSetting.explain(SystemSetting.Action.BLUETOOTH_ON, "").contains("no hay cambio confirmado"));
         assertTrue(SystemSetting.explain(SystemSetting.Action.BLUETOOTH_ON, null).contains("no hay cambio confirmado"));
     }

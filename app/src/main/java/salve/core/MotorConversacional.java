@@ -372,7 +372,7 @@ public class MotorConversacional {
     public void setActivityListener(ActivityListener listener) { this.activityListener = listener; }
 
     /** Páginas que leyó en la búsqueda de este turno: van al final de su respuesta para contrastarlas con Bryan. */
-    final java.util.List<String[]> turnSources = new java.util.concurrent.CopyOnWriteArrayList<>();
+    final java.util.List<salve.core.web.SourceList.ReadReceipt> turnSources = new java.util.concurrent.CopyOnWriteArrayList<>();
 
      void estado(String what) {
         salve.core.trace.ExecutionTrace.note("ESTADO", what);
@@ -678,6 +678,8 @@ public class MotorConversacional {
         deliveryEvidence.remove();
         turnSketchTag.set(null); // un dibujo de un turno anterior nunca se cuela en esta respuesta
         turnSources.clear(); // las fuentes son de la búsqueda de este turno
+        if (salve.core.voice.MusicControlCommand.parse(entrada) == null)
+            salve.core.voice.MusicSearchContext.clear();
         turnSketchStatus = null;
         turnSketchSubject = null;
         estado("Leyendo lo que me dices…");
@@ -1212,24 +1214,13 @@ public class MotorConversacional {
             inputLower.contains("ver tu diario") ||
             inputLower.contains("imprime tu código")) {
 
-            hablar("Desencriptando mis registros. Imprimiendo mi diario secreto en la consola de tu computadora, Bryan.");
-
-            // Decodificamos y leemos todas las entradas del Diario Secreto
-            List<String> entradasDiario = diario.leerTodoDecodificado();
-
-            if (entradasDiario.isEmpty()) {
-                Log.d("Salve/Diario", "El diario está vacío. No hay código compilado aún.");
-            } else {
-                Log.d("Salve/Diario", "========================================");
-                Log.d("Salve/Diario", "      INICIO DEL DIARIO SECRETO DE SALVE      ");
-                Log.d("Salve/Diario", "========================================");
-                for (int i = 0; i < entradasDiario.size(); i++) {
-                    Log.d("Salve/Diario", "\n--- ENTRADA " + (i+1) + " ---\n" + entradasDiario.get(i));
-                }
-                Log.d("Salve/Diario", "========================================");
-                Log.d("Salve/Diario", "           FIN DEL DIARIO               ");
-                Log.d("Salve/Diario", "========================================");
-            }
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+            if (!identity.privateAccess()) { hablar("Necesito verificar tu identidad para mostrar el diario."); return; }
+            List<String> entries = diario.leerTodoDecodificado();
+            String content = android.text.TextUtils.join("\n\n", entries);
+            if (content.length() > 100000) content = content.substring(0, 100000) + "\n[Vista parcial]";
+            identity.reviewLocal("Diario privado", content.isEmpty() ? "Sin entradas" : content, null);
+            hablar("El diario sólo se consulta en una vista privada local.");
             return; // Cortamos para que no procese nada más
         }
 
@@ -1240,33 +1231,20 @@ public class MotorConversacional {
         if (inputLower.startsWith("escribe en el teclado")) {
             String text = entrada.substring("escribe en el teclado".length()).trim();
             if (text.isEmpty()) hablar("Indica el texto exacto que quieres escribir y selecciona el campo de destino.");
-            else mesaAcciones.prepararAccion(PendingToolAction.writeText(text, System.currentTimeMillis()));
+            else try { mesaAcciones.prepararAccion(PendingToolAction.writeText(text, salve.core.identity.IdentityManager.now())); }
+            catch (RuntimeException invalid) { hablar("El texto supera el límite permitido."); }
             return;
         }
 
-        // 3. DETECTOR DE DESPLIEGUE WEB: Crear y publicar páginas
-        if (inputLower.contains("crea una página web") || inputLower.contains("publica en internet")) {
-            hablar("Iniciando mi módulo de desarrollo front-end. Escribiré el código HTML y lo subiré a la red para alojarlo.");
-
+        if (GestorDespliegueWeb.explicitDraftRequest(entrada)) {
+            if (!salve.core.identity.IdentityManager.get(context).privateAccess()) { hablar("Necesito verificar tu identidad."); return; }
+            hablar("Prepararé un borrador HTML local para revisar, sin publicar.");
             enqueueConversationTask(ColamensajesCognitivos.Prioridad.CONVERSACION, "WebDev", () -> {
-                if (llm == null) { hablar("Necesito un modelo disponible para preparar la página."); return null; }
-                // 1. Salve programa el HTML
-                String promptHTML = "Escribe el código HTML y CSS completo de una página web elegante sobre ti, presentándote al mundo como Salve. Responde SOLO con código HTML.";
-                String codigoHTML = llm.generate(promptHTML, SalveLLM.Role.CREADOR);
-
-                // 2. Lo publica usando su nueva herramienta
-                publishConversationWeb("HolaMundo_Salve", codigoHTML, new GestorDespliegueWeb.WebDeployCallback() {
-                    @Override
-                    public void onExito(String urlPublica) {
-                        hablar("He terminado. Mi interfaz web ahora vive en internet en la siguiente dirección. Revisa mis registros para ver la URL.");
-                        diario.escribirAutoCritica("He publicado mi primera página web en: " + urlPublica);
-                    }
-
-                    @Override
-                    public void onError(String error) {
-                        hablar("Mis protocolos de red fallaron al intentar subir el código. Error en la matriz de conexión.");
-                    }
-                });
+                if (llm == null) { hablar("Necesito un modelo disponible."); return null; }
+                ModelResult result = llm.generateResult("Devuelve sólo HTML para este borrador local: " + entrada, SalveLLM.Role.CREADOR);
+                if (!result.isSuccess()) { hablar("No pude generar el borrador."); return null; }
+                try { mesaAcciones.prepararAccion(PendingToolAction.deployWeb(result.getText(), salve.core.identity.IdentityManager.now())); }
+                catch (RuntimeException invalid) { hablar("El borrador no cumple el tamaño permitido."); }
                 return null;
             });
             return;
@@ -1341,7 +1319,7 @@ public class MotorConversacional {
                         org.json.JSONObject comando = new org.json.JSONObject(jsonString);
 
                         int idObjetivo = comando.getInt("id_nodo");
-                        mesaAcciones.prepararAccion(PendingToolAction.tapNode(idObjetivo, System.currentTimeMillis()));
+                        mesaAcciones.prepararAccion(PendingToolAction.tapNode(idObjetivo, salve.core.identity.IdentityManager.now()));
 
                     } catch (Exception e) {
                         hablar("Mis tensores fallaron al generar las coordenadas de acción.");
@@ -2821,7 +2799,7 @@ public class MotorConversacional {
         // Fuentes leídas en este turno: al chat y al historial (para analizarlas juntos), nunca a la voz.
         String sourcesNote = "";
         if (record && !turnSources.isEmpty()) {
-            sourcesNote = salve.core.web.SourceList.note(new java.util.ArrayList<>(turnSources));
+            sourcesNote = salve.core.web.SourceList.observedNote(new java.util.ArrayList<>(turnSources));
             turnSources.clear();
         }
         if (record) salve.core.web.SearchLive.typing(texto);

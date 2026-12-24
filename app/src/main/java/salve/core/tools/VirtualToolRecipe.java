@@ -103,7 +103,12 @@ public final class VirtualToolRecipe {
 
     public String toJson() { return "[" + String.join(",", steps) + "]"; }
 
-    public enum Outcome { SUCCESS, FAILURE, CANCELLED }
+    public enum Outcome { SUCCESS, FAILURE, CANCELLED, TIMEOUT }
+    public static final long STEP_TIMEOUT_MS = 75_000L, PLAN_TIMEOUT_MS = 8 * STEP_TIMEOUT_MS;
+    private static final java.util.concurrent.ScheduledExecutorService WATCHDOG =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "salve-recipe-watchdog"); thread.setDaemon(true); return thread;
+            });
 
     public interface StepExecutor {
         /** Complete only when the approved action has actually returned its result. */
@@ -120,6 +125,7 @@ public final class VirtualToolRecipe {
         private boolean started;
         private boolean finished;
         private int nextStep;
+        private java.util.concurrent.ScheduledFuture<?> timeout, overall;
 
         public Execution(VirtualToolRecipe recipe, StepExecutor executor, Consumer<Outcome> completed) {
             if (recipe == null || executor == null || completed == null) throw new IllegalArgumentException();
@@ -131,6 +137,7 @@ public final class VirtualToolRecipe {
         public synchronized void start() {
             if (started || finished) return;
             started = true;
+            overall = WATCHDOG.schedule(this::timeOut, PLAN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
             dispatchNext();
         }
 
@@ -139,6 +146,7 @@ public final class VirtualToolRecipe {
         public synchronized void cancel() {
             if (finished) return;
             finished = true;
+            clearTimers();
             try {
                 executor.cancel();
             } finally {
@@ -153,6 +161,7 @@ public final class VirtualToolRecipe {
                 return;
             }
             int currentStep = nextStep;
+            timeout = WATCHDOG.schedule(() -> timeOutStep(currentStep), STEP_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
             try {
                 executor.execute(recipe.steps.get(currentStep), success -> acceptResult(currentStep, success));
             } catch (RuntimeException e) {
@@ -163,6 +172,7 @@ public final class VirtualToolRecipe {
 
         private synchronized void acceptResult(int step, Boolean success) {
             if (finished || nextStep != step) return;
+            if (timeout != null) timeout.cancel(false);
             if (!Boolean.TRUE.equals(success)) {
                 finish(Outcome.FAILURE);
                 return;
@@ -171,11 +181,18 @@ public final class VirtualToolRecipe {
             dispatchNext();
         }
 
+        private synchronized void timeOut() { if (!finished) finish(Outcome.TIMEOUT); }
+        private synchronized void timeOutStep(int step) { if (!finished && nextStep == step) finish(Outcome.TIMEOUT); }
+        private void clearTimers() {
+            if (timeout != null) timeout.cancel(false);
+            if (overall != null) overall.cancel(false);
+        }
         private void finish(Outcome outcome) {
             if (finished) return;
             finished = true;
+            clearTimers();
             try {
-                if (outcome == Outcome.FAILURE) executor.cancel();
+                if (outcome == Outcome.FAILURE || outcome == Outcome.TIMEOUT) executor.cancel();
             } finally {
                 completed.accept(outcome);
             }

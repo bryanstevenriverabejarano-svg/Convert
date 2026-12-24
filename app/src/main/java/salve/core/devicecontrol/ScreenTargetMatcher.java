@@ -101,7 +101,9 @@ public final class ScreenTargetMatcher {
         for (int i = 0; i < candidates.size(); i++) {
             Candidate c = candidates.get(i);
             if (!c.hasArea() || (wantEditable && !c.editable) || (!wantEditable && !c.actionable)) continue;
-            int score = score(target, normalizeLabel(c.label));
+            String label = normalizeLabel(c.label);
+            int score = wantEditable && (target.equals("buscador") || target.equals("buscar"))
+                    && label.equals("que te apetece escuchar") ? 100 : score(target, label);
             if (score > bestScore) {
                 second = best; secondScore = bestScore;
                 best = i; bestScore = score;
@@ -110,19 +112,26 @@ public final class ScreenTargetMatcher {
             }
         }
         if (best < 0 || bestScore < MIN_SCORE) {
-            // Para escribir, «en el buscador» puede no coincidir con ninguna etiqueta:
-            // si solo hay un campo visible, ese es el campo.
-            return wantEditable ? match("", candidates, true) : Result.notFound();
+            return Result.notFound(); // named target is never replaced with an unrelated field
         }
-        if (second >= 0 && secondScore >= MIN_SCORE && bestScore - secondScore < MIN_MARGIN
-                && !sameElement(candidates.get(best), candidates.get(second)))
-            return Result.ambiguous(labels(candidates, best, second));
+        for (int i = 0; i < candidates.size(); i++) {
+            if (i == best) continue;
+            Candidate c = candidates.get(i);
+            if (!c.hasArea() || (wantEditable && !c.editable) || (!wantEditable && !c.actionable)) continue;
+            String label = normalizeLabel(c.label);
+            int competitor = wantEditable && (target.equals("buscador") || target.equals("buscar"))
+                    && label.equals("que te apetece escuchar") ? 100 : score(target, label);
+            if (competitor >= MIN_SCORE && bestScore - competitor < MIN_MARGIN
+                    && !sameElement(candidates.get(best), c))
+                return Result.ambiguous(labels(candidates, best, i));
+        }
         return Result.found(best);
     }
 
     private static boolean sameElement(Candidate a, Candidate b) {
         // Un botón y el texto que lleva dentro suelen tener los mismos límites: no es un empate.
-        return Math.abs(a.centerX() - b.centerX()) <= 12 && Math.abs(a.centerY() - b.centerY()) <= 12;
+        return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom
+                && normalizeLabel(a.label).equals(normalizeLabel(b.label)) && a.editable == b.editable;
     }
 
     private static List<String> labels(List<Candidate> candidates, int a, int b) {

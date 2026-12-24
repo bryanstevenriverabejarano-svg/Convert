@@ -51,10 +51,12 @@ public final class MusicFollowupCommand {
                 || !normalize(tail.getContent()).equals(n)) return null;
 
         // Only the most recent few turns may authorize a music follow-up.
+        long now = tail.getTimestamp();
         int first = Math.max(0, last - 7);
         int question = -1;
         for (int i = last - 1; i >= first; i--) {
             ChatMessage message = history.get(i);
+            if (message.getTimestamp() > now || now - message.getTimestamp() > 120_000L) break;
             if (message.getRole() == ChatMessage.Role.ASSISTANT
                     && asksWhichSong(message.getContent())) {
                 question = i;
@@ -66,9 +68,10 @@ public final class MusicFollowupCommand {
         boolean requestedMusic = false;
         for (int i = question - 1; i >= first; i--) {
             ChatMessage message = history.get(i);
+            if (message.getTimestamp() > now || now - message.getTimestamp() > 120_000L) break;
             if (message.getRole() != ChatMessage.Role.USER) continue;
             AppActionCommand action = AppActionCommand.parse(message.getContent());
-            if (action == null) continue;
+            if (action == null) break; // an intervening user topic is not music authorization
             switch (action.type) {
                 case MUSIC: case PLAYLIST: case LIKED: case MUSIC_SEARCH:
                     requestedMusic = true; break;
@@ -79,6 +82,13 @@ public final class MusicFollowupCommand {
             if (requestedMusic) break;
         }
         if (!requestedMusic) return null;
+        int userChoices = 0;
+        for (int i = question + 1; i < last; i++) {
+            ChatMessage message = history.get(i);
+            if (message.getRole() == ChatMessage.Role.USER) {
+                if (!isSongCandidate(message.getContent()) || ++userChoices > 1) return null;
+            }
+        }
 
         if (CHOOSE.matcher(n).matches()) return new MusicFollowupCommand(Kind.FAVORITES, "Tus me gusta");
 
