@@ -79,4 +79,21 @@ public class MobileWorkspaceServiceTest {
         WebView web = (WebView)field("web"); assertTrue(shadowOf(web).getWebViewClient().onRenderProcessGone(web, null));
         assertNull(field("web")); assertEquals(BrowserRecovery.State.PAUSED, ((BrowserRecovery)field("recovery")).state());
     }
+    @Test public void revokedOwnerCannotNavigateBeforeScheduledTick() throws Exception {
+        WebView web=(WebView)field("web");
+        WebViewClient client=shadowOf(web).getWebViewClient();
+        WebResourceRequest request=new WebResourceRequest() {
+            public android.net.Uri getUrl(){return android.net.Uri.parse("https://www.google.com/");}
+            public boolean isForMainFrame(){return true;}
+            public boolean isRedirect(){return false;}
+            public boolean hasGesture(){return false;}
+            public String getMethod(){return "GET";}
+            public java.util.Map<String,String> getRequestHeaders(){return java.util.Collections.emptyMap();}
+        };
+        identity.session().onNotCreator();
+        assertFalse(identity.privateAccess());
+        // Direct fake callbacks only: no loadUrl, DNS, HTTP or browser interaction.
+        assertTrue(client.shouldOverrideUrlLoading(web,request));
+        assertNotNull(client.shouldInterceptRequest(web,request));
+    }
 }

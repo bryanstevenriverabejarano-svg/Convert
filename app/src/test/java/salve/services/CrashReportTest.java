@@ -39,4 +39,28 @@ public class CrashReportTest {
         assertTrue(DiagnosticSummary.signalDetail(31, 100, 10, 0, true).contains("señal poco habitual"));
         assertFalse("sin total no se inventa un porcentaje", DiagnosticSummary.signalDetail(31, 100, 10, 0, true).contains("%"));
     }
+    @Test public void invalidMemoryAndVisibilityCannotBecomeMeasuredFacts() {
+        String report=DiagnosticSummary.signalDetail(9,-1,-50,20,true);
+        assertFalse(report.contains("%"));
+        assertFalse(report.contains("estaba en pantalla"));
+        assertTrue(report.contains("incoherentes"));
+    }
+    @Test public void storedDiagnosticRejectsSymlinkAndOversize() throws Exception {
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory("salve-diagnostic-synthetic");
+        java.nio.file.Path file=dir.resolve("valid"), link=dir.resolve("link"), longFile=dir.resolve("oversize");
+        try {
+            String content="SALVE_DIAG_V2\nTipo de error: java.lang.Exception; profundidad de pila: 1";
+            java.nio.file.Files.write(file,content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertEquals("Tipo de error: java.lang.Exception; profundidad de pila: 1",DiagnosticSummary.readStored(file.toFile()));
+            java.nio.file.Files.createSymbolicLink(link,file);
+            assertNull(DiagnosticSummary.readStored(link.toFile()));
+            StringBuilder oversized=new StringBuilder(content);
+            for(int i=0;i<2200;i++)oversized.append('1');
+            java.nio.file.Files.write(longFile,oversized.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertNull(DiagnosticSummary.readStored(longFile.toFile()));
+        } finally {
+            java.nio.file.Files.deleteIfExists(link);java.nio.file.Files.deleteIfExists(longFile);
+            java.nio.file.Files.deleteIfExists(file);java.nio.file.Files.deleteIfExists(dir);
+        }
+    }
 }

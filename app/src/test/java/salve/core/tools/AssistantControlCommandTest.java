@@ -60,4 +60,11 @@ public class AssistantControlCommandTest {
         assertEquals(AssistantControlCommand.Type.DEVICES, AssistantControlCommand.parse("Mi móvil").type);
         assertEquals(AssistantControlCommand.Type.PAJAMAS, AssistantControlCommand.parse("ponte el pijama").type);
     }
+    @Test public void questionAndControlDoNotAuthorizePanelsOrRecipes() {
+        assertNull(AssistantControlCommand.parse("abre finanzas?"));
+        assertNull(AssistantControlCommand.parse("elimina la rutina saludo?"));
+        assertNull(AssistantControlCommand.parse("abre finanzas\t"));
+        assertNull(AssistantControlCommand.parse("Salve, abre mi casa?"));
+        assertEquals(AssistantControlCommand.Type.FINANCES, AssistantControlCommand.parse("abre finanzas.").type);
+    }
 }

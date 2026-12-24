@@ -18,6 +18,7 @@ public final class PendingToolAction {
     private final String payload;
     private final long createdAtMillis;
     private final String target;
+    private boolean expired;
 
     private PendingToolAction(Type type, int firstNumber, int secondNumber,
                               String payload, long createdAtMillis) {
@@ -26,6 +27,8 @@ public final class PendingToolAction {
 
     private PendingToolAction(Type type, int firstNumber, int secondNumber,
                               String payload, String target, long createdAtMillis) {
+        if(target!=null && target.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))
+            throw new IllegalArgumentException("Etiqueta no válida");
         this.target = target == null ? "" : target.trim();
         this.type = type;
         this.firstNumber = firstNumber;
@@ -75,8 +78,9 @@ public final class PendingToolAction {
         return value;
     }
 
-    public boolean isExpired(long now, long ttlMillis) {
-        return ttlMillis < 0 || now < createdAtMillis || now - createdAtMillis > ttlMillis;
+    public synchronized boolean isExpired(long now, long ttlMillis) {
+        expired = expired || ttlMillis < 0 || createdAtMillis < 0 || now < createdAtMillis || now - createdAtMillis > ttlMillis;
+        return expired;
     }
 
     public String describe() {

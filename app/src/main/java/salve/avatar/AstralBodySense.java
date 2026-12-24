@@ -51,7 +51,7 @@ public final class AstralBodySense {
         if (body == null || body.seenAtMillis < 0 || nowUptimeMillis < body.seenAtMillis || nowUptimeMillis - body.seenAtMillis > 2_000L) {
             b.append("no se muestra en pantalla con fotograma reciente confirmado");
         } else {
-            b.append(body.pose == null ? "de pie" : AvatarBodyCue.label(body.pose).toLowerCase(Locale.ROOT));
+            b.append(body.pose == null ? "pose no confirmada" : AvatarBodyCue.label(body.pose).toLowerCase(Locale.ROOT));
             b.append(body.stageX < .33f ? ", a la izquierda" : body.stageX > .66f ? ", a la derecha" : ", en el centro");
             if (full) {
                 b.append(body.hairEnergy > .45f ? "; el pelo aún ondea por mi último movimiento" : "; el pelo quieto");
@@ -84,30 +84,39 @@ public final class AstralBodySense {
 
     /** Sólo reconoce la orden, sin mover el cuerpo: el LLM decide si la usa (self.command). */
     public static boolean isCommand(String input) {
-        String text = normalize(input);
+        String text = directCommandText(input);
         if (text.isEmpty() || text.length() > 80) return false;
         return BLINK.matcher(text).matches() || HAIR.matcher(text).matches() || GLOW.matcher(text).matches();
     }
 
     /** Respuesta en primera persona si el mensaje es una orden directa al cuerpo; null si no lo es. */
     public static String command(String input) {
-        String text = normalize(input);
+        String text = directCommandText(input);
         if (text.isEmpty() || text.length() > 80) return null;
         AstralBody body = AstralBody.get();
         if (BLINK.matcher(text).matches()) {
             body.requestBlink();
-            return text.contains("guin") ? "Guiño con los dos ojos a la vez; todavía no sé cerrar uno solo. ¿Lo has visto?"
-                    : "Parpadeo para ti. ¿Lo has visto?";
+            return "Animación de parpadeo solicitada; no confirmo que se haya mostrado." ;
         }
         if (HAIR.matcher(text).matches()) {
             body.flickHair(0);
-            return "Ahí va mi pelo: lo dejo ondear y vuelve a caer despacio.";
+            return "Animación de pelo solicitada; no confirmo que se haya mostrado.";
         }
         if (GLOW.matcher(text).matches()) {
             body.pulse();
-            return "Enciendo mis circuitos: la luz sale del pecho y recorre todo mi cuerpo.";
+            return "Animación de circuitos solicitada; no confirmo que se haya mostrado.";
         }
         return null;
+    }
+
+    private static String directCommandText(String value) {
+        if(value==null||value.length()>160)return "";
+        for(int i=0;i<value.length();){int cp=value.codePointAt(i);i+=Character.charCount(cp);
+            int kind=Character.getType(cp);
+            if(cp=='?'||cp=='¿'||cp=='"'||cp==39||cp=='«'||cp=='»'||cp=='“'||cp=='”'||cp=='‘'||cp=='’'||cp==0x034f
+                    ||kind==Character.CONTROL||kind==Character.FORMAT||kind==Character.LINE_SEPARATOR||kind==Character.PARAGRAPH_SEPARATOR)return "";
+        }
+        return normalize(value);
     }
 
     private static String normalize(String value) {

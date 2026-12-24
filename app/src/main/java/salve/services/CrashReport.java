@@ -37,7 +37,9 @@ public final class CrashReport {
         final File target = new File(context.getNoBackupFilesDir(), FILE);
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            try (FileOutputStream out = new FileOutputStream(target)) {
+            try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(target.toPath(),
+                    java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.WRITE,
+                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 out.write((FORMAT + DiagnosticSummary.describe(error)).getBytes(StandardCharsets.UTF_8));
             } catch (Throwable ignored) { }
             if (previous != null) previous.uncaughtException(thread, error);
@@ -140,21 +142,7 @@ public final class CrashReport {
     }
 
     private static String readSafe(File file) {
-        try (InputStream in = new java.io.FileInputStream(file)) {
-            byte[] expected = FORMAT.getBytes(StandardCharsets.UTF_8);
-            for (byte value : expected) if (in.read() != (value & 255)) return null;
-            String text = readHead(in);
-            // Reject malformed content instead of treating raw text as a valid diagnostic.
-            return text.matches("Tipo de error: [a-zA-Z0-9_.$]+; profundidad de pila: [0-9]+") ? text : null;
-        } catch (Exception unreadable) { return null; }
-    }
-
-    private static String readHead(InputStream in) throws java.io.IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[4096];
-        int n;
-        while (out.size() < MAX_TRACE && (n = in.read(buffer)) > 0) out.write(buffer, 0, Math.min(n, MAX_TRACE - out.size()));
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        return DiagnosticSummary.readStored(file);
     }
 
     private static String clip(String text) {
