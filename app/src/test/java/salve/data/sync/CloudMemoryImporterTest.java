@@ -9,17 +9,15 @@ import salve.data.db.*;
 import static org.junit.Assert.*;
 
 public class CloudMemoryImporterTest {
-    @Test public void restoredOldHistoryIsAvailableToNewConversationAndModel() {
+    @Test public void restoredOldHistoryIsAvailableToConversationGrounding() {
         Store store = new Store();
         store.importer.ingest(event("user_message", "Te conocí en Madrid", 1000), 9000);
         store.importer.ingest(event("user_message", "Mi nombre es Bryan", 2000), 10000);
         store.importer.ingest(event("user_message", "Esta es la conversación actual", 8000), 11000);
-        for (int model = 0; model < 3; model++) {
-            ConversationMemoryGrounding memory = new ConversationMemoryGrounding(store.memories, null, null);
-            assertTrue(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getDirectAnswer().contains("Madrid"));
-            assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("Bryan"));
-            assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("pcloud_restaurado"));
-        }
+        ConversationMemoryGrounding memory = new ConversationMemoryGrounding(store.memories, null, null);
+        assertTrue(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getDirectAnswer().contains("Madrid"));
+        assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("Bryan"));
+        assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("pcloud_restaurado"));
     }
 
     @Test public void replayAndLocalDuplicateDoNotCreateExtraMemories() {
@@ -281,5 +279,31 @@ public class CloudMemoryImporterTest {
                     throw new AssertionError(method.getName());
                 });
         final CloudMemoryImporter importer = new CloudMemoryImporter(memories, states);
+    }
+
+    @Test public void excessiveTagsCannotDiscardProvenanceOrCreatePrivateProfile() {
+        Store store = new Store();
+        JsonObject event = new JsonObject();
+        event.addProperty("type", "memory");
+        event.addProperty("content", "Me llamo Sintético");
+        event.addProperty("time_ms", 1000);
+        com.google.gson.JsonArray tags = new com.google.gson.JsonArray();
+        tags.add("hecho_usuario");
+        for (int i = 0; i < 49; i++) tags.add("fixture_" + i);
+        tags.add("sintesis_agente");
+        event.add("tags", tags);
+        assertThrows(IllegalArgumentException.class, () -> store.importer.ingest(event.toString(), 1000));
+        assertNull(store.profile("profile:name"));
+        assertTrue(store.rows.isEmpty());
+    }
+
+    @Test public void invalidTagLengthAndNonStringContentAreRejectedBeforeMutation() {
+        Store store = new Store();
+        String oversized = "{\"type\":\"memory\",\"content\":\"Dato sintético\",\"time_ms\":1000,\"tags\":[\""
+                + "x".repeat(121) + "\"]}";
+        assertThrows(IllegalArgumentException.class, () -> store.importer.ingest(oversized, 1000));
+        assertThrows(IllegalArgumentException.class, () -> store.importer.ingest(
+                "{\"type\":\"memory\",\"content\":true,\"time_ms\":1000}", 1000));
+        assertTrue(store.rows.isEmpty());
     }
 }

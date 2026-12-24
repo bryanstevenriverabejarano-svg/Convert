@@ -40,7 +40,8 @@ public final class MemoryProfileFact {
     }
 
     public static MemoryProfileFact parse(String input) {
-        if (input == null || input.trim().isEmpty() || input.trim().endsWith("?")) return null;
+        if (input == null || input.trim().isEmpty() || input.contains("?") || input.contains("¿")
+                || input.codePoints().anyMatch(Character::isISOControl)) return null;
         String normalized = REGEX_1.matcher(normalize(input)).replaceFirst("");
 
         Matcher fixed = FIXED_FACT.matcher(normalized);

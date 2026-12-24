@@ -126,10 +126,10 @@ public final class CloudMemoryImporter {
         if (!category.isEmpty()) {
             requireCategory(category);
             tags.add("profile:" + category); tags.add("hecho_usuario");
-            record.etiquetas = new Gson().toJson(new LinkedHashSet<>(tags));
+            record.etiquetas = serializeTags(tags);
             return profile(category, time, record);
         }
-        record.etiquetas = new Gson().toJson(new LinkedHashSet<>(tags));
+        record.etiquetas = serializeTags(tags);
         // Preserve distinct typed origins even when time and text coincide.
         // Old untyped transport duplicates remain the narrow legacy exception; a
         // typed legacy record with its own provenance is not automatically removed.
@@ -184,23 +184,32 @@ public final class CloudMemoryImporter {
         event.addProperty("time_ms", record.timestamp);
         return event.toString();
     }
+    private static String serializeTags(List<String> tags) {
+        Set<String> unique = new LinkedHashSet<>(tags);
+        if (unique.size() > 50) throw new IllegalArgumentException("Etiquetas fuera de presupuesto");
+        return new Gson().toJson(unique);
+    }
     private static List<String> tags(JsonObject event) {
         List<String> result = new ArrayList<>();
         if (!event.has("tags") || event.get("tags").isJsonNull()) return result;
         JsonElement raw = event.get("tags");
         if (raw.isJsonPrimitive()) raw = JsonParser.parseString(raw.getAsString());
-        if (!raw.isJsonArray()) throw new IllegalArgumentException("Etiquetas inválidas");
+        if (!raw.isJsonArray() || raw.getAsJsonArray().size() > 50)
+            throw new IllegalArgumentException("Etiquetas inválidas o fuera de presupuesto");
         for (JsonElement item : raw.getAsJsonArray()) {
             if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString())
                 throw new IllegalArgumentException("Etiqueta inválida");
             String tag = item.getAsString();
-            if (tag.length() <= 120 && result.size() < 50) result.add(tag);
+            // Never truncate provenance or deletion-relevant categories. Reject atomically.
+            if (tag.length() > 120) throw new IllegalArgumentException("Etiqueta fuera de presupuesto");
+            result.add(tag);
         }
         return result;
     }
     private static String string(JsonObject event, String key, String fallback) {
         if (!event.has(key) || event.get(key).isJsonNull()) return fallback;
-        if (!event.get(key).isJsonPrimitive()) throw new IllegalArgumentException("Campo de texto inválido");
+        if (!event.get(key).isJsonPrimitive() || !event.get(key).getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("Campo de texto inválido");
         return event.get(key).getAsString();
     }
     private static long number(JsonObject event, String key, long fallback) {

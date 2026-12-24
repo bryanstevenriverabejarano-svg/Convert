@@ -53,4 +53,10 @@ public class MemoryProfileFactTest {
         assertNull(MemoryProfileFact.parse("Si ahora vivo en Lima"));
     }
 
+
+    @Test public void mixedQuestionDoesNotReplaceProfile() {
+        assertNull(MemoryProfileFact.parse("Vivo en Lima? No sé"));
+        assertNull(MemoryProfileFact.parse("Prefiero café? Tal vez"));
+    }
+
 }

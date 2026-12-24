@@ -53,7 +53,7 @@ public class MemoryCloudBackfillTest {
         assertEquals(1,db.syncEventDao().markAuthorizedSynced(eligible,0,b.receipt(eligible)));
         assertEquals(0,db.syncEventDao().authorizedPendingCount(b.prefix(),5));
     }
-    @Test public void serializedMemoryCanRestoreToSameSharedEvidenceStoreWithoutDuplicates() {
+    @Test public void serializedMemoryFixtureUsesSharedEvidenceStoreWithoutDuplicates() {
         add("Conocimos el proyecto Orión",1000,"[\"hecho_usuario\"]");
         String payload=CloudMemoryImporter.serialize(db.recuerdoDao().pageForCloud(0,200).get(0));
         Context app=context;
@@ -64,11 +64,9 @@ public class MemoryCloudBackfillTest {
                 assertTrue(importer.ingest(payload,9999)); assertFalse(importer.ingest(payload,9999));
             });
             assertEquals(1,recovered.recuerdoDao().pageForCloud(0,200).size());
-            for(int model=0;model<3;model++) {
-                ConversationMemoryGrounding memory=new ConversationMemoryGrounding(recovered.recuerdoDao(),null,null);
-                assertTrue(memory.retrieve("¿Recuerdas el proyecto orion?").getContext().contains("Orión"));
-                assertTrue(memory.retrieve("tu primer recuerdo conmigo").getDirectAnswer().contains("Orión"));
-            }
+            ConversationMemoryGrounding memory=new ConversationMemoryGrounding(recovered.recuerdoDao(),null,null);
+            assertTrue(memory.retrieve("¿Recuerdas el proyecto orion?").getContext().contains("Orión"));
+            assertTrue(memory.retrieve("tu primer recuerdo conmigo").getDirectAnswer().contains("Orión"));
         } finally { recovered.close(); context.deleteDatabase("memory-recovered-test"); }
     }
 }
