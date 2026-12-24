@@ -55,6 +55,20 @@ public class StorageAudit07Test {
         assertEquals(1,db.recuerdoDao().contarTodos());
     }
 
+    @Test public void latestExactTagAcrossPagesPreservesMalformedAndNeighbours(){
+        RecuerdoDao dao=db.recuerdoDao();
+        db.runInTransaction(()->{
+            RecuerdoEntity first=row("anterior","[\"profile:preference_cafe\"]");first.timestamp=100;dao.insertRecuerdo(first);
+            for(int i=0;i<130;i++)dao.insertRecuerdo(row("cita "+i,"[\"dijo \\\"profile:preference_cafe\\\"\"]"));
+            RecuerdoEntity neighbour=row("vecino","[\"profile:preference_cafeteria\"]");neighbour.timestamp=999;dao.insertRecuerdo(neighbour);
+            RecuerdoEntity malformed=row("roto","[\"profile:preference_cafe\",");malformed.timestamp=999;dao.insertRecuerdo(malformed);
+            RecuerdoEntity newest=row("vigente","[\"profile:preference_\\u0063afe\"]");newest.timestamp=200;dao.insertRecuerdo(newest);
+        });
+        assertEquals("vigente",dao.ultimoPorEtiqueta("profile:preference_cafe").frase);
+        assertEquals(2,dao.eliminarPorEtiqueta("profile:preference_cafe"));
+        assertEquals(132,dao.contarTodos());
+    }
+
     @Test public void sharedChronologyAndFtsExcludeEscapedPrivateAndMalformedTags(){
         db.recuerdoDao().insertRecuerdo(row("sintetico privado","[\"investigacion_pu\\u0062lica\"]"));
         db.recuerdoDao().insertRecuerdo(row("sintetico normal","[\"not_investigacion_publica\"]"));

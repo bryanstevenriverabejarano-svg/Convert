@@ -46,6 +46,19 @@ public class CloudMemoryImporterTest {
         assertEquals(2,store.rows.size());
     }
 
+    @Test public void legacyCleanupDoesNotRemoveDistantOrUnrelatedRows() {
+        Store store=new Store();
+        assertTrue(store.importer.ingest(event("memoria_manual", "Dato sintético", 1001),1001));
+        assertTrue(store.importer.ingest(event("memoria_manual", "Dato sintético", 10000),10000));
+        assertTrue(store.importer.ingest(event("memoria_manual", "Otro", 1000),1000));
+        String full="{\"type\":\"memory\",\"content\":\"Dato sintético\",\"time_ms\":1000,\"tags\":[\"hecho_usuario\"]}";
+        assertTrue(store.importer.ingest(full,1000));
+        assertEquals(3,store.rows.size());
+        assertTrue(store.rows.stream().anyMatch(r->r.timestamp==10000 && r.frase.equals("Dato sintético")));
+        assertTrue(store.rows.stream().anyMatch(r->r.frase.equals("Otro")));
+        assertFalse(store.rows.stream().anyMatch(r->r.timestamp==1001));
+    }
+
     @Test public void fullProfileSerializationKeepsValueTagsAndDate() {
         Store store = new Store();
         RecuerdoEntity saved = new RecuerdoEntity();
