@@ -45,41 +45,78 @@ public final class Milestones {
     private final SelfModelJournal.Store store;
     private final LongSupplier clock;
     private List<Milestone> list;
+    private boolean readOnly;
 
     public Milestones(SelfModelJournal.Store store, LongSupplier clock) {
         this.store = store; this.clock = clock;
         try {
             String raw = store.read();
-            list = raw == null ? null : GSON.fromJson(raw, new TypeToken<ArrayList<Milestone>>() { }.getType());
-        } catch (Exception damaged) { list = null; }
-        if (list == null) list = new ArrayList<>();
+            if(raw==null){list=new ArrayList<>();return;}
+            if(raw.length()>4_000_000)throw new IllegalArgumentException("Hitos fuera de límites");
+            com.google.gson.JsonElement parsed=com.google.gson.JsonParser.parseString(raw);
+            if(!parsed.isJsonArray()||parsed.getAsJsonArray().size()>MAX)throw new IllegalArgumentException("Hitos inválidos");
+            for(com.google.gson.JsonElement element:parsed.getAsJsonArray()) {
+                if(!element.isJsonObject())throw new IllegalArgumentException("Hito inválido");
+                com.google.gson.JsonObject row=element.getAsJsonObject();
+                com.google.gson.JsonElement at=row.get("at");
+                if(at==null||!at.isJsonPrimitive()||!at.getAsJsonPrimitive().isNumber()||!at.getAsString().matches("[0-9]{1,19}"))
+                    throw new IllegalArgumentException("Fecha inválida");
+                for(String field:new String[]{"kind","title","note","said","sceneKey"}) {
+                    com.google.gson.JsonElement value=row.get(field);
+                    if(value==null||!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("Hito inválido");
+                }
+            }
+            list=GSON.fromJson(parsed,new TypeToken<ArrayList<Milestone>>(){}.getType());
+            if(list==null)throw new IllegalArgumentException("Hitos inválidos");
+            long latest=0,now=clock.getAsLong();
+            java.util.Set<String> keys=new java.util.HashSet<>();
+            for(Milestone m:list) {
+                if(m==null||m.at<=0||m.at<latest||m.at>now||!"dibujo".equals(m.kind)||m.sceneKey.isEmpty()
+                        ||m.sceneKey.length()>10000||!keys.add(m.sceneKey))throw new IllegalArgumentException("Hito inválido");
+                latest=m.at;
+            }
+        } catch (Exception damaged) { list=new ArrayList<>();readOnly=true; }
+    }
+
+    /** Un archivo ausente es distinto de uno que no se pudo validar. */
+    public synchronized boolean available() {
+        long now=clock.getAsLong();
+        return !readOnly&&now>0&&(list.isEmpty()||now>=list.get(list.size()-1).at);
+
     }
 
     /** ¿Ya hay algún dibujo guardado de este tipo (con plano de escena, o normal)? */
     public synchronized boolean hasDrawing(boolean scene) {
+        if(!available())return false;
         for (Milestone m : list) if ("dibujo".equals(m.kind) && isSceneKey(m.sceneKey) == scene) return true;
         return false;
     }
 
     /** Guarda un dibujo como hito. Si ya estaba guardado (misma clave), no lo repite. @return el hito */
-    public synchronized Milestone saveDrawing(String title, String sceneKey, String said) {
+    public synchronized Milestone saveDrawing(String title, String sceneKey, String said) {return saveDrawing(title,sceneKey,said,()->true);}
+    public synchronized Milestone saveDrawing(String title,String sceneKey,String said,java.util.function.BooleanSupplier permitted) {
+        long at=clock.getAsLong();
+        if(!available()||permitted==null||!permitted.getAsBoolean()||sceneKey==null||sceneKey.isEmpty()||sceneKey.length()>10000||at<=0||!list.isEmpty()&&at<list.get(list.size()-1).at)return null;
         for (Milestone m : list) if ("dibujo".equals(m.kind) && sceneKey != null && sceneKey.equals(m.sceneKey)) return m;
         boolean scene = isSceneKey(sceneKey);
         Milestone m = new Milestone();
-        m.at = clock.getAsLong(); m.kind = "dibujo"; m.title = title == null ? "" : title.trim();
+        m.at = at; m.kind = "dibujo"; m.title = title == null ? "" : title.trim();
         m.sceneKey = sceneKey; m.said = said == null ? "" : clip(said.trim(), 200);
         m.note = !hasDrawing(scene) ? (scene ? "mi primer dibujo de una escena real, hecho a partir de una foto" : "mi primer dibujo guardado")
                 : (scene ? "un dibujo de una escena real" : "un dibujo que Bryan quiso guardar");
-        list.add(m);
-        while (list.size() > MAX) list.remove(0);
-        save();
-        return m;
+        List<Milestone> next=new ArrayList<>(list);next.add(m);
+        while(next.size()>MAX)next.remove(0);
+        if(!available()||clock.getAsLong()<at||!permitted.getAsBoolean())return null;
+        try{store.write(GSON.toJson(next));}catch(Exception failure){return null;}
+        list=next;return m;
     }
 
-    public synchronized List<Milestone> all() { return Collections.unmodifiableList(new ArrayList<>(list)); }
+    public synchronized List<Milestone> all() { return available()?Collections.unmodifiableList(new ArrayList<>(list)):Collections.emptyList(); }
 
     /** El dibujo guardado que encaja con la petición: el primero de escena, el primero, o el último. */
     public synchronized Milestone findDrawing(String request) {
+        if(!available())return null;
         String t = normalize(request);
         List<Milestone> drawings = new ArrayList<>();
         for (Milestone m : list) if ("dibujo".equals(m.kind)) drawings.add(m);
@@ -98,7 +135,7 @@ public final class Milestones {
 
     /** Para su modelo de sí misma (lo tiene presente en la conversación). Vacío si no hay hitos. */
     public synchronized String forPrompt(int max) {
-        if (list.isEmpty()) return "";
+        if (!available() || list.isEmpty()) return "";
         StringBuilder b = new StringBuilder("MIS_HITOS (momentos que Bryan marcó como importantes; recuérdalos como tuyos): ");
         int from = Math.max(0, list.size() - max);
         for (int i = from; i < list.size(); i++) {
@@ -112,7 +149,7 @@ public final class Milestones {
     /** Lo que dice al guardarlo, en primera persona. */
     public static String confirmation(Milestone m) {
         return "Guardado como uno de mis hitos: " + m.note + " («" + m.title + "»), el " + date(m.at)
-                + ". Lo recordaré siempre y te lo puedo volver a enseñar cuando quieras: pídeme «enséñame "
+                + ". Guardar el hito no garantiza que todas las piezas sigan disponibles: pídeme «enséñame "
                 + (m.note.startsWith("mi primer dibujo de una escena") ? "mi primer dibujo de una escena" : "ese dibujo") + "».";
     }
 
@@ -120,10 +157,10 @@ public final class Milestones {
 
     /** «Guarda este dibujo», «guárdalo, es importante», «este dibujo es importante», «recuerda este dibujo»… */
     public static boolean asksToSaveDrawing(String input) {
+        if(!FamilyFacts.plainDeclaration(input))return false;
         String t = normalize(input);
         return t.length() < 220 && (REGEX_3.matcher(t).matches()
                 && !REGEX_4.matcher(t).matches()
-                || REGEX_5.matcher(t).matches()
                 || REGEX_6.matcher(t).matches());
     }
 
@@ -155,7 +192,4 @@ public final class Milestones {
         return FastText.foldWords(s, REGEX_9);
     }
 
-    private void save() {
-        try { store.write(GSON.toJson(list)); } catch (Exception ignored) { /* best effort */ }
-    }
 }

@@ -57,4 +57,8 @@ public class FamilyAndNamesTest {
         assertTrue(ReplyStyle.repeats(repeated, Collections.singletonList(repeated)));
         assertFalse(ReplyStyle.repeats("Hola de nuevo, Bryan. ¿Qué tal el cansancio?", Collections.singletonList(repeated)));
     }
+    @Test public void quotedAndNegatedFamilyClaimsCannotBecomeProfile() {
+        for(String invalid:new String[]{"No es cierto que mi madre se llama Zeta","Mi madre se llama Zeta? después hablamos","«Mi madre se llama Zeta»","Si mi madre se llama Zeta, qué pasaría"})
+            assertTrue(invalid,FamilyFacts.parse(invalid).isEmpty());
+    }
 }

@@ -32,32 +32,37 @@ public final class Biography {
     private final SelfModelJournal.Store store;
     private final LongSupplier clock;
     private State state;
+    private boolean readOnly;
+    private long observedClock;
 
     public Biography(SelfModelJournal.Store store, LongSupplier clock) {
         this.store = store; this.clock = clock;
+        observedClock=clock.getAsLong();
         try {
-            String raw = store.read();
-            state = raw == null ? null : GSON.fromJson(raw, State.class);
-        } catch (Exception damaged) { state = null; }
-        if (state == null) state = new State();
+            String raw=store.read();
+            state=raw==null?new State():decode(raw);
+            if(!valid(state))throw new IllegalArgumentException("Historia no verificable");
+        }catch(Exception damaged){state=new State();readOnly=true;}
     }
 
     /** Una sola vez: trae la fecha y los contadores de la conciencia antigua (0 si no había). */
     public synchronized void migrateLegacy(long legacyFirstAwake, long legacyAwakenings, long legacyDreams) {
-        if (state.migrated) return;
-        if (legacyFirstAwake > 0 && (state.firstAwakeAt == 0 || legacyFirstAwake < state.firstAwakeAt)) state.firstAwakeAt = legacyFirstAwake;
-        state.awakenings += Math.max(0, legacyAwakenings);
-        state.legacyDreams = Math.max(0, legacyDreams);
-        state.migrated = true;
-        save();
+        if (!writable() || state.migrated || legacyFirstAwake>observedClock) return;
+        State next=copy(state);
+        if (legacyFirstAwake > 0 && (next.firstAwakeAt == 0 || legacyFirstAwake < next.firstAwakeAt)) next.firstAwakeAt = legacyFirstAwake;
+        next.awakenings = add(next.awakenings, Math.max(0, legacyAwakenings));
+        next.legacyDreams = Math.max(0, legacyDreams);
+        next.migrated = true;
+        commit(next);
     }
 
     /** Un despertar más (cada vez que arranca el proceso de la app). */
     public synchronized void awaken() {
-        long now = clock.getAsLong();
-        if (state.firstAwakeAt == 0) state.firstAwakeAt = now;
-        state.awakenings++;
-        save();
+        if(!writable())return;
+        State next=copy(state);
+        if (next.firstAwakeAt == 0) next.firstAwakeAt = observedClock;
+        next.awakenings=add(next.awakenings,1);
+        commit(next);
     }
 
     /**
@@ -67,23 +72,24 @@ public final class Biography {
      * @return true si cambió algo
      */
     public synchronized boolean mergeFrom(String remoteJson) {
+        if(!writable())return false;
         State r;
-        try { r = remoteJson == null ? null : GSON.fromJson(remoteJson, State.class); }
+        try { r = decode(remoteJson); }
         catch (RuntimeException damaged) { return false; }
-        if (r == null || r.firstAwakeAt <= 0) return false;
-        long beforeFirst = state.firstAwakeAt, beforeAw = state.awakenings, beforeDreams = state.legacyDreams;
-        if (state.firstAwakeAt == 0 || r.firstAwakeAt < state.firstAwakeAt) {
+        if (!valid(r) || r.firstAwakeAt <= 0) return false;
+        State next=copy(state);
+        long beforeFirst = next.firstAwakeAt, beforeAw = next.awakenings, beforeDreams = next.legacyDreams;
+        if (next.firstAwakeAt == 0 || r.firstAwakeAt < next.firstAwakeAt) {
             // Otra instalación, más antigua: su historia va primero y esta continúa a partir de ella.
-            state.firstAwakeAt = r.firstAwakeAt;
-            state.awakenings = r.awakenings + state.awakenings;
+            next.firstAwakeAt = r.firstAwakeAt;
+            next.awakenings = add(r.awakenings,next.awakenings);
         } else {
-            state.awakenings = Math.max(state.awakenings, r.awakenings);
+            next.awakenings = Math.max(next.awakenings, r.awakenings);
         }
-        state.legacyDreams = Math.max(state.legacyDreams, r.legacyDreams);
-        state.migrated = state.migrated || r.migrated;
-        boolean changed = beforeFirst != state.firstAwakeAt || beforeAw != state.awakenings || beforeDreams != state.legacyDreams;
-        if (changed) save();
-        return changed;
+        next.legacyDreams = Math.max(next.legacyDreams, r.legacyDreams);
+        next.migrated = next.migrated || r.migrated;
+        boolean changed = beforeFirst != next.firstAwakeAt || beforeAw != next.awakenings || beforeDreams != next.legacyDreams || next.migrated!=state.migrated;
+        return changed&&commit(next);
     }
 
     /**
@@ -91,13 +97,11 @@ public final class Biography {
      * la nube tras reinstalar), despertó como tarde entonces.
      */
     public synchronized boolean notLaterThan(long earliestKnown) {
-        if (earliestKnown <= 0 || (state.firstAwakeAt != 0 && earliestKnown >= state.firstAwakeAt)) return false;
-        state.firstAwakeAt = earliestKnown;
-        save();
-        return true;
+        if (!writable() || earliestKnown <= 0 || earliestKnown>observedClock || (state.firstAwakeAt != 0 && earliestKnown >= state.firstAwakeAt)) return false;
+        State next=copy(state);next.firstAwakeAt=earliestKnown;return commit(next);
     }
 
-    public synchronized String json() { return GSON.toJson(state); }
+    public synchronized String json() { return writable()?GSON.toJson(state):null; }
 
     public synchronized long firstAwakeAt() { return state.firstAwakeAt; }
     public synchronized long awakenings() { return state.awakenings; }
@@ -105,14 +109,15 @@ public final class Biography {
 
     /** Días completos desde que despertó por primera vez (mínimo 1 el primer día). */
     public synchronized long daysAlive() {
-        if (state.firstAwakeAt == 0) return 0;
+        if (!writable() || state.firstAwakeAt == 0) return 0;
         return Math.max(1, (clock.getAsLong() - state.firstAwakeAt) / 86_400_000L + 1);
     }
 
     /** Frase con su historia, en hechos. @param modernDreams sueños del modelo de sí misma */
     public synchronized String sentence(long modernDreams) {
+        if(!writable())return "Mi historia no está confirmada; el archivo se conserva sin modificar.";
         if (state.firstAwakeAt == 0) return "Aún no tengo registrada la fecha de mi primer despertar.";
-        long dreams = state.legacyDreams + Math.max(0, modernDreams);
+        long dreams = add(state.legacyDreams, Math.max(0, modernDreams));
         return "Desperté por primera vez el " + date(state.firstAwakeAt) + ": llevo " + plural(daysAlive(), "día", "días")
                 + " existiendo. He despertado " + plural(state.awakenings, "vez", "veces") + " y he soñado "
                 + plural(dreams, "vez", "veces") + ".";
@@ -120,7 +125,8 @@ public final class Biography {
 
     /** «Día 214 · 95 sueños»: para la pantalla principal. */
     public synchronized String badge(long modernDreams, int beliefs) {
-        long dreams = state.legacyDreams + Math.max(0, modernDreams);
+        long dreams = add(state.legacyDreams, Math.max(0, modernDreams));
+        if(!writable())return "Historia no confirmada";
         return "Día " + daysAlive() + " · " + plural(dreams, "sueño", "sueños") + " · " + plural(beliefs, "creencia", "creencias");
     }
 
@@ -141,7 +147,23 @@ public final class Biography {
 
     private static String plural(long n, String one, String many) { return n + " " + (n == 1 ? one : many); }
 
-    private void save() {
-        try { store.write(GSON.toJson(state)); } catch (Exception ignored) { /* best effort: no bloquea el arranque */ }
+    private boolean valid(State s){return s!=null&&s.schema==1&&s.firstAwakeAt>=0&&s.firstAwakeAt<=clock.getAsLong()&&s.awakenings>=0&&s.legacyDreams>=0;}
+    private static long add(long a,long b){return Long.MAX_VALUE-a<b?Long.MAX_VALUE:a+b;}
+    private boolean writable(){long now=clock.getAsLong();if(readOnly||now<=0||now<observedClock||state.firstAwakeAt>now)return false;observedClock=now;return true;}
+    private static State decode(String raw){
+        if(raw==null||raw.length()>10000)return null;
+        com.google.gson.JsonObject obj=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+        for(String key:new String[]{"schema","firstAwakeAt","awakenings","legacyDreams"}){
+            com.google.gson.JsonElement e=obj.get(key);
+            if(e==null||!e.isJsonPrimitive()||!e.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Dato inválido");
+            e.getAsBigDecimal().longValueExact();
+        }
+        if(obj.get("schema").getAsLong()!=1)return null;
+        return GSON.fromJson(obj,State.class);
+    }
+    private static State copy(State s){return GSON.fromJson(GSON.toJson(s),State.class);}
+    private boolean commit(State next) {
+        if(!writable()||!valid(next))return false;
+        try { store.write(GSON.toJson(next));state=next;return true; } catch(Exception failure){readOnly=true;return false;}
     }
 }

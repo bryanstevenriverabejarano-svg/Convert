@@ -23,7 +23,12 @@ public final class MindCommand {
     }
 
     public static Action parse(String input) {
+        if(input==null||input.length()>400||input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))return null;
+        String raw=input.trim();
+        if(raw.startsWith("\"")||raw.startsWith("«")||raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`"))return null;
         String t = normalize(input);
+        // Keep exact read-only questions, never convert a question into a mutation.
+        if((raw.contains("?")||raw.contains("¿"))&&!t.matches("(?:que|como|en que) .+"))return null;
         if (t.matches("reabre hipotesis b[1-9][0-9]{0,15}")) return Action.REOPEN;
         switch (t) {
             case "analiza tus partidas": case "que aprendiste del ajedrez": case "muestrame tus partidas": return Action.CHESS_REPORT;
