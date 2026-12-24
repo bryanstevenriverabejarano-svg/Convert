@@ -51,7 +51,7 @@ public final class ScreenTargetMatcher {
 
     /** Resultado: índice elegido, o el motivo por el que no se elige ninguno. */
     public static final class Result {
-        public enum Status { FOUND, NOT_FOUND, AMBIGUOUS }
+        public enum Status { FOUND, NOT_FOUND, AMBIGUOUS, INCOMPLETE }
         public final Status status;
         public final int index;
         public final List<String> alternatives;
@@ -63,6 +63,7 @@ public final class ScreenTargetMatcher {
         }
 
         static Result found(int index) { return new Result(Status.FOUND, index, Collections.emptyList()); }
+        public static Result incomplete() { return new Result(Status.INCOMPLETE, -1, Collections.emptyList()); }
         static Result notFound() { return new Result(Status.NOT_FOUND, -1, Collections.emptyList()); }
         static Result ambiguous(List<String> labels) { return new Result(Status.AMBIGUOUS, -1, labels); }
         public boolean found() { return status == Status.FOUND; }
@@ -84,6 +85,11 @@ public final class ScreenTargetMatcher {
      *                     elige el único campo visible, si solo hay uno.
      */
     public static Result match(String wanted, List<Candidate> candidates, boolean wantEditable) {
+        return match(wanted, candidates, wantEditable, true);
+    }
+
+    public static Result match(String wanted, List<Candidate> candidates, boolean wantEditable, boolean complete) {
+        if (!complete) return Result.incomplete();
         if (candidates == null || candidates.isEmpty()) return Result.notFound();
         String target = wanted == null ? "" : normalizeWanted(wanted);
         if (target.isEmpty()) {
@@ -97,7 +103,7 @@ public final class ScreenTargetMatcher {
             }
             return only >= 0 ? Result.found(only) : Result.notFound();
         }
-        int best = -1, bestScore = 0, second = -1, secondScore = 0;
+        int best = -1, bestScore = 0;
         for (int i = 0; i < candidates.size(); i++) {
             Candidate c = candidates.get(i);
             if (!c.hasArea() || (wantEditable && !c.editable) || (!wantEditable && !c.actionable)) continue;
@@ -105,13 +111,10 @@ public final class ScreenTargetMatcher {
             int score = wantEditable && (target.equals("buscador") || target.equals("buscar"))
                     && label.equals("que te apetece escuchar") ? 100 : score(target, label);
             if (score > bestScore) {
-                second = best; secondScore = bestScore;
                 best = i; bestScore = score;
-            } else if (score > secondScore) {
-                second = i; secondScore = score;
             }
         }
-        if (best < 0 || bestScore < MIN_SCORE) {
+        if (best < 0 || bestScore < MIN_SCORE || wantEditable && bestScore != 100) {
             return Result.notFound(); // named target is never replaced with an unrelated field
         }
         for (int i = 0; i < candidates.size(); i++) {
@@ -122,16 +125,10 @@ public final class ScreenTargetMatcher {
             int competitor = wantEditable && (target.equals("buscador") || target.equals("buscar"))
                     && label.equals("que te apetece escuchar") ? 100 : score(target, label);
             if (competitor >= MIN_SCORE && bestScore - competitor < MIN_MARGIN
-                    && !sameElement(candidates.get(best), c))
+                    )
                 return Result.ambiguous(labels(candidates, best, i));
         }
         return Result.found(best);
-    }
-
-    private static boolean sameElement(Candidate a, Candidate b) {
-        // Un botón y el texto que lleva dentro suelen tener los mismos límites: no es un empate.
-        return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom
-                && normalizeLabel(a.label).equals(normalizeLabel(b.label)) && a.editable == b.editable;
     }
 
     private static List<String> labels(List<Candidate> candidates, int a, int b) {
@@ -203,6 +200,7 @@ public final class ScreenTargetMatcher {
     public static String explainMiss(String wanted, Result.Status status, List<String> alternatives,
                                      boolean editable) {
         String name = wanted == null || wanted.trim().isEmpty() ? null : wanted.trim();
+        if (status == Result.Status.INCOMPLETE) return "No pude inspeccionar la ventana completa; no seleccionaré ni tocaré nada.";
         if (status == Result.Status.AMBIGUOUS && alternatives != null && alternatives.size() >= 2) {
             String a = alternatives.get(0).isEmpty() ? "un campo sin nombre" : "«" + alternatives.get(0) + "»";
             String b = alternatives.get(1).isEmpty() ? "otro campo sin nombre" : "«" + alternatives.get(1) + "»";

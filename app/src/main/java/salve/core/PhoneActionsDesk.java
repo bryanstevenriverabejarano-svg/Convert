@@ -435,16 +435,20 @@ final class PhoneActionsDesk {
                         ? "Reemplazar el texto del campo seleccionado por:\n\n" + text
                         : "Tocar el elemento cuyo texto exacto es:\n\n" + text;
                 if (epoch != m.routineCancellationEpoch.get()) { m.terminarPasoRutina(version, false); return; }
-                service.solicitarConfirmacion(targetPackage, description, approved -> {
+                final salve.core.devicecontrol.ScreenActionReceipt.Binding receipt = SalveAccessibilityService.bind(
+                        type.equals("ESCRIBIR") ? salve.core.devicecontrol.ScreenActionReceipt.Operation.FOCUSED_WRITE
+                                : salve.core.devicecontrol.ScreenActionReceipt.Operation.EXACT_CLICK,
+                        targetPackage, type.equals("ESCRIBIR") ? "" : text, type.equals("ESCRIBIR") ? text : "", 0, 0);
+                service.solicitarConfirmacion(receipt, description, -1, approved -> {
                     if (version != m.routineStepVersion || m.routineStepCompletion == null) return;
                     if (!approved || m.closed || isDriving() || !identity.privateAccess()
                             || generation != identity.session().generation() || epoch != m.routineCancellationEpoch.get()
                             || !targetPackage.equals(service.getActivePackageName())) {
                         m.terminarPasoRutina(version, false);
                     } else if (type.equals("ESCRIBIR")) {
-                        m.terminarPasoRutina(version, service.escribirTextoEnPantalla(targetPackage, text));
+                        m.terminarPasoRutina(version, service.escribirTextoEnPantalla(receipt, targetPackage, text));
                     } else {
-                        service.tocarTextoExacto(targetPackage, text,
+                        service.tocarTextoExacto(receipt, targetPackage, text,
                                 success -> m.terminarPasoRutina(version, success));
                     }
                 });
@@ -522,13 +526,34 @@ final class PhoneActionsDesk {
             final boolean voiceRequest = m.liveVoiceTurn.get() != null;
             if (voiceRequest) m.hablar("Revisa y confirma la acción en la tarjeta de la pantalla. "
                     + "El resultado de esa confirmación se mostrará por escrito.");
-            service.solicitarConfirmacion(targetPackage, description, focusY, approved -> {
+            final salve.core.devicecontrol.ScreenActionReceipt.Binding receipt;
+            switch (action.getType()) {
+                case TAP:
+                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.POINT_CLICK,
+                            targetPackage, "", "", action.getFirstNumber(), action.getSecondNumber()); break;
+                case TAP_NODE:
+                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.NODE_CLICK,
+                            targetPackage, "", "", action.getFirstNumber(), 0); break;
+                case WRITE_TEXT:
+                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.FOCUSED_WRITE,
+                            targetPackage, "", action.getPayload(), 0, 0); break;
+                case TAP_TARGET:
+                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.TARGET_CLICK,
+                            targetPackage, reviewed.nodeKey, "", 0, 0); break;
+                case WRITE_TARGET:
+                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.TARGET_WRITE,
+                            targetPackage, reviewed.nodeKey, action.getPayload(), 0, 0); break;
+                default:
+                    m.pendingToolAction = null; service.ocultarPuntero();
+                    m.hablar("No hay una operación concreta para revisar."); return;
+            }
+            service.solicitarConfirmacion(receipt, description, focusY, approved -> {
                 // Human review is a later interaction, not a retained voice turn.
                 Runnable decision = () -> {
                     if (m.pendingToolAction != action) { service.ocultarPuntero(); return; }
                     m.pendingToolAction = null;
                     if (approved && !m.closed && !isDriving() && identity.privateAccess()
-                            && generation == identity.session().generation()) ejecutarAccionAprobada(action, targetPackage, reviewed);
+                            && generation == identity.session().generation()) ejecutarAccionAprobada(action, targetPackage, reviewed, receipt);
                     else {
                         service.ocultarPuntero();
                         m.hablar("Acción descartada o pantalla modificada. No ejecuté ese paso.");
@@ -549,12 +574,18 @@ final class PhoneActionsDesk {
     }
 
     void ejecutarAccionAprobada(PendingToolAction action, String targetPackage) {
-        ejecutarAccionAprobada(action, targetPackage, null);
+        m.hablar("La acción requiere una revisión concreta en pantalla.");
     }
 
     void ejecutarAccionAprobada(PendingToolAction action, String targetPackage,
                                 SalveAccessibilityService.ScreenTarget reviewed) {
-        if (isDriving() || !salve.core.identity.IdentityManager.get(m.context).privateAccess()
+        m.hablar("La acción requiere una revisión concreta en pantalla.");
+    }
+
+    void ejecutarAccionAprobada(PendingToolAction action, String targetPackage,
+                                SalveAccessibilityService.ScreenTarget reviewed,
+                                salve.core.devicecontrol.ScreenActionReceipt.Binding receipt) {
+        if (receipt == null || isDriving() || !salve.core.identity.IdentityManager.get(m.context).privateAccess()
                 || action.isExpired(salve.core.identity.IdentityManager.now(), TOOL_APPROVAL_TTL_MS)) {
             SalveAccessibilityService expiredService = SalveAccessibilityService.getInstance();
             if (expiredService != null) expiredService.ocultarPuntero();
@@ -568,9 +599,9 @@ final class PhoneActionsDesk {
                 int y = action.getSecondNumber();
                 if (salve.services.SalveAccessibilityService.getInstance() != null) {
                     SalveAccessibilityService service = salve.services.SalveAccessibilityService.getInstance();
-                    m.<Boolean>startConversationCallback(callback -> service.simularTap(x, y, callback::accept),
+                    m.<Boolean>startConversationCallback(callback -> service.simularTap(receipt, x, y, callback::accept),
                             completed -> m.hablar(completed ? "Android completó el gesto en las coordenadas indicadas."
-                                    : "Android no pudo completar el gesto."));
+                                    : "No pude confirmar el resultado del gesto; revisa la pantalla antes de repetir."));
                 } else {
                     m.hablar("No pude hacer el toque porque Accesibilidad está desactivada.");
                 }
@@ -578,7 +609,7 @@ final class PhoneActionsDesk {
             case TAP_NODE:
                 if (salve.services.SalveAccessibilityService.getInstance() != null) {
                     SalveAccessibilityService service = salve.services.SalveAccessibilityService.getInstance();
-                    m.<Boolean>startConversationCallback(callback -> service.simularTapPorId(action.getFirstNumber(), callback::accept),
+                    m.<Boolean>startConversationCallback(callback -> service.simularTapPorId(receipt, action.getFirstNumber(), callback::accept),
                             completed -> m.hablar(completed
                                     ? "Android aceptó el toque sobre el elemento indicado."
                                     : "La pantalla cambió o no pude tocar el elemento. Analízala de nuevo."));
@@ -589,8 +620,8 @@ final class PhoneActionsDesk {
             case WRITE_TEXT:
                 if (salve.services.SalveAccessibilityService.getInstance() != null) {
                     boolean exito = salve.services.SalveAccessibilityService.getInstance()
-                            .escribirTextoEnPantalla(targetPackage, action.getPayload());
-                    if (exito) m.hablar("Acción confirmada: he escrito el texto en la pantalla.");
+                            .escribirTextoEnPantalla(receipt, targetPackage, action.getPayload());
+                    if (exito) m.hablar("Android aceptó la escritura. Comprueba el campo en pantalla.");
                     else m.hablar("No pude escribir. Quizás no hay un campo de texto seleccionado.");
                 } else {
                     m.hablar("No pude escribir porque Accesibilidad está desactivada.");
@@ -600,17 +631,17 @@ final class PhoneActionsDesk {
                 SalveAccessibilityService service = SalveAccessibilityService.getInstance();
                 if (service == null || reviewed == null) { m.hablar("No pude tocar porque Accesibilidad está desactivada."); break; }
                 String label = reviewed.label;
-                m.<Boolean>startConversationCallback(callback -> service.tocarObjetivo(reviewed, callback::accept),
+                m.<Boolean>startConversationCallback(callback -> service.tocarObjetivo(receipt, reviewed, callback::accept),
                         completed -> m.hablar(completed
-                                ? "Hecho: he tocado «" + label + "»."
-                                : "La pantalla cambió antes del toque y no toqué nada. Pídemelo otra vez."));
+                                ? "Android aceptó tocar «" + label + "». Comprueba el resultado."
+                                : "No pude confirmar el toque. Comprueba la pantalla antes de repetir."));
                 break;
             }
             case WRITE_TARGET: {
                 SalveAccessibilityService service = SalveAccessibilityService.getInstance();
                 if (service == null || reviewed == null) { m.hablar("No pude escribir porque Accesibilidad está desactivada."); break; }
-                boolean written = service.escribirEnObjetivo(reviewed, action.getPayload());
-                m.hablar(written ? "Escrito en " + (reviewed.label.isEmpty() ? "el campo" : "«" + reviewed.label + "»") + "."
+                boolean written = service.escribirEnObjetivo(receipt, reviewed, action.getPayload());
+                m.hablar(written ? "Android aceptó escribir en " + (reviewed.label.isEmpty() ? "el campo" : "«" + reviewed.label + "»") + ". Comprueba la pantalla."
                         : "No pude escribir: el campo cambió o no acepta texto.");
                 break;
             }

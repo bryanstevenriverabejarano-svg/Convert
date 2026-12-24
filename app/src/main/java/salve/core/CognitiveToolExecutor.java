@@ -187,10 +187,14 @@ final class CognitiveToolExecutor {
                 String proposed = args.has("grupo") && args.get("grupo").isJsonPrimitive()
                         ? args.get("grupo").getAsString() : null;
                 salve.core.sensors.DeviceSenses.Group group = salve.core.sensors.DeviceSenses.resolve(input, proposed);
-                String measured = m.percibirDispositivo(group);
+                if (group == null) return new CognitiveTurn.Receipt(
+                        salve.core.sensors.DeviceSenses.Observation.denied(
+                                "Indica un grupo concreto (energía, entorno, movimiento, orientación, sistema o inventario); no ampliaré la consulta.").receipt());
+                salve.core.sensors.DeviceSenses.Observation measured = m.percibirDispositivo(group);
                 salve.core.trace.ExecutionTrace.note("SENTIDOS DEL TELÉFONO",
-                        "Ráfaga de sensores (" + group.name() + "); lecturas no guardadas.");
-                return new CognitiveTurn.Receipt("PERCEPCION_REAL (medido ahora, no guardado):\n" + measured);
+                        "Consulta (" + group.name() + "): " + (measured.denied ? "denegada" : measured.measured ? "lectura recibida" : "sin lectura")
+                                + "; lecturas no guardadas.");
+                return new CognitiveTurn.Receipt(measured.receipt());
             }
             case salve.core.devicecontrol.SystemSetting.TOOL: {
                 if (!salve.core.identity.IdentityManager.get(m.context).privateAccess())

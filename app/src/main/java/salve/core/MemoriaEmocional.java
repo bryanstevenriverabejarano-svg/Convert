@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 import salve.data.util.CloudLogger;
 import salve.data.sync.CloudSyncManager;
+import salve.data.sync.CloudOutboxPolicy;
 import android.text.TextUtils;   // <— para TextUtils.isEmpty(...)
 import java.util.Locale;         // <— para Locale.getDefault()
 
@@ -346,6 +347,7 @@ public class MemoriaEmocional {
                 texto.trim(), "neutral", 7, 7,
                 Arrays.asList("hecho_usuario", etiqueta), codificador
         );
+        CloudOutboxPolicy.Capture cloudCapture = CloudSyncManager.capturePersistence(context, CloudOutboxPolicy.Purpose.PERSONAL_MEMORY);
         memoryWriteExecutor.execute(() -> {
             try {
                 RecuerdoEntity entity = crearRecuerdoEntity(recuerdo);
@@ -360,7 +362,7 @@ public class MemoriaEmocional {
                     if (!revoked.isEmpty()) salve.data.sync.MemoryRevocationQueue.enqueue(
                             database.memorySyncStateDao(), revoked, entity.timestamp);
                     database.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, entity.timestamp, false));
-                    CloudSyncManager.enqueueMemory(context, entity);
+                    CloudSyncManager.enqueueMemory(context, entity, cloudCapture);
                 });
                 removeCachedProfile(etiqueta);
                 finishRevocation();
@@ -397,6 +399,7 @@ public class MemoriaEmocional {
         String category = categoria.trim().toLowerCase(Locale.ROOT);
         String etiqueta = "profile:" + category;
         if (!authorized.getAsBoolean()) throw new SecurityException("Sesión no autorizada.");
+        CloudOutboxPolicy.Capture cloudCapture = CloudSyncManager.capturePersistence(context, CloudOutboxPolicy.Purpose.PROFILE_DELETION);
         return new salve.core.memory.MemoryMutationReceipt<>(memoryWriteExecutor.submit(() -> {
             if (!authorized.getAsBoolean()) throw new OrderedMemoryWrites.MutationRejected("Sesión revocada.");
             final int[] removed = {0};
@@ -410,7 +413,7 @@ public class MemoriaEmocional {
                 if (!revoked.isEmpty()) salve.data.sync.MemoryRevocationQueue.enqueue(
                         database.memorySyncStateDao(), revoked, deletionTime);
                 database.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, deletionTime, true));
-                CloudSyncManager.enqueueProfileDeletion(context, category, deletionTime);
+                CloudSyncManager.enqueueProfileDeletion(context, category, deletionTime, cloudCapture);
             });
             removeCachedProfile(etiqueta);
             finishRevocation();
@@ -655,13 +658,14 @@ public class MemoriaEmocional {
         insertarRecuerdoDB(r, () -> {}, () -> {});
     }
     private void insertarRecuerdoDB(Recuerdo r, Runnable afterCommit, Runnable always) {
+        CloudOutboxPolicy.Capture cloudCapture = CloudSyncManager.capturePersistence(context, CloudOutboxPolicy.Purpose.PERSONAL_MEMORY);
         try {
             memoryWriteExecutor.execute(() -> {
                 try {
                     RecuerdoEntity entity = crearRecuerdoEntity(r);
                     database.runInTransaction(() -> {
                         recuerdoDao.insertRecuerdo(entity);
-                        CloudSyncManager.enqueueMemory(context, entity);
+                        CloudSyncManager.enqueueMemory(context, entity, cloudCapture);
                     });
                     if (r.getEtiquetas().stream().noneMatch(tag -> tag != null && tag.startsWith("profile:")))
                         recuerdos.add(r);

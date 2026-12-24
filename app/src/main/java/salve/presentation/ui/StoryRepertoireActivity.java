@@ -38,7 +38,7 @@ public final class StoryRepertoireActivity extends Activity {
                 identity.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR && identity.privateAccess();
     }
     private final Runnable revalidate = new Runnable(){
-        @Override public void run(){if(!authorized()){finish();return;}main.postDelayed(this,1000);}
+        @Override public void run(){if(!authorized()){setContentView(text("Sesión privada cerrada.",16,MUTED,false));finish();return;}main.postDelayed(this,250);}
     };
 
     private static final int BG = 0xFF0B1420, CARD = 0xFF14233A, TEXT = 0xFFDCECFF, MUTED = 0xFF8FA6C1,
@@ -50,6 +50,7 @@ public final class StoryRepertoireActivity extends Activity {
         salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
         generation=identity.session().generation();
         if(!authorized()){finish();return;}
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         setTitle("Repertorio de cuentos");
         TextView wait = text("Abriendo mi repertorio…", 16, MUTED, false);
         wait.setGravity(Gravity.CENTER); wait.setBackgroundColor(BG);

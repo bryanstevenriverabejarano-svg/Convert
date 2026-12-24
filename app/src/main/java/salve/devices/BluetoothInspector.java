@@ -39,19 +39,21 @@ public final class BluetoothInspector {
     private UUID waiting;
     private final Context context;
     private final Listener listener;
+    private final java.util.function.BooleanSupplier sessionCurrent;
     private final Handler main = new Handler(Looper.getMainLooper());
     private BluetoothGatt current;
     private int generation;
     private Runnable timeout;
 
-    public BluetoothInspector(Context context, Listener listener) {
+    public BluetoothInspector(Context context, Listener listener, java.util.function.BooleanSupplier sessionCurrent) {
         this.context = context.getApplicationContext();
         this.listener = listener;
+        this.sessionCurrent=sessionCurrent;
     }
 
     public void connect(BluetoothDevice device) {
         disconnect();
-        if (!hasPermission()) { listener.onStatus("Falta permiso para conectar por Bluetooth."); return; }
+        if (!allowedSession() || !hasPermission()) { listener.onStatus("Falta permiso para conectar por Bluetooth."); return; }
         final int attempt = generation;
         try {
             if (device == null || device.getBondState() != BluetoothDevice.BOND_BONDED) {
@@ -183,9 +185,10 @@ public final class BluetoothInspector {
 
     private boolean isCurrent(int attempt, BluetoothGatt gatt) { return generation == attempt && current == gatt; }
 
+    private boolean allowedSession(){try{return sessionCurrent!=null&&sessionCurrent.getAsBoolean();}catch(RuntimeException revoked){return false;}}
     private boolean authorizedDevice(BluetoothDevice device) {
         try {
-            return device != null && hasPermission() && device.getBondState() == BluetoothDevice.BOND_BONDED;
+            return allowedSession() && device != null && hasPermission() && device.getBondState() == BluetoothDevice.BOND_BONDED;
         } catch (RuntimeException revoked) { return false; }
     }
 

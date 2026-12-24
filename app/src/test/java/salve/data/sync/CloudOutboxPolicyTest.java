@@ -48,4 +48,20 @@ public class CloudOutboxPolicyTest {
         assertEquals(32,CloudOutboxPolicy.batchSize(Integer.MAX_VALUE));
         assertEquals(0,CloudOutboxPolicy.batchSize(-1));
     }
+    @Test public void captureCannotBecomeOwnerAfterGuestRequest() {
+        CloudOutboxPolicy.Grant a=grant("1");
+        assertNull(CloudOutboxPolicy.capture(a,1,false,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY));
+        assertNull(CloudOutboxPolicy.capture(null,1,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY));
+    }
+    @Test public void oldGenerationAndWrongPurposeAreNotPersisted() {
+        CloudOutboxPolicy.Grant a=grant("1");
+        CloudOutboxPolicy.Capture c=CloudOutboxPolicy.capture(a,7,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY);
+        assertTrue(CloudOutboxPolicy.permittedForCapture(c,a,7,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,P,101));
+        assertFalse(CloudOutboxPolicy.permittedForCapture(c,a,8,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,P,101));
+        assertFalse(CloudOutboxPolicy.permittedForCapture(c,a,7,false,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,P,101));
+        assertFalse(CloudOutboxPolicy.permittedForCapture(c,grant("1"),7,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,P,101));
+        assertFalse(CloudOutboxPolicy.permittedForCapture(c,a,7,true,CloudOutboxPolicy.Purpose.PROFILE_DELETION,P,101));
+        assertFalse(CloudOutboxPolicy.permittedForCapture(c,a,7,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,P.replace("memory","user_message"),101));
+        assertFalse(CloudOutboxPolicy.permittedForCapture(c,a,7,true,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,P,102));
+    }
 }

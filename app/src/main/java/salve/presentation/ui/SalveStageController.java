@@ -117,23 +117,8 @@ final class SalveStageController {
         });
         scrim.setOnClickListener(v -> closePanels());
         if (saved != null) {
-            ArrayList<String> restored = saved.getStringArrayList("stage_messages");
-            ArrayList<String> restoredPdfs = saved.getStringArrayList("stage_pdf_paths");
-            long[] restoredTimes = saved.getLongArray("stage_times");
-            if (restored != null) {
-                for (int i = 0; i < restored.size(); i++) {
-                    messages.add(restored.get(i)); serials.add(++serialCounter);
-                    times.add(restoredTimes != null && i < restoredTimes.length ? restoredTimes[i] : 0L);
-                    if (restoredPdfs != null && i < restoredPdfs.size()) {
-                        java.io.File pdf = privateVoiceLabPdf(restoredPdfs.get(i));
-                        if (pdf != null) pdfAttachments.put(serialCounter, pdf);
-                    }
-                }
-                restoring = true; trimMessages(); renderMessages(); restoring = false;
-                updateChatExtras();
-            }
-            CharSequence last = saved.getCharSequence("stage_caption");
-            if (last != null) caption.setText(last);
+            // Presentation may be recreated, but raw transcripts, captions and PDF paths
+            // are not Android saved-state data. The conversation store remains authoritative.
             String restorePanel = saved.getString("stage_panel", "");
             // Let the hierarchy finish restoring before positioning a sheet.
             stage.post(() -> {
@@ -647,7 +632,7 @@ final class SalveStageController {
 
     /** Private PDF attachment, shown in chat without writing to Downloads. */
     void showPdfAttachment(java.io.File pdf) {
-        if (pdf == null || !pdf.isFile()) return;
+        if (pdf == null || !pdf.isFile() || !OwnerSettingsGate.owner(activity)) return;
         appendMessage(true, "Informe VoiceLab listo. Puedes previsualizarlo y decidir si quieres guardarlo.");
         pdfAttachments.put(serialCounter, pdf);
         renderMessages();
@@ -685,6 +670,7 @@ final class SalveStageController {
     }
 
     private void previewPdf(java.io.File pdf) {
+        if(!OwnerSettingsGate.owner(activity)||pdf==null||privateVoiceLabPdf(pdf.getAbsolutePath())==null)return;
         try {
             android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(
                     pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
@@ -726,7 +712,7 @@ final class SalveStageController {
     }
 
     private void savePdf(java.io.File pdf) {
-        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        if (android.os.Build.VERSION.SDK_INT < 29 || !OwnerSettingsGate.owner(activity) || pdf==null || privateVoiceLabPdf(pdf.getAbsolutePath())==null) return;
         android.net.Uri uri = null;
         try {
             android.content.ContentValues values = new android.content.ContentValues();
@@ -919,18 +905,16 @@ final class SalveStageController {
 
     private void scrollToEnd() { scroll.post(() -> scroll.smoothScrollTo(0, scroll.getChildAt(0).getHeight())); }
 
+    /** Revoke only presentation state; files and owner conversation history are not deleted. */
+    void clearPrivatePresentation() {
+        messages.clear(); serials.clear(); times.clear(); reveal.clear(); pdfAttachments.clear(); pdfCards.clear();
+        sketchViews.clear(); scenes.clear(); staged.clear(); draft=null; voicePresence=null;
+        for(TextView block:textBlocks) block.setText("");
+        composer.setText(""); caption.setText(R.string.salve_stage_caption);
+        hideThinking(); renderMessages(); updateChatExtras(); updatePresence(); closePanels();
+    }
+
     void save(Bundle state) {
-        state.putStringArrayList("stage_messages", new ArrayList<>(messages));
-        long[] stamps = new long[times.size()];
-        for (int i = 0; i < stamps.length; i++) stamps[i] = times.get(i);
-        state.putLongArray("stage_times", stamps);
-        ArrayList<String> pdfPaths = new ArrayList<>(serials.size());
-        for (long id : serials) {
-            java.io.File pdf = pdfAttachments.get(id);
-            pdfPaths.add(pdf != null && pdf.isFile() ? pdf.getAbsolutePath() : "");
-        }
-        state.putStringArrayList("stage_pdf_paths", pdfPaths);
-        state.putCharSequence("stage_caption", caption.getText());
         state.putString("stage_panel", active);
         state.putBoolean("stage_chat_expanded", chatFullScreen);
     }

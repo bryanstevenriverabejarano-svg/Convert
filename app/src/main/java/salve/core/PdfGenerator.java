@@ -37,6 +37,15 @@ public class PdfGenerator {
         } finally { pdf.close(); }
     }
 
+    public interface PageSource {Bitmap decode(int index)throws Exception;}
+    public File crearPdfDesdeFuente(int count,String base,PageSource source,java.util.function.BooleanSupplier current)throws Exception{
+        if(count<1||count>12)throw new IOException("Cantidad de imágenes inválida");PdfDocument pdf=new PdfDocument();
+        try{for(int i=0;i<count;i++){if(!current.getAsBoolean())throw new java.io.InterruptedIOException();Bitmap bitmap=source.decode(i);if(bitmap==null)throw new IOException("Imagen inválida");
+            try{if(!current.getAsBoolean())throw new java.io.InterruptedIOException();PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(bitmap.getWidth(),bitmap.getHeight(),i+1).create());try{page.getCanvas().drawBitmap(bitmap,0,0,null);}finally{pdf.finishPage(page);}}finally{bitmap.recycle();}}
+            if(!current.getAsBoolean())throw new java.io.InterruptedIOException();File done=write(pdf,ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),base);if(!current.getAsBoolean()){done.delete();throw new java.io.InterruptedIOException();}return done;
+        }finally{pdf.close();}
+    }
+
     public boolean crearPdfDesdeImagenes(Boolean flag, List<Bitmap> imagenes, String nombreBase) {
         try { return crearPdfDesdeImagenes(imagenes, nombreBase).isFile(); }
         catch (Exception e) { return false; }

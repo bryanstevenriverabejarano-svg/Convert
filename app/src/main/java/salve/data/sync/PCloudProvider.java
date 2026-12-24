@@ -62,12 +62,25 @@ public final class PCloudProvider implements CloudProvider {
         configureOAuth(context, accessToken, apiHost, () -> false);
     }
     public static void configureOAuth(Context context, String accessToken, String apiHost, java.util.function.BooleanSupplier cancelled) {
+        salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(context).session();
+        long ownerGeneration = session.generation();
+        java.util.function.BooleanSupplier active = () -> cancelled != null && !cancelled.getAsBoolean()
+                && CloudSyncManager.verifiedOwner(context) && ownerGeneration == session.generation();
+        if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        String host = PCloudCredentialStore.normalizeHost(apiHost);
         String account;
-        try { account = new PCloudProvider(context).accountId(new Credentials(accessToken, PCloudCredentialStore.normalizeHost(apiHost))); }
+        try { account = new PCloudProvider(context).accountId(new Credentials(accessToken, host)); }
         catch (java.io.IOException failure) { throw new IllegalStateException(safeFailure(failure)); }
-        if (cancelled.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        String bound = PCloudCredentialStore.boundAccount(context);
+        if (bound != null && !bound.equals(host + ":" + account))
+            throw new IllegalStateException("Otra cuenta pCloud: no se mezclan recuerdos ni se cambia la cuenta de esta instalación.");
+        // Reconnecting this verified account pauses the old grant. No remote operation is made under a new consent.
         CloudSyncManager.setEnabled(context, false, false);
-        PCloudCredentialStore.save(context, accessToken, apiHost, account);
+        synchronized (session) {
+            if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+            PCloudCredentialStore.save(context, accessToken, host, account);
+        }
     }
 
     /** Authenticated read; a stored token alone is not a successful connection check. */
