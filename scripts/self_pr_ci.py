@@ -7,8 +7,7 @@ prepare  (job sin permisos de escritura ni secretos): extrae la propuesta JSON d
 publish  (job con permiso de escritura que NO ejecuta código propuesto): vuelve a aplicar el mismo
          parche sobre la misma revisión, exige el mismo árbol probado, crea la rama salve/auto-…,
          la sube y abre el PR.
-merge    Salve fusiona sola, solo si la compilación completa de Android (android.yml) termina en verde
-         sobre exactamente el commit publicado. Bryan puede apagarlo con la variable SALVE_AUTOMERGE=false.
+merge    Deshabilitado: exige revisión y fusión manual en GitHub.
 """
 
 from __future__ import annotations
@@ -55,7 +54,7 @@ def extract(body: str) -> dict:
     return proposal
 
 
-# Lo mismo que SelfPatch.RISKY en el teléfono: se vuelve a comprobar aquí porque Salve fusiona sola.
+# Lo mismo que SelfPatch.RISKY en el teléfono: se vuelve a comprobar aquí antes de publicar un borrador para revisión humana.
 RISKY = re.compile(
     r"Runtime\s*\.\s*getRuntime|ProcessBuilder|\.exec\s*\(|DexClassLoader|PathClassLoader|System\s*\.\s*load|"
     r"setAccessible|Class\s*\.\s*forName|new\s+Socket|HttpURLConnection|URLConnection|https?://|"
@@ -114,9 +113,9 @@ def pr_body(proposal: dict, issue: int, tree: str, generated: str | None) -> str
         f"- Árbol probado: `{tree}`\n"
         f"- Suite generada: {generated or 'ninguna; se ejecutaron las pruebas ya versionadas'}\n"
         "- `testDebugUnitTest` superado en GitHub Actions antes de abrir este PR.\n\n"
-        "Si la compilación completa de Android (`android.yml`) termina en verde sobre este mismo commit, "
-        "**Salve lo fusiona sola** (salvo que Bryan ponga la variable `SALVE_AUTOMERGE=false`). "
-        "Para deshacerlo basta con revertir el commit. Después, pídele «hazte el examen» para medir si mejoró.\n\n"
+        "La compilación completa de Android (`android.yml`) no concede autorización de fusión. "
+        "**Pendiente de revisión y fusión manual por Bryan**. "
+        "Después de una instalación aprobada, pídele «hazte el examen» para medir si mejoró.\n\n"
         f"salve-proposal-id:{proposal['proposalId']}\n"
     )
 
@@ -158,7 +157,7 @@ def publish(proposal: dict, worktree: Path, base: str, expected_tree: str, issue
     runner.run(["git", "push", "origin", f"HEAD:refs/heads/{branch}"], worktree)
     status, created = github("POST", "/pulls", token, {
         "title": f"Salve propone: {proposal['targetClass']}",
-        "head": branch, "base": "main", "body": pr_body(proposal, issue, tree, generated),
+        "head": branch, "base": "main", "draft": True, "body": pr_body(proposal, issue, tree, generated),
     })
     if status == 201:
         return created["html_url"], int(created["number"]), runner.run(["git", "rev-parse", "HEAD"], worktree, capture=True).stdout.strip()
@@ -172,35 +171,8 @@ def publish(proposal: dict, worktree: Path, base: str, expected_tree: str, issue
 
 
 def merge(number: int, branch: str, sha: str, token: str, wait: float = 3600, sleep=time.sleep) -> str:
-    """Fusiona solo si android.yml terminó en verde sobre exactamente `sha` y el PR sigue apuntando a él."""
-    status, _ = github("POST", "/actions/workflows/android.yml/dispatches", token, {"ref": branch})
-    if status != 204:
-        raise runner.ProposalError(f"No pude lanzar la compilación completa (HTTP {status}); no fusiono")
-    deadline, run = time.monotonic() + wait, None
-    while True:
-        status, runs = github("GET", f"/actions/runs?branch={branch}&event=workflow_dispatch&per_page=20", token)
-        if status == 200:
-            mine = [r for r in runs.get("workflow_runs", [])
-                    if r.get("head_sha") == sha and r.get("path", "").endswith("android.yml")]
-            run = mine[0] if mine else None
-            if run and run.get("status") == "completed":
-                break
-        if time.monotonic() > deadline:
-            raise runner.ProposalError("La compilación completa no terminó a tiempo; no fusiono")
-        sleep(30)
-    if run.get("conclusion") != "success":
-        raise runner.ProposalError(f"La compilación completa de Android terminó en «{run.get('conclusion')}»; no fusiono")
-    status, pr = github("GET", f"/pulls/{number}", token)
-    if status != 200 or pr.get("state") != "open" or pr.get("head", {}).get("sha") != sha:
-        raise runner.ProposalError("El PR cambió o se cerró mientras se probaba; no fusiono")
-    status, merged = github("PUT", f"/pulls/{number}/merge", token, {
-        "sha": sha, "merge_method": "squash", "commit_title": f"{pr.get('title', 'Salve')} (#{number})"})
-    if status != 200 or not merged.get("merged"):
-        raise runner.ProposalError(f"GitHub no permitió fusionar (HTTP {status}: {merged.get('message', '')})")
-    # Un push hecho con GITHUB_TOKEN no dispara otros flujos: se pide a mano el APK de main.
-    github("POST", "/actions/workflows/android.yml/dispatches", token, {"ref": "main"})
-    github("DELETE", f"/git/refs/heads/{branch}", token)
-    return merged.get("sha", "")
+    """Compatibilidad: esta interfaz ya no puede fusionar ni disparar publicaciones."""
+    raise runner.ProposalError("La fusión automática está deshabilitada; requiere revisión humana.")
 
 
 def write_outputs(**values: str) -> None:

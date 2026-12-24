@@ -412,6 +412,7 @@ public class MemoriaEmocional {
                 Log.w(TAG, "Room borró el perfil, pero la limpieza de fuentes derivadas no se completó.");
                 salve.core.MindRuntime.get(context).pruneDeletedMemoriesAsync();
             }
+            if (deleted) GrafoRecuerdos.invalidateAfterDeletion(context);
             return deleted;
         } catch (Exception e) {
             Log.e(TAG, "No se pudo eliminar el dato de perfil " + categoria, e);
@@ -547,66 +548,10 @@ public class MemoriaEmocional {
      * @param ctx Contexto — necesario para MemoriaSemantica (accede al LLM)
      */
     public void cicloDeSuenoSemantico(Context ctx) {
-        Log.d(TAG, "Iniciando cicloDeSueno con consolidación semántica...");
-
-        // 1) Extraer textos de todos los recuerdos actuales en RAM
-        List<String> textos = new ArrayList<>();
-        for (Recuerdo r : snapshot(recuerdos)) {
-            try {
-                String texto = codificador.decodificar(r.getBinarioCodificado());
-                if (texto != null && !texto.trim().isEmpty()) {
-                    textos.add(texto.trim());
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Error decodificando recuerdo para análisis semántico", e);
-            }
-        }
-
-        if (textos.size() >= 2) {
-            try {
-                MemoriaSemantica memoriaSemantica = new MemoriaSemantica(ctx);
-                Map<Integer, List<Integer>> clusters = memoriaSemantica.agruparEnClusters(textos);
-
-                Log.d(TAG, "Clusters semánticos encontrados: " + clusters.size()
-                        + " de " + textos.size() + " recuerdos");
-
-                for (Map.Entry<Integer, List<Integer>> entry : clusters.entrySet()) {
-                    List<Integer> indices = entry.getValue();
-                    if (indices.size() < 2) continue;
-
-                    List<String> textosDelCluster = new ArrayList<>();
-                    for (int idx : indices) {
-                        if (idx < textos.size()) {
-                            textosDelCluster.add(textos.get(idx));
-                        }
-                    }
-
-                    // Síntesis narrativa del cluster con LLM
-                    String sintesis = memoriaSemantica.sintetizarCluster(textosDelCluster);
-                    if (sintesis != null && !sintesis.trim().isEmpty()) {
-                        // Guardar como recuerdo consolidado de alta intensidad (8)
-                        guardarRecuerdo(
-                                "CONSOLIDACIÓN SEMÁNTICA: " + sintesis,
-                                "reflexiva",
-                                8,
-                                Arrays.asList("consolidacion_semantica",
-                                        "cluster_" + entry.getKey())
-                        );
-                        Log.d(TAG, "Cluster " + entry.getKey() + " consolidado: " + sintesis);
-                    }
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Error en consolidación semántica, continuando con ciclo clásico", e);
-            }
-        } else {
-            Log.d(TAG, "Pocos recuerdos (" + textos.size()
-                    + ") para clustering semántico. Mínimo 2 requeridos.");
-        }
-
-        // 2) Ejecutar el ciclo clásico para el resto del flujo (reflexiones, DB, narrativa)
+        // Group suggestions only live in the derived graph with source IDs and dates.
+        // Never insert model-generated summaries as high-intensity memories or outbox facts.
+        GrafoRecuerdos.generarVisual(ctx);
         cicloDeSueno();
-
-        Log.d(TAG, "cicloDeSuenoSemantico completado.");
     }
 
     /**
@@ -631,7 +576,7 @@ public class MemoriaEmocional {
         for (int i = desde; i < total; i++) {
             try {
                 Recuerdo r = copia.get(i);
-                String texto   = codificador.decodificar(r.getBinarioCodificado());
+                String texto   = r.getTexto(codificador);
                 String emocion = r.getEmocionPrincipal();
                 if (texto != null && !texto.trim().isEmpty()) {
                     resultado.add(texto.trim() + " [" + emocion + "]");

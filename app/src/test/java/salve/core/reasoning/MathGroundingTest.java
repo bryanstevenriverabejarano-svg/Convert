@@ -57,4 +57,28 @@ public class MathGroundingTest {
         assertNull(MathGrounding.verifiedWeekday("Si mañana es lunes y Juan miente, ¿qué día es hoy?"));
         assertNull(MathGrounding.verifiedWeekday("¿Qué día será mañana?"));
     }
+
+    @Test public void contradictionsAndUnverifiedConclusionsUseCalculatorReceipt() {
+        String[] drafts = {"El 5 no es la respuesta, es 6.", "2+3=5, pero resultado 6.",
+                "5 o 6.", "Es 5. No, espera: 6.", "Es 5 y es mayor que 6.", "Usamos el 5 para obtener 6.", "5, quizá.",
+                "El resultado no es 5.", "2+3 = 5 = 6."};
+        for (String draft : drafts) {
+            assertNotNull(draft, MathGrounding.problem("2+3", draft));
+            assertEquals("Resultado exacto: 2+3 = 5.", MathGrounding.ensureResult("2+3", draft));
+        }
+        assertEquals("Es 5.", MathGrounding.ensureResult("2+3", "Es 5."));
+        assertEquals("Resultado exacto: 2+3 = 5.", MathGrounding.ensureResult("2+3", null));
+    }
+    @Test public void checksFullEquationAndRetainsPrecisionLabel() {
+        assertNull(MathGrounding.problem("ejemplo", "2 + 3 * 4 = 14."));
+        assertNotNull(MathGrounding.problem("ejemplo", "2 + 3 * 4 = 12."));
+        assertNull(MathGrounding.problem("ejemplo", "-2 + 3 = 1."));
+        assertNotNull(MathGrounding.problem("ejemplo", "-2 + 3 = 5."));
+        assertNull(MathGrounding.requested("calcula 1,2,3+4"));
+        assertEquals("0,5", MathGrounding.requested("50%").spanish());
+        assertEquals("Resultado exacto: 1/1000000000000 = 1E-12.",
+                MathGrounding.ensureResult("1/1000000000000", "Es 0."));
+        assertEquals("Resultado aproximado: 1/3 ≈ 0,3333333333.",
+                MathGrounding.ensureResult("1/3", "Resultado exacto: 0,3333333333."));
+    }
 }

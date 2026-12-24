@@ -1,6 +1,7 @@
 package salve.core;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class RecuerdoTemporal {
@@ -8,7 +9,7 @@ public class RecuerdoTemporal {
     private String fraseOriginal;
     private String emocion;
     private int intensidad;
-    private List<String> etiquetas;
+    private final List<String> etiquetas;
     private long timestamp;
 
     // Campo para contar cuántas veces se menciona/repite este recuerdo
@@ -18,7 +19,7 @@ public class RecuerdoTemporal {
         this.fraseOriginal = frase;
         this.emocion = emocion;
         this.intensidad = intensidad;
-        this.etiquetas = (etiquetas != null) ? etiquetas : new ArrayList<>();
+        this.etiquetas = (etiquetas != null) ? Collections.unmodifiableList(new ArrayList<>(etiquetas)) : Collections.emptyList();
         this.timestamp = System.currentTimeMillis();
 
         // La primera vez que se crea, lo consideramos frecuencia = 1

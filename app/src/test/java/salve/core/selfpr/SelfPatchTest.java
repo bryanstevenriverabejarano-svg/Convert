@@ -135,6 +135,8 @@ public class SelfPatchTest {
         String json = body.substring(body.indexOf("```json\n", at) + 8, body.lastIndexOf("\n```"));
         assertEquals("el JSON de la issue es exactamente la propuesta", p, JsonParser.parseString(json).getAsJsonObject());
         assertTrue("Bryan ve el diff sin abrir el JSON", body.contains("```diff\n"));
+        assertTrue(body.contains("no autorizan la fusión"));
+        assertFalse(body.contains("SALVE_AUTOMERGE"));
     }
 
     @Test public void keywordsMixHintsAndEvidence() {

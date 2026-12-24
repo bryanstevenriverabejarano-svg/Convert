@@ -156,7 +156,8 @@ class SelfPrCiTest(unittest.TestCase):
         self.assertEqual(self.base, git(self.origin, "rev-parse", "refs/heads/main"), "main no se toca")
         self.assertEqual([("POST", "/pulls")], [(m, p) for m, p, _ in calls], "publicar solo abre el PR")
         self.assertIn("#42", calls[0][2]["body"])
-        self.assertIn("SALVE_AUTOMERGE=false", calls[0][2]["body"])
+        self.assertIn("Pendiente de revisión y fusión manual", calls[0][2]["body"])
+        self.assertTrue(calls[0][2]["draft"])
 
     def test_publish_refuses_a_tree_that_was_not_tested(self):
         with mock.patch.object(ci, "github", lambda *a, **k: self.fail("no debe llegar a GitHub")):
@@ -192,67 +193,20 @@ SHA = "b" * 40
 
 
 class MergeTest(unittest.TestCase):
-    """Salve fusiona sola, pero solo exactamente lo que pasó la compilación completa."""
+    """Ni un build verde ni la invocación manual del CLI autorizan una fusión."""
+    def test_merge_never_calls_github(self):
+        with mock.patch.object(ci, "github", lambda *a, **k: self.fail("no debe llamar a GitHub")), \
+                self.assertRaisesRegex(ci.runner.ProposalError, "deshabilitada"):
+            ci.merge(300, "salve/auto-x", SHA, "t")
 
-    def fake(self, conclusion="success", pr_sha=SHA, pr_state="open", runs_after=1):
-        calls, polls = [], {"n": 0}
-
-        def github(method, path, token, payload=None):
-            calls.append((method, path, payload))
-            if path.endswith("/dispatches"):
-                return 204, {}
-            if path.startswith("/actions/runs"):
-                polls["n"] += 1
-                state = "completed" if polls["n"] > runs_after else "in_progress"
-                return 200, {"workflow_runs": [
-                    {"head_sha": "c" * 40, "path": ".github/workflows/android.yml", "status": "completed", "conclusion": "success"},
-                    {"head_sha": SHA, "path": ".github/workflows/android.yml", "status": state, "conclusion": conclusion}]}
-            if path == "/pulls/300" and method == "GET":
-                return 200, {"state": pr_state, "head": {"sha": pr_sha}, "title": "Salve propone: TurnChecks"}
-            if path == "/pulls/300/merge":
-                return 200, {"merged": True, "sha": "d" * 40}
-            if method == "DELETE":
-                return 204, {}
-            return 404, {}
-        return github, calls
-
-    def test_merges_the_exact_commit_after_a_green_android_build(self):
-        github, calls = self.fake(runs_after=2)
-        with mock.patch.object(ci, "github", github):
-            merged = ci.merge(300, "salve/auto-a1b2c3d4-turnchecks", SHA, "t", sleep=lambda s: None)
-        self.assertEqual("d" * 40, merged)
-        merge_call = [c for c in calls if c[1] == "/pulls/300/merge"][0]
-        self.assertEqual(SHA, merge_call[2]["sha"], "fusiona solo el commit probado")
-        self.assertEqual("squash", merge_call[2]["merge_method"])
-        self.assertIn(("POST", "/actions/workflows/android.yml/dispatches", {"ref": "main"}), calls, "pide el APK de main")
-
-    def test_a_red_build_is_never_merged(self):
-        github, calls = self.fake(conclusion="failure")
-        with mock.patch.object(ci, "github", github), self.assertRaisesRegex(ci.runner.ProposalError, "failure"):
-            ci.merge(300, "salve/auto-x", SHA, "t", sleep=lambda s: None)
-        self.assertFalse([c for c in calls if c[1].endswith("/merge")])
-
-    def test_a_pr_changed_during_the_build_is_not_merged(self):
-        for kwargs in ({"pr_sha": "e" * 40}, {"pr_state": "closed"}):
-            github, calls = self.fake(**kwargs)
-            with self.subTest(**kwargs), mock.patch.object(ci, "github", github), \
-                    self.assertRaisesRegex(ci.runner.ProposalError, "cambió"):
-                ci.merge(300, "salve/auto-x", SHA, "t", sleep=lambda s: None)
-            self.assertFalse([c for c in calls if c[1].endswith("/merge")])
-
-    def test_gives_up_if_the_build_never_finishes(self):
-        github, calls = self.fake(runs_after=10**9)
-        with mock.patch.object(ci, "github", github), self.assertRaisesRegex(ci.runner.ProposalError, "a tiempo"):
-            ci.merge(300, "salve/auto-x", SHA, "t", wait=0, sleep=lambda s: None)
-        self.assertFalse([c for c in calls if c[1].endswith("/merge")])
-
-    def test_only_salve_branches_can_be_merged_from_the_command_line(self):
+    def test_old_merge_command_fails_closed(self):
         out = Path(tempfile.mkdtemp())
         with mock.patch.dict(os.environ, {"GH_TOKEN": "t", "GITHUB_OUTPUT": str(out / "o")}), \
                 mock.patch.object(ci, "github", lambda *a, **k: self.fail("no debe llamar a GitHub")), \
-                mock.patch.object(sys, "argv", ["x", "merge", "--number", "1", "--branch", "main", "--sha", SHA, "--out", str(out)]):
+                mock.patch.object(sys, "argv", ["x", "merge", "--number", "1", "--branch", "salve/auto-x", "--sha", SHA, "--out", str(out)]):
             self.assertEqual(0, ci.main())
         self.assertIn("merged=false", (out / "o").read_text())
+        self.assertIn("deshabilitada", (out / "reason.txt").read_text())
 
 
 if __name__ == "__main__":
