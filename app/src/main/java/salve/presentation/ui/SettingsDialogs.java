@@ -79,8 +79,8 @@ final class SettingsDialogs {
                 + "2. Repository access: Only select repositories → Convert.\n"
                 + "3. Permissions: Issues → Read and write. NINGÚN otro permiso.\n"
                 + "4. Pega aquí el token (github_pat_…).\n\n"
-                + "Salve abre una issue con su parche. GitHub Actions lo prueba, abre el PR y, si pasa la compilación "
-                + "completa, lo fusiona. Para revisarlos tú antes, crea en GitHub la variable SALVE_AUTOMERGE=false. "
+                + "Salve propone un parche por petición explícita del propietario. GitHub Actions lo prueba y abre un PR borrador. "
+                + "No se fusiona automáticamente: revisa y decide tú. "
                 + "El token se guarda cifrado y no se envía al modelo."
                 + (saved ? "\n\nYa hay un token guardado. Pega otro para sustituirlo." : ""));
         android.widget.EditText input = new android.widget.EditText(a);

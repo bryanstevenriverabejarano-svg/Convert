@@ -9,6 +9,8 @@
         <exclude domain="sharedpref" path="gemini_prefs.xml" />
         <exclude domain="sharedpref" path="salve_habilidades.xml" />
         <exclude domain="sharedpref" path="salve_device_control.xml" />
+        <!-- The new diary is tied to this device’s non-exportable Keystore key. -->
+        <exclude domain="sharedpref" path="salve_diario_cifrado.xml" />
         <exclude domain="database" path="salventes.db" />
         <exclude domain="database" path="salventes.db-wal" />
         <exclude domain="database" path="salventes.db-shm" />
@@ -22,6 +24,8 @@
         <exclude domain="sharedpref" path="gemini_prefs.xml" />
         <exclude domain="sharedpref" path="salve_habilidades.xml" />
         <exclude domain="sharedpref" path="salve_device_control.xml" />
+        <!-- The new diary is tied to this device’s non-exportable Keystore key. -->
+        <exclude domain="sharedpref" path="salve_diario_cifrado.xml" />
         <exclude domain="database" path="salventes.db" />
         <exclude domain="database" path="salventes.db-wal" />
         <exclude domain="database" path="salventes.db-shm" />

@@ -396,23 +396,33 @@ public final class CloudSyncManager {
         return isEnabled(context) && !MemoriaDatabase.getInstance(context).syncEventDao().getPending(1).isEmpty();
     }
 
+    public enum GraphUploadState { DISABLED, NOT_CONFIGURED, RESTORE_PENDING, NO_FILES, QUEUED, REJECTED }
+
+    /** Rebuild from current Room rows rather than uploading an older file copied from cloud. */
     public static void uploadGrafoBundle(Context ctx) {
-        if (!isEnabled(ctx)) return;
-        File appBase = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "recuerdos");
-        File legacyBase = new File(Environment.getExternalStorageDirectory(), "/Salve/recuerdos/");
-        uploadGrafoBundle(ctx,
-                firstExisting(new File(appBase, "graph.json"), new File(legacyBase, "graph.json")),
-                firstExisting(new File(appBase, "memories_index.json"), new File(legacyBase, "memories_index.json")),
-                firstExisting(new File(appBase, "viewer.html"), new File(legacyBase, "viewer.html")));
+        salve.core.GrafoRecuerdos.generarVisual(ctx);
     }
 
-    public static void uploadGrafoBundle(Context ctx, File graph, File index, File viewer) {
-        if (!isEnabled(ctx)) return;
+    public static GraphUploadState uploadGrafoBundle(Context ctx, File graph, File index, File viewer) {
+        if (!isEnabled(ctx)) return GraphUploadState.DISABLED;
         PCloudProvider provider = new PCloudProvider(ctx);
-        if (!provider.isConfigured()) return;
-        if (graph != null && graph.isFile()) uploadAsync(provider, graph, ROOT + "/graphs/graph.json");
-        if (index != null && index.isFile()) uploadAsync(provider, index, ROOT + "/memory/memories_index.json");
-        if (viewer != null && viewer.isFile()) uploadAsync(provider, viewer, ROOT + "/graphs/viewer.html");
+        if (!provider.isConfigured()) return GraphUploadState.NOT_CONFIGURED;
+        // Never overwrite the account projection with a partially restored local database.
+        if (!memoryRestoreComplete(ctx)) return GraphUploadState.RESTORE_PENDING;
+        if (graph == null || index == null || !graph.isFile() || !index.isFile()) return GraphUploadState.NO_FILES;
+        try {
+            UPLOADER.execute(() -> {
+                if (!isEnabled(ctx) || !provider.isCurrentAuthorization() || !memoryRestoreComplete(ctx)) return;
+                // The files can disappear after a committed deletion. Do not copy stale bytes into a queue.
+                boolean ok = graph.isFile() && index.isFile()
+                        && provider.uploadFile(ROOT + "/graphs/graph.json", graph)
+                        && provider.uploadFile(ROOT + "/memory/memories_index.json", index);
+                if (ok && viewer != null && viewer.isFile() && isEnabled(ctx))
+                    ok = provider.uploadFile(ROOT + "/graphs/viewer.html", viewer);
+                Log.d(TAG, "Grafo remoto: " + (ok ? "VERIFICADO" : "NO CONFIRMADO"));
+            });
+            return GraphUploadState.QUEUED;
+        } catch (java.util.concurrent.RejectedExecutionException closed) { return GraphUploadState.REJECTED; }
     }
 
     private static final String RESTORE_PREFS = "salve_memory_restore";
@@ -666,6 +676,8 @@ public final class CloudSyncManager {
                             }
                             db.memorySyncStateDao().put(MemorySyncStateEntity.of(receiptKey, createdAt, false));
                         });
+                        if (changed[0] && !revokedIds.get().isEmpty())
+                            salve.core.GrafoRecuerdos.invalidateAfterDeletion(ctx);
                         if (changed[0] && !revokedIds.get().isEmpty()
                                 && !MemoryRevocationQueue.drain(db.memorySyncStateDao(),
                                         (ids, rows) -> salve.core.MindRuntime.get(ctx).revokeMemorySources(ids, rows))) {
@@ -685,6 +697,7 @@ public final class CloudSyncManager {
                 restoreStatus(ctx, "pCloud: " + verified + " de " + files.size() + " eventos recuperados. "
                         + (complete ? "Historial de eventos disponible hasta la última sincronización."
                         : pending + " pendientes; " + errors + " sin descargar; " + invalid + " no legibles. La historia puede estar incompleta."), complete);
+                if (complete && restored > 0) salve.core.GrafoRecuerdos.generarVisual(ctx);
                 // Invalid newer entries need explicit reconciliation, not an infinite immediate loop.
                 return new RestoreBatch(restored, errors > 0, pending > 0 && !newerUnresolved);
             } catch (Exception failure) {
@@ -767,14 +780,11 @@ public final class CloudSyncManager {
         return isEnabled(ctx) && MemoryCloudBackfill.enqueueBatch(MemoriaDatabase.getInstance(ctx), 200, () -> isEnabled(ctx));
     }
 
-    /** Restore graph/index/viewer plus event journal from pCloud. */
+    /** Restore canonical events; never restore a stale derived graph/index/viewer over live rows. */
     public static int restoreCoreMemory(Context ctx, int maxEvents) {
         if (ctx == null) return 0;
-        File base = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "recuerdos");
         int restored = restoreEvents(ctx, maxEvents);
-        if (restoreTextArtifact(ctx, ROOT + "/graphs/graph.json", new File(base, "graph.json"))) restored++;
-        if (restoreTextArtifact(ctx, ROOT + "/memory/memories_index.json", new File(base, "memories_index.json"))) restored++;
-        if (restoreTextArtifact(ctx, ROOT + "/graphs/viewer.html", new File(base, "viewer.html"))) restored++;
+        salve.core.GrafoRecuerdos.invalidateAfterDeletion(ctx);
         return restored;
     }
 

@@ -465,21 +465,21 @@ public class ExecutionJournalActivity extends Activity {
         // ── Autonomía ──
         LinearLayout auto = section(evolutionList, CARD);
         LinearLayout autoRow = row(auto);
-        TextView autoTitle = text(autoRow, "Evolución autónoma", 17);
+        TextView autoTitle = text(autoRow, "Revisión local de propuestas", 17);
         autoTitle.setTypeface(Typeface.DEFAULT_BOLD);
         autoTitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         Switch toggle = new Switch(this);
         toggle.setChecked(salve.core.selfpr.EvolutionCycle.autonomous(this));
         toggle.setOnCheckedChangeListener((b, on) -> {
             salve.core.selfpr.EvolutionCycle.setAutonomous(this, on);
-            Toast.makeText(this, on ? "Salve podrá proponer y revertir sola mientras duerme"
-                    : "Salve solo cambiará su código cuando se lo pidas", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, on ? "Salve podrá evaluar propuestas locales mientras duerme"
+                    : "Salve no evaluará propuestas en segundo plano", Toast.LENGTH_SHORT).show();
         });
         autoRow.addView(toggle);
         TextView autoText = text(auto, "Mientras duermo cargando estudio mi examen, los errores de mi registro, lo que apunto al "
                 + "leer mi código y las mejoras de mis investigaciones y sueños. Si cumplo las cinco fases propongo un cambio. "
-                + "GitHub ejecuta todas mis pruebas y compila Android; solo si pasa se fusiona y se publica. Al instalar la versión "
-                + "nueva me examino y, si empeoro en " + salve.core.selfpr.EvolutionCycle.REVERT_MARGIN + " casos o más, me revierto sola.", 13);
+                + "El estudio local nunca envía código. Una propuesta explícita se prueba y queda pendiente de revisión y fusión manual. "
+                + "Si una versión nueva empeora en " + salve.core.selfpr.EvolutionCycle.REVERT_MARGIN + " casos o más, recomiendo revisar una reversión.", 13);
         autoText.setTextColor(MUTED);
         autoText.setPadding(0, dp(6), 0, 0);
 

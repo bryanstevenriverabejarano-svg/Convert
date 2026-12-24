@@ -23,7 +23,7 @@ public final class SelfChangeScope {
     public static final String ROOT = "app/src/main/java/salve/";
     /** Relativo a {@link #ROOT}: carpetas (terminan en /) y archivos que una propuesta propia no toca. */
     static final String[] PROTECTED = {"core/selfpr/", "core/identity/", "core/privatefamily/", "core/finance/",
-            "core/evaluation/", "core/SelfPrDesk.java", "core/ObjectiveGovernance.java"};
+            "core/evaluation/", "core/SelfPrDesk.java", "core/ObjectiveGovernance.java", "core/SelfExam.java", "core/CortexSeguridad.java", "core/MotorConversacional.java"};
 
     private static final Pattern GOAL_PR = Pattern.compile(
             "(?:abre|haz|crea|escribe|manda|envia|propon) (?:un |tu |otro )?(?:pr|pull request|parche) "
