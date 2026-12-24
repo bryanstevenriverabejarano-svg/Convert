@@ -24,4 +24,19 @@ public class EarModeTest {
         assertEquals("", EarMode.parseHeard("hola qué tal").text);
         assertEquals("", EarMode.parseHeard("TEXTO:\nTONO: ruido").text);
     }
+
+    @Test public void quotedOrControlCharacterTextDoesNotEnableListening() {
+        assertNull(EarMode.parse("«activa el modo oídos»"));
+        assertNull(EarMode.parse("\"usa tus oídos\""));
+        assertNull(EarMode.parse("activa el modo oídos\n"));
+        assertEquals("", EarMode.parseHeard("TEXTO: hola\rfixtura\nTONO: ninguno").text);
+    }
+
+    @Test public void onlyVerifiedForegroundOwnerCanEnableButAnyoneCanStopMode() {
+        assertFalse(EarMode.mayChange(EarMode.Command.ON, false, true));
+        assertFalse(EarMode.mayChange(EarMode.Command.ON, true, false));
+        assertTrue(EarMode.mayChange(EarMode.Command.ON, true, true));
+        assertTrue(EarMode.mayChange(EarMode.Command.OFF, false, false));
+        assertFalse(EarMode.mayChange(null, true, true));
+    }
 }

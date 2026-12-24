@@ -16,6 +16,9 @@ import salve.core.text.FastText;
  * memoriza ni se registra.</p>
  */
 public final class ScreenReadCommand {
+    private static final Pattern UNSAFE_INPUT = Pattern.compile("[\\\"'«»“”‘’\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+    private static final Pattern NEGATION = Pattern.compile(".*\\b(?:no|nunca|sin|evita|prohibe)\\b.*");
+    private static final Pattern SPOKEN_LABEL = Pattern.compile("^(?:\\[\\d+\\]\\s*)?(?:Texto|Botón):\\s*(.+)$");
     private static final Pattern NON_WORD = Pattern.compile("[^a-z0-9 ]");
     private static final Pattern CALL = Pattern.compile("^(?:oye |hola |ey )?salve ");
     private static final Pattern POLITE = Pattern.compile("^(?:puedes |podrias |me puedes |me podrias )");
@@ -43,8 +46,9 @@ public final class ScreenReadCommand {
     private ScreenReadCommand() { }
 
     public static boolean matches(String input) {
+        if (input == null || input.length() > 200 || UNSAFE_INPUT.matcher(input).find()) return false;
         String t = normalize(input);
-        if (t.isEmpty() || t.split(" ").length > 14 || NOT_READING.matcher(t).matches()) return false;
+        if (t.isEmpty() || t.split(" ").length > 14 || NOT_READING.matcher(t).matches() || NEGATION.matcher(t).matches()) return false;
         return READ.matcher(t).matches() || (LOOSE_VERB.matcher(t).matches() && LOOSE_SCREEN.matcher(t).matches());
     }
 
@@ -54,6 +58,11 @@ public final class ScreenReadCommand {
      */
     public static String spoken(String appName, String scan) {
         if (scan == null || scan.isEmpty() || scan.length() > 32_000) return null;
+        if (!scan.startsWith("Pantalla de ")) return null;
+        String prefix = appName == null || appName.isEmpty() || appName.length() > 80 || UNSAFE_INPUT.matcher(appName).find()
+                ? "En tu pantalla pone: " : "En " + appName + " pone: ";
+        String more = ". Y hay más abajo; dime si sigo.";
+        int contentBudget = MAX_CHARS - prefix.length() - more.length();
         Set<String> lines = new LinkedHashSet<>();
         int chars = 0;
         boolean truncated = false;
@@ -61,24 +70,26 @@ public final class ScreenReadCommand {
         for (int i = 0; i < raw.length; i++) {
             String line = raw[i].trim();
             if (i == 0 && line.startsWith("Pantalla de ")) continue;
-            if (line.matches("^\\[?\\d*\\]?\\s*Campo:.*")) continue; // cabecera técnica
-            line = line.replaceFirst("^\\[\\d+\\]\\s*", "").replaceFirst("^(?:Texto|Botón|Campo):\\s*", "").trim();
+            // Only structured visible text/button labels; editable fields and untyped lines are never spoken.
+            java.util.regex.Matcher label = SPOKEN_LABEL.matcher(line);
+            if (!label.matches()) continue;
+            line = label.group(1).trim();
             if (line.isEmpty() || line.equals("(sin etiqueta)")) continue;
             if (lines.contains(line)) continue;
-            if (lines.size() >= MAX_LINES || chars + line.length() > MAX_CHARS) { truncated = true; break; }
+            if (lines.size() >= MAX_LINES || chars + line.length() + 2 > contentBudget) { truncated = true; break; }
             lines.add(line);
             chars += line.length() + 2;
         }
         if (lines.isEmpty()) return null;
         StringBuilder out = new StringBuilder();
-        out.append(appName == null || appName.isEmpty() ? "En tu pantalla pone: " : "En " + appName + " pone: ");
+        out.append(prefix);
         boolean first = true;
         for (String line : lines) {
             if (!first) out.append(". ");
             out.append(line.endsWith(".") ? line.substring(0, line.length() - 1) : line);
             first = false;
         }
-        out.append(truncated ? ". Y hay más abajo; dime si sigo." : ".");
+        out.append(truncated ? more : ".");
         return out.toString();
     }
 

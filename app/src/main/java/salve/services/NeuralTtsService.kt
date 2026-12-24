@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicLong
 class NeuralTtsService : TextToSpeechService() {
     @Volatile private var stopped = false
     @Volatile private var currentTrace: String? = null
-    private val utteranceCounter = AtomicLong(0L)
 
     private fun spanish(lang: String?) = lang != null && (lang.equals("spa", true) || lang.equals("es", true))
 
@@ -166,5 +165,8 @@ class NeuralTtsService : TextToSpeechService() {
         } catch (ignored: RuntimeException) { }
     }
 
-    private companion object { const val TAG = "NeuralTtsService" }
+    private companion object {
+        const val TAG = "NeuralTtsService"
+        val utteranceCounter = AtomicLong(0L)
+    }
 }
