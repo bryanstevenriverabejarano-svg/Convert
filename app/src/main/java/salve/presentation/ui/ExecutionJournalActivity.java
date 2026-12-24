@@ -47,7 +47,16 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
     private TextView executionTab, libraryTab, evolutionTab, log, notice, libraryCount;
     private String selected = "", shown = "", tab = ReportLibrary.TAB_EXECUTION;
     private ReportLibrary.Category filter;
-    private boolean visible, loading;
+    private volatile boolean visible;
+    private boolean loading;
+    private volatile long accessGeneration = -1;
+    private volatile long accessRevision;
+    private AlertDialog viewerDialog;
+    private boolean accessCurrent() {
+        salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(this);
+        return visible && id.privateAccess() && accessGeneration == id.session().generation();
+    }
+    private boolean accessCurrent(long generation) { return accessCurrent() && generation == accessRevision; }
     private long revision;
 
     public static Intent library(Context context) {
@@ -56,6 +65,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (state != null) { selected = state.getString("selected", ""); tab = state.getString("tab", tab); }
         else if (ReportLibrary.TAB_LIBRARY.equals(getIntent().getStringExtra(EXTRA_TAB))) tab = ReportLibrary.TAB_LIBRARY;
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
@@ -160,7 +170,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         });
         LinearLayout actions = new LinearLayout(this); executionPanel.addView(actions);
         button(actions, "Copiar", v -> {
-            if (!shown.isEmpty()) {
+            if (accessCurrent() && !shown.isEmpty()) {
                 ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Registro de Salve", shown));
                 Toast.makeText(this, "Registro copiado", Toast.LENGTH_SHORT).show();
             }
@@ -168,8 +178,10 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         button(actions, "Informe PDF", v -> createReport());
         button(actions, "Borrar", v -> new AlertDialog.Builder(this).setMessage("¿Borrar el registro local de ejecución? Los informes de la biblioteca no se borran.")
                 .setNegativeButton("Cancelar", null).setPositiveButton("Borrar", (d, w) -> {
+                    if (!accessCurrent()) return;
+                    final long owner = accessRevision;
                     revision++; selected = ""; shown = ""; tasks.clear(); log.setText("");
-                    worker.execute(() -> { ExecutionTrace.journal(this).clear(); main.post(this::refresh); });
+                    worker.execute(() -> { if (!accessCurrent(owner)) return; ExecutionTrace.journal(this).clear(); main.post(this::refresh); });
                 }).show());
         ScrollView scroll = new ScrollView(this);
         executionPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -179,6 +191,8 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
 
     /** Pide a Salve un informe PDF de la tarea elegida; va a la biblioteca. */
     private void createReport() {
+        if (!accessCurrent()) return;
+        final long owner = accessRevision;
         ExecutionJournal.Task chosen = null;
         for (ExecutionJournal.Task task : tasks) if (task.id.equals(selected)) chosen = task;
         if (chosen == null) {
@@ -189,6 +203,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         final String type = chosen.type;
         Toast.makeText(this, "Salve está preparando el informe…", Toast.LENGTH_SHORT).show();
         worker.execute(() -> {
+            if (!accessCurrent(owner)) return;
             salve.core.SalveLLM llm = salve.core.SalveLLM.getInstance(getApplicationContext());
             String analysis = "No se ha generado análisis del modelo: modelo no disponible.";
             try {
@@ -209,8 +224,10 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
                     + "Estado: Propuesta no implementada ni verificada.\n\n"
                     + "ANÁLISIS Y PROPUESTAS REDACTADAS POR SALVE\n\n" + analysis
                     + "\n\nEVIDENCIA ORIGINAL (sin modificaciones)\n\n" + evidence;
+            if (!accessCurrent(owner)) return;
             File saved = AutonomousReportWriter.saveText(this, content);
             main.post(() -> {
+                if (!accessCurrent(owner)) return;
                 if (saved == null) { Toast.makeText(this, "No se pudo crear el informe", Toast.LENGTH_LONG).show(); return; }
                 Toast.makeText(this, "Informe guardado en la Biblioteca", Toast.LENGTH_SHORT).show();
                 showTab(ReportLibrary.TAB_LIBRARY);
@@ -268,13 +285,16 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
     }
 
     private void refreshLibrary() {
+        if (!accessCurrent()) return;
+        final long owner = accessRevision;
         styleChips();
         final ReportLibrary.Category only = filter;
         worker.execute(() -> {
+            if (!accessCurrent(owner)) return;
             List<ReportLibrary.Entry> all = ReportLibrary.list(reportDirectory(), null);
             List<ReportLibrary.Entry> shownEntries = new ArrayList<>();
             for (ReportLibrary.Entry e : all) if (only == null || e.category == only) shownEntries.add(e);
-            main.post(() -> { if (!isDestroyed()) renderLibrary(all.size(), shownEntries); });
+            main.post(() -> { if (!isDestroyed() && accessCurrent(owner) && only == filter) renderLibrary(all.size(), shownEntries); });
         });
     }
 
@@ -315,21 +335,29 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         link(row, "Compartir", v -> share(e));
         link(row, "Borrar", v -> new AlertDialog.Builder(this).setMessage("¿Borrar «" + e.title + "»?")
                 .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Borrar", (d, w) -> worker.execute(() -> { ReportLibrary.delete(e); main.post(this::refreshLibrary); }))
+                .setPositiveButton("Borrar", (d, w) -> {
+                    if (!accessCurrent()) return;
+                    final long owner = accessRevision;
+                    worker.execute(() -> { if (!accessCurrent(owner)) return; ReportLibrary.delete(e); main.post(() -> { if (accessCurrent(owner)) { if (e.pdf.exists()) Toast.makeText(this, "No se pudo borrar el informe", Toast.LENGTH_SHORT).show(); refreshLibrary(); } }); });
+                })
                 .show());
         card.setOnClickListener(v -> openViewer(e));
         return card;
     }
 
     private void share(ReportLibrary.Entry e) {
-        if (e != null) SelectedPdfShare.share(this,e.pdf,"Compartir informe",e.title);
+        if (accessCurrent() && e != null) SelectedPdfShare.share(this,e.pdf,"Compartir informe",e.title);
     }
 
     /** Lector a pantalla completa: páginas del PDF con Anterior / Siguiente. */
     private void openViewer(ReportLibrary.Entry e) {
+        if (!accessCurrent() || e == null || !e.pdf.isFile() || e.pdf.length() > 16L * 1024 * 1024) return;
+        final long owner = accessRevision;
+        android.os.ParcelFileDescriptor opened = null;
+        android.graphics.pdf.PdfRenderer openedRenderer = null;
         try {
-            android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(e.pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
-            android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(fd);
+            android.os.ParcelFileDescriptor fd = opened = android.os.ParcelFileDescriptor.open(e.pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            android.graphics.pdf.PdfRenderer renderer = openedRenderer = new android.graphics.pdf.PdfRenderer(fd);
             final int[] page = {0};
             LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackgroundColor(BG);
             box.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -341,9 +369,11 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
             box.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
             LinearLayout nav = new LinearLayout(this); box.addView(nav);
             Runnable show = () -> {
+                if (!accessCurrent(owner)) { image.setImageDrawable(null); return; }
                 try (android.graphics.pdf.PdfRenderer.Page p = renderer.openPage(page[0])) {
-                    int width = Math.max(600, getResources().getDisplayMetrics().widthPixels);
-                    int height = Math.round(width * (p.getHeight() / (float) p.getWidth()));
+                    double scale = Math.min(1.0, 2048.0 / Math.max(p.getWidth(), p.getHeight()));
+                    int width = Math.max(1, (int)(p.getWidth() * scale));
+                    int height = Math.max(1, (int)(p.getHeight() * scale));
                     android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
                     bitmap.eraseColor(Color.WHITE);
                     p.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
@@ -363,8 +393,10 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
                 try { fd.close(); } catch (Exception ignored) { }
             });
             show.run();
+            viewerDialog = dialog;
             dialog.show();
         } catch (Exception error) {
+            try { if (openedRenderer != null) openedRenderer.close(); else if (opened != null) opened.close(); } catch (Exception ignored) { }
             Toast.makeText(this, "No se pudo abrir el PDF", Toast.LENGTH_LONG).show();
         }
     }
@@ -399,7 +431,10 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
     }
 
     private void refreshEvolution() {
+        if (!accessCurrent()) return;
+        final long owner = accessRevision;
         worker.execute(() -> {
+            if (!accessCurrent(owner)) return;
             salve.core.selfpr.EvolutionCycle.Plan cycle = salve.core.selfpr.EvolutionCycle.load(this);
             List<com.google.gson.JsonObject> changes = salve.core.selfpr.SelfLineage.read(
                     salve.core.selfpr.SelfVerification.lineageFile(this), 15);
@@ -407,7 +442,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
                     salve.core.selfpr.SelfVerification.verdictsFile(this), 50);
             List<ReportLibrary.Entry> reports = ReportLibrary.list(reportDirectory(), null);
             main.post(() -> {
-                if (isDestroyed()) return;
+                if (isDestroyed() || !accessCurrent(owner)) return;
                 plan = cycle; lineage = changes; verdicts = measured; evolutionReports = reports;
                 if (selectedPhase == 0) selectedPhase = cycle.current;
                 if ("evolucion".equals(tab)) renderEvolution();
@@ -450,6 +485,7 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         Switch toggle = new Switch(this);
         toggle.setChecked(salve.core.selfpr.EvolutionCycle.autonomous(this));
         toggle.setOnCheckedChangeListener((b, on) -> {
+            if (!accessCurrent()) return;
             salve.core.selfpr.EvolutionCycle.setAutonomous(this, on);
             Toast.makeText(this, on ? "Salve podrá evaluar propuestas locales mientras duerme"
                     : "Salve no evaluará propuestas en segundo plano", Toast.LENGTH_SHORT).show();
@@ -582,7 +618,8 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
                 : salve.core.selfpr.SelfVerification.ADAPTER.equals(origin) ? "Adaptador de pesos" : "examen".equals(origin) ? "Del examen" : "Origen desconocido";
         String from = safeLineage(e, "fuente");
         if (!from.isEmpty() && !"Examen".equals(from)) who += " · " + from;
-        long t = e.has("t") ? e.get("t").getAsLong() : 0;
+        long t = 0;
+        try { if (e.has("t")) t = e.get("t").getAsLong(); } catch (RuntimeException invalid) { }
         TextView meta = text(parent, who + " · " + file.substring(file.lastIndexOf('/') + 1)
                 + (t > 0 ? " · " + android.text.format.DateFormat.format("d MMM, HH:mm", t) : "")
                 + (st[2].isEmpty() ? "" : "\n" + st[2]), 13);
@@ -629,24 +666,28 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
 
     /** El último examen tal cual (ultimo.txt), sin resumir. */
     private void showExam() {
+        if (!accessCurrent()) return;
+        final long owner = accessRevision;
         worker.execute(() -> {
+            if (!accessCurrent(owner)) return;
             com.google.gson.JsonObject receipt = salve.core.evaluation.ExamReceiptStore.read(getFilesDir());
             String text = receipt == null ? "Aún no tengo un examen con recibo completo. Pídeme «hazte el examen»."
                     : receipt.get("report").getAsString();
             if(receipt==null){
                 File legacy=new File(new File(getFilesDir(),"exam"),"ultimo.txt");
                 if(legacy.isFile()&&legacy.length()<=20_000)try{
-                    text="Examen histórico sin recibo comparable:\n"+new String(java.nio.file.Files.readAllBytes(legacy.toPath()),java.nio.charset.StandardCharsets.UTF_8);
+                    text="Examen histórico sin recibo comparable:\n"+PrivateUiInput.utf8(new java.io.FileInputStream(legacy),20_000,()->accessCurrent(owner));
                 }catch(java.io.IOException ignored){}
             }
             String shown = text.length() > 20000 ? text.substring(0, 20000) + "…" : text;
             main.post(() -> {
-                if (isDestroyed()) return;
+                if (isDestroyed() || !accessCurrent(owner)) return;
                 TextView view = new TextView(this);
                 view.setText(shown); view.setTextIsSelectable(true); view.setPadding(dp(18), dp(12), dp(18), dp(12));
                 ScrollView sv = new ScrollView(this); sv.addView(view);
-                new AlertDialog.Builder(this).setTitle("Mi último examen").setView(sv)
-                        .setPositiveButton("Cerrar", null).show();
+                viewerDialog = new AlertDialog.Builder(this).setTitle("Mi último examen").setView(sv)
+                        .setPositiveButton("Cerrar", null).create();
+                viewerDialog.show();
             });
         });
     }
@@ -730,22 +771,27 @@ public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActi
         parent.addView(t);
     }
 
-    @Override protected void onResume() { super.onResume(); visible = true; refresh(); if (tab.equals(ReportLibrary.TAB_LIBRARY)) refreshLibrary(); if ("evolucion".equals(tab)) refreshEvolution(); }
-    @Override protected void onPause() { visible = false; if (localDraftDialog != null) { localDraftDialog.dismiss(); localDraftDialog=null; } main.removeCallbacks(poll); super.onPause(); }
+    @Override protected void onResume() { super.onResume();
+        salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(this);
+        if (!id.privateAccess()) { finish(); return; }
+        accessGeneration = id.session().generation(); accessRevision++; visible = true; refresh(); if (tab.equals(ReportLibrary.TAB_LIBRARY)) refreshLibrary(); if ("evolucion".equals(tab)) refreshEvolution(); }
+    @Override protected void onPause() { visible = false; accessGeneration = -1; accessRevision++; revision++; if (viewerDialog != null) { viewerDialog.dismiss(); viewerDialog=null; } tasks.clear(); shown=""; log.setText(""); libraryList.removeAllViews(); evolutionList.removeAllViews(); if (localDraftDialog != null) { localDraftDialog.dismiss(); localDraftDialog=null; } main.removeCallbacks(poll); super.onPause(); }
     @Override protected void onDestroy() { main.removeCallbacksAndMessages(null); worker.shutdownNow(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected", selected); state.putString("tab", tab); super.onSaveInstanceState(state);
     }
 
     private void refresh() {
-        if (!visible || loading || isFinishing() || worker.isShutdown()) return;
-        loading = true; long version = revision;
+        if (!accessCurrent() || loading || isFinishing() || worker.isShutdown()) { if (visible && !accessCurrent()) finish(); return; }
+        loading = true; long version = revision; final long owner = accessRevision;
         worker.execute(() -> {
+            if (!accessCurrent(owner)) { main.post(() -> { loading = false; if (visible) refresh(); }); return; }
             ExecutionJournal journal = ExecutionTrace.journal(this);
             List<ExecutionJournal.Task> read = journal.recent(); String warning = journal.notice();
             main.post(() -> {
                 loading = false;
                 if (isDestroyed()) return;
+                if (!accessCurrent(owner)) { if (visible) refresh(); return; }
                 if (version == revision) {
                     List<String> labels = new ArrayList<>(); int position = 0;
                     boolean changed = tasks.size() != read.size();

@@ -17,6 +17,11 @@ public final class ThinkingDotsView extends View {
     private static final int[] CORE = {0xFF7FF3FF, 0xFF4FC3FF, 0xFF3A7BFF};
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RadialGradient[] gradients = new RadialGradient[3];
+    private boolean animate() {
+        return isShown() && isAttachedToWindow() && getWindowVisibility() == VISIBLE
+            && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
+    }
     private final long start = SystemClock.uptimeMillis();
 
     public ThinkingDotsView(Context context) { this(context, null); }
@@ -35,25 +40,32 @@ public final class ThinkingDotsView extends View {
         float w = getWidth(), h = getHeight();
         float r = Math.min(h * 0.22f, w / 12f);
         float gap = (w - 6 * r) / 4f;
+        if (r <= 0) return;
+        boolean moving=animate();
         float t = (SystemClock.uptimeMillis() - start) / 1000f;
         for (int i = 0; i < 3; i++) {
             // Ola: cada punto sube y se ilumina un poco después del anterior.
             float phase = (float) Math.sin((t * 2.4f - i * 0.55f) * Math.PI);
-            float lift = Math.max(0f, phase);
+            float lift = moving ? Math.max(0f, phase) : 0.5f;
             float cx = gap + r + i * (2 * r + gap), cy = h / 2f - lift * h * 0.18f;
             float rr = r * (0.85f + 0.3f * lift);
             int alpha = Math.round(140 + 115 * lift);
-            glow.setShader(new RadialGradient(cx, cy, rr * 2.6f, (CORE[i] & 0x00FFFFFF) | (Math.round(alpha * 0.45f) << 24),
-                    CORE[i] & 0x00FFFFFF, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, rr * 2.6f, glow);
+            if(gradients[i]==null) gradients[i]=new RadialGradient(0f,0f,1f,
+                    (CORE[i]&0x00FFFFFF)|0x66000000,CORE[i]&0x00FFFFFF,Shader.TileMode.CLAMP);
+            glow.setShader(gradients[i]);
+            glow.setAlpha(alpha);
+            canvas.save();
+            canvas.translate(cx,cy);canvas.scale(rr*2.6f,rr*2.6f);
+            canvas.drawCircle(0f,0f,1f,glow);canvas.restore();
             dot.setColor((CORE[i] & 0x00FFFFFF) | (alpha << 24));
             canvas.drawCircle(cx, cy, rr, dot);
         }
-        if (isShown()) postInvalidateOnAnimation();
+        if (moving) postInvalidateOnAnimation();
     }
 
     @Override protected void onVisibilityChanged(View changed, int visibility) {
         super.onVisibilityChanged(changed, visibility);
-        if (visibility == VISIBLE) postInvalidateOnAnimation();
+        if (visibility == VISIBLE) invalidate();
     }
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(visibility==VISIBLE)invalidate();}
 }
