@@ -29,7 +29,9 @@ final class SessionLocation {
                     + "lo cierto|lo correcto|lo mismo|ello|eso|error|situacion|relacion)\\b.*");
     private static final Pattern RELEVANT = Pattern.compile(
             ".*\\b(?:donde estoy|donde me encuentro|mi ubicacion|mi localizacion|ubicacion actual|"
-                    + "hora|fecha|que dia|aqui|alli)\\b.*");
+                    + "ubicacion declarada)\\b.*");
+    private static final Pattern LOCAL_TIME = Pattern.compile(
+            ".*\\b(?:que hora|que fecha|que dia)\\b.*\\b(?:aqui|alli|donde estoy)\\b.*");
 
     private final String place;
     private final long declaredAt;
@@ -40,7 +42,7 @@ final class SessionLocation {
     }
 
     static SessionLocation fromUser(String input, long nowMillis) {
-        if (input == null) return null;
+        if (input == null || nowMillis < 0) return null;
         // Capture a leading declarative sentence, including "Estoy en Quito. ¿Qué hora es?".
         // Questions, quotes, conditions and indirect reports cannot create a location.
         String directInput = input.trim();
@@ -60,7 +62,9 @@ final class SessionLocation {
     }
 
     static boolean relevantTo(String query) {
-        return RELEVANT.matcher(normalize(query)).matches() || fromUser(query, 0L) != null;
+        String text = normalize(query);
+        return RELEVANT.matcher(text).matches() || LOCAL_TIME.matcher(text).matches()
+                || fromUser(query, 0L) != null;
     }
 
     boolean isCurrent(long nowMillis) {

@@ -41,4 +41,19 @@ public class MemoryProbePolicyTest {
         assertThrows(IllegalArgumentException.class, () -> MemoryProbePolicy.scoped(
                 "¿Y después?", Arrays.asList(user, assistant), "contraseña secreta"));
     }
+
+
+    @Test public void explicitTopicDoesNotAuthorizeEarlierSecretsOrNewSensitiveTerms() {
+        String q = "¿Recuerdas el reloj que le regalé a mi hermano?";
+        ChatMessage earlier = new ChatMessage(ChatMessage.Role.USER, "contraseña bancaria", 1);
+        assertThrows(IllegalArgumentException.class, () -> MemoryProbePolicy.scoped(
+                q, Collections.singletonList(earlier), "contraseña bancaria"));
+        assertThrows(IllegalArgumentException.class, () -> MemoryProbePolicy.scoped(
+                q, Collections.emptyList(), "reloj hermano contraseña"));
+        assertThrows(IllegalArgumentException.class, () -> MemoryProbePolicy.scoped(
+                q, Collections.emptyList(), "hermano reloj\u200B"));
+        assertThrows(IllegalArgumentException.class, () -> MemoryProbePolicy.scoped(
+                q, Collections.emptyList(), "hermano reloj\t"));
+    }
+
 }

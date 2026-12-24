@@ -3,6 +3,8 @@ package salve.core.conversation;
 import java.io.*;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,11 +63,10 @@ public final class FileConversationStore {
     private volatile boolean unreadable;
 
     public FileConversationStore(File file) {
-        File resolved;
-        try { resolved = file.getCanonicalFile(); }
-        catch (IOException failed) { resolved = file.getAbsoluteFile(); }
-        this.file = resolved;
-        epoch = epochFor(resolved);
+        // Keep the requested path. Canonicalizing a symlink would silently turn
+        // a private checkpoint into a read/write of its target.
+        this.file = file.getAbsoluteFile().toPath().normalize().toFile();
+        epoch = epochFor(this.file);
         generation = epoch.generation;
     }
 
@@ -90,10 +91,28 @@ public final class FileConversationStore {
         return Collections.emptyList();
     }
 
+    private void checkPath() throws IOException {
+        Path path = file.toPath();
+        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Checkpoint no regular");
+        // The app supplies its private no-backup directory / conversation / file.
+        // Check these local components without rejecting OS-owned aliases such as
+        // Android's /data/user/0 (the app does not choose that root).
+        int depth = 0;
+        for (Path parent = path.getParent(); parent != null && depth < 2;
+                parent = parent.getParent(), depth++) {
+            if (Files.exists(parent, LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Directorio no regular");
+        }
+    }
+
     private List<ChatMessage> read() throws IOException {
-        if (!file.exists()) return Collections.emptyList();
+        checkPath();
+        if (!Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return Collections.emptyList();
         if (file.length() > MAX_BYTES) throw new IOException("Checkpoint fuera de límites");
-        try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
+        try (DataInputStream input = new DataInputStream(new BufferedInputStream(Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)))) {
             if (input.readInt() != MAGIC) throw new IOException("Versión desconocida");
             int count = input.readInt();
             if (count < 0 || count > MAX_MESSAGES) throw new IOException("Conteo inválido");
@@ -218,6 +237,7 @@ public final class FileConversationStore {
                 output.writeUTF(message.getContent());
             }
         }
+        checkPath();
         File parent = file.getAbsoluteFile().getParentFile();
         if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("Directorio no disponible");
         File temporary = File.createTempFile("conversation-", ".tmp", parent);
@@ -225,6 +245,7 @@ public final class FileConversationStore {
             try (FileOutputStream output = new FileOutputStream(temporary)) {
                 bytes.writeTo(output); output.getFD().sync();
             }
+            checkPath();
             Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(temporary.toPath()); }

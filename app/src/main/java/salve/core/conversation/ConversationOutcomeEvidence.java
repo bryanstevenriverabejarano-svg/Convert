@@ -43,7 +43,7 @@ public final class ConversationOutcomeEvidence {
             case NO_SOURCES: state = State.ABSENT; break;
             default: state = State.ERROR; break;
         }
-        return new ConversationOutcomeEvidence(Kind.RESEARCH, state, sources, searches);
+        return new ConversationOutcomeEvidence(Kind.RESEARCH, state, state == State.ABSENT ? 0 : sources, searches);
     }
     public JsonObject toJson() {
         JsonObject out = new JsonObject();

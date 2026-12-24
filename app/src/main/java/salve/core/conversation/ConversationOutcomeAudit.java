@@ -10,8 +10,7 @@ import com.google.gson.JsonObject;
  * No prompt, personal content, model chain-of-thought or tool payload is logged.
  */
 public final class ConversationOutcomeAudit {
-    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
-    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z_]{1,24}");
+    // Sólo categorías internas; nunca una etiqueta arbitraria procedente del texto.
 
     public enum Status {
         FAILED, PENDING_APPROVAL, NEEDS_REVISION,
@@ -59,14 +58,19 @@ public final class ConversationOutcomeAudit {
         Status status = !delivered || answer == null || answer.trim().isEmpty()
                 ? Status.FAILED
                 : handoff ? Status.PENDING_APPROVAL
-                : (completed > 0 && failed > 0) || (evidence != null && evidence.state == ConversationOutcomeEvidence.State.PARTIAL) ? Status.EVIDENCE_PARTIAL_NOT_VERIFIED
                 : evidence != null && (evidence.state == ConversationOutcomeEvidence.State.ABSENT
                         || evidence.state == ConversationOutcomeEvidence.State.ERROR) ? Status.EVIDENCE_UNAVAILABLE
+                : (completed > 0 && failed > 0) || (evidence != null && evidence.state == ConversationOutcomeEvidence.State.PARTIAL) ? Status.EVIDENCE_PARTIAL_NOT_VERIFIED
                 : issue != null ? Status.NEEDS_REVISION
                 : failed > 0 && completed == 0 ? Status.EVIDENCE_UNAVAILABLE
                 : evidence != null || completed > 0 ? Status.EVIDENCE_OBSERVED_NOT_VERIFIED
                 : Status.RESPONSE_UNVERIFIED;
-        String safeRoute = route == null || !REGEX_1.matcher(route).matches() ? "unknown" : route;
+        String safeRoute = "unknown";
+        if (route != null) switch (route) {
+            case "delivery": case "memory": case "research": case "creative": case "cognitive":
+                safeRoute = route; break;
+            default: break;
+        }
         return new ConversationOutcomeAudit(status, issue, completed, failed, safeRoute, evidence);
     }
 

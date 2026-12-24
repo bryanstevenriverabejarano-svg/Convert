@@ -495,6 +495,15 @@ public final class SkillLab {
 
     /** Lo que dice Bryan sobre lo último que ella hizo. */
     public static Feedback feedback(String input) {
+        if (input == null || input.length() > 300) return Feedback.NONE;
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '?' || c == '¿' || c == '"' || c == '\'' || c == '«' || c == '»'
+                    || c == '“' || c == '”' || c == '‘' || c == '’' || c == '`'
+                    || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
+                    || Character.getType(c) == Character.LINE_SEPARATOR
+                    || Character.getType(c) == Character.PARAGRAPH_SEPARATOR) return Feedback.NONE;
+        }
         String t = normalize(input);
         if (t.equals("no gracias") || t.equals("no hace falta") || t.equals("no")) return Feedback.NONE;
         if (LessonBook.isCorrection(input)) return Feedback.CORRECTION;

@@ -247,4 +247,22 @@ public class GroundedConversationPromptTest {
             } else assertFalse(Character.isLowSurrogate(character));
         }
     }
+    @Test public void malformedUnicodeDoesNotSurviveQuotedFields() {
+        String malformed = "dato " + (char) 0xD800 + " fin " + (char) 0xDC00;
+        String prompt = build("", Collections.singletonList(assistant(malformed)), malformed,
+                malformed, malformed, malformed, 10500);
+        assertNoUnpairedSurrogates(current(prompt));
+        assertNoUnpairedSurrogates(transcript(prompt).get(0).getAsJsonObject().get("content").getAsString());
+        assertNoUnpairedSurrogates(field(prompt, "MEMORIA_RECUPERADA").getAsString());
+        assertTrue(current(prompt).contains("dato"));
+    }
+    @Test public void interruptedProviderCannotPublishSuccessfulResult() {
+        try {
+            ModelResult result = ConversationModelRouter.generate(false, true, false,
+                    () -> { throw new AssertionError("no cloud"); },
+                    () -> { Thread.currentThread().interrupt(); return ModelResult.success("resultado obsoleto", 1); });
+            assertEquals(ModelResult.Status.CANCELLED, result.getStatus());
+            assertFalse(result.isSuccess());
+        } finally { Thread.interrupted(); }
+    }
 }

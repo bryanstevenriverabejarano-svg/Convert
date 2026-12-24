@@ -61,4 +61,22 @@ public class DialogueFocusTest {
         assertFalse(DialogueFocus.read(s, "vale", "¿Seguimos?", 1000).task.isEmpty());
         assertTrue(DialogueFocus.read(s, "vale", "¿Seguimos?", DialogueFocus.TASK_IDLE_MS + 5).task.isEmpty());
     }
+
+
+    @Test public void quotedAndQuestionaryAcceptanceDoNotAuthorizeOrSelect() {
+        DialogueFocus.State s = new DialogueFocus.State();
+        for (String phrase : new String[]{"\"sí\"", "«vale»", "¿Sí?", "sí?", "sí\n"}) {
+            assertEquals(phrase, DialogueFocus.Kind.NONE,
+                    DialogueFocus.read(s, phrase, "¿Quieres que te lo explique?", 0).kind);
+        }
+        DialogueFocus.observeUser(s, "\"explícame fotosíntesis\"", 0);
+        assertTrue(s.task.isEmpty());
+    }
+    @Test public void rollbackRevokesTaskEvenWhenClockCatchesUp() {
+        DialogueFocus.State s = new DialogueFocus.State();
+        DialogueFocus.observeUser(s, "explícame las plantas", 100);
+        assertTrue(DialogueFocus.read(s, "vale", "¿Seguimos?", 99).task.isEmpty());
+        assertTrue(DialogueFocus.read(s, "vale", "¿Seguimos?", 101).task.isEmpty());
+    }
+
 }

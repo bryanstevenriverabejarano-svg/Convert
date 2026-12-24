@@ -83,11 +83,27 @@ public final class DialogueFocus {
                 .replace(" gramtica ", " gramatica ").replace(" inici ", " inicio ").trim();
     }
 
+    // Interpretation of conversational options never constitutes authorization
+    // for a tool or a privacy-sensitive operation.
+    private static boolean ambiguousText(String input) {
+        if (input == null || input.trim().isEmpty()) return true;
+        String t = input.trim();
+        return t.startsWith("\"") || t.startsWith("«") || t.startsWith("“") || t.startsWith("'")
+                || t.startsWith("‘") || t.startsWith("`") || t.indexOf('?') >= 0 || t.indexOf('¿') >= 0
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT);
+    }
+    private static boolean expired(State state, long now) {
+        return now < 0 || state.taskAt < 0 || now < state.taskAt
+                || now - state.taskAt > TASK_IDLE_MS;
+    }
+
     /** Registra una tarea si el mensaje la plantea («enséñame inglés desde cero»). */
     public static void observeUser(State state, String input, long now) {
         if (state == null || input == null) return;
         if (state.task != null && !state.task.isEmpty()
-                && (now < state.taskAt || now - state.taskAt > TASK_IDLE_MS)) state.clear();
+                && expired(state, now)) state.clear();
+        if (ambiguousText(input) || now < 0) return;
         String t = normalize(input);
         boolean hasTask = state.task != null && !state.task.isEmpty();
         if (t.matches(".*\\b(cambiemos de tema|otra cosa|deja eso|olvida esa tarea|no quiero seguir)\\b.*")) {
@@ -130,8 +146,11 @@ public final class DialogueFocus {
     /** Qué significa lo que dijo, respecto a la tarea y a la última pregunta de Salve. */
     public static Reading read(State state, String input, String lastReply, long now) {
         String task = state == null || state.task == null ? "" : state.task;
-        if (state != null && !task.isEmpty() && (now < state.taskAt || now - state.taskAt > TASK_IDLE_MS)) task = "";
+        if (state != null && !task.isEmpty() && expired(state, now)) {
+            state.clear(); task = "";
+        }
         String detail = task.isEmpty() || state.detail == null ? "" : state.detail;
+        if (ambiguousText(input)) return new Reading(Kind.NONE, "", "", Collections.emptyList(), "");
         String t = normalize(input);
         List<String> options = options(lastReply);
         Kind kind = Kind.NONE;
@@ -179,6 +198,8 @@ public final class DialogueFocus {
         }
         if (!task.isEmpty() && kind != Kind.NONE)
             note.append("Responde como ayuda práctica, no como relato, poema ni descripción poética. ");
+        if (kind == Kind.CHOOSE || kind == Kind.ACCEPT)
+            note.append("Sólo interpretación del contenido de conversación; no acredita autorización de herramientas, acciones externas o datos privados. ");
         String slip = languageSlip(task, t);
         if (!slip.isEmpty()) note.append(slip);
         return new Reading(kind, choice, task, options, note.toString().trim());
