@@ -63,7 +63,8 @@ public final class ReplyStyle {
             if (previous != null) for (String sentence : sentences(previous.trim())) used.add(normalize(sentence));
 
         int start = 0, end = sentences.size();
-        if (FILLER_OPENING.matcher(normalize(sentences.get(0))).matches()) start = 1;
+        if (FILLER_OPENING.matcher(normalize(sentences.get(0))).matches()
+                && !negated(sentences.get(0))) start = 1;
         for (int i = 0; i < 3 && end - start > 1; i++) {
             String last = normalize(sentences.get(end - 1));
             if (used.contains(last) && GENERIC_CLOSING.matcher(last).matches()) end--;
@@ -101,7 +102,7 @@ public final class ReplyStyle {
             String n = normalize(sentence);
             boolean recitedFiller = FILLER_OPENING.matcher(n).matches()
                     || GENERIC_CLOSING.matcher(n).matches() || n.startsWith("recuerda que soy ");
-            if (recitedFiller && echoes(sentence, previousReplies)) continue;
+            if (recitedFiller && !negated(sentence) && echoes(sentence, previousReplies)) continue;
             if (out.length() > 0) out.append(' ');
             out.append(sentence);
         }
@@ -135,7 +136,8 @@ public final class ReplyStyle {
         if (value == null) return false;
         return value.contains("\n") || value.contains("\r") || value.contains("`")
                 || value.contains("«") || value.contains("»") || value.contains("\"")
-                || value.contains("“") || value.contains("”") || value.contains("~~~")
+                || value.contains("“") || value.contains("”") || value.contains("‘") || value.contains("’")
+                || value.contains("'") || value.contains("~~~")
                 || value.contains("{") || value.contains("}");
     }
 

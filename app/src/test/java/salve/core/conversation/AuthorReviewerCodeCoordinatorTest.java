@@ -138,4 +138,43 @@ public class AuthorReviewerCodeCoordinatorTest {
             assertEquals(AuthorReviewerCodeCoordinator.Status.CANCELLED, result.status); assertEquals(0, calls.get());
         } finally { Thread.interrupted(); }
     }
+    @Test public void providerFailureCannotEchoPrivateDiagnostic() {
+        AuthorReviewerCodeCoordinator.Provider bad = new AuthorReviewerCodeCoordinator.Provider() {
+            public String name() { return "local"; }
+            public ModelResult generate(String prompt) {
+                return ModelResult.failure(ModelResult.Status.ERROR, "PRIVATE_DIAGNOSTIC_FIXTURE", 0);
+            }
+        };
+        AuthorReviewerCodeCoordinator.Result r = new AuthorReviewerCodeCoordinator(() -> true, bad, null, null, null).generate("Suma");
+        assertEquals(AuthorReviewerCodeCoordinator.Status.AUTHOR_FAILED, r.status);
+        assertFalse(r.summary.contains("PRIVATE_DIAGNOSTIC_FIXTURE"));
+    }
+    @Test public void cancellationDuringReviewDoesNotReturnDraftCode() {
+        AtomicInteger calls = new AtomicInteger();
+        AuthorReviewerCodeCoordinator.Provider cancelled = new AuthorReviewerCodeCoordinator.Provider() {
+            public String name() { return "local"; }
+            public ModelResult generate(String prompt) {
+                return ModelResult.failure(ModelResult.Status.CANCELLED, "cancel", 0);
+            }
+        };
+        AuthorReviewerCodeCoordinator.Result r = new AuthorReviewerCodeCoordinator(() -> true,
+                provider("local", CODE, calls), cancelled, null, null).generate("Suma");
+        assertEquals(AuthorReviewerCodeCoordinator.Status.CANCELLED, r.status);
+        assertEquals("", r.code);
+    }
+    @Test public void privacyRevocationDuringProviderMetadataPreventsRemoteInvocation() {
+        AtomicBoolean offline = new AtomicBoolean(false);
+        AtomicInteger remoteCalls = new AtomicInteger();
+        AuthorReviewerCodeCoordinator.Provider remote = new AuthorReviewerCodeCoordinator.Provider() {
+            public String name() { offline.set(true); return "remote"; }
+            public ModelResult generate(String prompt) {
+                remoteCalls.incrementAndGet();
+                return ModelResult.success(CODE, 1);
+            }
+        };
+        AuthorReviewerCodeCoordinator.Result r = new AuthorReviewerCodeCoordinator(offline::get, null, null, remote, null).generate("Suma");
+        assertEquals(0, remoteCalls.get());
+        assertEquals(0, r.providerCalls);
+        assertEquals(AuthorReviewerCodeCoordinator.Status.AUTHOR_FAILED, r.status);
+    }
 }

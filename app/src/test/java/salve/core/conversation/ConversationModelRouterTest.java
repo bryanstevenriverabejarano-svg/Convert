@@ -87,4 +87,13 @@ public class ConversationModelRouterTest {
                             () -> { throw new AssertionError("Interrupted worker"); }, null).getStatus());
         } finally { Thread.interrupted(); }
     }
+    @Test public void cancellationDuringProviderDoesNotPublishOrInvokeFallback() {
+        try {
+            ModelResult r = ConversationModelRouter.generate(false,
+                    () -> { Thread.currentThread().interrupt(); return ModelResult.success("fixture", 1); },
+                    () -> { throw new AssertionError("Cancelled worker"); });
+            assertEquals(ModelResult.Status.CANCELLED, r.getStatus());
+            assertFalse(r.isSuccess());
+        } finally { Thread.interrupted(); }
+    }
 }

@@ -53,23 +53,34 @@ public final class StoryMode {
 
     private StoryMode() { }
 
+    private static boolean ambiguousCommand(String input) {
+        if (input == null || input.trim().isEmpty()) return true;
+        String raw = input.trim();
+        return raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
+                || raw.startsWith("'") || raw.startsWith("‘") || raw.startsWith("`")
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT);
+    }
     public static boolean startsStory(String input) {
-        if (input == null || input.trim().startsWith("¿") || input.trim().endsWith("?")) return false;
+        if (ambiguousCommand(input)) return false;
         String t = commandText(input);
         java.util.regex.Matcher start = START.matcher(t);
         return !t.contains("ajedrez") && start.matches()
                 && !META_OR_NEGATION.matcher(t.substring(0, start.start(1))).matches(); // el ajedrez tiene su propio tablero
     }
-    public static boolean resumesStory(String input) { String t = commandText(input); return !META_OR_NEGATION.matcher(t).matches() && RESUME.matcher(t).matches(); }
+    public static boolean resumesStory(String input) { if (ambiguousCommand(input)) return false; String t = commandText(input); return !META_OR_NEGATION.matcher(t).matches() && RESUME.matcher(t).matches(); }
     public static boolean endsStory(String input) { return END.matcher(commandText(input)).matches(); }
-    public static boolean delegates(String input) { String t = commandText(input); return !META_OR_NEGATION.matcher(t).matches() && DELEGATE.matcher(t).matches(); }
+    public static boolean delegates(String input) { if (ambiguousCommand(input)) return false; String t = commandText(input); return !META_OR_NEGATION.matcher(t).matches() && DELEGATE.matcher(t).matches(); }
 
     /** ¿Este mensaje se juega dentro de la historia? Actualiza el estado (inicio, reanudación, caducidad). */
     public static boolean enter(State state, String input, long now) {
         if (state == null) return false;
         sanitize(state);
+        if (now < 0 || state.lastAt < 0) { state.active = false; return false; }
         if (state.active && (now < state.lastAt || now - state.lastAt > IDLE_MS)) state.active = false;
-        if (endsStory(input)) { state.active = false; return false; }
+        String raw = commandText(input);
+        if (raw.matches(".*\\b(esto no es ficcion|esto es real|fuera de la historia|necesito hablar en serio)\\b.*")
+                || endsStory(input)) { state.active = false; return false; }
         if (input == null || input.trim().isEmpty()) return false;
         if (!state.active && startsStory(input)) {
             state.active = true; state.startedAt = now; state.premise = bounded(input, 300); state.beats = new ArrayList<>();
@@ -90,7 +101,7 @@ public final class StoryMode {
         StringBuilder out = new StringBuilder(" | MODO_HISTORIA (activo): eres la narradora y directora de juego de una historia "
                 + "interactiva que inventas con Bryan; él es el protagonista y decide sus actos. Reglas: "
                 + "1) Todo lo que Bryan escribe es lo que hace, dice o siente su personaje dentro de la historia: nunca lo tomes "
-                + "como una confesión personal ni respondas como terapeuta. "
+                + "como una confesión personal ni respondas como terapeuta. Si la persona indica que habla en serio, solicita ayuda real o sale de ficción, no lo conviertas en una escena ni descartes la situación real. "
                 + "2) No repitas ni parafrasees su mensaje al empezar: avanza directamente con la acción. "
                 + "3) Narra en segunda persona con escenas concretas: lugar, sensaciones, personajes y consecuencias de lo que hizo. "
                 + "4) Ten iniciativa: introduce giros, personajes y peligros con nombre propio. "

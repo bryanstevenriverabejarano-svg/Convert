@@ -42,6 +42,7 @@ public final class DeviceClockContext {
 
     public String promptContext() {
         ZonedDateTime now = now();
+        if (now == null) return "RELOJ DEL DISPOSITIVO: lectura no disponible; no inventes la hora ni la zona.";
         return "RELOJ DEL DISPOSITIVO: " + DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(now)
                 + "; zona configurada=" + now.getZone().getId() + ". "
                 + "Fuente: reloj y configuración horaria del teléfono, no una consulta de internet. "
@@ -56,13 +57,15 @@ public final class DeviceClockContext {
         boolean date = DATE_QUESTION.matcher(question).matches();
         if (!time && !date) return null;
         ZonedDateTime now = now();
+        if (now == null) return "No pude leer el reloj o la zona horaria del teléfono.";
         String source = " (zona " + now.getZone().getId() + ", " + offsetLabel(now) + ").";
         return time ? "Según el reloj del teléfono, son las " + TIME.format(now) + source
                 : "Según el calendario del teléfono, hoy es " + DATE.format(now) + source;
     }
 
     private ZonedDateTime now() {
-        return clock.instant().atZone(Objects.requireNonNull(deviceZone.get(), "deviceZone value"));
+        try { return clock.instant().atZone(Objects.requireNonNull(deviceZone.get(), "deviceZone value")); }
+        catch (RuntimeException unavailable) { return null; }
     }
 
     private static String offsetLabel(ZonedDateTime now) {

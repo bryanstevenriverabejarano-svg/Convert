@@ -95,4 +95,16 @@ public class ConversationSkillCoordinatorTest {
         broken.awaitDrawing(null, null, "");
         assertEquals("", broken.describeSkills("hola"));
     }
+    @Test public void interruptedCompletionNeverBecomesHumanValidation() {
+        Fixture f = new Fixture();
+        DialogueFocus.State dialogue = new DialogueFocus.State();
+        DialogueFocus.observeUser(dialogue, "Enséñame inglés", f.time[0]);
+        DialogueFocus.Reading reading = DialogueFocus.read(dialogue, "sí", "¿Gramática o vocabulario?", f.time[0]);
+        f.coordinator.responseStrategy(reading);
+        Thread.currentThread().interrupt();
+        try { f.coordinator.responseFinished(true, "inglés"); }
+        finally { Thread.interrupted(); }
+        assertEquals(SkillLab.Feedback.NONE, f.coordinator.beginTurn("Me sirvió, muy bien"));
+        assertTrue(f.lab.history().isEmpty());
+    }
 }

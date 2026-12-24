@@ -59,9 +59,9 @@ public final class LiveDraft {
         retained -= last.length();
         last.setLength(0);
         String clean = visible();
-        if (spoken.startsWith(clean)) spoken = clean;
-        else if (!clean.startsWith(spoken)) spoken = "";
-        speechInvalid = false;
+        // Bytes already emitted cannot be unspoken; do not replay a discarded
+        // spoken suffix. Only an explicit full generation restart resets this.
+        if (!clean.startsWith(spoken)) speechInvalid = true;
     }
 
     /** Discards the entire generation after cancellation/restart. */
@@ -85,7 +85,7 @@ public final class LiveDraft {
             if (out.length() > 0) out.append("\n\n");
             out.append(clean.trim());
         }
-        String text = out.toString();
+        String text = validUtf16(out.toString());
         return text.length() > maxChars ? ResponseLimiter.limit(text, maxChars) : text;
     }
 
@@ -130,6 +130,20 @@ public final class LiveDraft {
             out.add(next);
         }
         return out;
+    }
+
+    private static String validUtf16(String text) {
+        StringBuilder safe = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                if (i + 1 == text.length()) break; // next stream fragment may complete it
+                if (Character.isLowSurrogate(text.charAt(i + 1))) {
+                    safe.append(c).append(text.charAt(++i));
+                } else safe.append('\uFFFD');
+            } else safe.append(Character.isLowSurrogate(c) ? '\uFFFD' : c);
+        }
+        return safe.toString();
     }
 
     private static int lastBoundary(String text, int from) {

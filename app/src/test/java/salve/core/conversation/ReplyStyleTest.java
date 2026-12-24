@@ -50,4 +50,14 @@ public class ReplyStyleTest {
         assertFalse(ReplyStyle.mostlyEchoes(now + " Me gustó mucho esa charla contigo, de verdad.", previous));
         assertTrue(ReplyStyle.mostlyEchoes(earlier, previous));
     }
+
+
+    @Test public void preservesVerificationCaveatAndSingleQuotedText() {
+        String caveat = "Entiendo perfectamente que no he verificado ese hecho. El dato es incierto.";
+        assertEquals(caveat, ReplyStyle.clean(caveat));
+        String quoted = "Entiendo tu pregunta. ‘Esto no fue comprobado’.";
+        assertEquals(quoted, ReplyStyle.clean(quoted));
+        assertEquals(quoted, ReplyStyle.dropEchoes(quoted, java.util.Collections.singletonList(quoted)));
+    }
+
 }

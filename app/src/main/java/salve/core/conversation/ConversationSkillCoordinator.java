@@ -110,7 +110,8 @@ public final class ConversationSkillCoordinator {
         Long owner = responseEpoch.get();
         responsePlan.remove();
         responseEpoch.remove();
-        if (plan == null || owner == null || owner != turnEpoch || !generated) return;
+        if (plan == null || owner == null || owner != turnEpoch || !generated
+                || Thread.currentThread().isInterrupted()) return;
         try { laboratory.get().await(plan, null, "pendiente_verificacion", subject); }
         catch (RuntimeException unavailable) { /* No impact on sending the reply. */ }
     }
