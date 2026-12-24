@@ -161,7 +161,7 @@ public final class GymTracker {
     public static List<Point> progress(VidaLog log, String exercise) {
         Map<String, double[]> byDate = new TreeMap<>(); // maxKg, oneRm, volume, repsAtMax
         for (VidaLog.GymSet s : log.sets) {
-            if (!s.exercise.equals(exercise) || "calentamiento".equals(s.type) || s.kg == null || s.reps == null) continue;
+            if (!s.exercise.equals(exercise) || "calentamiento".equals(s.type) || s.kg == null || s.reps == null || s.reps <= 0) continue;
             double[] p = byDate.computeIfAbsent(s.date, k -> new double[]{0, 0, 0, 0});
             if (s.kg > p[0] || (s.kg == p[0] && s.reps > p[3])) { p[0] = s.kg; p[3] = s.reps; }
             p[1] = Math.max(p[1], estimatedOneRepMax(s.kg, s.reps));
@@ -192,7 +192,7 @@ public final class GymTracker {
 
     /** 1RM estimado (Epley); solo con 1–12 reps, donde la fórmula es razonable. */
     public static double estimatedOneRepMax(double kg, int reps) {
-        if (reps <= 0 || reps > 12) return 0;
+        if (!Double.isFinite(kg) || kg < 0 || kg > 1000 || reps <= 0 || reps > 12) return 0;
         return reps == 1 ? kg : kg * (1 + reps / 30.0);
     }
 
@@ -200,7 +200,7 @@ public final class GymTracker {
     public static double[] bests(VidaLog log, String exercise) {
         double heaviest = 0, oneRm = 0;
         for (VidaLog.GymSet s : log.sets) {
-            if (!s.exercise.equals(exercise) || s.kg == null || s.reps == null || "calentamiento".equals(s.type)) continue;
+            if (!s.exercise.equals(exercise) || s.kg == null || s.reps == null || s.reps <= 0 || "calentamiento".equals(s.type)) continue;
             heaviest = Math.max(heaviest, s.kg);
             oneRm = Math.max(oneRm, estimatedOneRepMax(s.kg, s.reps));
         }
@@ -209,7 +209,8 @@ public final class GymTracker {
 
     /** Récord en vivo al marcar una serie, o null. Nunca con historial vacío ni calentamientos. */
     public static String liveRecord(VidaLog log, String exercise, LiveSet set) {
-        if (set.kg == null || set.reps == null || "calentamiento".equals(set.type)) return null;
+        if (set == null || set.kg == null || !Double.isFinite(set.kg) || set.kg < 0 || set.kg > 1000
+                || set.reps == null || set.reps <= 0 || set.reps > 10000 || "calentamiento".equals(set.type)) return null;
         double[] best = bests(log, exercise);
         if (best[0] == 0 && best[1] == 0) return null;
         if (set.kg > best[0]) return "¡Récord de peso en " + exercise + ": " + VidaConversation.fmt(set.kg) + " kg!";
@@ -245,7 +246,7 @@ public final class GymTracker {
             if (!names.contains(s.exercise)) names.add(s.exercise);
             if ("calentamiento".equals(s.type)) continue;
             working++; volume += s.volume();
-            if (s.kg == null || s.reps == null) continue;
+            if (s.kg == null || s.reps == null || s.reps <= 0) continue;
             double[] best = bests(before, s.exercise);
             if (best[0] == 0 && best[1] == 0) continue; // primera vez: no es récord, es el punto de partida
             double[] mine = beats.computeIfAbsent(s.exercise, k -> new double[]{0, 0});
@@ -283,28 +284,57 @@ public final class GymTracker {
 
     /** null si el texto no es un borrador válido. */
     public static Draft draftFromText(String text) {
-        if (text == null || !text.startsWith("W\t")) return null;
+        if (text == null || text.length() > 1_000_000 || !text.startsWith("W\t")) return null;
         Draft d = new Draft();
         LiveExercise current = null;
+        boolean header = false;
+        int sets = 0;
         try {
             for (String line : text.split("\n")) {
                 String[] f = line.split("\t", -1);
                 switch (f[0]) {
-                    case "W": d.title = f[1].isEmpty() ? "Entreno" : f[1]; d.startMillis = Long.parseLong(f[2]); break;
-                    case "E": current = new LiveExercise(f[1]); current.restSeconds = Integer.parseInt(f[2]); d.exercises.add(current); break;
+                    case "W":
+                        if (header || f.length != 3) return null;
+                        d.title = f[1].isEmpty() ? "Entreno" : f[1];
+                        d.startMillis = Long.parseLong(f[2]);
+                        if (d.title.length() > 512 || d.startMillis < 0) return null;
+                        header = true;
+                        break;
+                    case "E":
+                        if (!header || f.length != 3 || f[1].trim().isEmpty() || f[1].length() > 512
+                                || d.exercises.size() >= 128) return null;
+                        current = new LiveExercise(f[1]);
+                        current.restSeconds = Integer.parseInt(f[2]);
+                        if (current.restSeconds < 0 || current.restSeconds > 3600) return null;
+                        d.exercises.add(current);
+                        break;
                     case "S":
-                        if (current == null) return null;
+                        if (current == null || (f.length != 5 && f.length != 7) || ++sets > 1000
+                                || !("normal".equals(f[1]) || "calentamiento".equals(f[1])
+                                    || "fallo".equals(f[1]) || "dropset".equals(f[1]))
+                                || !("0".equals(f[4]) || "1".equals(f[4]))) return null;
                         LiveSet s = new LiveSet(); s.type = f[1];
                         s.kg = f[2].isEmpty() ? null : Double.valueOf(f[2]);
                         s.reps = f[3].isEmpty() ? null : Integer.valueOf(f[3]);
                         s.done = "1".equals(f[4]);
-                        if (f.length > 6) { s.km = f[5].isEmpty() ? null : Double.valueOf(f[5]); s.seconds = f[6].isEmpty() ? null : Integer.valueOf(f[6]); }
+                        if (f.length == 7) {
+                            s.km = f[5].isEmpty() ? null : Double.valueOf(f[5]);
+                            s.seconds = f[6].isEmpty() ? null : Integer.valueOf(f[6]);
+                        }
+                        if (!validDraftNumber(s.kg, 1000) || !validDraftNumber(s.km, 10000)
+                                || !validDraftNumber(s.reps, 10000) || !validDraftNumber(s.seconds, 86400)
+                                || (s.done && !s.hasData())) return null;
                         current.sets.add(s); break;
-                    default: break;
+                    default: return null;
                 }
             }
         } catch (RuntimeException invalid) { return null; }
-        return d;
+        return header ? d : null;
+    }
+
+    private static boolean validDraftNumber(Number value, double max) {
+        return value == null || Double.isFinite(value.doubleValue()) && value.doubleValue() >= 0
+                && value.doubleValue() <= max;
     }
 
     private static String clean(String s) { return s == null ? "" : s.replace('\t', ' ').replace('\n', ' ').trim(); }

@@ -61,6 +61,7 @@ public final class VidaService {
     public String respond(String input) {
         synchronized (lock) {
             if (isCloudCommand(input)) return recoverFromCloud();
+            if (resemblesCloudCommand(input)) return "Para recuperar Vida, solicita la acción explícitamente; no consulté la nube.";
             VidaLog log;
             try { log = load(); }
             catch (IOException unreadable) {
@@ -92,6 +93,8 @@ public final class VidaService {
         HevyCsvImporter.Result parsed;
         try { parsed = HevyCsvImporter.parse(csv); }
         catch (IllegalArgumentException invalid) { return invalid.getMessage(); }
+        if (parsed.sets.isEmpty() && parsed.skipped > 0)
+            return "No importé series: " + parsed.skipped + " filas inválidas."; 
         synchronized (lock) {
             if(!current.getAsBoolean())return "Importación cancelada.";
             VidaLog log;
@@ -106,7 +109,8 @@ public final class VidaService {
                 if (!keys.add(s.key)) continue;
                 next.add(s); added++; sessions.add(s.date + "|" + s.workout);
             }
-            if (added == 0) return "Hevy: no hay series nuevas (" + parsed.sets.size() + " ya estaban importadas).";
+            if (added == 0) return "Hevy: no hay series nuevas (" + parsed.sets.size() + " ya estaban importadas)"
+                    + (parsed.skipped > 0 ? "; " + parsed.skipped + " filas inválidas ignoradas" : "") + ".";
             VidaLog updated = VidaRevisions.edited(log,log.withSets(next),clock);
             if(!current.getAsBoolean())return "Importación cancelada.";
             try { store.save(updated); cached = updated; }
@@ -164,7 +168,14 @@ public final class VidaService {
     // ---------------------------------------------------------------- nube
 
     private static boolean isCloudCommand(String input) {
-        return REGEX_2.matcher(VidaConversation.normalize(input)).matches();
+        return VidaConversation.explicitMutation(input) && REGEX_2.matcher(VidaConversation.normalize(input)).matches();
+    }
+
+    /** Deny ambiguous quoted/question forms before load() can touch a remote copy. */
+    private static boolean resemblesCloudCommand(String input) {
+        if (input == null || input.length() > 2000) return false;
+        String unquoted = input.replaceAll("[\\\"'«»“”‘’\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ");
+        return REGEX_2.matcher(VidaConversation.normalize(unquoted)).matches();
     }
 
     private String recoverFromCloud() {
@@ -180,7 +191,7 @@ public final class VidaService {
                     +merged.sets.size()+" series, "+merged.sleep.size()+" noches, "+merged.meals.size()+" comidas y "+merged.blocks.size()+" bloques. "
                     +(uploaded?"Copia remota verificada.":"Subida pendiente de confirmación.");
         } catch (IOException unavailable) {
-            return "No pude conectar con la nube (" + unavailable.getMessage() + "). Revisa IA y cámara → Nube pCloud; tus datos del móvil se conservan.";
+            return "No pude conectar con la nube. Revisa IA y cámara → Nube pCloud; tus datos del móvil se conservan.";
         } catch (RuntimeException unreadable) {
             return "La copia de la nube no se puede leer; no he cambiado nada.";
         }

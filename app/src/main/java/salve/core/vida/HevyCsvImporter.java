@@ -21,10 +21,12 @@ public final class HevyCsvImporter {
     public static final class Result {
         public final List<VidaLog.GymSet> sets;
         public final int skipped;
-        Result(List<VidaLog.GymSet> sets, int skipped) { this.sets = sets; this.skipped = skipped; }
+        Result(List<VidaLog.GymSet> sets, int skipped) { this.sets = java.util.Collections.unmodifiableList(new ArrayList<>(sets)); this.skipped = skipped; }
     }
 
-    private static final Pattern ISO_DATE = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})");
+    private static final Pattern ISO_DATE = Pattern.compile(
+            "^(\\d{4}-\\d{2}-\\d{2})(?:[t ](\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,9})?)?)(z|[+-]\\d{2}:\\d{2})?)?$");
+    private static final int MAX_ROWS = 100_000, MAX_COLUMNS = 128, MAX_FIELD = 16_384;
 
     private HevyCsvImporter() {}
 
@@ -36,7 +38,11 @@ public final class HevyCsvImporter {
         if (rows.isEmpty()) throw new IllegalArgumentException("El archivo está vacío.");
         Map<String, Integer> col = new HashMap<>();
         List<String> header = rows.get(0);
-        for (int i = 0; i < header.size(); i++) col.put(header.get(i).trim().toLowerCase(Locale.ROOT), i);
+        for (int i = 0; i < header.size(); i++) {
+            String name = header.get(i).trim().toLowerCase(Locale.ROOT);
+            if (!name.isEmpty() && col.putIfAbsent(name, i) != null)
+                throw new IllegalArgumentException("CSV contiene columnas repetidas.");
+        }
         if (!col.containsKey("exercise_title") || !col.containsKey("start_time"))
             throw new IllegalArgumentException("No parece un CSV de Hevy: faltan las columnas exercise_title y start_time.");
         List<VidaLog.GymSet> out = new ArrayList<>();
@@ -46,48 +52,56 @@ public final class HevyCsvImporter {
         for (int r = 1; r < rows.size(); r++) {
             List<String> row = rows.get(r);
             if (row.size() == 1 && row.get(0).trim().isEmpty()) continue;
+            if (row.size() != header.size()) { skipped++; continue; }
             String start = cell(row, col, "start_time");
             String exercise = cell(row, col, "exercise_title");
             String date = date(start);
             if (date == null || exercise.isEmpty()) { skipped++; continue; }
-            String type = type(cell(row, col, "set_type"));
             try {
+                String type = type(cell(row, col, "set_type"));
                 int index=intOr(cell(row,col,"set_index"),r);
+                Double kg = dbl(cell(row, col, "weight_kg")), km = dbl(cell(row, col, "distance_km"));
+                Integer reps = integer(cell(row, col, "reps")), seconds = integer(cell(row, col, "duration_seconds"));
+                if (kg == null && reps == null && km == null && seconds == null) { skipped++; continue; }
                 out.add(new VidaLog.GymSet(date, cell(row, col, "title"), exercise, index, type,
-                        dbl(cell(row, col, "weight_kg")), integer(cell(row, col, "reps")),
-                        dbl(cell(row, col, "distance_km")), integer(cell(row, col, "duration_seconds")),
+                        kg, reps, km, seconds,
                         "hevy", key(seen, "hevy|" + start + "|" + exercise + "|" + index)));
             } catch (IllegalArgumentException bad) { skipped++; }
         }
         return new Result(out, skipped);
     }
 
-    private static final Pattern DAY_MONTH_YEAR = Pattern.compile("^(\\d{1,2})\\s+([a-z\u00e1\u00e9\u00ed\u00f3\u00fa]{3,10})\\.?\\s+(\\d{4})");
+    private static final Pattern DAY_MONTH_YEAR = Pattern.compile(
+            "^(\\d{1,2})\\s+([a-záéíóú]{3,10})\\.?\\s+(\\d{4})(?:,?\\s+(\\d{1,2}:\\d{2}(?::\\d{2})?))?$");
     private static final String[][] MONTHS = {
-            {"ene", "jan"}, {"feb"}, {"mar"}, {"abr", "apr"}, {"may"}, {"jun"},
-            {"jul"}, {"ago", "aug"}, {"sep"}, {"oct"}, {"nov"}, {"dic", "dec"}};
+            {"ene","enero","jan","january"}, {"feb","febrero","february"}, {"mar","marzo","march"},
+            {"abr","abril","apr","april"}, {"may","mayo"}, {"jun","junio","june"},
+            {"jul","julio","july"}, {"ago","agosto","aug","august"},
+            {"sep","sept","septiembre","september"}, {"oct","octubre","october"},
+            {"nov","noviembre","november"}, {"dic","diciembre","dec","december"}};
 
-    /**
-     * Fecha ISO (yyyy-MM-dd) a partir de los formatos de Hevy: «12 nov 2026, 21:27» (español),
-     * «12 Nov 2026, 21:27» (inglés) o ISO. Los meses se leen a mano: los nombres cortos de
-     * Locale("es") cambian entre versiones de Android («sep» / «sept.»). null si no se reconoce.
-     */
+    /** Valid complete Hevy date/time only. No extraction from unrelated or malformed prose. */
     static String date(String raw) {
-        if (raw == null) return null;
+        if (raw == null || raw.length() > 80) return null;
         String text = raw.trim().toLowerCase(Locale.ROOT);
         Matcher iso = ISO_DATE.matcher(text);
-        if (iso.find()) {
-            try { return LocalDate.parse(iso.group(1)).toString(); } catch (DateTimeParseException ignored) { return null; }
+        if (iso.matches()) {
+            try {
+                if (iso.group(2) != null) java.time.LocalTime.parse(iso.group(2));
+                if (iso.group(3) != null) java.time.ZoneOffset.of(iso.group(3).toUpperCase(Locale.ROOT));
+                return LocalDate.parse(iso.group(1)).toString();
+            } catch (RuntimeException invalid) { return null; }
         }
         Matcher m = DAY_MONTH_YEAR.matcher(text);
-        if (!m.find()) return null;
+        if (!m.matches()) return null;
         String month = m.group(2);
-        for (int i = 0; i < MONTHS.length; i++)
-            for (String prefix : MONTHS[i])
-                if (month.startsWith(prefix)) {
-                    try { return LocalDate.of(Integer.parseInt(m.group(3)), i + 1, Integer.parseInt(m.group(1))).toString(); }
-                    catch (RuntimeException invalid) { return null; }
-                }
+        for (int i = 0; i < MONTHS.length; i++) for (String name : MONTHS[i]) if (month.equals(name)) {
+            try {
+                String time = m.group(4);
+                if (time != null) java.time.LocalTime.parse(time.indexOf(':') == 1 ? "0" + time : time);
+                return LocalDate.of(Integer.parseInt(m.group(3)), i + 1, Integer.parseInt(m.group(1))).toString();
+            } catch (RuntimeException invalid) { return null; }
+        }
         return null;
     }
 
@@ -98,10 +112,11 @@ public final class HevyCsvImporter {
 
     private static String type(String raw) {
         String t = raw.trim().toLowerCase(Locale.ROOT);
-        if (t.contains("fail")) return "fallo";
-        if (t.contains("warm")) return "calentamiento";
-        if (t.contains("drop")) return "dropset";
-        return "normal";
+        if (t.equals("failure") || t.equals("fallo")) return "fallo";
+        if (t.equals("warmup") || t.equals("calentamiento")) return "calentamiento";
+        if (t.equals("dropset") || t.equals("drop")) return "dropset";
+        if (t.isEmpty() || t.equals("normal")) return "normal";
+        throw new IllegalArgumentException("Tipo de serie no válido.");
     }
 
     private static String cell(List<String> row, Map<String, Integer> col, String name) {
@@ -127,23 +142,37 @@ public final class HevyCsvImporter {
         List<List<String>> rows = new ArrayList<>();
         List<String> row = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
-        boolean quoted = false;
+        boolean quoted = false, closedQuote = false, present = false;
         for (int i = 0; i < csv.length(); i++) {
             char c = csv.charAt(i);
             if (quoted) {
                 if (c == '"') {
                     if (i + 1 < csv.length() && csv.charAt(i + 1) == '"') { cur.append('"'); i++; }
-                    else quoted = false;
+                    else { quoted = false; closedQuote = true; }
                 } else cur.append(c);
-            } else if (c == '"') quoted = true;
-            else if (c == ',') { row.add(cur.toString()); cur.setLength(0); }
-            else if (c == '\n' || c == '\r') {
+            } else if (c == ',') {
+                addField(row, cur); closedQuote = false; present = false;
+            } else if (c == '\n' || c == '\r') {
                 if (c == '\r' && i + 1 < csv.length() && csv.charAt(i + 1) == '\n') i++;
-                row.add(cur.toString()); cur.setLength(0); rows.add(row); row = new ArrayList<>();
-            } else cur.append(c);
+                addField(row, cur); addRow(rows, row); row = new ArrayList<>();
+                closedQuote = false; present = false;
+            } else if (closedQuote) throw new IllegalArgumentException("CSV contiene texto tras comillas cerradas.");
+            else if (c == '"') {
+                if (present) throw new IllegalArgumentException("CSV contiene comillas fuera de un campo.");
+                quoted = true; present = true;
+            } else { cur.append(c); present = true; }
+            if (cur.length() > MAX_FIELD) throw new IllegalArgumentException("Campo CSV demasiado grande.");
         }
-        if(quoted)throw new IllegalArgumentException("CSV incompleto.");
-        if (cur.length() > 0 || !row.isEmpty()) { row.add(cur.toString()); rows.add(row); }
+        if (quoted) throw new IllegalArgumentException("CSV incompleto.");
+        if (present || closedQuote || cur.length() > 0 || !row.isEmpty()) { addField(row, cur); addRow(rows, row); }
         return rows;
+    }
+    private static void addField(List<String> row, StringBuilder cur) {
+        if (row.size() >= MAX_COLUMNS) throw new IllegalArgumentException("Demasiadas columnas CSV.");
+        row.add(cur.toString()); cur.setLength(0);
+    }
+    private static void addRow(List<List<String>> rows, List<String> row) {
+        if (rows.size() >= MAX_ROWS) throw new IllegalArgumentException("Demasiadas filas CSV.");
+        rows.add(row);
     }
 }
