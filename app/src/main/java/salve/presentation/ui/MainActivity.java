@@ -168,13 +168,13 @@ public class MainActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> localModelPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
                 long g=pendingModelGeneration;pendingModelGeneration=-1;
-                if(uri!=null&&sameOwner(g)) importarModeloLocal(uri);
+                if(uri!=null&&sameOwner(g)) modelStatusHandler.post(()->{if(liveOwner(g))importarModeloLocal(uri);});
             });
     /** Un documento (PDF o texto) para que Salve lo lea: después se elige qué hacer con él. */
     private final ActivityResultLauncher<String[]> documentPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
                 long g=pendingDocumentGeneration;pendingDocumentGeneration=-1;
-                if(uri!=null&&sameOwner(g)) prepararLectura(uri,getContentResolver().getType(uri));
+                if(uri!=null&&sameOwner(g)) modelStatusHandler.post(()->{if(liveOwner(g))prepararLectura(uri,getContentResolver().getType(uri));});
             });
 
     private final ActivityResultLauncher<String[]> chatPhotoPicker = registerForActivityResult(
@@ -188,7 +188,7 @@ public class MainActivity extends AppCompatActivity {
                         Bitmap photo = cargarBitmapSeguro(uri,()->sameOwner(g));
                         if (photo == null) throw new java.io.IOException("Imagen inválida");
                         runOnUiThread(() -> {
-                            if (!sameOwner(g)) { photo.recycle(); return; }
+                            if (!liveOwner(g)) { photo.recycle(); return; }
                             mostrarFotoParaEnviar(photo, question, localOnly);
                         });
                     } catch (Exception failure) {
@@ -202,7 +202,7 @@ public class MainActivity extends AppCompatActivity {
                 String question = visualQuestion;
                 visualQuestion = null;
                 if (photo != null && this.motorConversacional != null && sameOwner(g)) {
-                    mostrarFotoParaEnviar(photo, question, SalveLLM.getInstance(this).usesOwnedInference());
+                    modelStatusHandler.post(()->{if(liveOwner(g))mostrarFotoParaEnviar(photo,question,SalveLLM.getInstance(this).usesOwnedInference());else photo.recycle();});
                 } else {
                     if (photo != null) photo.recycle();
                     Toast.makeText(this, "No se capturó ninguna foto.", Toast.LENGTH_SHORT).show();
@@ -210,8 +210,9 @@ public class MainActivity extends AppCompatActivity {
             });
     private final ActivityResultLauncher<String> photoPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
-                if (granted && sameOwner(pendingPhotoGeneration)) launchAnalysisCamera();
-                else Toast.makeText(this, "La consulta visual necesita permiso de cámara.", Toast.LENGTH_LONG).show();
+                long g=pendingPhotoGeneration;pendingPhotoGeneration=-1;
+                if(granted&&sameOwner(g))Toast.makeText(this,"Permiso concedido: vuelve a elegir Tomar foto.",Toast.LENGTH_LONG).show();
+                else Toast.makeText(this,"La consulta visual necesita permiso de cámara.",Toast.LENGTH_LONG).show();
             });
 
     // ===== VISTAS UI =====
@@ -870,7 +871,7 @@ public class MainActivity extends AppCompatActivity {
                 uris -> {
                     long g=pendingPdfGeneration;pendingPdfGeneration=-1;
                     if(!sameOwner(g)||uris==null||uris.isEmpty()||uris.size()>PrivateUiInput.MAX_IMAGES)return;
-                    generatePdf(g,valid->new PdfGenerator(this).crearPdfDesdeFuente(uris.size(),"mis_fotos",i->cargarBitmapSeguro(uris.get(i),valid),valid));
+                    modelStatusHandler.post(()->{if(liveOwner(g))generatePdf(g,valid->new PdfGenerator(this).crearPdfDesdeFuente(uris.size(),"mis_fotos",i->cargarBitmapSeguro(uris.get(i),valid),valid));});
                 }
         );
 
@@ -2006,9 +2007,7 @@ public class MainActivity extends AppCompatActivity {
                 + "Por defecto no guardo la foto ni su análisis. Para conservarlos, marca Guardar.");
         form.addView(info);
         android.widget.CheckBox save = new android.widget.CheckBox(this);
-        save.setText(CloudSyncManager.isEnabled(this)
-                ? "Guardar foto y análisis en recuerdos (incluye copia a pCloud)"
-                : "Guardar foto y análisis en recuerdos de este móvil");
+        save.setText("Guardar foto y análisis en recuerdos de este móvil");
         save.setChecked(false);
         form.addView(save);
 
@@ -2018,7 +2017,7 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton("Enviar", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (motorConversacional == null || isDestroyed()) return;
-            if (!motorConversacional.privateSessionCurrent(ownerGeneration)) { dialog.dismiss(); return; }
+            if (!liveOwner(ownerGeneration)) { dialog.dismiss(); return; }
             int k = selected.getAsInt();
             boolean people = k == 1;
             if (people && !name.getText().toString().trim().isEmpty() && position.getText().toString().trim().isEmpty()) {
@@ -2032,7 +2031,7 @@ public class MainActivity extends AppCompatActivity {
             dialog.dismiss();
         }));
         dialog.setOnDismissListener(d -> { preview.setImageDrawable(null); if (!transferred[0]) photo.recycle(); });
-        dialog.show();
+        dialog.show();trackPrivate(dialog,ownerGeneration);
     }
 
     private void mostrarFotosGuardadas() {
