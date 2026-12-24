@@ -28,9 +28,16 @@ final class VidaWidgets {
             arc.setShadowLayer(6 * d, 0, 0, Color.rgb(41, 160, 255)); setLayerType(LAYER_TYPE_SOFTWARE, null);
             text.setColor(Color.WHITE); text.setTypeface(Typeface.DEFAULT_BOLD); text.setTextAlign(Paint.Align.CENTER);
         }
-        void set(float fraction, String label) { this.fraction = Math.max(0, Math.min(1, fraction)); this.label = label; invalidate(); }
+        void set(float fraction, String label) {
+            this.fraction=VidaWidgetData.fraction(fraction);
+            this.label=Float.isFinite(this.fraction)?VidaWidgetData.label(label,32):"—";
+            if(this.label.isEmpty())this.label=Math.round(this.fraction*100)+"%";
+            setContentDescription(Float.isFinite(this.fraction)?"Progreso: "+this.label:"Progreso no disponible");
+            invalidate();
+        }
         @Override protected void onDraw(Canvas canvas) {
             float s = Math.min(getWidth(), getHeight()), pad = track.getStrokeWidth();
+            if(s<=2*pad)return;
             RectF r = new RectF((getWidth() - s) / 2 + pad, (getHeight() - s) / 2 + pad, (getWidth() + s) / 2 - pad, (getHeight() + s) / 2 - pad);
             canvas.drawArc(r, 0, 360, false, track);
             arc.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, Color.rgb(64, 196, 255), color, Shader.TileMode.CLAMP));
@@ -46,19 +53,25 @@ final class VidaWidgets {
         private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
         Bars(Context c) { super(c); bar.setColor(VidaUi.BLUE); }
         private int highlight = -1;
-        void set(float[] values) { this.values = values; this.highlight = -1; invalidate(); }
+        void set(float[] values) { set(values,-1); }
         /** Igual, pero resalta la barra {@code highlight} (p. ej. hoy) en vez de la última. */
-        void set(float[] values, int highlight) { this.values = values; this.highlight = highlight; invalidate(); }
+        void set(float[] values, int highlight) {
+            this.values=VidaWidgetData.bars(values);
+            this.highlight=highlight<0?this.values.length-1:highlight<this.values.length?highlight:-1;
+            setContentDescription(this.values.length==0?"Barras sin datos":"Gráfica de "+this.values.length+" barras");
+            invalidate();
+        }
         @Override protected void onDraw(Canvas canvas) {
-            if (values.length == 0) return;
-            float max = 0.0001f; for (float v : values) max = Math.max(max, v);
+            if (values.length == 0 || getWidth()<=0 || getHeight()<=0) return;
+            float max = 0; for (float v : values) max = Math.max(max, v);
             float gap = getWidth() / (values.length * 4f), w = (getWidth() - gap * (values.length - 1)) / values.length;
             float r = w / 4;
             for (int i = 0; i < values.length; i++) {
-                float h = Math.max(getHeight() * 0.12f, getHeight() * values[i] / max);
+                float h=VidaWidgetData.barHeight(getHeight(),values[i],max);
+                if(h<=0)continue;
                 float x = i * (w + gap);
-                bar.setColor(i == (highlight < 0 ? values.length - 1 : highlight) ? VidaUi.CYAN : VidaUi.BLUE);
-                bar.setAlpha(i == (highlight < 0 ? values.length - 1 : highlight) ? 255 : 160);
+                bar.setColor(i == highlight ? VidaUi.CYAN : VidaUi.BLUE);
+                bar.setAlpha(i == highlight ? 255 : 160);
                 canvas.drawRoundRect(new RectF(x, getHeight() - h, x + w, getHeight()), r, r, bar);
             }
         }
@@ -69,14 +82,17 @@ final class VidaWidgets {
         private float fraction; private final int color;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         Line(Context c, int color) { super(c); this.color = color; }
-        void set(float f) { fraction = Math.max(0, Math.min(1, f)); invalidate(); }
+        void set(float f) { fraction=VidaWidgetData.fraction(f); setContentDescription(Float.isFinite(fraction)?"Progreso "+Math.round(fraction*100)+"%":"Progreso no disponible");invalidate(); }
         @Override protected void onDraw(Canvas canvas) {
-            float h = getHeight(), r = h / 2;
+            float h = getHeight(), r = Math.min(h,getWidth()) / 2;
+            if(h<=0||getWidth()<=0)return;
             p.setColor(Color.rgb(16, 30, 56));
             canvas.drawRoundRect(new RectF(0, 0, getWidth(), h), r, r, p);
-            if (fraction <= 0) return;
+            float width=VidaWidgetData.progressWidth(getWidth(),fraction);
+            if(width<=0)return;
             p.setColor(color);
-            canvas.drawRoundRect(new RectF(0, 0, Math.max(h, getWidth() * fraction), h), r, r, p);
+            float endRadius=Math.min(r,width/2);
+            canvas.drawRoundRect(new RectF(0,0,width,h),endRadius,endRadius,p);
         }
     }
 }
