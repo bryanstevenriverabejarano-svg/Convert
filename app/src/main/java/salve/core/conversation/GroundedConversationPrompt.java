@@ -144,6 +144,8 @@ public final class GroundedConversationPrompt {
         int cursor = 0;
         while (cursor < value.length()) {
             int codePoint = value.codePointAt(cursor);
+            // Reject malformed UTF-16 rather than serializing an isolated surrogate.
+            if (codePoint >= 0xD800 && codePoint <= 0xDFFF) codePoint = 0xFFFD;
             String escaped;
             switch (codePoint) {
                 case '"': escaped = "\\\""; break;

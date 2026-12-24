@@ -35,4 +35,8 @@ public class ConversationRequestAnalyzerTest {
     private static void assertAct(ConversationAct expected, String input) {
         assertEquals(expected, ConversationRequestAnalyzer.analyze(input, true).getAct());
     }
+    @Test public void questionsAreNotCommands() {
+        assertAct(ConversationAct.QUESTION, "¿Guarda esto?");
+        assertAct(ConversationAct.QUESTION, "¿Elimina esto?");
+    }
 }

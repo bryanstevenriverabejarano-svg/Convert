@@ -52,4 +52,9 @@ public class ConversationSkillFeedbackSafetyTest {
         assertTrue(lab.history().get(0).ok);
         assertEquals("bryan", lab.history().get(0).verifier);
     }
+    @Test public void quotedOrQuestionFeedbackIsNotValidation() {
+        for (String phrase : new String[] {"«perfecto»", "\"muy bien\"", "¿No te parece?", "¿Eso está feo?", "perfecto\n"}) {
+            assertEquals(phrase, SkillLab.Feedback.NONE, SkillLab.feedback(phrase));
+        }
+    }
 }

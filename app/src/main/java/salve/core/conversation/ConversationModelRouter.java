@@ -39,6 +39,9 @@ public final class ConversationModelRouter {
         }
         try {
             ModelResult result = provider.get();
+            if (Thread.currentThread().isInterrupted()) {
+                return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
+            }
             if (result == null || (result.isSuccess() && result.getText().trim().isEmpty())) {
                 return ModelResult.failure(ModelResult.Status.ERROR, "El modelo no devolvió texto", 0L);
             }

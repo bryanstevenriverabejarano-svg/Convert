@@ -120,4 +120,14 @@ public class SessionLocationTest {
         @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant, zone); }
         @Override public Instant instant() { return instant; }
     }
+
+
+    @Test public void incidentalTimeAndHereWordsDoNotExposeTemporaryPlace() {
+        ConversationSession session = session();
+        session.addUser("Estoy en Quito");
+        for (String unrelated : new String[]{"Ya es hora de cocinar", "Aquí tienes el código", "Fecha del proyecto"})
+            assertEquals(unrelated, "", session.relevantLocationContext(unrelated));
+        assertTrue(session.relevantLocationContext("¿Qué hora es aquí?").contains("«Quito»"));
+    }
+
 }
