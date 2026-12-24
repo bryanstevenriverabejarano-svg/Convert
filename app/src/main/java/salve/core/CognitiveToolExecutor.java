@@ -131,17 +131,17 @@ final class CognitiveToolExecutor {
             case salve.core.schema.Abstraction.TOOL: {
                 String concept = CognitiveReply.string(args, "concepto").trim();
                 if (concept.isEmpty() || concept.length() > 60) throw new IllegalArgumentException("Concepto vacío o demasiado largo");
-                salve.core.schema.ConceptStore.Concept c = m.mind().abstractConcept(concept, input, true);
+                if (!m.abstractionTurnCurrent()) throw new IllegalStateException("Turno de abstracción cancelado");
+                salve.core.schema.ConceptStore.Concept c = m.abstractInCurrentTurn(concept, input);
+                if (!m.abstractionTurnCurrent()) throw new IllegalStateException("Turno de abstracción cancelado");
                 if (c == null) {
                     // Sin anclar: al menos los esquemas que delata la pregunta, con sus consecuencias genéricas.
-                    StringBuilder hint = new StringBuilder("SIN_ANCLAR: no pude descomponer «" + concept + "» ahora; lo haré al soñar.");
+                    StringBuilder hint = new StringBuilder("SIN_ANCLAR: no pude confirmar una hipótesis de esquema ahora.");
                     for (salve.core.schema.ImageSchemas.Schema s : salve.core.schema.ImageSchemas.detect(input))
                         hint.append("\n- ").append(s.label).append(": ").append(String.join("; ", s.infer(null, null)));
                     return new CognitiveTurn.Receipt(hint.toString());
                 }
-                m.registrarAccion(salve.core.mind.SelfActionLog.Kind.LEARN_LESSON, "pensar «" + concept + "» por dentro",
-                        "lo descompuse en " + c.schemas.size() + (c.schemas.size() == 1 ? " esquema" : " esquemas"));
-                return new CognitiveTurn.Receipt(salve.core.schema.ConceptStore.reasoning(c));
+                return new CognitiveTurn.Receipt("HIPÓTESIS_NO_VERIFICADA: " + salve.core.schema.ConceptStore.reasoning(c));
             }
             case "runtime.status": {
                 ModelResult last = m.lastConversationResult;

@@ -33,8 +33,11 @@ public final class SatelliteCapabilities {
 
     public static SatelliteCapabilities fromJson(JsonArray array) {
         boolean c = false, s = false, se = false;
-        if (array != null) for (int i = 0; i < array.size(); i++) {
-            switch (array.get(i).getAsString()) {
+        if(array!=null&&array.size()>16)return new SatelliteCapabilities(false,false,false);
+        if(array!=null)for(int i=0;i<array.size();i++){
+            com.google.gson.JsonElement item=array.get(i);
+            if(item==null||!item.isJsonPrimitive()||!item.getAsJsonPrimitive().isString())return new SatelliteCapabilities(false,false,false);
+            switch(item.getAsString()) {
                 case "compute": c = true; break;
                 case "screen": s = true; break;
                 case "sensors": se = true; break;

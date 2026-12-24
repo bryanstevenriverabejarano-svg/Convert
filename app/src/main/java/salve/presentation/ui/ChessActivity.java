@@ -97,12 +97,17 @@ public final class ChessActivity extends Activity {
             perform(() -> {
                 if (!chess.resetLearning(current)) throw new IllegalStateException("No se pudo reiniciar el aprendizaje.");
                 return current;
-            }, "Aprendizaje reiniciado.");
+            }, "Pesos locales reiniciados y uso de partidas anteriores desactivado; archivo conservado.");
         }));
         episodes = button(page, "");
         episodes.setOnClickListener(v -> {
-            chess.setEpisodesEnabled(!chess.episodesEnabled());
-            render("");
+            boolean enabled = !chess.episodesEnabled();
+            ChessGame current = game;
+            perform(() -> {
+                if (!chess.setEpisodesEnabled(enabled))
+                    throw new IllegalStateException("No pude confirmar el cambio del uso de partidas.");
+                return current;
+            }, enabled ? "Uso de partidas anteriores activado localmente." : "Uso de partidas anteriores desactivado; el historial se conserva.");
         });
         history = button(page, "Historial de partidas");
         history.setOnClickListener(v -> showHistory());

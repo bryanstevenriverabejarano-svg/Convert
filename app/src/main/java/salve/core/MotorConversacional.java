@@ -101,6 +101,8 @@ public class MotorConversacional {
     private SistemaSensorial sensores;
      volatile boolean conversationForeground;
     final java.util.concurrent.atomic.AtomicLong observationGeneration = new java.util.concurrent.atomic.AtomicLong();
+    private final ThreadLocal<Long> turnObservationGeneration = new ThreadLocal<>();
+    private final ThreadLocal<Integer> abstractionDepth = new ThreadLocal<>();
     boolean liveVoiceActive() { return liveVoiceChannel.isActive(); }
     public boolean ambientCaptureActive() { return mesaVoz.ambientCaptureActive(); }
     boolean speechOutputPending() { return activeUtterance != null; }
@@ -243,6 +245,7 @@ public class MotorConversacional {
     final class VoiceContinuation {
         private final salve.core.voice.LiveVoiceChannel.Ticket owner = liveVoiceTurn.get();
         private final long identityGeneration = salve.core.identity.IdentityManager.get(context).session().generation();
+        private final Long continuationObservation = abstractionDepth.get() == null ? null : turnObservationGeneration.get();
         private final salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch = liveVoiceBatch.get();
         private final boolean silent = Boolean.TRUE.equals(silentVoiceReplies.get());
         private final boolean retained = batch != null && batch.retain();
@@ -254,16 +257,26 @@ public class MotorConversacional {
                 withVoiceContext(owner, batch, silent, () -> {
                     if (closed || (owner != null && !liveVoiceChannel.owns(owner))
                             || identityGeneration != salve.core.identity.IdentityManager.get(context).session().generation()
+                            || (continuationObservation != null && continuationObservation != observationGeneration.get())
                             || (batch != null && !retained)) return;
                     Long previousIdentity = conversationIdentityGeneration.get();
+                    Long previousObservation = turnObservationGeneration.get();
+                    Integer previousDepth = abstractionDepth.get();
                     conversationIdentityGeneration.set(identityGeneration);
-                    try { action.run(); }
+                    if (continuationObservation != null) {
+                        turnObservationGeneration.set(continuationObservation);
+                        abstractionDepth.set(1);
+                    }
+                    try { if (isVoiceContextCurrent()) action.run(); }
                     catch (RuntimeException error) {
                         if (owner == null) throw error;
                         hablar("No pude completar esta parte de la petición. Puedes volver a intentarlo.");
                     } finally {
                         if (previousIdentity == null) conversationIdentityGeneration.remove();
                         else conversationIdentityGeneration.set(previousIdentity);
+                        if (previousObservation == null) turnObservationGeneration.remove();
+                        else turnObservationGeneration.set(previousObservation);
+                        if (previousDepth == null) abstractionDepth.remove(); else abstractionDepth.set(previousDepth);
                     }
                 });
             } finally { if (retained) batch.complete(); }
@@ -326,7 +339,9 @@ public class MotorConversacional {
 
      boolean isVoiceContextCurrent() {
         salve.core.voice.LiveVoiceChannel.Ticket owner = liveVoiceTurn.get();
-        return !closed && conversationIdentityCurrent() && (owner == null || liveVoiceChannel.owns(owner));
+        Long observed = turnObservationGeneration.get();
+        return !closed && conversationIdentityCurrent() && (owner == null || liveVoiceChannel.owns(owner))
+                && (abstractionDepth.get() == null || observed != null && observed == observationGeneration.get());
     }
     final ExecutorService conversationExecutor = Executors.newSingleThreadExecutor();
     private final salve.core.conversation.ConversationPrivacyScope conversationScope;
@@ -554,7 +569,7 @@ public class MotorConversacional {
             hablar("Reinicio cancelado. No he borrado el contexto.");
             return;
         }
-        observationGeneration.incrementAndGet();
+        final long queuedObservation = observationGeneration.incrementAndGet();
         salve.core.web.SearchLive.endTurn();
         goalAutonomy.userActivity();
         salve.core.tasks.TaskCommand taskControl = privateBudgetTurn ? null : salve.core.tasks.TaskCommand.parse(entrada);
@@ -637,6 +652,7 @@ public class MotorConversacional {
                     turn = beginConversationTurn(privateBudgetTurn ? "Consulta privada" : entrada);
                     avatarTurn.set(turn);
                 }
+                turnObservationGeneration.set(queuedObservation);
                 goalAutonomy.beginUserTurn();
                 if (!privateBudgetTurn) auditTurnInput.set(entrada);
                 try {
@@ -653,6 +669,8 @@ public class MotorConversacional {
                 } finally {
                     salve.core.trace.ExecutionTrace.finish(closed || !isVoiceContextCurrent() ? "CANCELADA" : "TURNO_TERMINADO");
                     auditTurnInput.remove();
+                    turnObservationGeneration.remove();
+                    abstractionDepth.remove();
                     conversationIdentityGeneration.remove();
                     deliveryReceipts.remove();
                     deliveryEvidence.remove();
@@ -715,6 +733,7 @@ public class MotorConversacional {
 
     private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn) {
         if (entrada == null || entrada.trim().isEmpty()) return;
+        if (abstractionDepth.get() != null && !abstractionTurnCurrent()) return;
         // A second queued turn must also supersede a request begun after its enqueue.
         cortexSeguridad.cancel();
         refreshConversationScope();
@@ -893,6 +912,10 @@ public class MotorConversacional {
         if (vida.handles(entrada)) {
             // Los datos de Vida son evidencia local: ni directivas del avatar ni recuerdos genéricos.
             String response = vida.respond(entrada);
+            if (creatorSide() && isVoiceContextCurrent()) {
+                try { salve.core.vida.VidaReminders.schedule(context); }
+                catch (RuntimeException unavailable) { Log.w(TAG, "No se pudo recalcular el aviso de Vida."); }
+            }
             deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
@@ -935,12 +958,27 @@ public class MotorConversacional {
         // contesta justo después como un turno más, en vez de prometer que lo hará.
         String[] descomponer = salve.core.schema.Abstraction.decomposeAndRest(entrada);
         if (descomponer != null) {
-            String aDescomponer = descomponer[0];
-            estado("Pensando «" + aDescomponer + "» por dentro…");
-            salve.core.schema.ConceptStore.Concept c = mind().abstractConcept(aDescomponer, "", true);
-            hablar(c != null ? salve.core.schema.Abstraction.explain(c)
-                    : "Ahora no he conseguido descomponer «" + aDescomponer + "». Lo dejo pendiente y lo pensaré cuando sueñe.");
-            if (!descomponer[1].isEmpty()) procesarEntrada(descomponer[1], entradaPorVoz);
+            if (!abstractionTurnCurrent()) return;
+            Integer priorDepth = abstractionDepth.get();
+            int depth = priorDepth == null ? 0 : priorDepth;
+            abstractionDepth.set(depth);
+            try {
+                String aDescomponer = descomponer[0];
+                estado("Descomponiendo un concepto…");
+                salve.core.schema.ConceptStore.Concept c = abstractInCurrentTurn(aDescomponer, "");
+                if (!abstractionTurnCurrent()) return;
+                hablar(c != null ? "Esquema interpretativo, no un hecho verificado. " + salve.core.schema.Abstraction.explain(c)
+                        : "Ahora no he conseguido confirmar un esquema para ese concepto.");
+                if (!descomponer[1].isEmpty() && abstractionTurnCurrent()) {
+                    if (depth >= 1) hablar("Para continuar con más peticiones, escríbelas en un nuevo turno.");
+                    else {
+                        abstractionDepth.set(depth + 1);
+                        if (abstractionTurnCurrent()) procesarEntradaInterna(descomponer[1], entradaPorVoz, false);
+                    }
+                }
+            } finally {
+                if (priorDepth == null) abstractionDepth.remove(); else abstractionDepth.set(priorDepth);
+            }
             return;
         }
         if (salve.core.schema.Abstraction.asksForList(entrada)) {
@@ -2775,6 +2813,30 @@ public class MotorConversacional {
         finally { spokenWhileWriting.remove(); }
     }
 
+    boolean abstractionTurnCurrent() {
+        Long observed = turnObservationGeneration.get();
+        return observed != null && observed == observationGeneration.get() && creatorSide()
+                && isVoiceContextCurrent();
+    }
+    salve.core.schema.ConceptStore.Concept abstractInCurrentTurn(String concept, String context) {
+        if (!abstractionTurnCurrent()) return null;
+        return mind().abstractConcept(concept, context, true, this::abstractionTurnCurrent, mutation -> {
+            synchronized (MotorConversacional.this) {
+                salve.core.identity.SessionIdentity identity =
+                        salve.core.identity.IdentityManager.get(this.context).session();
+                synchronized (identity) { return abstractionTurnCurrent() && mutation.getAsBoolean(); }
+            }
+        });
+    }
+    synchronized boolean clearPrivateConversationForDeletion(long generation) {
+        salve.core.identity.SessionIdentity identity = salve.core.identity.IdentityManager.get(context).session();
+        synchronized (identity) {
+            if (!privateSessionCurrent(generation)) return false;
+            limpiarContextoConversacional();
+            return privateSessionCurrent(generation);
+        }
+    }
+
     private boolean conversationIdentityCurrent() {
         Long expected = conversationIdentityGeneration.get();
         return expected == null || expected == salve.core.identity.IdentityManager.get(context).session().generation();
@@ -2955,7 +3017,7 @@ public class MotorConversacional {
 
     synchronized void deliverResponse(String texto, AvatarMotionProtocol.Result motion,
                                               boolean record, boolean publishUi, boolean privateBudget) {
-        if (closed || texto == null || texto.trim().isEmpty() || !conversationIdentityCurrent()) return;
+        if (closed || texto == null || texto.trim().isEmpty() || !isVoiceContextCurrent()) return;
         refreshConversationScope();
         if (record && conversationIdentityGeneration.get() == null && !creatorSide()) return;
         // Audit all ordinary routes at the common delivery boundary. The
@@ -3497,7 +3559,7 @@ public class MotorConversacional {
     private void responderYRegistrarCalidad(String entrada, String respuesta,
                                             TurnQualityAssessment assessment, AvatarMotionProtocol.Result motion,
                                             boolean entradaPorVoz) {
-        if (!conversationIdentityCurrent()) return;
+        if (!isVoiceContextCurrent()) return;
         hablarPreparado(respuesta, motion);
         salve.core.synergy.SynergyRuntime.get(context).record(assessment.passed()
                 ? salve.core.synergy.SynergyCore.Event.ANSWER

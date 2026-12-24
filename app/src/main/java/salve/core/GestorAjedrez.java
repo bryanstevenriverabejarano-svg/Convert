@@ -70,7 +70,9 @@ public final class GestorAjedrez {
         return ChessLearning.decode(local.getString(LEARNING, null));
     }
     public String learningSummary() {
-        try { return learning().summary(); }
+        try { return learning().summary() + "\n"
+                + (episodesEnabled() ? "Uso de partidas anteriores: activo." : "Uso de partidas anteriores: desactivado; archivo conservado.")
+                + " Las recompensas de jugadas no demuestran aprendizaje general."; }
         catch (IllegalArgumentException invalid) { return "Aprendizaje local no legible. Puedes reiniciarlo."; }
     }
     public boolean resetLearning(ChessGame expected) {
@@ -129,8 +131,8 @@ public final class GestorAjedrez {
         return memory;
     }
     public boolean episodesEnabled() { return local.getBoolean("use_episodes",true); }
-    public void setEpisodesEnabled(boolean enabled) {
-        synchronized(LOCK) { local.edit().putBoolean("use_episodes",enabled).remove(LAST_RECALL).apply(); }
+    public boolean setEpisodesEnabled(boolean enabled) {
+        synchronized(LOCK) { return local.edit().putBoolean("use_episodes",enabled).remove(LAST_RECALL).commit(); }
     }
     public String recallSummary() { return local.getString(LAST_RECALL,""); }
 

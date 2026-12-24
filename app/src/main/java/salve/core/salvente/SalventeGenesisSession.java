@@ -48,7 +48,7 @@ public final class SalventeGenesisSession {
         SalventeGenesisEngine.Request current; int next; long mine;
         synchronized (this) {
             if (request == null) throw new IllegalStateException("Primero describe el Salvente.");
-            current = request; next = ++attempt; mine = ++epoch;
+            current=request;next=++attempt;draft=null;mine=++epoch;
         }
         return generate(current, next, mine);
     }
@@ -79,9 +79,12 @@ public final class SalventeGenesisSession {
     }
 
     /** Aprobación explícita: valida de nuevo con los nombres actuales y guarda. Después la sesión queda vacía. */
-    public SalventeProfile approve() {
-        SalventeProfile profile; long mine;
-        synchronized (this) { profile = current(); mine = epoch; }
+    public SalventeProfile approve(){return approve(null);}
+    public SalventeProfile approve(SalventeProfile displayed){
+        SalventeProfile profile;long mine;
+        synchronized(this){profile=current();mine=epoch;
+            if(displayed!=null&&displayed!=profile)throw new IllegalStateException("La propuesta cambió; revísala otra vez.");
+        }
         SalventeProfileValidator.requireValid(profile, store.names());
         synchronized (this) {
             if (mine != epoch || draft == null || draft.profile != profile) throw new IllegalStateException("La propuesta cambió; revísala otra vez.");

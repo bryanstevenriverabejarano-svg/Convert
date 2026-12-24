@@ -27,11 +27,12 @@ public final class VidaStore {
     }
 
     public void save(VidaLog log) throws IOException {
+        if(file.exists())load();
         byte[] bytes = log.serialize().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_BYTES) throw new IOException("Registro de Vida demasiado grande.");
         File parent = file.getAbsoluteFile().getParentFile();
         if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("No se pudo preparar el almacenamiento.");
-        File temporary = new File(parent, file.getName() + ".pending");
+        File temporary = File.createTempFile(file.getName()+".",".pending",parent);
         try {
             try (FileOutputStream out = new FileOutputStream(temporary)) { out.write(bytes); out.getFD().sync(); }
             Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

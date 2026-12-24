@@ -646,13 +646,32 @@ final class PhoneActionsDesk {
             m.hablar("La sesión de identidad cambió o no está verificada. Pide el olvido de nuevo desde la sesión autorizada; no he borrado nada.");
             return;
         }
-        boolean deleted = m.memoria.eliminarDatoPerfil(request.getCategory());
-        if (deleted) {
-            // The short-term checkpoint must not reintroduce a profile fact just forgotten.
-            m.limpiarContextoConversacional();
-            m.hablar("He borrado " + request.getDescription() + " de la memoria de perfil.");
-        } else {
-            m.hablar("No encontré un dato de perfil etiquetado como " + request.getDescription() + ". No he borrado otros recuerdos.");
+        long generation = identity.session().generation();
+        if (!m.clearPrivateConversationForDeletion(generation)) return;
+        try {
+            salve.core.memory.MemoryMutationReceipt<Boolean> receipt =
+                    m.memoria.eliminarDatoPerfil(request.getCategory(), () -> m.privateSessionCurrent(generation));
+            salve.core.memory.MemoryMutationReceipt.Result<Boolean> result =
+                    receipt.await(3, java.util.concurrent.TimeUnit.SECONDS);
+            if (!m.privateSessionCurrent(generation) || !m.isVoiceContextCurrent()) return;
+            String id = receipt.id().substring(0,8);
+            switch (result.status) {
+                case PENDING:
+                    m.hablar("El olvido está pendiente de confirmación local (operación " + id
+                            + "). No puedo afirmar que ya se haya borrado. He limpiado el contexto de corto plazo para evitar reintroducirlo.");
+                    break;
+                case CONFIRMED:
+                    m.hablar(Boolean.TRUE.equals(result.value)
+                            ? "He confirmado el borrado en la memoria local de perfil y registrado su revocación. La limpieza de derivados puede seguir pendiente; no he confirmado el borrado remoto."
+                            : "No había una fila local de esa categoría; he registrado su revocación para que no reaparezca desde una copia anterior. No he confirmado el borrado remoto.");
+                    break;
+                case FAILED:
+                    m.hablar("No pude confirmar el olvido (operación " + id + "). He limpiado el contexto de corto plazo, pero no afirmo que el perfil se haya borrado.");
+                    break;
+            }
+        } catch (RuntimeException rejected) {
+            if (m.privateSessionCurrent(generation) && m.isVoiceContextCurrent())
+                m.hablar("No pude iniciar el borrado autorizado. No he confirmado ningún borrado de perfil.");
         }
     }
 

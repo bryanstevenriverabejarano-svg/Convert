@@ -119,11 +119,12 @@ public class VidaCoachTest {
         VidaLog applied = VidaCoach.applyPlan(busy, wed, plan);
         assertEquals("Terminar escena pendiente 1", VidaCoach.focusOn(applied, wed).text);
         List<VidaLog.Block> today = new ArrayList<>();
-        for (VidaLog.Block b : applied.blocks) if (b.day == 3) today.add(b);
+        today.addAll(VidaPlanner.blocksOn(applied,wed));
         for (VidaLog.Block a : today) for (VidaLog.Block b : today) if (a != b) assertFalse(a.title + "/" + b.title, VidaPlanner.overlaps(a, b));
         VidaLog.Block g = null; for (VidaLog.Block b : today) if (b.title.contains("Gym")) g = b;
         assertTrue("el gym va por la tarde", VidaPlanner.minutes(g.time) >= 17 * 60);
-        assertEquals("aplicar dos veces no duplica", applied.blocks.size(), VidaCoach.applyPlan(applied, wed, plan).blocks.size());
+        assertEquals("aplicar dos veces no duplica",today.size(),VidaPlanner.blocksOn(VidaCoach.applyPlan(applied,wed,plan),wed).size());
+        assertEquals("el plan de hoy no se repite",1,VidaPlanner.blocksOn(applied,wed.plusWeeks(1)).size());
         // Se adapta: con el gym ya cumplido esta semana deja de proponerlo
         for (int i = 0; i < 4; i++) applied = VidaPlanner.toggle(applied, "gym", VidaCoach.monday(wed).plusDays(i == 2 ? 4 : i));
         for (VidaCoach.PlanItem p : VidaCoach.dayPlan(applied, wed)) assertFalse(p.kind.equals("gym"));

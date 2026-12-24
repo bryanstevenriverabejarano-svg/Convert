@@ -5,10 +5,10 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class InstallRoleTest {
-    @Test public void bryansExistingInstallIsAlwaysOwner() {
+    @Test public void existingInstallRequiresMigrationAndVerification() {
         // Antes de esta función ya tenía memoria: nunca se le pregunta ni se le degrada.
-        assertEquals(InstallRole.DUENO, InstallRole.decide(false, true));
-        assertTrue(InstallRole.decide(false, true).fullSalve());
+        assertEquals(InstallRole.MIGRACION_PENDIENTE,InstallRole.decide(false,true));
+        assertFalse(InstallRole.decide(false, true).fullSalve());
     }
 
     @Test public void freshCompileBecomesSatelliteAutomatically() {

@@ -26,11 +26,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import salve.core.ReconocimientoFacial;
 
 /**
  * VideoAnalysisManager - Maneja la captura de frames usando CameraX ImageAnalysis.
- * Combina el buffer de frames multimodales (para Gemini) con el reconocimiento facial.
+ * Mantiene el buffer de frames multimodales para análisis visual, nunca autenticación.
  */
 public class VideoAnalysisManager {
     private static final String TAG = "Salve/VideoAnalysis";
@@ -48,7 +47,6 @@ public class VideoAnalysisManager {
     private final ExecutorService analysisExecutor = Executors.newSingleThreadExecutor();
 
     private Context context;
-    private ReconocimientoFacial reconocimiento;
     
     // Estado de Reconocimiento
     public enum Mode { NORMAL, VERIFY, ENROLL }
@@ -65,9 +63,6 @@ public class VideoAnalysisManager {
 
     public void startAnalysis(Context context, LifecycleOwner lifecycleOwner) {
         this.context = context.getApplicationContext();
-        if (this.reconocimiento == null) {
-            this.reconocimiento = new ReconocimientoFacial(this.context);
-        }
 
         ListenableFuture<ProcessCameraProvider> cameraProviderFuture = ProcessCameraProvider.getInstance(context);
 
@@ -82,7 +77,7 @@ public class VideoAnalysisManager {
 
                 imageAnalysis.setAnalyzer(analysisExecutor, this::analyzeImage);
 
-                CameraSelector cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA; // Cambiado a frontal para reconocimiento facial
+                CameraSelector cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA; // Vista frontal; no identifica ni autentica al propietario
 
                 cameraProvider.unbindAll();
                 cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, imageAnalysis);

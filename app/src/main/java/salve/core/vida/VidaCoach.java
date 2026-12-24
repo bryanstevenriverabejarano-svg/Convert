@@ -391,21 +391,20 @@ public final class VidaCoach {
         if (focusOn(out, day) == null && !plan.isEmpty()) out = setFocus(out, day, plan.get(0).title);
         int dow = day.getDayOfWeek().getValue();
         List<int[]> busy = new ArrayList<>();
-        for (VidaLog.Block b : out.blocks) if (b.day == dow) { int s0 = VidaPlanner.minutes(b.time); busy.add(new int[]{s0, s0 + b.minutes}); }
-        List<VidaLog.Block> next = new ArrayList<>(out.blocks);
+        for(VidaLog.Block b:VidaPlanner.blocksOn(out,day)){int s0 = VidaPlanner.minutes(b.time); busy.add(new int[]{s0, s0 + b.minutes}); }
+        List<VidaLog.DayOverride> next=new ArrayList<>(out.dayOverrides);
         for (PlanItem p : plan) {
             boolean exists = false;
-            for (VidaLog.Block b : out.blocks)
-                if (b.day == dow && (VidaConversation.normalize(b.title).equals(VidaConversation.normalize(p.title))
-                        || p.kind.equals("gym") && VidaPlanner.kind(b.title) == VidaPlanner.Kind.GYM)) exists = true;
+            for(VidaLog.Block b:VidaPlanner.blocksOn(out,day))
+                if(VidaConversation.normalize(b.title).equals(VidaConversation.normalize(p.title))||p.kind.equals("gym")&&VidaPlanner.kind(b.title)==VidaPlanner.Kind.GYM)exists=true;
             if (exists) continue;
             int start = freeSlot(busy, p.minutes, p.kind.equals("gym") ? 17 * 60 : p.kind.equals("descanso") ? 22 * 60 + 30 : 8 * 60);
             if (start < 0) start = freeSlot(busy, p.minutes, 8 * 60);
             if (start < 0) continue;
             busy.add(new int[]{start, start + p.minutes});
-            next.add(new VidaLog.Block(p.title, dow, VidaPlanner.hm(start), p.minutes));
+            String slot=VidaPlanner.hm(start);next.add(new VidaLog.DayOverride(day.toString(),p.title,slot,day.toString(),slot,p.minutes));out=out.withDayOverrides(next);
         }
-        return out.withBlocks(next);
+        return out.withDayOverrides(next);
     }
 
     /** Primer hueco de {@code minutes} a partir de {@code from} (en tramos de 15 min) antes de las 23:30. */
@@ -433,7 +432,7 @@ public final class VidaCoach {
     public static int dayScore(VidaLog log, LocalDate day) {
         int n = 0;
         for (VidaLog.Habit h : log.habits) if (VidaPlanner.checked(log, h.id, day)) n++;
-        for (VidaLog.Block b : log.blocks) if (b.day == day.getDayOfWeek().getValue() && VidaPlanner.blockDone(log, b, day)) n++;
+        for(VidaLog.Block b:VidaPlanner.blocksOn(log,day))if(VidaPlanner.blockDone(log,b,day))n++;
         VidaLog.Focus f = focusOn(log, day);
         if (f != null && f.done) n++;
         return n;
@@ -506,8 +505,8 @@ public final class VidaCoach {
                 if (at.isAfter(now) && (best == null || at.isBefore(best.at)))
                     best = new Reminder(at, "Tu día con Salve", morningText(log, day));
             }
-            for (VidaLog.Block b : log.blocks) {
-                if (b.day != dow || VidaPlanner.kind(b.title) == VidaPlanner.Kind.DESCANSO) continue;
+            for(VidaLog.Block b:VidaPlanner.blocksOn(log,day)){
+                if(VidaPlanner.kind(b.title)==VidaPlanner.Kind.DESCANSO)continue;
                 LocalDateTime start = day.atTime(LocalTime.parse(b.time));
                 LocalDateTime at = start.minusMinutes(leadMinutes);
                 if (!at.isAfter(now)) continue;
@@ -522,7 +521,7 @@ public final class VidaCoach {
     static String morningText(VidaLog log, LocalDate day) {
         int dow = day.getDayOfWeek().getValue();
         List<VidaLog.Block> blocks = new ArrayList<>();
-        for (VidaLog.Block b : log.blocks) if (b.day == dow && VidaPlanner.kind(b.title) != VidaPlanner.Kind.DESCANSO) blocks.add(b);
+        for(VidaLog.Block b:VidaPlanner.blocksOn(log,day))if(VidaPlanner.kind(b.title)!=VidaPlanner.Kind.DESCANSO)blocks.add(b);
         blocks.sort(Comparator.comparing(b -> b.time));
         StringBuilder out = new StringBuilder();
         VidaLog.Focus f = focusOn(log, day);
