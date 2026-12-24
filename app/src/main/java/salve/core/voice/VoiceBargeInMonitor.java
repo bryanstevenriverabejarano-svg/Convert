@@ -43,21 +43,9 @@ public final class VoiceBargeInMonitor {
      * (SCO, LE) y audífonos. Bluetooth «multimedia» (A2DP) queda fuera: puede ser un altavoz o el coche, y ahí
      * el micrófono del teléfono la oiría igual que con el altavoz.
      */
-    private static final int[] ECHO_FREE = {
-            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
-            android.media.AudioDeviceInfo.TYPE_HEARING_AID, 26 /* TYPE_BLE_HEADSET */};
-
-    /**
-     * ¿Puede escuchar mientras habla sin oírse a sí misma? Por el altavoz del teléfono, no: la cancelación de eco
-     * de Android no tiene como referencia la voz de Salve (no es una llamada), el micrófono la oye y el detector
-     * la confundía con Bryan: se cortaba sola a menos de un segundo («Estoy funcio…»). Con auriculares su voz
-     * no vuelve al micrófono.
-     */
+    /** A single confirmed communication route only; mixed/unknown routes must not enable capture. */
     public static boolean echoFreeRoute(int[] outputDeviceTypes) {
-        if (outputDeviceTypes == null) return false;
-        for (int type : outputDeviceTypes) for (int free : ECHO_FREE) if (type == free) return true;
-        return false;
+        return VoiceBargeInRoutePolicy.exactlyOneSupported(outputDeviceTypes);
     }
 
     /** Lo mismo con las salidas conectadas ahora mismo al teléfono. */
@@ -106,6 +94,7 @@ public final class VoiceBargeInMonitor {
         AudioRecord rec = null;
         AcousticEchoCanceler echo = null;
         NoiseSuppressor noise = null;
+        short[] pcm = null;
         try {
             int minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -149,7 +138,7 @@ public final class VoiceBargeInMonitor {
             listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_CAPTURE_ACTIVE,
                     1L | (suppressionEnabled ? 2L : 0L));
             VoiceBargeInDetector detector = new VoiceBargeInDetector();
-            short[] pcm = new short[FRAME];
+            pcm = new short[FRAME];
             int filled = 0;
             while (owns(owner)) {
                 if (!echo.getEnabled() || !echoFreeRoute(context)) break;
@@ -179,8 +168,9 @@ public final class VoiceBargeInMonitor {
             // No raw audio or exception messages are persisted; only a numeric event code.
             listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_CAPTURE_EXCEPTION, 0);
             // No fallback to raw microphone without AEC; the Interrupt button still works.
-            Log.w(TAG, "Barge-in audio capture unavailable; keeping manual interruption.", error);
+            Log.w(TAG, "Barge-in audio capture unavailable; keeping manual interruption.");
         } finally {
+            if (pcm != null) java.util.Arrays.fill(pcm, (short) 0);
             if (rec != null) {
                 try { rec.stop(); } catch (RuntimeException ignored) { }
                 try { rec.release(); } catch (RuntimeException ignored) { }

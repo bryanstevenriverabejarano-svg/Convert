@@ -32,4 +32,11 @@ public class VoiceSpeakerAndGenderTest {
         VoiceProfile chosen = new VoiceProfile("SMTm00", 1f, 1f, false);
         assertEquals("SMTm00", VoiceSelectionPolicy.select(Arrays.asList(male, female), chosen).name);
     }
+
+    @Test public void malformedFallbackLanguageTagIsNotPassedToRecognition() {
+        assertEquals("es-ES", VoiceSelectionPolicy.speakerLanguageTag(Locale.ENGLISH, "malformed"));
+        assertEquals("es-ES", VoiceSelectionPolicy.speakerLanguageTag(Locale.ENGLISH, "en-US"));
+        assertEquals("es-419", VoiceSelectionPolicy.speakerLanguageTag(Locale.ENGLISH, "es-419"));
+    }
+
 }

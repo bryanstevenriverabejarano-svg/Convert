@@ -45,9 +45,12 @@ object NeuralVoice {
     @JvmStatic fun enabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED_KEY, true)
 
-    @JvmStatic fun setEnabled(context: Context, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED_KEY, on).apply()
-        notifyChanged()
+    @JvmStatic fun setEnabled(context: Context, on: Boolean): Boolean {
+        val saved = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED_KEY, on).commit()
+        } catch (_: RuntimeException) { false }
+        if (saved) notifyChanged()
+        return saved
     }
 
     /** Se usará en la próxima frase: lista y activada. */

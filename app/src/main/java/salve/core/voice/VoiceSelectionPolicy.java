@@ -80,7 +80,7 @@ public final class VoiceSelectionPolicy {
             String country = device.getCountry() == null ? "" : device.getCountry().toUpperCase(Locale.ROOT);
             return REGEX_1.matcher(country).matches() ? "es-" + country : "es-ES";
         }
-        return voiceTag == null || voiceTag.isEmpty() ? "es-ES" : voiceTag;
+        return voiceTag != null && voiceTag.matches("es-(?:[A-Z]{2}|419)") ? voiceTag : "es-ES";
     }
 
     /**

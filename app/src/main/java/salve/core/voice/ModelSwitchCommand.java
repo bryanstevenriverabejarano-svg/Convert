@@ -48,15 +48,27 @@ public final class ModelSwitchCommand {
     private ModelSwitchCommand() { }
 
     public static Target parse(String input) {
+        if (input == null || input.indexOf('"') >= 0 || input.contains("«") || input.contains("»")
+                || input.contains("“") || input.contains("”") || input.contains("‘") || input.contains("’")
+                || input.indexOf(39) >= 0
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c) == Character.FORMAT
+                    || Character.getType(c) == Character.LINE_SEPARATOR
+                    || Character.getType(c) == Character.PARAGRAPH_SEPARATOR)
+                || input.contains("?") || input.contains("¿")) return null;
         String text = normalize(input);
         if (text.isEmpty() || text.split(" ").length > MAX_WORDS || !VERB.matcher(text).matches()) return null;
+        if (text.matches(".*\\b(?:y|o|pero|aunque|sino|no)\\b.*")) return null;
         boolean uncensored = QWEN.matcher(text).find() || UNCENSORED.matcher(text).find();
-        if (LIGHT.matcher(text).find()) return Target.E2B;
-        if (LARGE.matcher(text).find()) return Target.E4B;
+        boolean light = LIGHT.matcher(text).find(), large = LARGE.matcher(text).find();
+        if (light && large) return null;
         String compact = REGEX_1.matcher(text.replace("cuatro", "4").replace(" dos ", " 2 ")).replaceAll(" 2")
                 .replace(" de ", " ").replace(" ", "");
         // «gemma 4 e4b» compacta a «gemma4e4b»; «gemma 42b» a «gemma42b» (E2B).
         boolean e4 = NAME_E4B.matcher(compact).find(), e2 = NAME_E2B.matcher(compact).find();
+        if ((e2 && e4) || (light && e4) || (large && e2)) return null;
+        if (light) return Target.E2B;
+        if (large) return Target.E4B;
         if (e2 == e4) return uncensored && !e2 ? Target.E4B : null; // ninguno, o los dos («cambia de e2b a e4b»: que lo diga claro)
         return e2 ? Target.E2B : Target.E4B;
     }

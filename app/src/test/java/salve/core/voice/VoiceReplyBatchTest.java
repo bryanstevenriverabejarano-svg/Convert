@@ -157,4 +157,27 @@ public class VoiceReplyBatchTest {
     public void callbackIsRequired() {
         new VoiceReplyBatch<String>(null);
     }
+
+    @Test public void cancelRevokesStoredReplyAndAllRetainedContinuations() {
+        List<String> replies = new ArrayList<>();
+        VoiceReplyBatch<String> batch = new VoiceReplyBatch<>(replies::add);
+        assertTrue(batch.retain());
+        assertTrue(batch.offer("fixture provisional"));
+        batch.cancel();
+        batch.cancel();
+        assertFalse(batch.offer("fixture tardío"));
+        assertFalse(batch.retain());
+        batch.complete();
+        batch.complete();
+        assertTrue(replies.isEmpty());
+    }
+
+    @Test public void retainedWorkIsBoundedAndCancellationCannotBeReversed() {
+        VoiceReplyBatch<Integer> batch = new VoiceReplyBatch<>(result -> fail("Cancelled batch"));
+        for (int i = 0; i < 1023; i++) assertTrue(batch.retain());
+        assertFalse(batch.retain());
+        batch.cancel();
+        assertFalse(batch.retain());
+        batch.complete();
+    }
 }
