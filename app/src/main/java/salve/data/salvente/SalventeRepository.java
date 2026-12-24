@@ -31,6 +31,8 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
     }
 
     private static final Object LOCAL_MUTATIONS = new Object();
+    private static final java.util.concurrent.ConcurrentHashMap<String,Long> MEMORY_REVISIONS=new java.util.concurrent.ConcurrentHashMap<>();
+    public long memoryRevision(String id){return MEMORY_REVISIONS.getOrDefault(id,0L);}
     private final SalventeDatabase db;
     private final SalventeIdentityManager identity;
     private final LongSupplier clock;
@@ -45,13 +47,15 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
 
     @Override public Collection<String> names() { return identity.takenNames(); }
 
-    @Override public SalventeProfile create(SalventeProfile approved) {
+    @Override public SalventeProfile create(SalventeProfile approved) {return create(approved,()->true);}
+    @Override public SalventeProfile create(SalventeProfile approved,java.util.function.BooleanSupplier permitted) {
         synchronized (LOCAL_MUTATIONS) {
+            if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");
             try { identity.admit(approved); }
             catch (IllegalArgumentException | IllegalStateException invalid) { throw invalid; }
             catch (Exception keystore) { throw new IllegalStateException("No se pudo confirmar la creación de la clave local."); }
             try {
-                db.runInTransaction(() -> db.dao().insert(toEntity(approved, clock.getAsLong())));
+                db.runInTransaction(() -> {if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión revocada.");db.dao().insert(toEntity(approved, clock.getAsLong()));if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión revocada.");});
                 return approved;
             } catch (RuntimeException failure) {
                 try { identity.retire(approved.id); }
@@ -71,13 +75,18 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
 
     public SalventeProfile get(String id) { SalventeProfileEntity e = db.dao().get(id); return e == null ? null : fromEntity(e); }
 
-    public boolean setState(String id, SalventeProfile.State state) {
+    public boolean setState(String id, SalventeProfile.State state) {return setState(id,state,()->true);}
+    public boolean setState(String id, SalventeProfile.State state,java.util.function.BooleanSupplier permitted) {return setStateIfExpected(id,null,state,permitted);}
+    public boolean setStateIfExpected(String id,SalventeProfile.State expected,SalventeProfile.State state,java.util.function.BooleanSupplier permitted) {
         synchronized (LOCAL_MUTATIONS) {
+            if(expected!=null&&!expected.name().equals(db.dao().state(id)))return false;
+            if(!permitted.getAsBoolean())return false;
             if (state == null) return false;
             if (state == SalventeProfile.State.ACTIVO) {
                 try { if (!identity.keys().exists(id)) return false; }
                 catch (Exception unavailable) { return false; }
             }
+            if(!permitted.getAsBoolean())return false;
             return db.dao().setState(id, state.name(), clock.getAsLong()) == 1;
         }
     }
@@ -85,8 +94,10 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
     public boolean retiring(String id) { return "RETIRANDO".equals(db.dao().state(id)); }
 
     /** Revoke before erasing: failure leaves the record blocked and permits an explicit retry. */
-    public boolean delete(String id) {
+    public boolean delete(String id) {return delete(id,()->true);}
+    public boolean delete(String id,java.util.function.BooleanSupplier permitted) {
         synchronized (LOCAL_MUTATIONS) {
+            if(!permitted.getAsBoolean())return false;
             if (db.dao().beginRetire(id, clock.getAsLong()) != 1) return false;
             try { identity.retire(id); }
             catch (Exception unconfirmed) { return false; }
@@ -113,12 +124,12 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
         catch (Exception keystore) { throw new IllegalStateException("No se pudo cifrar el recuerdo"); }
         SalventeMemoryEntity m = new SalventeMemoryEntity();
         m.salventeId = id; m.createdAt = clock.getAsLong(); m.iv = sealed.iv; m.ciphertext = sealed.ciphertext;
-        db.runInTransaction(()->{
+        synchronized(LOCAL_MUTATIONS){db.runInTransaction(()->{
             SalventeProfileEntity now=db.dao().get(id);
             if(now==null||!SalventeProfile.State.ACTIVO.name().equals(now.state)||!current.getAsBoolean())throw new IllegalStateException("Turno cancelado o perfil en pausa.");
             db.dao().insertMemory(m);db.dao().trimMemories(id,MAX_MEMORIES);
             if(!current.getAsBoolean())throw new IllegalStateException("Turno cancelado.");
-        });
+        });}
     }
 
     /** Never present a partially unreadable set as an empty or successful read. */
@@ -146,7 +157,20 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
     public int memoryCount(String id) { return db.dao().memoryCount(id); }
 
     /** Olvida todo lo que recuerda un Salvente; conserva su identidad y su clave. */
-    public int forgetMemories(String id) { return db.dao().deleteMemories(id); }
+    public int forgetMemories(String id) {return forgetMemories(id,()->true);}
+    public int forgetMemories(String id,java.util.function.BooleanSupplier permitted) {
+        synchronized(LOCAL_MUTATIONS){
+            if(!permitted.getAsBoolean())throw new IllegalStateException("Sesión privada no vigente.");
+            final int[] deleted={0};
+            db.runInTransaction(()->{
+                if(!permitted.getAsBoolean()||db.dao().countId(id)==0)throw new IllegalStateException("Perfil no disponible.");
+                deleted[0]=db.dao().deleteMemories(id);
+                if(db.dao().memoryCount(id)!=0||!permitted.getAsBoolean())throw new IllegalStateException("Olvido no confirmado.");
+            });
+            MEMORY_REVISIONS.merge(id,1L,Long::sum);
+            return deleted[0];
+        }
+    }
 
     /** Para la conversación: sus recuerdos más recientes, ya descifrados. */
     public java.util.List<salve.core.salvente.SalventeMind.Memory> recentForMind(String id, int max) {

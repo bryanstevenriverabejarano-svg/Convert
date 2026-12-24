@@ -20,6 +20,16 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = Application.class)
 public class ChessActivityTest {
+    @org.junit.Before public void verifiedOwnerFixture() {
+        // Test-only simulation of a successful platform authentication callback.
+        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(RuntimeEnvironment.getApplication());
+        if(salve.core.identity.IdentityManager.now()<=0)org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1));
+        long generation=id.session().generation();
+        assertTrue(id.session().onBiometricSuccess(salve.core.identity.IdentityManager.now(),generation));
+        assertEquals(salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR,id.session().state());
+        assertTrue(id.privateAccess());
+    }
+
     @Test public void existingEntryOpensRealBoardAndTouchPersistsMoves() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         GestorAjedrez manager = new GestorAjedrez(app);
@@ -105,6 +115,22 @@ public class ChessActivityTest {
         assertTrue(manager.save(first,start));
         assertEquals(1,salve.core.chess.ChessExperience.Archive.decode(prefs.getString("experience_v1",null)).size());
         assertTrue(manager.load().history().isEmpty());
+    }
+
+    @Test public void revocationDeniesMutationAndBoardRead() {
+        Application app=RuntimeEnvironment.getApplication();
+        GestorAjedrez manager=new GestorAjedrez(app);
+        ChessGame start=ChessGame.start();
+        assertTrue(manager.save(null,start));
+        ChessGame first=manager.playTurn(start,"e2e4");
+        android.content.SharedPreferences prefs=app.getSharedPreferences("salve_chess",0);
+        java.util.Map<String,?> snapshot=new java.util.HashMap<>(prefs.getAll());
+        salve.core.identity.IdentityManager.get(app).session().onNotCreator();
+        try{manager.load();fail("Invitado no debe leer la partida");}catch(IllegalStateException expected){}
+        try{manager.save(first,start);fail("Invitado no debe reemplazar la partida");}catch(IllegalStateException expected){}
+        try{manager.playTurn(first,first.legalMoves().get(0));fail("Invitado no debe jugar");}catch(IllegalStateException expected){}
+        assertEquals(snapshot,prefs.getAll());
+        assertTrue(manager.abrirTablero().contains("Verifica"));
     }
 
     private static View waitFor(View root, String description) throws InterruptedException {

@@ -48,11 +48,14 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
     private Button propose;
     private TextView status;
     /** Cada propuesta lleva un número: si Bryan cancela mientras piensa, la respuesta tardía se ignora. */
-    private int generation;
-    private String lastPurpose = "";
+    private volatile int generation;
+    private PrivateActivitySession access;
+    private volatile boolean busy;
+    private boolean allowed(){return access!=null&&access.current();}
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        access=new PrivateActivitySession(this);if(!allowed())return;
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         repository = SalventeRepository.get(this);
         session = new SalventeGenesisSession(new SalventeGenesisEngine(this::askModel, SalventeGenesisEngine::newId,
@@ -97,28 +100,32 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
 
     /** Salve enruta la petición: a un nodo por TLS mutuo si los envíos están activos, o a su modelo local. */
     private String askModel(String prompt) {
+        access.require();
         ModelResult result = SalveLLM.getInstance(this).generateResult(prompt, SalveLLM.Role.CREADOR);
+        access.require();
         if (!result.isSuccess() || result.getText() == null) throw new IllegalStateException(String.valueOf(result.getError()));
         return result.getText();
     }
 
     private void onPropose() {
+        if(!allowed()||busy)return;
         String what = purpose.getText().toString().trim();
         if (what.length() < 3) { status.setText("Cuéntame para qué o para quién es."); return; }
-        lastPurpose = what;
-        run(() -> session.propose(what, name.getText().toString().trim()), "Imaginando su personalidad…");
+        String chosenName=name.getText().toString().trim();
+        run(() -> session.propose(what, chosenName), "Imaginando su personalidad…");
     }
 
     private void run(java.util.function.Supplier<SalventeGenesisEngine.Draft> step, String waiting) {
-        int ticket = ++generation;
+        if(!allowed()||busy)return;
+        busy=true;int ticket = ++generation;
         propose.setEnabled(false); status.setText(waiting); preview.setVisibility(View.GONE);
         work.execute(() -> {
             SalventeGenesisEngine.Draft draft = null; String error = null;
-            try { draft = step.get(); } catch (RuntimeException failure) { error = failure.getMessage(); }
+            try { access.require();draft = step.get();access.require(); } catch (RuntimeException failure) { error = failure.getMessage(); }
             final SalventeGenesisEngine.Draft result = draft; final String problem = error;
             runOnUiThread(() -> {
-                if (isDestroyed() || ticket != generation) return;
-                propose.setEnabled(true);
+                if (!allowed() || ticket != generation) return;
+                busy=false;propose.setEnabled(true);
                 if (result == null) { status.setText(problem == null ? "No pude proponer un Salvente." : problem); return; }
                 status.setText(""); renderPreview(result);
             });
@@ -126,6 +133,7 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
     }
 
     private void renderPreview(SalventeGenesisEngine.Draft draft) {
+        if(!allowed()||busy||draft==null)return;
         SalventeProfile p = draft.profile;
         preview.removeAllViews(); preview.setVisibility(View.VISIBLE);
         TextView title = text(p.name, CYAN, 22, true);
@@ -153,15 +161,16 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
             if (!coherent && !p.capabilities.contains(c)) box.setText(box.getText() + " (su personalidad no la sostiene)");
             final boolean[] reverting = {false};
             box.setOnCheckedChangeListener((v, checked) -> {
-                if (reverting[0]) return;   // la reversión no debe volver a cambiar la propuesta
+                if (reverting[0]||!allowed()||busy) return;   // la reversión no debe volver a cambiar la propuesta
                 SalventeProfileValidator.Result r = session.toggle(c);
                 if (!r.ok()) { reverting[0] = true; v.setChecked(!checked); reverting[0] = false; status.setText(r.toString()); }
+                else renderPreview(session.draft());
             });
             preview.addView(box);
         }
         for (String note : draft.notes) { TextView n = text("· " + note, AMBER, 12, false); preview.addView(n); }
         LinearLayout actions = new LinearLayout(this);
-        actions.addView(button("Crear", this::onApprove), weight());
+        actions.addView(button("Crear", ()->onApprove(draft.profile)), weight());
         actions.addView(button("Otra variante", () -> run(session::regenerate, "Probando otra personalidad…")), weight());
         preview.addView(actions);
         LinearLayout second = new LinearLayout(this);
@@ -171,60 +180,58 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
     }
 
     private void onRename() {
+        if(!allowed()||busy)return;
+        final SalventeGenesisEngine.Draft shown=session.draft();
         EditText input = field("Nuevo nombre", false);
-        new AlertDialog.Builder(this).setTitle("Nombre del Salvente").setView(input)
+        access.show(new AlertDialog.Builder(this).setTitle("Nombre del Salvente").setView(input)
                 .setPositiveButton("Aplicar", (d, w) -> {
+                    if(!allowed()||busy||session.draft()!=shown)return;
                     SalventeProfileValidator.Result r = session.rename(input.getText().toString().trim());
                     if (r.ok()) renderPreview(session.draft()); else status.setText(r.toString());
-                }).setNegativeButton("Cancelar", null).show();
+                }).setNegativeButton("Cancelar", null).create());
     }
 
-    private void onApprove() {
-        SalventeGenesisEngine.Draft draft = session.draft();
-        if (draft == null) return;
-        int ticket = ++generation;
-        work.execute(() -> {
-            SalventeProfile saved = null; String error = null;
-            try { saved=session.approve(draft.profile); } catch (RuntimeException failure) { error = failure.getMessage(); }
-            if (saved != null) recordInSalve(saved, lastPurpose);
-            final SalventeProfile created = saved; final String problem = error;
-            runOnUiThread(() -> {
-                if (isDestroyed() || ticket != generation) return;
-                if (created == null) { status.setText(problem == null ? "No se pudo crear." : problem); return; }
-                preview.removeAllViews(); preview.setVisibility(View.GONE);
-                purpose.setText(""); name.setText("");
-                status.setText(created.name + " ya existe. Lo recordaré como algo que creé.");
+    private void onApprove(SalventeProfile shown) {
+        if(!allowed()||busy||session.draft()==null||session.draft().profile!=shown)return;
+        busy=true;int ticket=++generation;
+        preview.setVisibility(View.GONE);propose.setEnabled(false);status.setText("Guardando la ficha aprobada…");
+        work.execute(()->{
+            SalventeProfile saved=null;String error=null;boolean logged=false;
+            try{access.require();saved=session.approve(shown,this::allowed);if(allowed())logged=recordInSalve(saved);}
+            catch(RuntimeException failure){error=failure.getMessage();}
+            final SalventeProfile created=saved;final String problem=error;final boolean recorded=logged;
+            runOnUiThread(()->{
+                if(!allowed()||ticket!=generation)return;
+                busy=false;propose.setEnabled(true);
+                if(created==null){status.setText(problem==null?"No se pudo confirmar la creación.":problem);renderList();if(session.draft()!=null)renderPreview(session.draft());return;}
+                preview.removeAllViews();preview.setVisibility(View.GONE);purpose.setText("");name.setText("");
+                status.setText("Ficha local de "+created.name+" creada."+(recorded?" Registro local de creación guardado.":" Registro adicional no confirmado."));
                 renderList();
             });
         });
     }
 
-    private void onCancel() {
-        generation++;                    // descarta una respuesta que aún estuviera en camino
-        session.cancel();
-        preview.removeAllViews(); preview.setVisibility(View.GONE);
-        propose.setEnabled(true);
-        status.setText("Descartado. No se ha guardado nada.");
+    private void onCancel(){
+        if(!allowed()||busy)return;
+        generation++;session.cancel();preview.removeAllViews();preview.setVisibility(View.GONE);
+        propose.setEnabled(true);status.setText("Propuesta descartada.");
     }
 
-    /**
-     * Continuidad de Salve: la creación entra en su registro de acciones propias (lo que sus ciclos
-     * de reflexión leen), no en la memoria del Salvente. Solo nombre, origen y carácter.
-     */
-    private void recordInSalve(SalventeProfile p, String why) {
+    private boolean recordInSalve(SalventeProfile p){
+        if(!allowed())return false;
         try {
-            List<String> style = p.styleDirectives();
-            String how = "Le di vida a partir de «" + (why.length() > 140 ? why.substring(0, 137) + "…" : why) + "»; "
-                    + (p.origin == SalventeProfile.Origin.MODELO ? "propuso mi modelo" : "lo propuso mi motor determinista")
-                    + " y Bryan lo aprobó" + (style.isEmpty() ? "." : ". Carácter: " + String.join("; ", style.subList(0, Math.min(3, style.size()))) + ".");
-            salve.core.MindRuntime.get(this).actions().record(salve.core.mind.SelfActionLog.Kind.CREATE_SALVENTE, p.name, how);
-        } catch (RuntimeException unavailable) { /* el registro es un apoyo; el Salvente ya está creado */ }
+            // No private purpose, names or profile content copied into Salve's general journal.
+            return salve.core.MindRuntime.get(this).actions().record(salve.core.mind.SelfActionLog.Kind.CREATE_SALVENTE,
+                "Ficha local","Creación local aprobada por el propietario.")!=null;
+        }catch(RuntimeException unavailable){return false;}
     }
 
     // -------------------------------------------------------------------- lista
 
     private void renderList() {
+        if(!allowed())return;
         work.execute(() -> {
+            if(!allowed())return;
             List<SalventeProfile> all;
             List<Integer> counts = new ArrayList<>();
             List<Boolean> retiring = new ArrayList<>();
@@ -239,7 +246,7 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
             }
             final List<SalventeProfile> items = all;
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
+                if (!allowed()) return;
                 list.removeAllViews();
                 if (items == null) {
                     list.addView(text("No se pudo leer el listado local. No se ha borrado ningún perfil.", MUTED, 13, false));
@@ -264,6 +271,7 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
     }
 
     private void showProfile(SalventeProfile p) {
+        if(!allowed()||busy)return;
         StringBuilder out = new StringBuilder();
         out.append("Para: ").append(p.purpose).append("\nNació: ")
                 .append(DateFormat.getDateInstance(DateFormat.MEDIUM, new Locale("es", "ES")).format(new Date(p.createdAt)))
@@ -274,56 +282,59 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
         out.append(String.join(", ", caps));
         if (!p.greeting.isEmpty()) out.append("\n\n«").append(p.greeting).append("»");
         boolean paused = p.state == SalventeProfile.State.PAUSADO;
-        new AlertDialog.Builder(this).setTitle(p.name).setMessage(out)
-                .setPositiveButton("Hablar", (d, w) -> startActivity(SalventeChatActivity.open(this, p.id)))
-                .setNeutralButton("Más…", (d, w) -> new AlertDialog.Builder(this).setTitle(p.name)
+        access.show(new AlertDialog.Builder(this).setTitle(p.name).setMessage(out)
+                .setPositiveButton("Hablar", (d,w)->{if(allowed())startActivity(SalventeChatActivity.open(this,p.id));})
+                .setNeutralButton("Más…", (d,w)->access.show(new AlertDialog.Builder(this).setTitle(p.name)
                         .setItems(new String[]{paused ? "Reanudar" : "Pausar", "Retirar"}, (d2, which) -> {
+                            if(!allowed()||busy)return;
                             if (which == 1) { confirmRetire(p); return; }
                             work.execute(() -> {
                                 boolean updated = false;
-                                try { updated = repository.setState(p.id, paused ? SalventeProfile.State.ACTIVO : SalventeProfile.State.PAUSADO); }
+                                try {access.require();SalventeProfile current=repository.get(p.id);if(current!=null&&current.state==p.state&&!repository.retiring(p.id))updated=repository.setStateIfExpected(p.id,p.state,paused?SalventeProfile.State.ACTIVO:SalventeProfile.State.PAUSADO,this::allowed);}
                                 catch (RuntimeException unavailable) { /* state remains unconfirmed */ }
                                 final boolean confirmed = updated;
                                 runOnUiThread(() -> {
-                                    if (!isDestroyed()) {
+                                    if (allowed()) {
                                         if (!confirmed) status.setText("No se pudo confirmar el cambio de estado.");
                                         renderList();
                                     }
                                 });
                             });
-                        }).show())
-                .setNegativeButton("Cerrar", null).show();
+                        }).create()))
+                .setNegativeButton("Cerrar",null).create());
     }
 
     private void confirmRetire(SalventeProfile profile) {
+        if(!allowed()||busy)return;
+        long expected=access.generation();
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
         identity.attach(this);
         identity.requestVerification("Confirma la retirada local", ok -> {
-            if (isDestroyed() || !ok || !identity.privateAccess()
+            if (!ok || !access.acceptFresh(expected) || !identity.privateAccess()
                     || identity.session().state() != salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR) {
-                if (!isDestroyed()) status.setText("No se ha retirado el perfil: falta verificación.");
+                if (allowed()) status.setText("No se ha retirado el perfil: falta verificación.");
                 return;
             }
             long authorized = identity.session().generation();
-            new AlertDialog.Builder(this).setTitle("¿Retirar el perfil local?")
+            access.show(new AlertDialog.Builder(this).setTitle("¿Retirar el perfil local?")
                     .setMessage("Se retirarán la ficha local, sus recuerdos y su clave. Las copias históricas externas no se borran desde aquí.")
                     .setPositiveButton("Retirar", (d, w) -> work.execute(() -> {
                         boolean complete = false;
-                        if (!isDestroyed() && identity.privateAccess()
+                        if (allowed() && identity.privateAccess()
                                 && identity.session().state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
                                 && identity.session().generation() == authorized) {
-                            try { complete = repository.delete(profile.id); }
+                            try {if(repository.get(profile.id)!=null)complete=repository.delete(profile.id,this::allowed);}
                             catch (RuntimeException unavailable) { /* do not describe an unverified deletion as complete */ }
                         }
                         boolean confirmed = complete;
                         runOnUiThread(() -> {
-                            if (isDestroyed()) return;
+                            if (!allowed()) return;
                             status.setText(confirmed ? "Retirada local confirmada. Las copias anteriores externas no se han borrado."
                                     : "No se pudo confirmar la retirada local; el perfil no se ha marcado como retirado.");
                             renderList();
                         });
                     }))
-                    .setNegativeButton("Cancelar", null).show();
+                    .setNegativeButton("Cancelar", null).create());
         });
     }
 
@@ -352,6 +363,8 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
     private EditText field(String hint, boolean multiline) {
         EditText e = new EditText(this); e.setHint(hint); e.setTextColor(INK); e.setHintTextColor(0xFF4D7A8A);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        e.setSaveEnabled(false);e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(multiline?280:30)});
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         return e;
     }
@@ -367,5 +380,6 @@ public final class SalventeGenesisActivity extends AppCompatActivity {
 
     private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
 
-    @Override protected void onDestroy() { generation++; session.cancel(); work.shutdownNow(); super.onDestroy(); }
+    @Override protected void onPause(){generation++;if(access!=null)access.close();work.shutdownNow();finish();super.onPause();}
+    @Override protected void onDestroy(){generation++;if(access!=null)access.close();if(session!=null&&!busy)session.cancel();work.shutdownNow();super.onDestroy();}
 }

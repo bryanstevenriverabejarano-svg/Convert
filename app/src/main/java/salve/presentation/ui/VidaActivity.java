@@ -45,7 +45,7 @@ import salve.core.vida.VidaService;
  * Sección Vida de Salve: Hoy, Gym, Comidas, Sueño, Horario y Objetivos. Todo se guarda en el
  * mismo registro local de Vida (con copia en pCloud si está conectada) y el chat lo ve igual.
  */
-public final class VidaActivity extends Activity {
+public final class VidaActivity extends androidx.fragment.app.FragmentActivity {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("\\d{1,2}[:.]\\d{2}");
 
@@ -58,10 +58,23 @@ public final class VidaActivity extends Activity {
     private String tab = "Hoy";
     private int mealDay = LocalDate.now().getDayOfWeek().getValue();
     private LinearLayout tabs, content;
+    private final java.util.List<android.app.Dialog> privateDialogs=new java.util.ArrayList<>();
+    private final class ProtectedDialogBuilder extends AlertDialog.Builder {
+        ProtectedDialogBuilder(android.content.Context context){super(context);}
+        @Override public AlertDialog show(){AlertDialog dialog=super.show();OwnerSettingsGate.protect(dialog);privateDialogs.add(dialog);return dialog;}
+    }
+    private void closePrivateDialogs(){for(android.app.Dialog d:new java.util.ArrayList<>(privateDialogs))if(d.isShowing())d.dismiss();privateDialogs.clear();}
+    private volatile long ownerGeneration=-1, screenRevision;
+    private volatile boolean foreground;
+    private boolean current(long revision) { return foreground && screenRevision==revision && OwnerSettingsGate.sameOwner(this,ownerGeneration); }
+    private final Runnable monitor = new Runnable() { @Override public void run() { if (!foreground) return; if (ownerGeneration>=0 && !current(screenRevision)) { clearPrivate(); finish(); return; } ui.postDelayed(this,250); } };
+    private void clearPrivate() { closePrivateDialogs(); log=new VidaLog(); if(content!=null)content.removeAllViews(); if(planDialog!=null){ planDialog.dismiss(); planDialog=null; } }
+    private AlertDialog planDialog;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setTitle("Vida");
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         vida = VidaRuntime.get(this);
         if (state != null) tab = state.getString("tab", tab);
         LinearLayout root = column(this); root.setBackground(night());
@@ -77,10 +90,7 @@ public final class VidaActivity extends Activity {
         setContentView(root);
         paintTabs();
         text(this, content, "Cargando…", 16, MUTED, false);
-        change(l -> VidaCoach.seedProjects(VidaPlanner.syncSleepHabit(VidaPlanner.syncGymHabit(VidaPlanner.seedDefaults(l))), LocalDate.now()));
-        if (android.os.Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 71);
+        // Private records are opened only after owner verification in onPostResume.
     }
 
     /** Cabecera: corazón de Vida, título y el retrato de Salve (recurso existente salve_chat_avatar). */
@@ -182,21 +192,28 @@ public final class VidaActivity extends Activity {
         startActivity(i);
     }
 
-    @Override protected void onResume() { super.onResume(); if (vida != null) change(VidaPlanner::syncGymHabit); }
+    @Override protected void onPostResume() { super.onPostResume(); foreground=true; final long rev=++screenRevision;
+        ui.post(()->{if(!foreground||rev!=screenRevision)return;OwnerSettingsGate.ensure(this,"Abrir Vida privada",()->{ if(!foreground||rev!=screenRevision)return; ownerGeneration=OwnerSettingsGate.generation(this); change(l->VidaCoach.seedProjects(VidaPlanner.syncSleepHabit(VidaPlanner.syncGymHabit(VidaPlanner.seedDefaults(l))),LocalDate.now())); });});
+        ui.removeCallbacks(monitor);ui.post(monitor);
+    }
+    @Override protected void onPause(){ foreground=false; screenRevision++; ownerGeneration=-1;ui.removeCallbacks(monitor);clearPrivate();super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle out) { out.putString("tab", tab); super.onSaveInstanceState(out); }
-    @Override protected void onDestroy() { io.shutdown(); super.onDestroy(); }
+    @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); io.shutdownNow(); salve.core.identity.IdentityManager.get(this).detach(this); super.onDestroy(); }
 
     /** Aplica un cambio fuera del hilo de la pantalla y repinta la pestaña. */
-    private void change(UnaryOperator<VidaLog> c) {
+    private void change(UnaryOperator<VidaLog> c) { change(c,null); }
+    private void change(UnaryOperator<VidaLog> c,String success) {
+        final long rev=screenRevision; if(!current(rev)||io.isShutdown())return;
         io.execute(() -> {
+            if(!current(rev))return;
             String error = null;
-            try { log = vida.update(c); VidaReminders.schedule(this); }
+            try { VidaLog saved=vida.update(c,()->current(rev)); if(!current(rev))return; log=saved; try{VidaReminders.schedule(this);}catch(RuntimeException ignored){} }
             catch (IllegalArgumentException invalid) { error = invalid.getMessage(); }
             catch (Exception failed) { error = "No pude guardar el cambio; tus datos anteriores se conservan."; }
             final String e = error;
             ui.post(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                if (e != null) Toast.makeText(this, e, Toast.LENGTH_LONG).show();
+                if (!current(rev)) return;
+                if (e != null) Toast.makeText(this, e, Toast.LENGTH_LONG).show(); else if(success!=null)Toast.makeText(this,success,Toast.LENGTH_SHORT).show();
                 render();
             });
         });
@@ -232,6 +249,7 @@ public final class VidaActivity extends Activity {
     }
 
     private void render() {
+        if(!current(screenRevision))return;
         content.removeAllViews();
         switch (tab) {
             case "Comidas": meals(); break;
@@ -256,8 +274,8 @@ public final class VidaActivity extends Activity {
 
         // ---- datos reales del día (nada de cifras de ejemplo)
         List<VidaLog.Block> agenda = new ArrayList<>();
-        for (VidaLog.Block b : log.blocks)
-            if (b.day == dow && VidaPlanner.kind(b.title) != VidaPlanner.Kind.TRABAJO
+        for (VidaLog.Block b : VidaPlanner.blocksOn(log,today))
+            if (VidaPlanner.kind(b.title) != VidaPlanner.Kind.TRABAJO
                     && !(VidaPlanner.kind(b.title) == VidaPlanner.Kind.DESCANSO && b.minutes > 180)) agenda.add(b);
         agenda.sort(Comparator.comparing(b -> b.time));
         int blocksDone = 0; for (VidaLog.Block b : agenda) if (VidaPlanner.blockDone(log, b, today)) blocksDone++;
@@ -509,7 +527,8 @@ public final class VidaActivity extends Activity {
 
         LinearLayout sl = panel();
         sl.addView(head(VidaIcon.Type.MOON, "Sueño", null, null));
-        int avg = VidaPlanner.averageMinutes(VidaPlanner.lastNights(log, 7));
+        List<VidaLog.SleepEntry> priorNights=new ArrayList<>(); for(VidaLog.SleepEntry e:log.sleep){try{LocalDate d=LocalDate.parse(e.date);if(!d.isAfter(today)&&!d.isBefore(today.minusDays(6)))priorNights.add(e);}catch(RuntimeException ignored){}}
+        int avg = VidaPlanner.averageMinutes(priorNights);
         text(this, sl, "Anoche: " + (night == null ? "sin registro" : hours(night.minutes)), 11, night == null ? MUTED : sleepColor(night.minutes), night != null);
         text(this, sl, "Media 7 días: " + (avg == 0 ? "—" : hours(avg)), 11, LIGHT, false);
         text(this, sl, "Objetivo: 7,5 – 8 h", 10, MUTED, false);
@@ -594,10 +613,9 @@ public final class VidaActivity extends Activity {
         StringBuilder msg = new StringBuilder("Salve fijará tu tarea principal (si no tienes) y añadirá a la agenda, en huecos libres, lo que aún no tenga hora:\n\n");
         for (VidaCoach.PlanItem p : plan) msg.append("• ").append(p.title).append(" — ").append(VidaCoach.duration(p.minutes)).append('\n');
         msg.append("\nNo se mueve ni se borra nada de lo que ya tienes.");
-        new AlertDialog.Builder(this).setTitle("Aplicar plan de hoy").setMessage(msg.toString())
+        new ProtectedDialogBuilder(this).setTitle("Aplicar plan de hoy").setMessage(msg.toString())
                 .setPositiveButton("Aplicar", (d, w) -> {
-                    change(l -> VidaCoach.applyPlan(l, day, plan));
-                    Toast.makeText(this, "Plan aplicado. Puedes moverlo en Horario.", Toast.LENGTH_LONG).show();
+                    change(l -> VidaCoach.applyPlan(l, day, plan), "Plan aplicado. Puedes moverlo en Horario.");
                 })
                 .setNegativeButton("Cancelar", null).show();
     }
@@ -608,41 +626,27 @@ public final class VidaActivity extends Activity {
      * pantalla. Si el modelo no está disponible se dice, sin inventar respuesta.
      */
     private void explainPlan(LocalDate day, List<VidaCoach.PlanItem> plan) {
+        final long rev=screenRevision; if(!current(rev))return;
         String reasons = plan.isEmpty() ? "No hay actividades pendientes: vas al día con tus metas de esta semana." : VidaCoach.planReasons(plan);
         TextView body = new TextView(this);
         body.setTextColor(LIGHT); body.setTextIsSelectable(true);
         int p = dp(this, 20); body.setPadding(p, dp(this, 8), p, p);
         body.setText("De tus datos:\n" + reasons + "\n\nSalve está pensando…");
         ScrollView sv = new ScrollView(this); sv.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Explicación del plan").setView(sv).setPositiveButton("Cerrar", null).show();
-        StringBuilder prompt = new StringBuilder("Explica a Bryan en español, en 3–5 frases cercanas y concretas, por qué este plan de hoy es realista y qué ")
-                .append("conseguirá. Usa SOLO estos datos, no inventes cifras.\nFecha: ").append(day).append('\n');
-        for (VidaCoach.PlanItem it : plan) prompt.append("- ").append(it.title).append(" (").append(VidaCoach.duration(it.minutes)).append("): ").append(it.reason).append('\n');
-        for (VidaLog.Goal g : log.goals) if (!g.done) prompt.append("Objetivo: ").append(g.title).append(g.due.isEmpty() ? "" : " (fecha " + g.due + ")").append('\n');
-        String priority = VidaCoach.currentPriority(log, day);
-        if (priority != null && !priority.isEmpty()) prompt.append("Prioridad de la semana: ").append(priority).append('\n');
-        new Thread(() -> {
-            String extra;
-            try {
-                salve.core.ModelResult r = salve.core.SalveLLM.getInstance(getApplicationContext())
-                        .generateResult(prompt.toString(), salve.core.SalveLLM.Role.PLANIFICADOR);
-                extra = r != null && r.isSuccess() && r.getText() != null && !r.getText().trim().isEmpty()
-                        ? "Salve:\n" + r.getText().trim()
-                        : "El modelo de Salve no está disponible ahora (" + (r == null ? "sin respuesta" : r.getStatus()) + "); arriba tienes los motivos calculados de tus datos.";
-            } catch (RuntimeException failed) {
-                extra = "El modelo de Salve no está disponible ahora; arriba tienes los motivos calculados de tus datos.";
-            }
-            final String text = extra;
-            ui.post(() -> { if (dialog.isShowing()) body.setText("De tus datos:\n" + reasons + "\n\n" + text); });
-        }, "vida-explicacion").start();
+        AlertDialog dialog = new ProtectedDialogBuilder(this).setTitle("Explicación del plan").setView(sv).setPositiveButton("Cerrar", null).show();
+        planDialog=dialog; OwnerSettingsGate.protect(dialog);
+        body.setText("De tus datos:\n" + reasons + "\n\nMotivos calculados localmente; no se ha enviado información al modelo.");
+
     }
 
     private void askReminders() {
         boolean on = VidaReminders.enabled(this);
-        new AlertDialog.Builder(this).setTitle("Avisos de Vida")
+        new ProtectedDialogBuilder(this).setTitle("Avisos de Vida")
                 .setMessage(on ? "Activados: " + VidaReminders.lead(this) + " min antes de cada bloque y resumen del día a las " + VidaReminders.morning(this) + "."
                         : "Desactivados.")
                 .setPositiveButton(on ? "Desactivar" : "Activar", (d, w) -> {
+                    if(!current(screenRevision))return;
+                    if(!on && android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){ requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},71); return; }
                     VidaReminders.configure(this, !on, VidaReminders.morning(this), VidaReminders.lead(this));
                     io.execute(() -> VidaReminders.schedule(this)); render();
                 })
@@ -652,7 +656,7 @@ public final class VidaActivity extends Activity {
 
     private void askSettings() {
         String[] opts = {"Avisos", "Hábitos y objetivos", "Proyectos", "Gym e importar de Hevy", "Revisión semanal"};
-        new AlertDialog.Builder(this).setTitle("Ajustes de Vida").setItems(opts, (d, w) -> {
+        new ProtectedDialogBuilder(this).setTitle("Ajustes de Vida").setItems(opts, (d, w) -> {
             switch (w) {
                 case 0: askReminders(); break;
                 case 1: go("Hábitos"); break;
@@ -805,7 +809,7 @@ public final class VidaActivity extends Activity {
 
     private void askPlanned(int day, String kind, String current) {
         EditText input = field("Ej.: lentejas con arroz", current);
-        new AlertDialog.Builder(this).setTitle(VidaPlanner.cap(kind) + " del " + VidaPlanner.dayName(day).toLowerCase(Locale.ROOT))
+        new ProtectedDialogBuilder(this).setTitle(VidaPlanner.cap(kind) + " del " + VidaPlanner.dayName(day).toLowerCase(Locale.ROOT))
                 .setView(pad(input))
                 .setPositiveButton("Guardar", (d, w) -> { String t = input.getText().toString(); change(l -> VidaPlanner.setPlanned(l, day, kind, t)); })
                 .setNeutralButton("Quitar", (d, w) -> change(l -> VidaPlanner.setPlanned(l, day, kind, "")))
@@ -815,13 +819,13 @@ public final class VidaActivity extends Activity {
     private void askCopyDay() {
         String[] names = VidaPlanner.DAYS.clone();
         int from = mealDay;
-        new AlertDialog.Builder(this).setTitle("Copiar " + VidaPlanner.dayName(from).toLowerCase(Locale.ROOT) + " a…")
-                .setItems(names, (d, which) -> change(l -> VidaPlanner.copyDay(l, from, which + 1))).show();
+        new ProtectedDialogBuilder(this).setTitle("Copiar " + VidaPlanner.dayName(from).toLowerCase(Locale.ROOT) + " a…")
+                .setItems(names, (d, which) -> { if(which+1==from)return; new ProtectedDialogBuilder(this).setTitle("¿Sustituir el menú del "+names[which]+"?").setMessage("Se copiará el día "+names[from-1]+" y se reemplazará el menú del destino.").setPositiveButton("Copiar",(dd,w)->change(l->VidaPlanner.copyDay(l,from,which+1))).setNegativeButton("Cancelar",null).show(); }).show();
     }
 
     private void showShopping() {
         List<String> dishes=VidaPlanner.shoppingList(log);
-        if(dishes.isEmpty()){new AlertDialog.Builder(this).setTitle("Lista de compra").setMessage("Planifica comidas primero.").setPositiveButton("Vale",null).show();return;}
+        if(dishes.isEmpty()){new ProtectedDialogBuilder(this).setTitle("Lista de compra").setMessage("Planifica comidas primero.").setPositiveButton("Vale",null).show();return;}
         StringBuilder rows=new StringBuilder();for(String dish:dishes)rows.append(dish).append(" | | |\n");
         LinearLayout form=column(this);
         text(this,form,"Escribe cantidades confirmadas por aparición del plato, con tus raciones incluidas. Una fila por ingrediente; deja vacías las cantidades que no conozcas.",14,LIGHT,false);
@@ -829,11 +833,11 @@ public final class VidaActivity extends Activity {
         text(this,form,"Despensa confirmada: ingrediente | cantidad | unidad. Usa g, kg, ml, l o ud.",14,LIGHT,false);
         EditText pantry=field("Opcional: arroz | 100 | g","");pantry.setSingleLine(false);form.addView(pantry);
         VidaLog selected=log;
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Calcular lista de compra").setView(pad(form)).setPositiveButton("Calcular",null).setNegativeButton("Cancelar",null).create();
+        AlertDialog dialog=new ProtectedDialogBuilder(this).setTitle("Calcular lista de compra").setView(pad(form)).setPositiveButton("Calcular",null).setNegativeButton("Cancelar",null).create();
         dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 List<String> items=salve.core.vida.VidaShopping.calculate(selected,recipes.getText().toString(),pantry.getText().toString());
-                new AlertDialog.Builder(this).setTitle("Compra estimada (sin pedido ni precios)").setMessage("• "+String.join("\n• ",items)).setPositiveButton("Vale",null).show();
+                new ProtectedDialogBuilder(this).setTitle("Compra estimada (sin pedido ni precios)").setMessage("• "+String.join("\n• ",items)).setPositiveButton("Vale",null).show();
             }catch(IllegalArgumentException invalid){recipes.setError(invalid.getMessage());}
         }));dialog.show();
     }
@@ -863,7 +867,7 @@ public final class VidaActivity extends Activity {
         box.addView(hs);
         EditText input = field("¿Qué has comido?", null);
         box.addView(input);
-        new AlertDialog.Builder(this).setTitle("Anotar comida").setView(pad(box))
+        new ProtectedDialogBuilder(this).setTitle("Anotar comida").setView(pad(box))
                 .setPositiveButton("Guardar", (d, w) -> {
                     String t = input.getText().toString().trim();
                     if (t.isEmpty()) return;
@@ -895,7 +899,7 @@ public final class VidaActivity extends Activity {
         int avg30 = VidaPlanner.averageMinutes(VidaPlanner.lastNights(log, 30));
         if (avg7 > 0) {
             text(this, list, "Media 7 noches: " + hours(avg7) + " · 30 noches: " + hours(avg30), 15, sleepColor(avg7), true);
-            if (avg7 < 7 * 60) text(this, list, "Estás por debajo de 7 h. En tus notas de Hevy, tus mejores entrenos coinciden con dormir bien.", 13, AMBER, false);
+            if (avg7 < 7 * 60) text(this, list, "La media registrada es inferior a 7 h; no se ha calculado relación con tus entrenamientos.", 13, AMBER, false);
         }
         for (int i = nights.size() - 1; i >= 0; i--) {
             VidaLog.SleepEntry e = nights.get(i);
@@ -1018,7 +1022,7 @@ public final class VidaActivity extends Activity {
                         minute = Math.max(0, Math.min(24 * 60 - dragged.minutes, minute));
                         minute = minute / 30 * 30;
                         String targetTime = VidaPlanner.hm(minute);
-                        new AlertDialog.Builder(this)
+                        new ProtectedDialogBuilder(this)
                                 .setTitle("Cambiar horario")
                                 .setMessage("¿Mover «" + dragged.title + "» al "
                                         + VidaPlanner.dayName(day) + " a las " + targetTime
@@ -1026,9 +1030,9 @@ public final class VidaActivity extends Activity {
                                 .setPositiveButton("Mover", (dialog, which) -> {
                                     try {
                                         LocalDate sourceDate = monday.plusDays(dragged.day - 1);
-                                        change(current->VidaPlanner.moveOccurrence(current,dragged,sourceDate,monday.plusDays(day-1),targetTime));
+                                        change(current->{ VidaLog.Block matched=null; for(VidaLog.Block b:VidaPlanner.blocksOn(current,sourceDate))if(b.title.equals(dragged.title)&&b.time.equals(dragged.time)&&b.minutes==dragged.minutes){matched=b;break;} if(matched==null)throw new IllegalArgumentException("El bloque cambió; vuelve a seleccionarlo.");return VidaPlanner.moveOccurrence(current,matched,sourceDate,monday.plusDays(day-1),targetTime); });
                                     } catch (IllegalArgumentException ex) {
-                                        new AlertDialog.Builder(this).setTitle("No se puede mover")
+                                        new ProtectedDialogBuilder(this).setTitle("No se puede mover")
                                                 .setMessage(ex.getMessage()).setPositiveButton("Aceptar", null).show();
                                     }
                                 }).setNegativeButton("Cancelar", null).show();
@@ -1102,6 +1106,8 @@ public final class VidaActivity extends Activity {
         on.setText("Avisarme " + VidaReminders.lead(this) + " min antes de cada bloque y resumen del día a las " + VidaReminders.morning(this));
         on.setTextColor(LIGHT); on.setChecked(VidaReminders.enabled(this));
         on.setOnCheckedChangeListener((b, checked) -> {
+            if(!current(screenRevision))return;
+            if(checked && android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){ on.setChecked(false); requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},71); return; }
             VidaReminders.configure(this, checked, VidaReminders.morning(this), VidaReminders.lead(this));
             io.execute(() -> VidaReminders.schedule(this));
         });
@@ -1110,14 +1116,16 @@ public final class VidaActivity extends Activity {
         r.addView(link(this, "Cambiar hora del resumen", v -> {
             String[] p = VidaReminders.morning(this).split(":");
             new TimePickerDialog(this, (tp, h, m) -> {
-                VidaReminders.configure(this, true, String.format(Locale.ROOT, "%02d:%02d", h, m), VidaReminders.lead(this));
+                if(!current(screenRevision))return;
+                VidaReminders.configure(this, VidaReminders.enabled(this), String.format(Locale.ROOT, "%02d:%02d", h, m), VidaReminders.lead(this));
                 io.execute(() -> VidaReminders.schedule(this)); render();
             }, Integer.parseInt(p[0]), Integer.parseInt(p[1]), true).show();
         }));
         r.addView(link(this, "Minutos antes", v -> {
             String[] opts = {"5", "10", "15", "30"};
-            new AlertDialog.Builder(this).setTitle("¿Cuántos minutos antes?").setItems(opts, (d, w) -> {
-                VidaReminders.configure(this, true, VidaReminders.morning(this), Integer.parseInt(opts[w]));
+            new ProtectedDialogBuilder(this).setTitle("¿Cuántos minutos antes?").setItems(opts, (d, w) -> {
+                if(!current(screenRevision))return;
+                VidaReminders.configure(this, VidaReminders.enabled(this), VidaReminders.morning(this), Integer.parseInt(opts[w]));
                 io.execute(() -> VidaReminders.schedule(this)); render();
             }).show();
         }));
@@ -1129,15 +1137,15 @@ public final class VidaActivity extends Activity {
         boolean done = VidaPlanner.blockDone(log, b, date);
         String head = b.title + " · " + VidaPlanner.dayName(b.day) + " " + b.time + "–" + endOf(b);
         if(VidaPlanner.standalone(log,b,date)){
-            new AlertDialog.Builder(this).setTitle(head).setItems(new String[]{done?"Desmarcar":"✓ Marcar como hecho","Quitar actividad puntual"},(d,which)->{
+            new ProtectedDialogBuilder(this).setTitle(head).setItems(new String[]{done?"Desmarcar":"✓ Marcar como hecho","Quitar actividad puntual"},(d,which)->{
                 if(which==0)change(l->VidaPlanner.toggleBlock(l,b,date));else change(l->VidaPlanner.removeStandalone(l,b,date));
             }).show();return;
         }
         String[] items = {done ? "Desmarcar (no hecho)" : "✓ Marcar como hecho", "Cambiar hora o duración", "Quitar este día", "Quitar todos los días"};
-        new AlertDialog.Builder(this).setTitle(head).setItems(items, (d, which) -> {
+        new ProtectedDialogBuilder(this).setTitle(head).setItems(items, (d, which) -> {
             if (which == 0) change(l -> VidaPlanner.toggleBlock(l, b, date));
             else if (which == 1) askMove(b);
-            else change(l -> VidaPlanner.removeBlock(l, b, which == 3));
+            else if(which==2||which==3) new ProtectedDialogBuilder(this).setTitle(which==3?"¿Quitar todos los días?":"¿Quitar este día?").setMessage(b.title+" · "+b.time).setPositiveButton("Quitar",(dd,w)->change(l->VidaPlanner.removeBlock(l,b,which==3))).setNegativeButton("Cancelar",null).show();
         }).show();
     }
 
@@ -1146,7 +1154,7 @@ public final class VidaActivity extends Activity {
         new TimePickerDialog(this, (tp, h, m) -> {
             EditText mins = field("Duración en minutos", String.valueOf(b.minutes));
             mins.setInputType(InputType.TYPE_CLASS_NUMBER);
-            new AlertDialog.Builder(this).setTitle("Duración").setView(pad(mins))
+            new ProtectedDialogBuilder(this).setTitle("Duración").setView(pad(mins))
                     .setPositiveButton("Guardar", (d, w) -> {
                         int dur;
                         try { dur = Integer.parseInt(mins.getText().toString().trim()); } catch (NumberFormatException e) { dur = b.minutes; }
@@ -1183,15 +1191,17 @@ public final class VidaActivity extends Activity {
         EditText minutes = field("Duración en minutos", "60");
         minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
         box.addView(minutes);
-        new AlertDialog.Builder(this).setTitle("Nuevo bloque").setView(pad(box))
+        new ProtectedDialogBuilder(this).setTitle("Nuevo bloque").setView(pad(box))
                 .setPositiveButton("Guardar", (d, w) -> {
                     String t = title.getText().toString().trim();
                     String hm = time.getText().toString().trim();
                     int mins;
-                    try { mins = Integer.parseInt(minutes.getText().toString().trim()); } catch (NumberFormatException e) { mins = 60; }
+                    try { mins = Integer.parseInt(minutes.getText().toString().trim()); } catch (NumberFormatException e) { Toast.makeText(this,"Duración inválida.",Toast.LENGTH_SHORT).show();return; }
                     if (t.isEmpty() || !REGEX_1.matcher(hm).matches()) { Toast.makeText(this, "Pon un título y una hora como 19:00.", Toast.LENGTH_LONG).show(); return; }
                     String[] p = hm.split("[:.]");
-                    String clean = String.format(Locale.ROOT, "%02d:%02d", Integer.parseInt(p[0]) % 24, Math.min(59, Integer.parseInt(p[1])));
+                    int h=Integer.parseInt(p[0]),m=Integer.parseInt(p[1]);
+                    if(h>23||m>59||mins<5||mins>960||h*60+m+mins>1440){Toast.makeText(this,"Hora o duración fuera de rango.",Toast.LENGTH_LONG).show();return;}
+                    String clean=String.format(Locale.ROOT,"%02d:%02d",h,m);
                     java.util.Set<Integer> chosen = new java.util.TreeSet<>();
                     for (int i = 0; i < 7; i++) if (checks.get(i).isChecked()) chosen.add(i + 1);
                     if (chosen.isEmpty()) { Toast.makeText(this, "Elige al menos un día.", Toast.LENGTH_LONG).show(); return; }
@@ -1213,7 +1223,7 @@ public final class VidaActivity extends Activity {
             c.setChecked(d <= 5); checks.add(c); days.addView(c);
         }
         HorizontalScrollView hs = new HorizontalScrollView(this); hs.addView(days); box.addView(hs);
-        new AlertDialog.Builder(this).setTitle("Proponer mi semana").setView(pad(box))
+        new ProtectedDialogBuilder(this).setTitle("Proponer mi semana").setView(pad(box))
                 .setPositiveButton("Proponer", (d, w) -> {
                     int a, b;
                     try { a = Integer.parseInt(from.getText().toString().trim()); b = Integer.parseInt(to.getText().toString().trim()); }
@@ -1222,7 +1232,7 @@ public final class VidaActivity extends Activity {
                     java.util.Set<Integer> work = new java.util.HashSet<>();
                     for (int i = 0; i < 7; i++) if (checks.get(i).isChecked()) work.add(i + 1);
                     List<VidaLog.Block> week = VidaPlanner.suggestedWeek(a, b, work);
-                    new AlertDialog.Builder(this).setTitle("¿Aplicar la propuesta?")
+                    new ProtectedDialogBuilder(this).setTitle("¿Aplicar la propuesta?")
                             .setMessage("Se añaden " + week.size() + " bloques. Tus bloques que choquen con ellos se quitan; el resto se conserva. Luego puedes ajustarlo todo.")
                             .setPositiveButton("Aplicar", (dd, ww) -> change(l -> VidaPlanner.applySuggested(l, week)))
                             .setNegativeButton("Cancelar", null).show();
@@ -1286,12 +1296,12 @@ public final class VidaActivity extends Activity {
         more.setPadding(dp(this, 12), 0, 0, 0);
         more.setOnClickListener(v -> {
             String[] items = active ? new String[]{"Marcar como terminado", "Pausar", "Borrar"} : new String[]{"Reactivar", "Marcar como terminado", "Borrar"};
-            new AlertDialog.Builder(this).setTitle(j.title).setItems(items, (d, w) -> {
+            new ProtectedDialogBuilder(this).setTitle(j.title).setItems(items, (d, w) -> {
                 String choice = items[w];
                 if (choice.startsWith("Marcar")) change(l -> VidaCoach.setStatus(l, j.id, VidaCoach.DONE));
                 else if (choice.equals("Pausar")) change(l -> VidaCoach.setStatus(l, j.id, VidaCoach.PAUSED));
                 else if (choice.equals("Reactivar")) change(l -> VidaCoach.setStatus(l, j.id, VidaCoach.ACTIVE));
-                else new AlertDialog.Builder(this).setTitle("¿Borrar «" + j.title + "»?")
+                else new ProtectedDialogBuilder(this).setTitle("¿Borrar «" + j.title + "»?")
                             .setPositiveButton("Borrar", (dd, ww) -> change(l -> VidaCoach.removeProject(l, j.id)))
                             .setNegativeButton("Cancelar", null).show();
             }).show();
@@ -1311,11 +1321,11 @@ public final class VidaActivity extends Activity {
             box.setPadding(0, 0, dp(this, 10), 0);
             r.addView(box);
             r.addView(text(this, null, st.text, 15, st.done ? MUTED : Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
-            r.setOnClickListener(v -> change(l -> VidaCoach.toggleStep(l, j.id, index)));
+            r.setOnClickListener(v -> change(l -> {verifyStep(l,j.id,index,st);return VidaCoach.toggleStep(l,j.id,index);}));
             r.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle(st.text).setItems(new String[]{"Hacerlo mi tarea de hoy", "Quitar paso"}, (d, w) -> {
+                new ProtectedDialogBuilder(this).setTitle(st.text).setItems(new String[]{"Hacerlo mi tarea de hoy", "Quitar paso"}, (d, w) -> {
                     if (w == 0) change(l -> VidaCoach.setFocus(l, LocalDate.now(), j.title + ": " + st.text));
-                    else change(l -> VidaCoach.removeStep(l, j.id, index));
+                    else change(l -> {verifyStep(l,j.id,index,st);return VidaCoach.removeStep(l,j.id,index);});
                 }).show();
                 return true;
             });
@@ -1324,7 +1334,7 @@ public final class VidaActivity extends Activity {
         LinearLayout actions = row(this);
         actions.addView(link(this, "+ Paso", v -> {
             EditText input = field("Siguiente paso", null);
-            new AlertDialog.Builder(this).setTitle("Nuevo paso").setView(pad(input))
+            new ProtectedDialogBuilder(this).setTitle("Nuevo paso").setView(pad(input))
                     .setPositiveButton("Añadir", (d, w) -> { String t = input.getText().toString().trim(); if (!t.isEmpty()) change(l -> VidaCoach.addStep(l, j.id, t)); })
                     .setNegativeButton("Cancelar", null).show();
         }));
@@ -1334,9 +1344,15 @@ public final class VidaActivity extends Activity {
         c.addView(actions);
     }
 
+    private static void verifyStep(VidaLog log,String id,int index,VidaLog.Project.Step expected){
+        for(VidaLog.Project p:log.projects)if(p.id.equals(id)&&index>=0&&index<p.steps.size()){
+            VidaLog.Project.Step actual=p.steps.get(index);if(actual.text.equals(expected.text)&&actual.done==expected.done)return;
+        }
+        throw new IllegalArgumentException("El paso cambió. Vuelve a seleccionarlo.");
+    }
     private void askProject() {
         if (VidaCoach.activeCount(log) >= VidaCoach.MAX_ACTIVE) {
-            new AlertDialog.Builder(this).setTitle("Ya tienes " + VidaCoach.MAX_ACTIVE + " proyectos activos")
+            new ProtectedDialogBuilder(this).setTitle("Ya tienes " + VidaCoach.MAX_ACTIVE + " proyectos activos")
                     .setMessage("Termina o pausa uno antes de abrir otro. Así te centras en acabar.")
                     .setPositiveButton("Entendido", null).show();
             return;
@@ -1345,7 +1361,7 @@ public final class VidaActivity extends Activity {
         EditText title = field("Nombre del proyecto", null); box.addView(title);
         EditText steps = new EditText(this); steps.setHint("Pasos, uno por línea"); steps.setMinLines(4);
         steps.setGravity(android.view.Gravity.TOP); box.addView(steps);
-        new AlertDialog.Builder(this).setTitle("Nuevo proyecto").setView(pad(box))
+        new ProtectedDialogBuilder(this).setTitle("Nuevo proyecto").setView(pad(box))
                 .setPositiveButton("Crear", (d, w) -> {
                     String t = title.getText().toString().trim();
                     if (t.isEmpty()) return;
@@ -1370,7 +1386,7 @@ public final class VidaActivity extends Activity {
             }
         }
         ScrollView sv = new ScrollView(this); sv.addView(pad(box));
-        new AlertDialog.Builder(this).setTitle("Tarea más importante").setView(sv)
+        new ProtectedDialogBuilder(this).setTitle("Tarea más importante").setView(sv)
                 .setPositiveButton("Guardar", (d, w) -> { String t = input.getText().toString(); change(l -> VidaCoach.setFocus(l, day, t)); })
                 .setNegativeButton("Cancelar", null).show();
     }
@@ -1397,8 +1413,7 @@ public final class VidaActivity extends Activity {
         save.setOnClickListener(v -> {
             String g = good.getText().toString(), b = bad.getText().toString(), p = prio.getText().toString();
             if (p.trim().isEmpty()) { Toast.makeText(this, "Elige al menos la prioridad de la semana.", Toast.LENGTH_LONG).show(); return; }
-            change(l -> VidaCoach.saveReview(l, monday, g, b, p));
-            Toast.makeText(this, "Revisión guardada. ¡Buena semana!", Toast.LENGTH_SHORT).show();
+            change(l -> VidaCoach.saveReview(l, monday, g, b, p), "Revisión guardada. ¡Buena semana!");
         });
         form.addView(save, wide(this, 8));
 
@@ -1445,7 +1460,7 @@ public final class VidaActivity extends Activity {
             card.addView(r);
             card.setOnClickListener(v -> change(l -> VidaPlanner.setGoalDone(l, g.id, !g.done)));
             card.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle("¿Borrar «" + g.title + "»?")
+                new ProtectedDialogBuilder(this).setTitle("¿Borrar «" + g.title + "»?")
                         .setPositiveButton("Borrar", (d, w) -> change(l -> VidaPlanner.removeGoal(l, g.id)))
                         .setNegativeButton("Cancelar", null).show();
                 return true;
@@ -1463,7 +1478,7 @@ public final class VidaActivity extends Activity {
             text(this, card, "Meta: " + h.perWeek + (h.perWeek == 7 ? " días (cada día)" : " veces por semana")
                     + " · esta semana " + VidaPlanner.doneThisWeek(log, h.id, LocalDate.now()) + " · racha " + streak + " sem.", 13, MUTED, false);
             card.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle("¿Borrar el hábito «" + h.name + "»?")
+                new ProtectedDialogBuilder(this).setTitle("¿Borrar el hábito «" + h.name + "»?")
                         .setMessage("Se borra también su historial de días cumplidos.")
                         .setPositiveButton("Borrar", (d, w) -> change(l -> VidaPlanner.removeHabit(l, h.id)))
                         .setNegativeButton("Cancelar", null).show();
@@ -1487,7 +1502,7 @@ public final class VidaActivity extends Activity {
             }, t.getYear(), t.getMonthValue() - 1, t.getDayOfMonth()).show();
         });
         box.addView(dueView);
-        new AlertDialog.Builder(this).setTitle("Nuevo objetivo").setView(pad(box))
+        new ProtectedDialogBuilder(this).setTitle("Nuevo objetivo").setView(pad(box))
                 .setPositiveButton("Guardar", (d, w) -> {
                     String t = title.getText().toString().trim();
                     if (t.isEmpty()) return;
@@ -1502,7 +1517,7 @@ public final class VidaActivity extends Activity {
         LinearLayout box = column(this);
         EditText name = field("Hábito (p. ej. Leer 20 min)", null); box.addView(name);
         EditText per = field("Veces por semana (1–7)", "7"); per.setInputType(InputType.TYPE_CLASS_NUMBER); box.addView(per);
-        new AlertDialog.Builder(this).setTitle("Nuevo hábito").setView(pad(box))
+        new ProtectedDialogBuilder(this).setTitle("Nuevo hábito").setView(pad(box))
                 .setPositiveButton("Guardar", (d, w) -> {
                     String n = name.getText().toString().trim();
                     if (n.isEmpty()) return;
@@ -1543,7 +1558,7 @@ public final class VidaActivity extends Activity {
     private static String dueText(VidaLog.Goal g) {
         if (g.done) return "Completado";
         if (g.due.isEmpty()) return "Sin fecha";
-        long days = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(g.due));
+        long days;try{days=ChronoUnit.DAYS.between(LocalDate.now(),LocalDate.parse(g.due));}catch(RuntimeException invalid){return "Fecha no válida";}
         if (days < 0) return "Venció hace " + (-days) + " días (" + shortDate(g.due) + ")";
         if (days == 0) return "Vence hoy";
         return "Quedan " + days + " días (" + shortDate(g.due) + ")";
@@ -1551,7 +1566,7 @@ public final class VidaActivity extends Activity {
 
     private static int dueColor(VidaLog.Goal g) {
         if (g.done || g.due.isEmpty()) return MUTED;
-        long days = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(g.due));
+        long days;try{days=ChronoUnit.DAYS.between(LocalDate.now(),LocalDate.parse(g.due));}catch(RuntimeException invalid){return MUTED;}
         return days < 0 ? RED : days <= 14 ? AMBER : MUTED;
     }
 

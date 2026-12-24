@@ -33,6 +33,8 @@ public final class ChessActivity extends Activity {
     private static final int SELECTED = 0xffaa793c, TARGET = 0xff347962, INK = 0xffe6faff;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private GestorAjedrez chess;
+    private PrivateActivitySession access;
+    private boolean allowed(){return access!=null&&access.current();}
     private ChessGame game;
     private final TextView[] squares = new TextView[64];
     private TextView status, log, learning;
@@ -44,7 +46,9 @@ public final class ChessActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        chess = new GestorAjedrez(this);
+        access=new PrivateActivitySession(this);
+        if(!allowed())return;
+        chess = new GestorAjedrez(this,this::allowed);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout page = new LinearLayout(this);
@@ -83,6 +87,7 @@ public final class ChessActivity extends Activity {
         notation = new EditText(this);
         notation.setSingleLine(true); notation.setTextColor(INK); notation.setHintTextColor(0xffa3bfcd);
         notation.setHint("Jugada · e2e4"); notation.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        notation.setSaveEnabled(false);notation.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);notation.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         notation.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(12)});
         page.addView(notation);
         submit = button(page, "Jugar"); submit.setOnClickListener(v -> {
@@ -144,11 +149,11 @@ public final class ChessActivity extends Activity {
     }
 
     private void showHistory() {
-        if (busy) return;
+        if (busy || !allowed()) return;
         try {
             List<ChessExperience.Receipt> records = chess.historyEntries();
             if (records.isEmpty()) {
-                new AlertDialog.Builder(this).setTitle("Historial").setMessage("Las partidas terminadas o reemplazadas se guardarán aquí.").setPositiveButton("Cerrar",null).show();
+                access.show(new AlertDialog.Builder(this).setTitle("Historial").setMessage("Las partidas terminadas o reemplazadas se guardarán aquí.").setPositiveButton("Cerrar",null).create());
                 return;
             }
             java.util.Collections.reverse(records);
@@ -158,24 +163,25 @@ public final class ChessActivity extends Activity {
                 ChessExperience.Receipt r=records.get(i);
                 labels[i]=time.format(new java.util.Date(r.at)) + " · " + r.id.substring(0,8);
             }
-            new AlertDialog.Builder(this).setTitle("Partidas archivadas").setItems(labels,(d,i)-> {
+            access.show(new AlertDialog.Builder(this).setTitle("Partidas archivadas").setItems(labels,(d,i)-> {
+                if(!allowed())return;
                 ChessExperience.Receipt r=records.get(i);
-                new AlertDialog.Builder(this).setTitle(labels[i])
+                access.show(new AlertDialog.Builder(this).setTitle(labels[i])
                         .setMessage(r.saved.substring("SALVE-CHESS-1\n".length()) + "\n\nExperiencia registrada desde la media jugada "+(r.firstPly+1))
-                        .setPositiveButton("Cerrar",null).show();
-            }).setNegativeButton("Cerrar",null).show();
+                        .setPositiveButton("Cerrar",null).create());
+            }).setNegativeButton("Cerrar",null).create());
         } catch(RuntimeException denied) {
-            new AlertDialog.Builder(this).setTitle("Historial").setMessage("Verifícate en Salve o revisa el estado del archivo de partidas.").setPositiveButton("Cerrar",null).show();
+            access.show(new AlertDialog.Builder(this).setTitle("Historial").setMessage("Verifícate en Salve o revisa el estado del archivo de partidas.").setPositiveButton("Cerrar",null).create());
         }
     }
 
     private void confirm(String title, String message, Runnable task) {
-        if (busy) return;
-        new AlertDialog.Builder(this).setTitle(title).setMessage(message)
-                .setNegativeButton("Cancelar", null).setPositiveButton("Confirmar", (d, w) -> task.run()).show();
+        if (busy || !allowed()) return;
+        access.show(new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+                .setNegativeButton("Cancelar", null).setPositiveButton("Confirmar", (d, w) -> {if(allowed())task.run();}).create());
     }
     private void choose(int square) {
-        if (busy || game == null || !game.whiteToMove() || !game.result().isEmpty()) return;
+        if (!allowed() || busy || game == null || !game.whiteToMove() || !game.result().isEmpty()) return;
         if (Character.isUpperCase(game.piece(square))) { selected = square == selected ? -1 : square; render(""); return; }
         if (selected < 0) return;
         String prefix = ChessGame.name(selected) + ChessGame.name(square);
@@ -186,7 +192,7 @@ public final class ChessActivity extends Activity {
         // Every promotion choice is explicit; never silently replace the pawn.
         String[] names = {"Dama", "Torre", "Alfil", "Caballo"};
         String[] moves = {prefix + "q", prefix + "r", prefix + "b", prefix + "n"};
-        new AlertDialog.Builder(this).setTitle("Corona tu peón").setItems(names, (d, i) -> play(moves[i])).show();
+        access.show(new AlertDialog.Builder(this).setTitle("Corona tu peón").setItems(names, (d, i) -> play(moves[i])).create());
     }
     private void play(String move) {
         if (busy || game == null || !game.whiteToMove()) return;
@@ -201,11 +207,11 @@ public final class ChessActivity extends Activity {
 
     private interface Work { ChessGame run() throws Exception; }
     private void perform(Work work, String success) {
-        if (busy || closed) return;
+        if (busy || closed || !allowed()) return;
         busy = true; render("Un momento…");
         io.execute(() -> {
             ChessGame next = null; String message = success;
-            try { next = work.run(); }
+            try { access.require();next = work.run();access.require(); }
             catch (Exception failed) {
                 if (failed instanceof IllegalArgumentException || failed instanceof IllegalStateException)
                     message = failed.getMessage();
@@ -213,7 +219,7 @@ public final class ChessActivity extends Activity {
             }
             ChessGame result = next; String notice = message;
             runOnUiThread(() -> {
-                if (closed) return;
+                if (closed || !allowed()) return;
                 busy = false;
                 if (result != null) { game = result; selected = -1; notation.setText(""); }
                 render(notice == null ? "" : notice);
@@ -221,6 +227,7 @@ public final class ChessActivity extends Activity {
         });
     }
     private void render(String notice) {
+        if(!allowed())return;
         boolean playable = game != null && game.result().isEmpty();
         legal = playable ? game.legalMoves() : new ArrayList<>();
         for (int i = 0; i < 64; i++) {
@@ -281,7 +288,8 @@ public final class ChessActivity extends Activity {
         }
         return name + (Character.isUpperCase(p) ? " blanco" : " negro");
     }
-    @Override protected void onDestroy() { closed = true; io.shutdown(); super.onDestroy(); }
+    @Override protected void onPause(){closed=true;if(access!=null)access.close();io.shutdownNow();finish();super.onPause();}
+    @Override protected void onDestroy() { closed = true;if(access!=null)access.close();io.shutdownNow(); super.onDestroy(); }
 
     private static final class BoardFrame extends FrameLayout {
         BoardFrame(Context c) { super(c); }
