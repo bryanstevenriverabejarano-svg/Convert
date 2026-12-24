@@ -89,4 +89,22 @@ public class RoomConversationResearchStoreTest {
         assertThrows(IllegalArgumentException.class, () -> store.archive(turn, "Salve", receipt, 123, () -> false));
         assertNull(store.latest());
     }
+    @Test public void uuidAliasesCannotDuplicateArchive() {
+        String canonical = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+        assertTrue(store.archive(canonical, "Tema de prueba", ResearchReceiptTest.evidence(), 123, () -> false));
+        assertThrows(IllegalArgumentException.class, () -> store.archive(canonical.toUpperCase(java.util.Locale.ROOT),
+                "Tema de prueba", ResearchReceiptTest.evidence(), 123, () -> false));
+        assertThrows(IllegalArgumentException.class, () -> store.archive("1-1-1-1-1",
+                "Tema de prueba", ResearchReceiptTest.evidence(), 123, () -> false));
+        assertEquals(1, db.recuerdoDao().filtrarRecuerdos("Investigación pública").size());
+        assertEquals(1, db.syncEventDao().getPending(20).size());
+    }
+
+    @Test public void corruptVisibleTextCannotConfirmAnOtherwiseMatchingReceiptRetry() {
+        assertTrue(archive());
+        db.getOpenHelper().getWritableDatabase().execSQL("UPDATE recuerdos SET frase='Texto sintético reemplazado'");
+        assertFalse(archive());
+        assertEquals("Texto sintético reemplazado", store.latest().frase);
+        assertEquals(1, db.syncEventDao().getPending(20).size());
+    }
 }

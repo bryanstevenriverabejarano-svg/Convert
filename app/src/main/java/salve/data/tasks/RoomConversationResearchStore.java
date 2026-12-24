@@ -22,11 +22,15 @@ public final class RoomConversationResearchStore {
 
     public boolean archive(String turnId, String question, ResearchReceipt receipt, long now,
                            BooleanSupplier stopped) {
-        UUID.fromString(turnId);
+        if (!TaskStoreGuards.canonicalTurn(turnId) || now <= 0)
+            throw new IllegalArgumentException("Identificador o fecha de investigación inválidos");
         if (question == null || question.trim().isEmpty() || question.length() > 2048)
             throw new IllegalArgumentException("Tema inválido");
         ConversationResearchEvidence frozen=ConversationResearchEvidence.snapshot(question,receipt);
         String tag = "research-turn:" + turnId;
+        String expectedText = "Investigación pública solicitada: " + question.trim()
+                + "\nResultado " + frozen.status + " (síntesis o extractos, no hecho personal confirmado):\n"
+                + frozen.answer;
         try {
             return db.runInTransaction(() -> {
                 check(stopped);
@@ -35,12 +39,14 @@ public final class RoomConversationResearchStore {
                     check(stopped);
                     // A legacy row without proof or a conflicting receipt is not a confirmed retry.
                     return frozen.metadata.equals(existing.binario)
+                            && expectedText.equals(existing.frase) && existing.timestamp > 0
+                            && salve.data.db.StoredMemoryTags.contains(existing.etiquetas,TAG)
+                            && salve.data.db.StoredMemoryTags.contains(existing.etiquetas,"investigacion_publica")
+                            && salve.data.db.StoredMemoryTags.contains(existing.etiquetas,"fuentes_externas")
                             && salve.data.db.StoredMemoryTags.contains(existing.etiquetas,frozen.tag);
                 }
                 RecuerdoEntity memory = new RecuerdoEntity();
-                memory.frase = "Investigación pública solicitada: " + question.trim()
-                        + "\nResultado " + frozen.status + " (síntesis o extractos, no hecho personal confirmado):\n"
-                        + frozen.answer;
+                memory.frase = expectedText;
                 // This typed envelope is local metadata, not decoded as legacy binary text
                 // and not included in the cloud payload. The digest permits exact retry checks.
                 memory.binario=frozen.metadata;

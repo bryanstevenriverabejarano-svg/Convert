@@ -774,4 +774,21 @@ public class RoomAgentStoreTest {
         assertTrue(resumed.answer.isEmpty());
         assertTrue(store.cancel(r.id, now)); assertFalse(store.resume(r.id, now));
     }
+    @Test public void expiredLeaseCannotPublishOrRenewBeforeTakeover() {
+        AgentRun plan = create();
+        assertNull(store.claim(plan.id, "", now));
+        AgentRun old = store.claim(plan.id, "old-expired", now);
+        assertNotNull(old);
+        assertFalse(store.save(old, now - 1));
+        now += AgentEngine.LEASE_MS;
+        assertFalse(store.save(old, now));
+        old.status = "CANCELLED";
+        assertFalse(store.finish(old, now));
+        store.release(plan.id, "old-expired", now);
+        assertEquals("RUNNING", store.get(plan.id).status);
+        assertEquals(0, memories());
+        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+        assertNull(store.claim(plan.id, "old-expired", now));
+        assertNotNull(store.claim(plan.id, "fresh-worker", now));
+    }
 }

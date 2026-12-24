@@ -79,7 +79,7 @@ public class MemoryMigrationTest {
             }
         assertEquals("Salve", migrated.knowledgeNodeDao().findById(12).etiqueta);
     }
-    @Test public void migratesHistoricalFourThroughSevenWithoutLoss() throws Exception { legacy(4); assertMigrated(); }
+    @Test public void migratesHistoricalFourWithoutLoss() throws Exception { legacy(4); assertMigrated(); }
     @Test public void migratesExportedSixRebuildsIndexAndPreservesAgentState() throws Exception {
         legacy(6); assertMigrated();
         assertEquals(1, migrated.researchTaskDao().pendingCount());
