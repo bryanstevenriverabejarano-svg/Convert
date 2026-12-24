@@ -343,8 +343,7 @@ final class PhoneActionsDesk {
                                 // La orden explícita también prepara la cama: no requiere otro turno.
                                 if (!state.hasBed()) state.createBed();
                                 state.sleep();
-                                m.hablar("Voy a descansar y concentrarme en mis recuerdos. Cuando el móvil esté cargando, "
-                                        + "revisaré experiencias, reflexionaré y practicaré habilidades. Puedes despertarme.");
+                                m.hablar("Voy a descansar visualmente. Puedes solicitar un ciclo local de mantenimiento en mi habitación.");
                                 break;
                             case WAKE:
                                 state.wake();
@@ -355,7 +354,7 @@ final class PhoneActionsDesk {
                     });
                     // Programar después de persistir el estado visual; nunca desde una respuesta generada por el modelo.
                     if (command.type == salve.core.tools.AssistantControlCommand.Type.SLEEP)
-                        salve.work.SleepFocusWorker.start(m.context);
+                        salve.work.SleepFocusWorker.stop(m.context);
                     else if (command.type == salve.core.tools.AssistantControlCommand.Type.WAKE
                             || command.type == salve.core.tools.AssistantControlCommand.Type.WALK
                             || command.type == salve.core.tools.AssistantControlCommand.Type.HIDE_BED)

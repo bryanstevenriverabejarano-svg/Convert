@@ -85,7 +85,7 @@ public final class PCloudOAuth {
                                     && values.get("access_token") != null && !values.get("access_token").isEmpty()
                                     && values.get("hostname") != null) {
                                 CloudSyncManager.configurePCloud(context, values.get("access_token"), values.get("hostname"), () -> cancelled);
-                                CloudSyncManager.setEnabled(context, true);
+                                // Connection does not authorize synchronization.
                                 error = null;
                                 html = "Salve ya está conectada con pCloud. Puedes volver a la app.";
                             } else {

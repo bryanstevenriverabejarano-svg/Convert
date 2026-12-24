@@ -589,7 +589,10 @@ public class MotorConversacional {
                 (taskControl.action == salve.core.tasks.TaskCommand.Action.CANCEL
                 || taskControl.action == salve.core.tasks.TaskCommand.Action.PAUSE_ALL)) {
             // Cancellation has its own executor: never queue it behind model inference or touch Room on the UI thread.
-            if (Boolean.TRUE.equals(globalPause)) goalAutonomy.respond(entrada);
+            if (Boolean.TRUE.equals(globalPause)) {
+                salve.work.BackgroundWorkAuthorization.revokeAll(context);
+                goalAutonomy.respond(entrada);
+            }
             salve.core.tasks.ResearchTaskRuntime.CONTROLS.execute(() -> {
                 String response;
                 try {
@@ -922,13 +925,13 @@ public class MotorConversacional {
         String identityResponse = mesaIdentidad.comandoIdentidad(entrada);
         if (identityResponse != null) { hablar(identityResponse); return; }
         if (REGEX_2.matcher(REGEX_1.matcher(salve.core.memory.TypoTolerantText.normalize(entrada)).replaceFirst("")).matches()) {
-            salve.work.PlayWorker.enqueueNow(context);
-            hablar("¡Voy! Me invento unos retos y los resuelvo. Luego pregúntame «¿a qué has jugado?».");
+            boolean queued = salve.work.PlayWorker.enqueueNow(context);
+            hablar(queued ? "He solicitado una práctica local acotada; todavía no está completada."
+                    : "No se programó la práctica: verifica al propietario y comprueba que la actividad no esté pausada.");
             return;
         }
         if (ResearchDesk.pideInvestigarPorSuCuenta(entrada)) {
-            salve.work.CuriosityWorker.enqueueNow(context);
-            hablar("Vale: elijo una de mis preguntas abiertas y la investigo por mi cuenta. Cuando tenga algo, te lo cuento.");
+            hablar("Dime qué tema público quieres investigar. No enviaré una pregunta deducida de tus recuerdos sin que la elijas.");
             return;
         }
         if (pideEmpezarDeNuevo(entrada)) {
@@ -2702,7 +2705,9 @@ public class MotorConversacional {
             case BUSCAR_RECUERDO_TEXT: return manejarBuscarTexto(intent);
             case BUSCAR_RECUERDO_EMO: return manejarBuscarEmocion(intent);
             case AGREGAR_MISION: return manejarAgregarMision(intent);
-            case CICLO_SUENO: memoria.cicloDeSueno(); return "Entrando en ciclo de sueño.";
+            case CICLO_SUENO: return salve.work.DreamWorker.enqueueNow(context)
+                    ? "Ciclo local solicitado; todavía no está completado."
+                    : "No se programó el ciclo. Verifica al propietario y comprueba que la actividad esté habilitada.";
             // Let the selected language model answer the actual question. Legacy reflections
             // were selected by random confidence, independent of the user's subject.
             case REFLEXION: return null;

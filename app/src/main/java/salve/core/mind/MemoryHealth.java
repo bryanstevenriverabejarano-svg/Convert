@@ -44,7 +44,7 @@ public final class MemoryHealth {
                 break;
             case DOWNLOADING:
                 b.append("Ahora solo puedo buscarlos por palabras: me falta el modelo que entiende el significado. ")
-                        .append("Se descarga solo cuando estés con Wi-Fi (unos 123 MB, una vez). Estado: ").append(clean(detail)).append('.');
+                        .append("Puedes solicitar una descarga de unos 123 MB por Wi-Fi desde IA y cámara; no se inicia automáticamente. Estado: ").append(clean(detail)).append('.');
                 break;
             case LOADING:
                 b.append("Estoy preparando la búsqueda por significado; mientras tanto busco por palabras.");

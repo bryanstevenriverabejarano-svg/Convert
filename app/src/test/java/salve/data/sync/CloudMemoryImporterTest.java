@@ -31,6 +31,21 @@ public class CloudMemoryImporterTest {
         assertEquals(1234, store.rows.get(0).timestamp);
     }
 
+    @Test public void exactTextAndTimeDoNotCollapseDistinctProvenance() {
+        Store store=new Store();
+        String a="{\"type\":\"memory\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_a\"]}";
+        String b="{\"type\":\"memory\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_b\"]}";
+        assertTrue(store.importer.ingest(a,1234));assertTrue(store.importer.ingest(b,1234));
+        assertFalse(store.importer.ingest(a,1234));assertEquals(2,store.rows.size());
+    }
+
+    @Test public void typedLegacyProvenanceCannotBeDeletedByNearbyCanonicalText() {
+        Store store=new Store();
+        assertTrue(store.importer.ingest("{\"type\":\"memoria_manual\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_a\"]}",1234));
+        assertTrue(store.importer.ingest("{\"type\":\"memory\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_b\"]}",1234));
+        assertEquals(2,store.rows.size());
+    }
+
     @Test public void fullProfileSerializationKeepsValueTagsAndDate() {
         Store store = new Store();
         RecuerdoEntity saved = new RecuerdoEntity();
@@ -207,6 +222,18 @@ public class CloudMemoryImporterTest {
                         case "insertRecuerdo": {
                             RecuerdoEntity row = (RecuerdoEntity) args[0]; row.id = nextId++; rows.add(row); return null;
                         }
+                        case "exactCandidates": case "nearCandidates":
+                            long timestamp=(Long)args[0], after=(Long)args[2];
+                            boolean near=method.getName().equals("nearCandidates");
+                            List<RecuerdoEntity> found=new ArrayList<>();
+                            for(RecuerdoEntity row:rows)if(row.id>after && row.frase.equals(args[1])
+                                    && (near?Math.abs(row.timestamp-timestamp)<=5000:row.timestamp==timestamp))found.add(row);
+                            found.sort(Comparator.comparingInt(r->r.id));
+                            return found.subList(0,Math.min(128,found.size()));
+                        case "eliminarId":
+                            int oldSize=rows.size();
+                            rows.removeIf(r->r.id==(Integer)args[0]);
+                            return oldSize-rows.size();
                         case "countExact": return (int) rows.stream().filter(r -> r.timestamp == (Long) args[0] && r.frase.equals(args[1])).count();
                         case "canonicalNear": return (int) rows.stream().filter(r -> Math.abs(r.timestamp - (Long) args[0]) <= 5000 && r.frase.equals(args[1])
                                 && !r.etiquetas.contains("memoria_manual") && !r.etiquetas.contains("memoria_auto")).count();

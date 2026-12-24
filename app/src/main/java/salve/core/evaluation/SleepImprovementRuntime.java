@@ -88,7 +88,7 @@ public final class SleepImprovementRuntime {
         }
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences("salve_sleep_focus", Context.MODE_PRIVATE);
-        if (!prefs.getBoolean("enabled", false))
+        if (!salve.work.SleepFocusWorker.requestActive(app))
             return "Todavía no tengo un informe de mejora nocturna guardado. Para crear uno debo entrar en modo sueño y completar un ciclo; la animación por sí sola no demuestra aprendizaje.";
         AvatarState avatar = AvatarState.decode(app.getSharedPreferences("salve_avatar", Context.MODE_PRIVATE)
                 .getString("state", null));

@@ -101,7 +101,7 @@ public final class BurbujaFlotanteService extends Service {
                 "×", "Cerrar personaje", this::stopSelf);
         controls("Cama", "Crear cama y acostarse", () -> {
                     store.change(s -> { s.createBed(); s.sleep(); });
-                    salve.work.SleepFocusWorker.start(this);
+                    salve.work.SleepFocusWorker.stop(this);
                 },
                 "Saludo", "Mostrar gesto de saludo", () -> salve.avatar.AvatarMotionController.get().previewGesture(
                         salve.avatar.AvatarMotion.Gesture.WAVE, salve.avatar.AvatarMotion.Expression.WARM),

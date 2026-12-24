@@ -121,8 +121,7 @@ public final class CloudMemoryImporter {
         // Validate every data field before cleanup, so malformed legacy input cannot
         // partially mutate a journal-repair transaction that skips invalid entries.
         if (!category.isEmpty()) requireCategory(category);
-        if (legacy && memories.canonicalNear(time, text) > 0) return false;
-        if (type.equals("memory")) memories.deleteLegacyCopies(time, text);
+
         tags.add(fromCloud ? "pcloud" : "diario_local"); tags.add(type);
         if (!category.isEmpty()) {
             requireCategory(category);
@@ -131,9 +130,37 @@ public final class CloudMemoryImporter {
             return profile(category, time, record);
         }
         record.etiquetas = new Gson().toJson(new LinkedHashSet<>(tags));
-        if (memories.countExact(time, text) > 0) return false;
+        // Preserve distinct typed origins even when time and text coincide.
+        // Old untyped transport duplicates remain the narrow legacy exception; a
+        // typed legacy record with its own provenance is not automatically removed.
+        if (legacy && salve.data.db.StoredMemoryTags.untypedLegacy(record.etiquetas)) {
+            for (RecuerdoEntity row : candidates(time,text,true)) {
+                java.util.Set<String> old = salve.data.db.StoredMemoryTags.parse(row.etiquetas);
+                if (old != null && !old.contains("memoria_manual") && !old.contains("memoria_auto")) return false;
+            }
+        }
+        List<RecuerdoEntity> exact=candidates(time,text,false);
+        List<RecuerdoEntity> nearRows=type.equals("memory")?candidates(time,text,true):java.util.Collections.emptyList();
+        boolean duplicate=false;
+        for (RecuerdoEntity row : exact)
+            if (salve.data.db.StoredMemoryTags.sameProvenance(row,record)) duplicate=true;
+        for (RecuerdoEntity row : nearRows)
+            if (salve.data.db.StoredMemoryTags.untypedLegacy(row.etiquetas)) memories.eliminarId(row.id);
+        if(duplicate)return false;
         memories.insertRecuerdo(record);
         return true;
+    }
+
+    private List<RecuerdoEntity> candidates(long time,String text,boolean near) {
+        List<RecuerdoEntity> out=new ArrayList<>();
+        long after=0;
+        for(;;) {
+            List<RecuerdoEntity> page=near?memories.nearCandidates(time,text,after):memories.exactCandidates(time,text,after);
+            if(page.isEmpty())return out;
+            out.addAll(page);
+            if(out.size()>4096)throw new IllegalStateException("Demasiados candidatos; no se deduplica un conjunto incompleto");
+            after=page.get(page.size()-1).id;
+        }
     }
 
     private boolean profile(String category, long time, RecuerdoEntity record) {

@@ -105,29 +105,9 @@ final class CognitiveToolExecutor {
                 return m.mesaInvestigacion.herramientaBuscarWeb(CognitiveReply.string(args, "query").trim(), input);
             case "sketch.draw":
                 return m.dibujo.herramientaDibujar(CognitiveReply.string(args, "motivos").trim());
-            case "cloud.sync": {
-                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess())
-                    throw new IllegalArgumentException("Nube privada requiere identidad comprobada");
-                if (!salve.data.sync.CloudSyncManager.isPCloudConfigured(m.context))
-                    return new CognitiveTurn.Receipt("NUBE_SIN_CONECTAR: pCloud no está conectada; Bryan debe autorizarla una vez en IA y cámara → Nube pCloud.");
-                if (!salve.data.sync.CloudSyncManager.isEnabled(m.context)
-                        && salve.data.sync.CloudSyncManager.pausedByUser(m.context))
-                    return new CognitiveTurn.Receipt("NUBE_EN_PAUSA: Bryan la pausó; no la reactives sin que te lo pida.");
-                if (!salve.data.sync.CloudSyncManager.isEnabled(m.context))
-                    salve.data.sync.CloudSyncManager.setEnabled(m.context, true, false);
-                salve.data.sync.CloudSyncManager.RestoreBatch batch =
-                        salve.data.sync.CloudSyncManager.restoreMemoryBatch(m.context, 120);
-                int files = salve.data.sync.CloudSyncManager.syncKnowledge(m.context);
-                boolean mindRestored = salve.data.sync.CloudSyncManager.restoreMind(m.context, false);
-                salve.data.sync.SyncWorker.restartNow(m.context);
-                m.registrarAccion(salve.core.mind.SelfActionLog.Kind.SEARCH, "sincronizar con pCloud",
-                        "traje " + batch.restored + " recuerdos y moví " + files + " archivos de lo que aprendí");
-                return new CognitiveTurn.Receipt("NUBE_SINCRONIZADA: " + batch.restored
-                        + " recuerdos nuevos; " + files + " archivos de dibujos/acciones sincronizados"
-                        + (mindRestored ? "; mente restaurada" : "") + ". "
-                        + salve.data.sync.CloudSyncManager.memoryStatus(m.context)
-                        + (batch.more ? " Quedan más: sigo en segundo plano." : ""));
-            }
+            case "cloud.sync":
+                return new CognitiveTurn.Receipt("NUBE_REQUIERE_ACCION_VISIBLE: verifica la cuenta y autoriza en IA y cámara → Nube pCloud. La recuperación sólo se inicia mediante una petición directa del usuario.");
+
             case salve.core.schema.Abstraction.TOOL: {
                 String concept = CognitiveReply.string(args, "concepto").trim();
                 if (concept.isEmpty() || concept.length() > 60) throw new IllegalArgumentException("Concepto vacío o demasiado largo");

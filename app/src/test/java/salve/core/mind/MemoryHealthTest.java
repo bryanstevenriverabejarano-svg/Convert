@@ -36,4 +36,8 @@ public class MemoryHealthTest {
         assertTrue(MemoryHealth.extra(false, "", "Completa.", true).contains("entera"));
         assertEquals("", MemoryHealth.extra(false, "", "", false));
     }
+    @Test public void missingFilesRequireAnExplicitDownloadRequest() {
+        String waiting=MemoryHealth.describe(1,0,MemoryHealth.Semantic.DOWNLOADING,"Pendiente",null);
+        assertTrue(waiting.contains("no se inicia automáticamente"));
+    }
 }
