@@ -39,6 +39,12 @@ public final class ConversationSession {
 
     /** Invoke on the conversation executor before accepting turns. */
     public synchronized void loadSaved() {
+        if (persistence != null && !persistence.isCurrent()) {
+            // A different activity/session explicitly reset this checkpoint.
+            // Never serve or persist an older in-memory transcript afterwards.
+            eraseMemory();
+            closed = true;
+        }
         if (loaded || closed) return;
         loaded = true;
         if (persistence != null) {
@@ -52,7 +58,9 @@ public final class ConversationSession {
         return persistence == null ? "" : persistence.warning();
     }
 
-    public synchronized void close() { closed = true; }
+    public synchronized void close() { eraseMemory(); closed = true; }
+
+    public synchronized boolean isClosed() { loadSaved(); return closed; }
 
     public ConversationSession(int maxMessages) {
         this(maxMessages, DEFAULT_MAX_CHARS);
@@ -87,20 +95,26 @@ public final class ConversationSession {
 
     private void add(ChatMessage.Role role, String content) {
         loadSaved();
-        if (closed) return;
+        if (closed || content == null || content.trim().isEmpty()) return;
         append(role, content, clock.millis());
         if (persistence != null) persistence.save(snapshot());
     }
 
     private void append(ChatMessage.Role role, String content, long timestamp) {
-        if (content == null || content.trim().isEmpty()) return;
+        if (content == null) return;
+        content = content.trim();
+        if (content.isEmpty()) return;
         if (content.length() > maxChars) {
             String marker = "\n[Contenido truncado por el límite de contexto]";
-            content = content.substring(0, maxChars - marker.length()) + marker;
+            int end = maxChars - marker.length();
+            if (end > 0 && Character.isHighSurrogate(content.charAt(end - 1))
+                    && Character.isLowSurrogate(content.charAt(end))) end--;
+            content = content.substring(0, end) + marker;
         }
-        messages.addLast(new ChatMessage(role, content, timestamp));
-        contentChars += content.length();
-        while (messages.size() > maxMessages || contentChars > maxChars) {
+        ChatMessage message = new ChatMessage(role, content, timestamp);
+        messages.addLast(message);
+        contentChars += message.getContent().length();
+        while (!messages.isEmpty() && (messages.size() > maxMessages || contentChars > maxChars)) {
             contentChars -= messages.removeFirst().getContent().length();
         }
     }
@@ -128,6 +142,7 @@ public final class ConversationSession {
 
     /** Only current, explicitly declared location; survives transcript eviction but not clear/restart. */
     public synchronized String relevantLocationContext(String query) {
+        loadSaved();
         if (location != null && !location.isCurrent(clock.millis())) location = null;
         if (!SessionLocation.relevantTo(query)) return "";
         return location == null
@@ -140,9 +155,13 @@ public final class ConversationSession {
     public synchronized void clear() {
         loadSaved();
         if (closed) return;
+        eraseMemory();
+        if (persistence != null) persistence.clear();
+    }
+
+    private void eraseMemory() {
         messages.clear();
         contentChars = 0;
         location = null;
-        if (persistence != null) persistence.save(snapshot());
     }
 }

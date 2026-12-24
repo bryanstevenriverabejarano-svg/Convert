@@ -1,8 +1,6 @@
 package salve.core.conversation;
 
-import java.text.Normalizer;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.text.FastText;
@@ -17,6 +15,12 @@ final class SessionLocation {
     private static final Pattern DECLARATION = Pattern.compile(
             "^(?:(?:no,|correcci[oó]n,?|en realidad,?)\\s+)?(?:ahora\\s+)?"
                     + "(?:estoy en|mi ubicaci[oó]n (?:actual )?es)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    // A compound correction must begin with a direct negative declaration and
+    // contain a separate direct positive declaration, not a quoted/conditional one.
+    private static final Pattern CORRECTION = Pattern.compile(
+            "^(?:ya\\s+)?(?:no\\s+estoy\\s+en|mi\\s+ubicaci[oó]n\\s+ya\\s+no\\s+es)\\s+"
+                    + "[^.!?;\\n]+?(?:[,;.]\\s*|\\s+sino\\s+)((?:ahora\\s+)?(?:estoy en|mi ubicaci[oó]n (?:actual )?es)\\s+.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern NON_LOCATION = Pattern.compile(
             "^(?:(?:el|la|un|una)\\s+)?(?:desacuerdo|acuerdo|contra|favor|proceso|estado|condiciones|condicion|contacto|"
@@ -39,7 +43,10 @@ final class SessionLocation {
         if (input == null) return null;
         // Capture a leading declarative sentence, including "Estoy en Quito. ¿Qué hora es?".
         // Questions, quotes, conditions and indirect reports cannot create a location.
-        String firstSentence = input.trim().split("[.!\\n]|,\\s*[¿?]", 2)[0].trim();
+        String directInput = input.trim();
+        Matcher correction = CORRECTION.matcher(directInput);
+        if (correction.matches()) directInput = correction.group(1).trim();
+        String firstSentence = directInput.split("[.!\\n]|,\\s*[¿?]", 2)[0].trim();
         if (firstSentence.indexOf('?') >= 0 || firstSentence.indexOf('¿') >= 0) return null;
         Matcher match = DECLARATION.matcher(firstSentence);
         if (!match.matches()) return null;
@@ -64,9 +71,16 @@ final class SessionLocation {
     boolean isDeniedBy(String input) {
         String declaration = REGEX_2.matcher(normalize(input)).replaceAll("").trim();
         String oldPlace = normalize(place);
-        return declaration.equals("no estoy en " + oldPlace)
-                || declaration.equals("ya no estoy en " + oldPlace)
-                || declaration.equals("mi ubicacion ya no es " + oldPlace);
+        for (String prefix : new String[]{"no estoy en ", "ya no estoy en ", "mi ubicacion ya no es "}) {
+            String denied = prefix + oldPlace;
+            if (declaration.equals(denied)) return true;
+            if (declaration.startsWith(denied)) {
+                String suffix = declaration.substring(denied.length());
+                // Invalidate even when no new location is sufficiently certain.
+                if (suffix.matches("^[,;.!].*") || suffix.matches("^ (?:sino|ahora|pero)\\b.*")) return true;
+            }
+        }
+        return false;
     }
 
     String promptContext() {

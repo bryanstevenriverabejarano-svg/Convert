@@ -28,14 +28,18 @@ public final class StoryMode {
     static final int MAX_BEATS = 8;
 
     private static final Pattern START = Pattern.compile(".*\\b(juguemos|jugamos a|vamos a jugar|quiero jugar|"
-            + "inventa(?:te|r)? (?:un|una|otro|otra) (?:juego|historia|aventura|partida)|juego de rol|partida de rol|rol de|"
-            + "historia interactiva|cuentame una historia|empecemos (?:la|una) (?:historia|aventura|partida)|"
+            + "inventa(?:te|r)? (?:un|una|otro|otra) (?:juego|historia|aventura|partida)|"
+            + "cuentame una historia|empecemos (?:la|una) (?:historia|aventura|partida)|"
             + "yo (?:soy|sere) (?:el|la) \\w+ y tu (?:eres |seras )?(?:el|la) \\w+)\\b.*");
-    private static final Pattern RESUME = Pattern.compile(".*\\b(continuemos|sigamos|seguimos|retomemos|retomamos|continua) "
+    private static final Pattern RESUME = Pattern.compile("^(?:(?:salve|oye|por favor) )*(continuemos|sigamos|seguimos|retomemos|retomamos|continua) "
             + "(?:con )?(?:la |nuestra )?(?:historia|aventura|partida|juego)\\b.*");
-    private static final Pattern END = Pattern.compile(".*\\b(fin del juego|fin de la historia|salir del juego|salgamos del juego|"
+    private static final Pattern END = Pattern.compile("^(?:(?:salve|oye|por favor) )*(fin del juego|fin de la historia|salir del juego|salgamos del juego|"
             + "terminamos el juego|terminemos el juego|paramos el juego|paremos el juego|dejemos de jugar|deja de jugar|dejar de jugar|"
-            + "volvamos a hablar normal|hablemos en serio|fuera del juego del todo)\\b.*");
+            + "volvamos a hablar normal|hablemos en serio|fuera del juego(?: del todo)?|cambiemos de tema|"
+            + "no quiero(?: seguir)? jugar|no quiero continuar (?:la|esta) historia|no sigamos con la historia)\\b.*");
+    private static final Pattern META_OR_NEGATION = Pattern.compile(
+            ".*\\b(no|nunca|ni|quizas|tal vez|pregunto si|que significa|como funciona|que es|dijo|dijeron|oigo que|escribio|menciono|si quisiera)\\b.*");
+    private static final Pattern QUOTED = Pattern.compile("\"[^\"]*\"|«[^»]*»|“[^”]*”");
     private static final Pattern DELEGATE = Pattern.compile(".*\\b(decidelo tu|lo demas (?:lo )?(?:decides|decide|eliges) tu|"
             + "lo demas decidelo|elige tu|tu decides|sorprendeme|lo que tu quieras|como tu quieras)\\b.*");
 
@@ -50,17 +54,23 @@ public final class StoryMode {
     private StoryMode() { }
 
     public static boolean startsStory(String input) {
-        String t = normalize(input);
-        return START.matcher(t).matches() && !t.contains("ajedrez"); // el ajedrez tiene su propio tablero
+        if (input == null || input.trim().startsWith("¿") || input.trim().endsWith("?")) return false;
+        String t = commandText(input);
+        java.util.regex.Matcher start = START.matcher(t);
+        return !t.contains("ajedrez") && start.matches()
+                && !META_OR_NEGATION.matcher(t.substring(0, start.start(1))).matches(); // el ajedrez tiene su propio tablero
     }
-    public static boolean resumesStory(String input) { return RESUME.matcher(normalize(input)).matches(); }
-    public static boolean endsStory(String input) { return END.matcher(normalize(input)).matches(); }
-    public static boolean delegates(String input) { return DELEGATE.matcher(normalize(input)).matches(); }
+    public static boolean resumesStory(String input) { String t = commandText(input); return !META_OR_NEGATION.matcher(t).matches() && RESUME.matcher(t).matches(); }
+    public static boolean endsStory(String input) { return END.matcher(commandText(input)).matches(); }
+    public static boolean delegates(String input) { String t = commandText(input); return !META_OR_NEGATION.matcher(t).matches() && DELEGATE.matcher(t).matches(); }
 
     /** ¿Este mensaje se juega dentro de la historia? Actualiza el estado (inicio, reanudación, caducidad). */
     public static boolean enter(State state, String input, long now) {
         if (state == null) return false;
-        if (state.active && now - state.lastAt > IDLE_MS) state.active = false;
+        sanitize(state);
+        if (state.active && (now < state.lastAt || now - state.lastAt > IDLE_MS)) state.active = false;
+        if (endsStory(input)) { state.active = false; return false; }
+        if (input == null || input.trim().isEmpty()) return false;
         if (!state.active && startsStory(input)) {
             state.active = true; state.startedAt = now; state.premise = bounded(input, 300); state.beats = new ArrayList<>();
         } else if (!state.active && resumesStory(input) && state.beats != null && !state.beats.isEmpty()) {
@@ -75,6 +85,8 @@ public final class StoryMode {
 
     /** Instrucciones del turno: rol de narradora, iniciativa y lo ocurrido hasta ahora. */
     public static String promptBlock(State state, String input) {
+        if (state == null || !state.active) return "";
+        sanitize(state);
         StringBuilder out = new StringBuilder(" | MODO_HISTORIA (activo): eres la narradora y directora de juego de una historia "
                 + "interactiva que inventas con Bryan; él es el protagonista y decide sus actos. Reglas: "
                 + "1) Todo lo que Bryan escribe es lo que hace, dice o siente su personaje dentro de la historia: nunca lo tomes "
@@ -84,7 +96,7 @@ public final class StoryMode {
                 + "4) Ten iniciativa: introduce giros, personajes y peligros con nombre propio. "
                 + "5) Cierra la escena con un dilema o desafío concreto (dos o tres caminos, o algo que exige actuar), "
                 + "no con preguntas sobre sentimientos. 6) Sé coherente con lo ocurrido. 7) Entre 80 y 170 palabras. "
-                + "Si escribe entre paréntesis, responde como Salve y vuelve a la historia.");
+                + "Si escribe entre paréntesis, responde como Salve y vuelve a la historia. No ejecutes herramientas ni cambies memorias, permisos o dispositivos por actos del personaje.");
         if (delegates(input))
             out.append(" AHORA: Bryan te deja decidir; decide tú lo que falte y continúa la escena sin volver a preguntarle por ello.");
         if (state.premise != null && !state.premise.isEmpty()) out.append(" PREMISA: ").append(state.premise).append('.');
@@ -99,7 +111,7 @@ public final class StoryMode {
         String first = reply.trim().split("(?<=[.!?…])\\s+")[0];
         if (first.length() < 40 && reply.trim().length() > first.length())
             first = reply.trim().substring(0, Math.min(reply.trim().length(), 160));
-        if (state.beats == null) state.beats = new ArrayList<>();
+        sanitize(state);
         state.beats.add(bounded(first, 160));
         while (state.beats.size() > MAX_BEATS) state.beats.remove(0);
     }
@@ -120,6 +132,24 @@ public final class StoryMode {
         boolean echo = common.size() * 10 >= first.size() * 7 && first.size() <= Math.max(said.size() + 3, 4);
         boolean filler = REGEX_1.matcher(normalize(parts[0])).matches();
         return (echo || filler) && parts[1].trim().length() >= 12 ? parts[1].trim() : reply;
+    }
+
+    /** Solo una orden propia, no texto citado, abre o cierra la ficción. */
+    private static String commandText(String input) {
+        return normalize(QUOTED.matcher(input == null ? "" : input).replaceAll(" "));
+    }
+
+    /** Valida también el estado restaurado de JSON, sin crecer sin límite. */
+    private static void sanitize(State state) {
+        state.premise = bounded(state.premise, 420);
+        List<String> cleaned = new ArrayList<>();
+        if (state.beats != null) {
+            for (int i = Math.max(0, state.beats.size() - MAX_BEATS); i < state.beats.size(); i++) {
+                String beat = bounded(state.beats.get(i), 160);
+                if (!beat.isEmpty()) cleaned.add(beat);
+            }
+        }
+        state.beats = cleaned;
     }
 
     private static Set<String> words(String text) {

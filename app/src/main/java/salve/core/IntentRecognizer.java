@@ -4,6 +4,7 @@ import android.content.Context;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -18,9 +19,9 @@ public class IntentRecognizer {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(recuerda|recordar|qu[eé] recuerdo|muestra recuerdo|mostrar recuerdo)\\b.*");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\brecu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)\\b.*");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(reflexiona|dime una reflexi[oó]n|en qu[eé] piensas|alguna hip[oó]tesis)\\b.*");
-    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(mimetiza|copia a gemini|aprende de gemini)\\b.*");
-    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*?(?:mimetiza|copia a gemini|aprende de gemini)\\s+");
-
+    private static final Pattern EXPLICIT_ALIAS = Pattern.compile(
+            "^(?:(?:salve|oye|por favor)\\s*[,;:]?\\s+)*(?:mimetiza|copia a gemini|aprende de gemini)\\s+(\\S[\\s\\S]*)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
     private static final java.util.regex.Pattern MEMORY_OF_PATTERN =
             java.util.regex.Pattern.compile("recuerd[ao]\\s+de\\s+([\\wáéíóúñ]+)");
@@ -31,27 +32,24 @@ public class IntentRecognizer {
     /**
      * Writing private memory is a side effect, not a topic of conversation.
      * The previous anywhere-match on "guardar" or "=" could persist a question
-     * or hypothesis. Preserve explicit imperative commands and the existing
-     * first-person "aprendí que" shortcut, but do not infer authorization from
-     * an arbitrary mention of saving or a bare equation.
+     * or hypothesis. Preserve explicit imperative commands, but do not infer authorization from
+     * an arbitrary mention of saving, a first-person statement or a bare equation.
      */
     private static final Pattern EXPLICIT_SAVE = Pattern.compile(
             "^(?:(?:salve|oye|por favor)\\s*[,;:]?\\s+)*"
-            + "(?:guarda|almacena|graba|anota|registra)(?:\\s*:\\s*|\\s+)(\\S[\\s\\S]*)$");
+            + "(?:guarda|almacena|graba|anota|registra)(?:\\s*:\\s*|\\s+)(\\S[\\s\\S]*)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern COLON_SAVE = Pattern.compile(
-            "^(?:guardar|anotar|registrar)\\s*:\\s*(\\S[\\s\\S]*)$");
-    private static final Pattern LEARNED_THAT = Pattern.compile(
-            "^aprend[ií] que\\s+(\\S[\\s\\S]*)$");
+            "^(?:guardar|anotar|registrar)\\s*:\\s*(\\S[\\s\\S]*)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern EXPLICIT_MISSION = Pattern.compile(
             "^(?:(?:salve|oye|por favor)\\s*[,;:]?\\s+)*"
-            + "(?:nueva misi[oó]n|añade misi[oó]n|agrega misi[oó]n)(?:\\s*:\\s*|\\s+)(\\S[\\s\\S]*)$");
+            + "(?:nueva misi[oó]n|añade misi[oó]n|agrega misi[oó]n)(?:\\s*:\\s*|\\s+)(\\S[\\s\\S]*)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern EXPLICIT_SLEEP = Pattern.compile(
             "^(?:(?:salve|oye|por favor)\\s*[,;:]?\\s+)*"
             + "(?:duerme(?:\\s+(?:ahora|un rato|por favor|y reflexiona))?"
             + "|ponte a dormir|entra en (?:el )?modo sue[nñ]o"
             + "|inicia (?:el |un )?ciclo de sue[nñ]o|activa (?:el )?modo sue[nñ]o"
-            + "|(?:el )?modo sue[nñ]o|(?:el )?ciclo de sue[nñ]o)[.!\\s]*$");
+            + ")[.!\\s]*$");
 
 
 
@@ -83,23 +81,35 @@ public class IntentRecognizer {
      * @param input texto del usuario
      * @return Intent con type y posibles slots
      */
+    private static boolean explicitPayload(String phrase) {
+        String folded = phrase.toLowerCase(Locale.ROOT);
+        return !phrase.isEmpty() && !folded.matches("^(?:si|quiz[aá]s|tal vez|a lo mejor|en caso de)\\b.*");
+    }
+
     public Intent recognize(String input) {
         if (input == null) {
             return new Intent(IntentType.NINGUNO);
         }
 
-        String text = input.trim().toLowerCase();
+        String original = input.trim();
+        String text = original.toLowerCase(Locale.ROOT);
+        // No interpretar citas ni peticiones negadas como acciones. Un argumento del comando
+        // conserva su forma original; la normalización solo sirve para clasificar.
+        if (text.startsWith("\"") || text.startsWith("«") || text.startsWith("“")
+                || text.matches("^(?:(?:salve|oye|por favor)[, ]+)*(?:no|nunca|ni se te ocurra)\\b.*")
+                || text.matches("^(?:en (?:un|una) (?:cuento|historia|ejemplo)|alguien dijo|[eé]l dijo|ella dijo|me dijeron)\\b.*"))
+            return new Intent(IntentType.NINGUNO);
+        boolean deliberate = !original.startsWith("¿") && !original.endsWith("?");
 
         // --------------------------------------------------------
         // 1) GUARDAR_RECUERDO
         // --------------------------------------------------------
-        Matcher save = EXPLICIT_SAVE.matcher(text);
-        if (!save.matches()) save = COLON_SAVE.matcher(text);
-        if (!save.matches()) save = LEARNED_THAT.matcher(text);
-        if (save.matches()) {
+        Matcher save = EXPLICIT_SAVE.matcher(original);
+        if (!save.matches()) save = COLON_SAVE.matcher(original);
+        if (deliberate && save.matches()) {
             // Only the explicit payload is stored, never incidental wording about a command.
             String phrase = save.group(1).trim();
-            if (!phrase.isEmpty()) {
+            if (explicitPayload(phrase)) {
                 Intent i = new Intent(IntentType.GUARDAR_RECUERDO);
                 i.slots.put("frase", phrase);
                 return i;
@@ -141,8 +151,8 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         // 4) AGREGAR_MISION
         // --------------------------------------------------------
-        Matcher mission = EXPLICIT_MISSION.matcher(text);
-        if (mission.matches() && !mission.group(1).trim().isEmpty()) {
+        Matcher mission = EXPLICIT_MISSION.matcher(original);
+        if (deliberate && mission.matches() && explicitPayload(mission.group(1).trim())) {
             Intent i = new Intent(IntentType.AGREGAR_MISION);
             i.slots.put("mision", mission.group(1).trim());
             return i;
@@ -169,8 +179,9 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         String topic = salve.core.research.ResearchConversation.requestTopic(input);
         // Preserve existing explicit research aliases.
-        if (topic == null && REGEX_4.matcher(text).matches()) {
-            topic = REGEX_5.matcher(text).replaceFirst("").trim();
+        Matcher alias = EXPLICIT_ALIAS.matcher(original);
+        if (topic == null && deliberate && alias.matches() && explicitPayload(alias.group(1).trim())) {
+            topic = alias.group(1).trim();
         }
         if (topic != null && !topic.isEmpty()) {
             Intent i = new Intent(IntentType.BUSCAR_WEB);

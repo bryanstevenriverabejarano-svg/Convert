@@ -40,6 +40,7 @@ public final class DialogueFocus {
         /** Lo que concretó después dentro de la misma tarea («hazme un plan…»). */
         public String detail = "";
         public long taskAt;
+        public void clear() { task = ""; detail = ""; taskAt = 0; }
     }
 
     public static final class Reading {
@@ -60,13 +61,19 @@ public final class DialogueFocus {
             + "practiquemos|practicar|aprender|clase de|curso de|leccion de|como se dice|traduce|corrige)\\b");
     private static final Pattern ACCEPT = Pattern.compile(
             "^(si|sip|vale|ok|okey|dale|venga|claro|perfecto|de acuerdo|adelante|empieza|empecemos|hazlo|hazla|por favor|porfa|"
-            + "eso|esa|ese|me parece bien|bien|bueno|genial|ya|pues|vamos|y|el|la|lo|los|las|primero|primera)$");
+            + "eso|esa|ese|me parece bien|bien|bueno|genial|ya|pues|vamos)$");
     private static final Pattern REJECT = Pattern.compile("^(no|nop|ninguna|ninguno|otra cosa|ni una ni otra)\\b");
+    private static final Pattern REJECT_EXPLICIT = Pattern.compile(
+            "\\b(no quiero|no prefiero|no elijo|no esa|no ese|no la|no el|sin|descarta|rechazo|evita|menos)\\b");
+    private static final Pattern CONDITIONAL = Pattern.compile("\\b(si quisiera|si eligiera|si elijo|tal vez|quizas|no se si|puede ser)\\b");
+    private static final Pattern TASK_CONTINUATION = Pattern.compile(
+            "\\b(hazme un plan|haz un plan|dame ejemplos|mas ejemplos|desde cero|me ensenes|seguimos|continuemos)\\b");
     private static final Pattern WANTS_ACTION = Pattern.compile("\\b(hazlo|dale|empieza|empecemos|adelante|venga|vamos|ya)\\b");
     private static final Set<String> STOP = new HashSet<>(Arrays.asList(
             "que", "con", "los", "las", "una", "uno", "unos", "unas", "del", "para", "por", "como", "mas", "muy", "desde",
             "empecemos", "empezar", "empezamos", "prefieres", "gustaria", "quieres", "podemos", "quizas", "algo", "algun",
-            "alguna", "sobre", "cosas", "nos", "enfoquemos", "revisemos", "sea", "este", "esta", "eso", "esa", "pues"));
+            "alguna", "sobre", "cosas", "nos", "enfoquemos", "revisemos", "sea", "este", "esta", "eso", "esa", "pues",
+            "ensename", "ensenarme", "explicame", "explica", "ensena", "aprender", "quiero", "ayudame", "practiquemos", "hazme", "plan"));
 
     /** Arreglos de erratas de órdenes cortas que cambian el sentido («haslo» → «hazlo»). */
     static String normalize(String value) {
@@ -79,15 +86,25 @@ public final class DialogueFocus {
     /** Registra una tarea si el mensaje la plantea («enséñame inglés desde cero»). */
     public static void observeUser(State state, String input, long now) {
         if (state == null || input == null) return;
-        if (state.task != null && !state.task.isEmpty() && now - state.taskAt > TASK_IDLE_MS) state.task = "";
+        if (state.task != null && !state.task.isEmpty()
+                && (now < state.taskAt || now - state.taskAt > TASK_IDLE_MS)) state.clear();
         String t = normalize(input);
-        if (TASK.matcher(t).find() && t.split(" ").length >= 2) {
-            // Dentro de una tarea reciente, un nuevo «enséñame…» la concreta; no la sustituye.
-            if (state.task == null || state.task.isEmpty()) { state.task = bounded(input.trim(), 120); state.detail = ""; }
+        boolean hasTask = state.task != null && !state.task.isEmpty();
+        if (t.matches(".*\\b(cambiemos de tema|otra cosa|deja eso|olvida esa tarea|no quiero seguir)\\b.*")) {
+            state.clear();
+            return;
+        }
+        if (TASK.matcher(t).find() && t.split(" ").length >= 2
+                && !t.matches(".*\\b(no quiero aprender|no me ensenes|no me expliques|no hagas)\\b.*")) {
+            boolean related = hasTask && (sharesWords(t, normalize(state.task))
+                    || (TASK_CONTINUATION.matcher(t).find() && (t.matches(".*\\b(me ensenes|para eso|sobre eso|de eso)\\b.*")
+                    || t.matches("^haz(?:me)? un plan$"))));
+            if (!related) { state.task = bounded(input.trim(), 120); state.detail = ""; }
             else state.detail = bounded(input.trim(), 120);
             state.taskAt = now;
-        } else if (state.task != null && !state.task.isEmpty()) {
-            state.taskAt = now; // la conversación sigue dentro de la tarea
+        } else if (hasTask && sharesWords(t, normalize(state.task)) && !REJECT_EXPLICIT.matcher(t).find()) {
+            // Un mensaje ajeno no prolonga una tarea caducada; solo una referencia concreta lo hace.
+            state.taskAt = now;
         }
     }
 
@@ -113,17 +130,26 @@ public final class DialogueFocus {
     /** Qué significa lo que dijo, respecto a la tarea y a la última pregunta de Salve. */
     public static Reading read(State state, String input, String lastReply, long now) {
         String task = state == null || state.task == null ? "" : state.task;
-        if (state != null && !task.isEmpty() && now - state.taskAt > TASK_IDLE_MS) task = "";
+        if (state != null && !task.isEmpty() && (now < state.taskAt || now - state.taskAt > TASK_IDLE_MS)) task = "";
         String detail = task.isEmpty() || state.detail == null ? "" : state.detail;
         String t = normalize(input);
         List<String> options = options(lastReply);
         Kind kind = Kind.NONE;
         String choice = "";
+        boolean ambiguousChoice = false;
         if (!options.isEmpty()) {
-            choice = bestOption(t, options);
-            if (!choice.isEmpty()) kind = Kind.CHOOSE;
-            else if (REJECT.matcher(t).find()) kind = Kind.REJECT;
-            else if (onlyAcceptWords(t)) kind = Kind.ACCEPT;
+            // La negación tiene precedencia sobre cualquier coincidencia léxica.
+            if (input != null && (input.trim().startsWith("¿") || input.trim().endsWith("?"))) {
+                // Una pregunta sobre una opción (o un tema nuevo) no equivale a elegirla.
+            } else if (t.startsWith("no se ") || CONDITIONAL.matcher(t).find()) ambiguousChoice = !bestOption(t, options).isEmpty();
+            else if (REJECT.matcher(t).find() || REJECT_EXPLICIT.matcher(t).find() || t.matches(".*\\bno$")) kind = Kind.REJECT;
+            else {
+                if (t.matches("^(la |el )?primer[oa]$")) choice = options.get(0);
+                else if (t.matches("^(la |el )?segund[oa]$") && options.size() >= 2) choice = options.get(1);
+                else choice = bestOption(t, options);
+                if (!choice.isEmpty()) kind = Kind.CHOOSE;
+                else if (onlyAcceptWords(t)) ambiguousChoice = true;
+            }
         } else if (lastReply != null && lastReply.contains("?") && onlyAcceptWords(t)) {
             kind = Kind.ACCEPT;
         }
@@ -141,14 +167,14 @@ public final class DialogueFocus {
                 break;
             case ACCEPT:
                 note.append("Bryan acepta lo que tú misma propusiste en tu último mensaje");
-                if (!options.isEmpty()) note.append(" (opciones: ").append(join(options)).append("; no eligió: empieza por la primera)");
                 note.append(". Hazlo AHORA, con contenido concreto; no vuelvas a preguntar. ");
                 break;
             case REJECT:
-                note.append("Bryan no quiere ninguna de las opciones que ofreciste (").append(join(options))
-                        .append("). Pregúntale en una frase qué quiere o propón algo distinto. ");
+                note.append("Hay una negación o rechazo respecto a las opciones (").append(join(options))
+                        .append("). No asumas que eligió ni que rechazó todas; confirma solo lo ambiguo. ");
                 break;
             default:
+                if (ambiguousChoice) note.append("Hay varias opciones y no se ha elegido una de forma inequívoca. Pregunta cuál prefiere (").append(join(options)).append("). No inicies ninguna por defecto. ");
                 break;
         }
         if (!task.isEmpty() && kind != Kind.NONE)
@@ -193,6 +219,12 @@ public final class DialogueFocus {
             else if (score == bestScore && score > 0) tie = true;
         }
         return bestScore == 0 || tie ? "" : best;
+    }
+
+    private static boolean sharesWords(String a, String b) {
+        Set<String> overlap = words(a);
+        overlap.retainAll(words(b));
+        return !overlap.isEmpty();
     }
 
     private static Set<String> words(String normalized) {

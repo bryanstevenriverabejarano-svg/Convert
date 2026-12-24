@@ -32,9 +32,9 @@ public class ExecutionTraceTest {
         ExecutionTrace.beginConversationMetrics(app);
         ExecutionTrace.beginConversationMetrics(app); // no duplicate journal per turn
         ExecutionTrace.note("ESTADO", "mensaje privado: NO_GUARDAR_ESTO");
-        ExecutionTrace.note("VELOCIDAD", "primera palabra en 1,5 s · GPU");
-        ExecutionTrace.note("RENDIMIENTO DEL MODELO", "inferencia 1 en 2 s");
-        ExecutionTrace.note("TIEMPO DEL TURNO", "1 inferencia, 2 s");
+        ExecutionTrace.note("VELOCIDAD", "primera palabra en 1,5 s · 10 palabras · GPU: NO_GUARDAR_ESTO");
+        ExecutionTrace.note("RENDIMIENTO DEL MODELO", "Inferencia 1 (primera): 2.0 s · NO_GUARDAR_ESTO");
+        ExecutionTrace.note("TIEMPO DEL TURNO", "1 inferencia(s): modelo 2.0 s, herramientas y resto 0.1 s, total 2.1 s");
         ExecutionTrace.finish("TURNO_TERMINADO");
 
         java.util.List<ExecutionJournal.Task> tasks = ExecutionTrace.journal(app).recent();
@@ -53,7 +53,7 @@ public class ExecutionTraceTest {
         ExecutionTrace.beginConversationMetrics(app);
         ExecutionTrace.begin(app, "Investigación web", "tema de investigación");
         ExecutionTrace.note("ESTADO", "leyendo fuentes públicas");
-        ExecutionTrace.note("VELOCIDAD", "primera palabra en 2 s");
+        ExecutionTrace.note("VELOCIDAD", "primera palabra en 2.0 s · 8 palabras");
         ExecutionTrace.finish("TURNO_TERMINADO");
 
         java.util.List<ExecutionJournal.Task> tasks = ExecutionTrace.journal(app).recent();

@@ -46,4 +46,13 @@ public class ConversationOutcomeAuditTest {
         assertEquals(ConversationOutcomeAudit.Status.FAILED,
                 ConversationOutcomeAudit.evaluate("Hola", "Gracias", new JsonArray(), false, "delivery").status);
     }
+    @Test public void mixedReceiptsRemainPartialEvenWhenAnswerWasDelivered() {
+        JsonArray mixed = one("completed", "private a");
+        mixed.add(one("failed", "private b").get(0));
+        ConversationOutcomeAudit audit = ConversationOutcomeAudit.evaluate("Busca dos datos", "Encontré uno.", mixed, true, "cognitive");
+        assertEquals(ConversationOutcomeAudit.Status.EVIDENCE_PARTIAL_NOT_VERIFIED, audit.status);
+        assertEquals(1, audit.toolCompleted);
+        assertEquals(1, audit.toolFailed);
+        assertFalse(audit.receipt().toString().contains("private"));
+    }
 }

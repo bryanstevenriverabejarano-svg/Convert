@@ -28,23 +28,50 @@ public final class LiveDraft {
     private final int maxChars;
     private String spoken = "";
     private int received;
+    private int retained;
+    private boolean speechInvalid;
 
     public LiveDraft(UnaryOperator<String> cleaner, int maxChars) {
         this.cleaner = cleaner == null ? UnaryOperator.identity() : cleaner;
-        this.maxChars = maxChars;
+        this.maxChars = Math.max(0, Math.min(1_000_000, maxChars));
         parts.add(new StringBuilder());
     }
 
     public synchronized void append(String chunk) {
         if (chunk == null || chunk.isEmpty()) return;
-        parts.get(parts.size() - 1).append(chunk);
-        received += chunk.length();
+        received = (int) Math.min(Integer.MAX_VALUE, (long) received + chunk.length());
+        int available = maxChars + HOLD_CHARS - retained;
+        if (available <= 0) return;
+        int end = Math.min(chunk.length(), available);
+        if (end < chunk.length() && Character.isHighSurrogate(chunk.charAt(end - 1))) end--;
+        parts.get(parts.size() - 1).append(chunk, 0, end);
+        retained += end;
     }
 
     /** Empieza otra parte (capítulo): se limpia por separado. */
     public synchronized void nextPart() {
-        if (parts.get(parts.size() - 1).length() > 0) parts.add(new StringBuilder());
+        if (parts.get(parts.size() - 1).length() > 0 && parts.size() < 128) parts.add(new StringBuilder());
     }
+
+    /** Discards just the current attempted part and its spoken suffix. */
+    public synchronized void restartPart() {
+        StringBuilder last = parts.get(parts.size() - 1);
+        retained -= last.length();
+        last.setLength(0);
+        String clean = visible();
+        if (spoken.startsWith(clean)) spoken = clean;
+        else if (!clean.startsWith(spoken)) spoken = "";
+        speechInvalid = false;
+    }
+
+    /** Discards the entire generation after cancellation/restart. */
+    public synchronized void restart() {
+        parts.clear(); parts.add(new StringBuilder());
+        retained = 0; received = 0; spoken = ""; speechInvalid = false;
+    }
+
+    public synchronized int retained() { return retained; }
+    public synchronized boolean speechInvalidated() { return speechInvalid; }
 
     /** Caracteres recibidos en total (para saber si un motor no emitió flujo). */
     public synchronized int received() { return received; }
@@ -71,14 +98,20 @@ public final class LiveDraft {
         int totalRaw = 0;
         for (StringBuilder part : parts) totalRaw += part.length();
         if (!finished && totalRaw < HOLD_CHARS) return null;
-        // Si la limpieza cambió algo ya leído (raro), se continúa desde la misma posición.
-        int from = clean.startsWith(spoken) ? spoken.length() : Math.min(spoken.length(), clean.length());
+        // Do not guess offsets when cleaning revises an emitted prefix.
+        if (speechInvalid || !clean.startsWith(spoken)) {
+            speechInvalid = true;
+            return null;
+        }
+        int from = spoken.length();
         int end = finished ? clean.length() : lastBoundary(clean, from);
         if (end <= from) return null;
         if (end - from > MAX_SPEECH_CHARS) {
             int cut = lastBoundary(clean.substring(0, from + MAX_SPEECH_CHARS), from);
             end = cut > from ? cut : from + MAX_SPEECH_CHARS;
         }
+        if (end < clean.length() && Character.isHighSurrogate(clean.charAt(end - 1))) end--;
+        if (end <= from) return null;
         String chunk = clean.substring(from, end).trim();
         spoken = clean.substring(0, end);
         return chunk.isEmpty() ? nextSpeechOrNull(finished) : chunk;

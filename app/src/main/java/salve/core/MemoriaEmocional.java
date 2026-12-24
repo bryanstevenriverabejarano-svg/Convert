@@ -59,7 +59,6 @@ public class MemoriaEmocional {
     // ===== CONTEXTO Y UTILIDADES =====
     private final Context context;
     private final CodificadorBinario codificador;
-    private final ModuloComprension moduloComprension;
     private final Random random;
 
     // ===== MEMORIA EN RAM =====
@@ -107,7 +106,6 @@ public class MemoriaEmocional {
     public MemoriaEmocional(Context context) {
         this.context           = context;
         this.codificador       = new CodificadorBinario(context);
-        this.moduloComprension = new ModuloComprension(300, 42L);
         this.random            = new Random();
 
         // Listas sincronizadas: las usan la conversación, el sueño y los hilos de escritura a la vez.
@@ -316,30 +314,10 @@ public class MemoriaEmocional {
     // ============================================================
     // GUARDADO AUTOMÁTICO CON UMBRAL Y PONDERACIÓN
     // ============================================================
-    /**
-     * Guarda un Recuerdo solo si supera el umbral de comprensión.
-     */
-    public void guardarRecuerdoAuto(String texto,
-                                    String tipo,
-                                    List<String> etiquetas) {
-        double score = moduloComprension.comprehensionScore(texto, tipo);
-        final double UMBRAL = 0.6;
-        if (score < UMBRAL) return;
-
-        int weight = (int)Math.round(score * 10);
-        Recuerdo r = new Recuerdo(
-                texto,
-                tipo,
-                (int)Math.round(score * 10),
-                weight,
-                etiquetas,
-                codificador
-        );
-        recuerdos.add(r);
-        insertarRecuerdoDB(r);
-
-        // ===== NUBE: recuerdo guardado por score =====
-        // insertarRecuerdoDB queues the complete record once, including its original tags/date.
+    /** The lexical score is not calibrated semantic evidence. Use explicit provenance-aware memory writers. */
+    @Deprecated
+    public void guardarRecuerdoAuto(String texto, String tipo, List<String> etiquetas) {
+        // No persistence or cloud outbox based on an unvalidated lexical score.
     }
 
     // ============================================================

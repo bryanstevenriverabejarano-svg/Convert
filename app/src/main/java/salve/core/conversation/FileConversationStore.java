@@ -1,38 +1,92 @@
 package salve.core.conversation;
 
 import java.io.*;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.*;
 
-/** Bounded private checkpoint. One I/O queue also orders writes across activity recreation. */
+/** Bounded private checkpoint. One I/O queue orders writes across activity recreation. */
 public final class FileConversationStore {
     private static final int MAGIC = 0x53414C31; // SAL1, versioned file format
     private static final int MAX_MESSAGES = 16, MAX_CHARS = 8000, MAX_BYTES = 48_000;
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
+    private static final long IO_TIMEOUT_SECONDS = 3;
+    private static final ThreadPoolExecutor IO = new ThreadPoolExecutor(1, 1, 0,
+            TimeUnit.SECONDS, new ArrayBlockingQueue<>(64), r -> {
         Thread thread = new Thread(r, "salve-conversation-checkpoint");
         thread.setDaemon(true);
         return thread;
     });
+    private static final Map<String, WeakReference<Epoch>> EPOCHS = new HashMap<>();
+
+    private static final class Epoch {
+        volatile long generation;
+        volatile boolean clearPending;
+        Pending latest;
+        boolean drainScheduled;
+    }
+
+    private static final class Pending {
+        final FileConversationStore owner;
+        final long generation;
+        final List<ChatMessage> messages;
+        Pending(FileConversationStore owner, long generation, List<ChatMessage> messages) {
+            this.owner = owner; this.generation = generation; this.messages = messages;
+        }
+    }
+
+    private static synchronized Epoch epochFor(File file) {
+        Iterator<WeakReference<Epoch>> entries = EPOCHS.values().iterator();
+        while (entries.hasNext()) if (entries.next().get() == null) entries.remove();
+        String key = file.getPath();
+        WeakReference<Epoch> previous = EPOCHS.get(key);
+        Epoch epoch = previous == null ? null : previous.get();
+        if (epoch == null) {
+            epoch = new Epoch();
+            EPOCHS.put(key, new WeakReference<>(epoch));
+        }
+        return epoch;
+    }
+
     private final File file;
+    private final Epoch epoch;
+    private volatile long generation;
     private volatile String warning = "";
     private volatile boolean unreadable;
 
-    public FileConversationStore(File file) { this.file = file; }
+    public FileConversationStore(File file) {
+        File resolved;
+        try { resolved = file.getCanonicalFile(); }
+        catch (IOException failed) { resolved = file.getAbsoluteFile(); }
+        this.file = resolved;
+        epoch = epochFor(resolved);
+        generation = epoch.generation;
+    }
+
+    /** Invalidation also applies to an older live session's in-memory transcript. */
+    public boolean isCurrent() { return generation == epoch.generation; }
 
     public List<ChatMessage> load() {
-        try { return IO.submit(this::read).get(); }
-        catch (InterruptedException interrupted) {
+        final long expected = generation;
+        try {
+            return IO.submit(() -> {
+                if (expected != epoch.generation || epoch.clearPending) return Collections.<ChatMessage>emptyList();
+                List<ChatMessage> messages = read();
+                return expected == epoch.generation && !epoch.clearPending ? messages : Collections.<ChatMessage>emptyList();
+            }).get(IO_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            unreadable = true;
-            warning = "No pude recuperar el hilo anterior; el archivo se conserva.";
-        } catch (ExecutionException failed) {
-            unreadable = true;
-            warning = "No pude recuperar el hilo anterior; el archivo se conserva.";
+        } catch (ExecutionException | TimeoutException | RejectedExecutionException failed) {
+            // Keep the checkpoint intact on failure.
         }
+        unreadable = true;
+        warning = "No pude recuperar el hilo anterior; el archivo se conserva.";
         return Collections.emptyList();
     }
 
@@ -60,18 +114,93 @@ public final class FileConversationStore {
     }
 
     public void save(List<ChatMessage> messages) {
-        final List<ChatMessage> copy = new ArrayList<>(messages);
-        IO.execute(() -> {
-            // Never overwrite a checkpoint that failed to load. Explicit clear can reset it.
-            if (unreadable && !copy.isEmpty()) return;
-            try {
-                write(copy);
-                unreadable = false;
-                warning = "";
-            } catch (IOException | RuntimeException failed) {
-                warning = "No pude guardar el hilo; los mensajes nuevos podrían perderse al cerrar Salve.";
+        if (messages.isEmpty()) { clear(); return; }
+        // Validate before allocating a copy of untrusted data.
+        if (messages.size() > MAX_MESSAGES) { markWriteFailure(); return; }
+        int chars = 0;
+        for (ChatMessage m : messages) {
+            if (m == null || m.getContent().isEmpty() || m.getTimestamp() < 0
+                    || m.getContent().length() > MAX_CHARS - chars) {
+                markWriteFailure();
+                return;
             }
-        });
+            chars += m.getContent().length();
+        }
+        synchronized (epoch) {
+            if (unreadable || !isCurrent()) return;
+            if (epoch.clearPending) { markWriteFailure(); return; }
+            // Only the latest complete snapshot is needed. Bound the outstanding data
+            // to one snapshot per path, plus the single current write.
+            epoch.latest = new Pending(this, generation, new ArrayList<>(messages));
+            if (epoch.drainScheduled) return;
+            epoch.drainScheduled = true;
+            try { IO.execute(this::drain); }
+            catch (RejectedExecutionException full) {
+                epoch.drainScheduled = false;
+                epoch.latest = null;
+                markWriteFailure();
+            }
+        }
+    }
+
+    private void drain() {
+        Pending pending;
+        synchronized (epoch) {
+            pending = epoch.latest;
+            epoch.latest = null;
+            epoch.drainScheduled = false;
+        }
+        if (pending == null || pending.generation != epoch.generation || epoch.clearPending) return;
+        try {
+            pending.owner.write(pending.messages);
+            if (pending.generation == epoch.generation) pending.owner.warning = "";
+        } catch (IOException | RuntimeException failed) {
+            pending.owner.markWriteFailure();
+        }
+    }
+
+    /**
+     * Explicit durable reset. Invalidate old activity instances before submitting
+     * the empty checkpoint. A timed-out/failed reset remains blocked in this
+     * process (and reports the error) until retried successfully.
+     */
+    public void clear() {
+        Future<?> reset;
+        synchronized (epoch) {
+            if (!isCurrent()) return;
+            generation = ++epoch.generation;
+            final long expected = generation;
+            epoch.latest = null;
+            epoch.clearPending = true;
+            try {
+                reset = IO.submit(() -> {
+                    if (expected != epoch.generation) return;
+                    try {
+                        write(Collections.emptyList());
+                        synchronized (epoch) {
+                            if (expected == epoch.generation) {
+                                unreadable = false;
+                                epoch.clearPending = false;
+                                warning = "";
+                            }
+                        }
+                    } catch (IOException | RuntimeException failed) { markClearFailure(); }
+                });
+            } catch (RejectedExecutionException full) { markClearFailure(); return; }
+        }
+        try { reset.get(IO_TIMEOUT_SECONDS, TimeUnit.SECONDS); }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            markClearFailure();
+        } catch (ExecutionException | TimeoutException failed) { markClearFailure(); }
+    }
+
+    private void markWriteFailure() {
+        warning = "No pude guardar el hilo; los mensajes nuevos podrían perderse al cerrar Salve.";
+    }
+
+    private void markClearFailure() {
+        warning = "No pude confirmar el borrado del hilo del disco. Vuelve a intentar el reinicio antes de cerrar Salve.";
     }
 
     private void write(List<ChatMessage> messages) throws IOException {
@@ -101,10 +230,15 @@ public final class FileConversationStore {
         } finally { Files.deleteIfExists(temporary.toPath()); }
     }
 
-    public String warning() { return warning; }
+    public String warning() {
+        if (!isCurrent()) return "Otra sesión reinició el hilo; el contexto anterior ya no es válido.";
+        if (epoch.clearPending) return "El borrado del hilo todavía no está confirmado en disco.";
+        return warning;
+    }
 
     /** A test/maintenance barrier; normal chat writes never wait on disk. */
     public static void awaitWrites() throws InterruptedException, ExecutionException {
-        IO.submit(() -> { }).get();
+        try { IO.submit(() -> { }).get(IO_TIMEOUT_SECONDS, TimeUnit.SECONDS); }
+        catch (TimeoutException timeout) { throw new ExecutionException(timeout); }
     }
 }

@@ -40,7 +40,7 @@ public class ExecutionJournalTest {
     }
     @Test public void boundedHistoryAndClearDoNotResurrectClearedTasks() throws Exception {
         File dir = temp.newFolder(); ExecutionJournal journal = new ExecutionJournal(dir); String last = "";
-        for (int i = 0; i < 23; i++) last = journal.begin("Dibujo", "petición " + i);
+        for (int i = 0; i < 23; i++) { last = journal.begin("Dibujo", "petición " + i); journal.finish(last, "TERMINADA"); }
         assertEquals(20, journal.recent().size()); assertEquals("petición 22", journal.recent().get(0).events.get(0).text);
         journal.clear(); journal.append(last, "NOTA", "tardía"); journal.finish(last, "TERMINADA");
         assertTrue(new ExecutionJournal(dir).recent().isEmpty());
@@ -61,5 +61,18 @@ public class ExecutionJournalTest {
         File blocked = temp.newFile(); ExecutionJournal journal = new ExecutionJournal(blocked);
         journal.begin("Dibujo", "sombrero"); assertFalse(journal.notice().isEmpty());
         journal.recent().get(0).events.clear(); assertEquals(1, journal.recent().get(0).events.size());
+    }
+    @Test public void rotationNeverEvictsActiveTasksAndStaleWriterCannotUndoClear() throws Exception {
+        File dir = temp.newFolder();
+        ExecutionJournal a = new ExecutionJournal(dir);
+        String first = a.begin("Tarea", "primera");
+        for (int i = 1; i < ExecutionJournal.MAX_TASKS; i++) a.begin("Tarea", "otra");
+        assertNull(a.begin("Tarea", "exceso"));
+        a.append(first, "NOTA", "todavía en ejecución");
+        assertEquals(2, a.recent().get(ExecutionJournal.MAX_TASKS - 1).events.size());
+        ExecutionJournal b = new ExecutionJournal(dir);
+        b.clear();
+        a.finish(first, "TERMINADA");
+        assertTrue(new ExecutionJournal(dir).recent().isEmpty());
     }
 }

@@ -16,7 +16,9 @@ public final class ConversationSkillCoordinator {
     private final Supplier<SkillLab> laboratory;
     private final Consumer<SkillLab.Decision> journal;
     private final StringBuilder turnNotes = new StringBuilder();
-    private SkillLab.Plan responsePlan;
+    private final ThreadLocal<SkillLab.Plan> responsePlan = new ThreadLocal<>();
+    private long turnEpoch;
+    private final ThreadLocal<Long> responseEpoch = new ThreadLocal<>();
 
     public ConversationSkillCoordinator(Supplier<SkillLab> laboratory,
                                         Consumer<SkillLab.Decision> journal) {
@@ -29,6 +31,9 @@ public final class ConversationSkillCoordinator {
     /** Interpret feedback on the *previous* outcome, never as verified facts about the world. */
     public synchronized SkillLab.Feedback beginTurn(String input) {
         turnNotes.setLength(0);
+        turnEpoch++;
+        responsePlan.remove();
+        responseEpoch.remove();
         try {
             SkillLab lab=laboratory.get();
             SkillLab.Feedback confirmed=lab.hasPendingFeedback(input)
@@ -69,12 +74,14 @@ public final class ConversationSkillCoordinator {
 
     /** Prepare a reusable response variant if a task is actually in progress. */
     public synchronized String responseStrategy(DialogueFocus.Reading reading) {
-        responsePlan = null;
+        responsePlan.remove();
+        responseEpoch.remove();
         try {
             if (reading == null || reading.task.isEmpty()
                     && reading.kind == DialogueFocus.Kind.NONE) return "";
             SkillLab.Plan plan = laboratory.get().plan(SkillLab.RESPONDER, "tarea");
-            responsePlan = plan;
+            responsePlan.set(plan);
+            responseEpoch.set(turnEpoch);
             String instruction;
             switch (plan.variant("enfoque")) {
                 case "anunciar_y_hacer":
@@ -99,9 +106,11 @@ public final class ConversationSkillCoordinator {
      * or an independent verifier. Silence and topic changes remain UNKNOWN.
      */
     public synchronized void responseFinished(boolean generated, String subject) {
-        SkillLab.Plan plan = responsePlan;
-        responsePlan = null;
-        if (plan == null || !generated) return;
+        SkillLab.Plan plan = responsePlan.get();
+        Long owner = responseEpoch.get();
+        responsePlan.remove();
+        responseEpoch.remove();
+        if (plan == null || owner == null || owner != turnEpoch || !generated) return;
         try { laboratory.get().await(plan, null, "pendiente_verificacion", subject); }
         catch (RuntimeException unavailable) { /* No impact on sending the reply. */ }
     }
