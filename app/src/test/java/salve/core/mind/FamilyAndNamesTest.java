@@ -41,9 +41,18 @@ public class FamilyAndNamesTest {
         assertTrue(FamilyFacts.answer("¿quién es mi padre?", stored).contains("No tengo guardado quién es tu padre"));
     }
 
-    @Test public void prefabLabelAndRepeatsAreHandled() {
+    @Test public void identityAndAccessLimitationsArePreserved() {
         String raw = "Esa es una pregunta muy personal, y como modelo de lenguaje, no tengo acceso a información sobre tu familia.";
-        assertEquals("Esa es una pregunta muy personal, y no tengo acceso a información sobre tu familia.", ReplyStyle.clean(raw));
+        assertEquals(raw, ReplyStyle.clean(raw));
+        String limitation = "Como modelo de lenguaje, no he verificado ese dato. Necesito consultarlo antes.";
+        assertEquals(limitation, ReplyStyle.clean(limitation));
+        String quotation = "Ella escribió: «Como modelo de lenguaje, no tengo acceso a esa información».";
+        assertEquals(quotation, ReplyStyle.clean(quotation));
+        String code = "Ejemplo:\n\n```python\n    print(\"como modelo de lenguaje\")\n```";
+        assertEquals(code, ReplyStyle.clean(code));
+    }
+
+    @Test public void repeatsAreHandledWithoutRemovingFactualIdentity() {
         String repeated = "Hola, Bryan. Es un placer conocerte. Me gusta mucho el sonido de tu nombre.";
         assertTrue(ReplyStyle.repeats(repeated, Collections.singletonList(repeated)));
         assertFalse(ReplyStyle.repeats("Hola de nuevo, Bryan. ¿Qué tal el cansancio?", Collections.singletonList(repeated)));

@@ -35,10 +35,6 @@ public final class ReplyStyle {
 
     private ReplyStyle() {}
 
-    /** Etiquetas prefabricadas que contradicen la identidad de Salve («como modelo de lenguaje, …»). */
-    private static final Pattern LABEL = Pattern.compile(
-            "(?iu),?\\s*\\b(como|al ser|siendo) (un |una )?(modelo de lenguaje|inteligencia artificial|ia|asistente virtual)( de ia)?\\b,?");
-
     /** true si la respuesta repite (casi) literalmente una de las anteriores de Salve. */
     public static boolean repeats(String reply, java.util.List<String> previousReplies) {
         String r = normalize(reply == null ? "" : reply);
@@ -47,11 +43,11 @@ public final class ReplyStyle {
         return false;
     }
 
-    /** Solo quita etiquetas y aperturas de relleno; los cierres son parte de su voz. */
+    /** Solo quita aperturas de relleno; conserva las afirmaciones sobre identidad y límites. */
     public static String clean(String reply) { return clean(reply, null); }
 
     /**
-     * Quita etiquetas y aperturas de relleno. Un cierre genérico («¿Hay algún tema que te esté
+     * Quita aperturas de relleno, no descripciones del modelo, hechos ni citas. Un cierre genérico («¿Hay algún tema que te esté
      * rondando la cabeza?») forma parte de su personalidad y se conserva; solo se quita si es
      * una copia del cierre de una respuesta anterior, que es cuando se vuelve una muletilla.
      */
