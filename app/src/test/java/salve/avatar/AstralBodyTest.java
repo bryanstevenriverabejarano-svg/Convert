@@ -111,11 +111,13 @@ public class AstralBodyTest {
         AstralBody body = new AstralBody(new Random(5));
         body.advance(1000, idle(), .8f, AvatarState.Pose.SEATED);
         body.advance(1016, idle(), .8f, AvatarState.Pose.SEATED);
+        body.setDrawing("la luna");
         String text = AstralBodySense.promptContext(body.snapshot(), "la luna", 1020, true);
         assertTrue(text.contains("ESQUEMA_CORPORAL"));
         assertTrue(text.contains("sentada"));
         assertTrue(text.contains("a la derecha"));
-        assertTrue(text.contains("dibujando la luna"));
+        assertTrue(text.contains("animación de dibujo activa"));
+        assertFalse("el asunto no debe llegar al contexto visual",text.contains("la luna"));
         String brief = AstralBodySense.promptContext(body.snapshot(), null, 1020, false);
         assertFalse("sin el tema, ni esquema ni epiciclos", brief.contains("Fourier") || brief.contains("ESQUEMA"));
         assertTrue(brief.length() < 120);

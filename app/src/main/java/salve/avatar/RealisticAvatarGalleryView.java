@@ -19,7 +19,7 @@ public final class RealisticAvatarGalleryView extends View {
         super.onDraw(canvas);
         if (!renderer.drawView(canvas, index, getWidth(), getHeight())) {
             paint.setColor(0xFFD9F3FF); paint.setTextSize(32);
-            canvas.drawText("Cargando a Salve…", 16, 48, paint);
-        }
+            String note=renderer.viewStatus(index);setContentDescription(note);canvas.drawText(note,16,48,paint);
+        }else{String note=renderer.viewStatus(index);String[] directions={"Frontal","Tres cuartos derecha","Lateral derecha","Trasera derecha","Trasera","Trasera izquierda","Lateral izquierda","Tres cuartos izquierda"};setContentDescription("Salve, "+directions[index]+(note.isEmpty()?"":". "+note));if(!note.isEmpty()){paint.setColor(0xFFD9F3FF);paint.setTextSize(22);canvas.drawText(note,16,30,paint);}}
     }
 }

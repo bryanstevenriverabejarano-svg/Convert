@@ -41,7 +41,7 @@ public final class ArticulatedPose {
         }
     }
     public static ArticulatedPose interpolate(ArticulatedPose a,ArticulatedPose b,float progress) {
-        if(!Float.isFinite(progress))throw new IllegalArgumentException("Tiempo no finito.");
+        if(a==null||b==null||!Float.isFinite(progress))throw new IllegalArgumentException("Postura o tiempo inválido.");
         float t=Math.max(0,Math.min(1,progress));t=t*t*(3-2*t);
         float[] values=new float[Joint.values().length];
         for(int i=0;i<values.length;i++)values[i]=a.angles[i]+(b.angles[i]-a.angles[i])*t;
@@ -66,7 +66,8 @@ public final class ArticulatedPose {
                 } else {
                     Joint joint=Joint.valueOf(key);
                     if(seen[joint.ordinal()])throw new IllegalArgumentException("Articulación duplicada.");
-                    seen[joint.ordinal()]=true;p=p.with(joint,(float)r.nextDouble());
+                    double raw=r.nextDouble();if(!Double.isFinite(raw)||raw<joint.min||raw>joint.max)throw new IllegalArgumentException("Articulación fuera de sus límites.");
+                    seen[joint.ordinal()]=true;p=p.with(joint,(float)raw);
                 }
             }
             r.endObject();

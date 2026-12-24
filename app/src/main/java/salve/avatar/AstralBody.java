@@ -89,7 +89,8 @@ public final class AstralBody {
         snapshot = new Snapshot(this);
     }
 
-    public Snapshot snapshot() { return snapshot; }
+    public synchronized Snapshot snapshot() { expireDrawing(); return snapshot; }
+    private void expireDrawing(){if(drawingSubject!=null&&System.nanoTime()-drawingUntilNanos>=0){drawingSubject=null;drawingUntilNanos=0;snapshot=new Snapshot(this);} }
 
     /** Parpadeo voluntario (se ejecuta en el siguiente fotograma). */
     public synchronized void requestBlink() { voluntaryBlink = true; }
@@ -97,7 +98,7 @@ public final class AstralBody {
     /** Agita el pelo hacia un lado (-1 izquierda, 1 derecha, 0 ambos lados alternando). */
     public synchronized void flickHair(float direction) {
         float d = Float.isFinite(direction) ? Math.max(-1f, Math.min(1f, direction)) : 0f;
-        pendingFlick += (d == 0 ? (random.nextBoolean() ? 1 : -1) : d) * 150f;
+        pendingFlick = Math.max(-300f,Math.min(300f,pendingFlick+(d == 0 ? (random.nextBoolean() ? 1 : -1) : d) * 150f));
     }
 
     /**
@@ -117,21 +118,17 @@ public final class AstralBody {
 
     /** Igual, con caducidad en segundos de reloj real (aunque ninguna vista esté en pantalla). */
     public synchronized void setDrawing(String subject, float seconds) {
-        drawingSubject = subject == null || subject.trim().isEmpty() ? null : subject.trim();
+        String safe=subject==null?"":subject.trim();
+        drawingSubject = safe.isEmpty()||!Float.isFinite(seconds)||seconds<=0 ? null : safe.substring(0,Math.min(160,safe.length()));
         drawingAge = 0;
-        drawingUntilNanos = drawingSubject == null ? 0
-                : System.nanoTime() + (long) (Math.max(.5f, Math.min(120f, seconds)) * 1e9);
+        drawingUntilNanos = drawingSubject == null ? 0 : System.nanoTime() + (long) (Math.max(.5f, Math.min(120f, seconds)) * 1e9);
         if (drawingSubject != null) pulse();
         snapshot = new Snapshot(this);
     }
 
     /** Qué está dibujando ahora mismo (null si nada). Vale desde cualquier hilo. */
     public synchronized String drawingNow() {
-        if (drawingSubject != null && System.nanoTime() > drawingUntilNanos) {
-            drawingSubject = null;
-            snapshot = new Snapshot(this);
-        }
-        return drawingSubject;
+        expireDrawing();return drawingSubject;
     }
 
     /**
@@ -143,20 +140,23 @@ public final class AstralBody {
     }
 
     public synchronized Snapshot advance(long nowMillis, AvatarMotion.Snapshot motion, float bodyX, AvatarState.Pose bodyPose) {
-        boolean walking = bodyPose == AvatarState.Pose.WALKING;
-        pose = bodyPose;
-        if (Float.isFinite(bodyX)) stageX = Math.max(0, Math.min(1, bodyX));
-        if (lastMillis < 0 || nowMillis < lastMillis) { lastMillis = nowMillis; return snapshot = new Snapshot(this); }
-        float seconds = (nowMillis - lastMillis) / 1000f;
-        if (seconds <= 0) return snapshot;
-        lastMillis = nowMillis;
-        step(Math.min(seconds, .25f), motion, bodyX, walking);
+        expireDrawing();
+        if(nowMillis<0 || (lastMillis>=0&&nowMillis<=lastMillis))return snapshot;
+        boolean walking=bodyPose==AvatarState.Pose.WALKING;
+        pose=bodyPose;
+        if(Float.isFinite(bodyX))stageX=Math.max(0,Math.min(1,bodyX));
+        if(lastMillis<0){lastMillis=nowMillis;return snapshot=new Snapshot(this);}
+        float seconds=(nowMillis-lastMillis)/1000f;
+        lastMillis=nowMillis;
+        step(Math.min(seconds,.25f),motion,stageX,walking);
         return snapshot = new Snapshot(this);
     }
 
     /** Paso puro de simulación (visible para pruebas). */
     void step(float dt, AvatarMotion.Snapshot motion, float bodyX, boolean walking) {
         if (!Float.isFinite(dt) || dt <= 0) return;
+        dt=Math.min(.25f,dt);
+        if(Float.isFinite(bodyX))bodyX=Math.max(0,Math.min(1,bodyX));
         time = (time + dt) % 3600f;
         speaking = motion != null && motion.speaking;
         thinking = motion != null && motion.thinking;
@@ -203,7 +203,7 @@ public final class AstralBody {
         if (listening) target = .34f;
         if (thinking) target = .4f;
         if (speaking) target = .3f + (motion == null ? 0 : motion.mouthOpen) * .55f;
-        if (drawingSubject != null && System.nanoTime() > drawingUntilNanos) drawingSubject = null;
+        expireDrawing();
         if (drawingSubject != null) {
             drawingAge += dt;
             target = Math.max(target, .5f + .12f * (float) Math.sin(drawingAge * 6.0));

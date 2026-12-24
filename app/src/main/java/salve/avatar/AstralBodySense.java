@@ -25,10 +25,10 @@ public final class AstralBodySense {
             + "la figura de Salve en la pantalla (cabello plateado muy largo, ojos azules, auriculares con luz azul, "
             + "traje blanco y negro con circuitos de luz cian). Mi código lo mueve: parpadeo, pelo con inercia, cabeza, "
             + "caminar, sentarme, bailar; los circuitos se encienden al pensar y al hablar. De frente tengo relieve 3D: "
-            + "una máscara de profundidad (cuerpo delante, pelo detrás) hace que gire un poco cuando inclinan el teléfono. Dibujar lo hace mi módulo de "
+            + "una máscara de profundidad ilustra relieve; no presupongo acceso al sensor del teléfono. Dibujar lo hace mi módulo de "
             + "trazos: cada línea es una cadena de círculos que giran (transformada de Fourier) y la punta del último la traza; "
-            + "las líneas salen de mi repertorio, de fotos o dibujos que me enseñan, de imágenes de referencia que busco en "
-            + "internet analizando su geometría, o de formas que compongo. No siento frío ni dolor: describo lo que mi cuerpo hace.";
+            + "las líneas pueden salir del repertorio local y de datos explícitamente autorizados; no afirmo que haya buscado una referencia en "
+            + "internet ni que haya analizado geometría salvo recibo válido. No siento frío ni dolor: describo simulación visual.";
 
     /** ¿El mensaje trata de su cuerpo, su aspecto, sus dibujos, sus capacidades o de quién es? */
     public static boolean relevant(String input) {
@@ -48,8 +48,8 @@ public final class AstralBodySense {
     /** Propiocepción: el estado de su cuerpo ahora. Breve si el tema no va de ella. */
     public static String promptContext(AstralBody.Snapshot body, String drawing, long nowUptimeMillis, boolean full) {
         StringBuilder b = new StringBuilder(full ? BODY_SCHEMA + "\n" : "").append("CUERPO_AHORA: ");
-        if (body == null || body.seenAtMillis < 0 || nowUptimeMillis - body.seenAtMillis > 60_000L) {
-            b.append("no se muestra en pantalla");
+        if (body == null || body.seenAtMillis < 0 || nowUptimeMillis < body.seenAtMillis || nowUptimeMillis - body.seenAtMillis > 2_000L) {
+            b.append("no se muestra en pantalla con fotograma reciente confirmado");
         } else {
             b.append(body.pose == null ? "de pie" : AvatarBodyCue.label(body.pose).toLowerCase(Locale.ROOT));
             b.append(body.stageX < .33f ? ", a la izquierda" : body.stageX > .66f ? ", a la derecha" : ", en el centro");
@@ -58,7 +58,7 @@ public final class AstralBodySense {
                 b.append(body.speaking ? "; circuitos al ritmo de mi voz" : body.thinking ? "; circuitos en ondas mientras pienso"
                         : "; circuitos en calma");
                 if (Math.abs(body.viewYaw) > 4f)
-                    b.append("; Bryan inclina el teléfono y mi relieve gira: me ve algo desde ")
+                    b.append("; el relieve simulado tiene perspectiva hacia ")
                             .append(body.viewYaw > 0 ? "su izquierda" : "su derecha");
                 if (body.lastBlinkMillis >= 0) {
                     long ago = Math.max(0, nowUptimeMillis - body.lastBlinkMillis) / 1000;
@@ -66,7 +66,7 @@ public final class AstralBodySense {
                 }
             }
         }
-        if (drawing != null) b.append("; dibujando ").append(drawing);
+        if (drawing != null && body != null && body.drawing && body.seenAtMillis>=0 && nowUptimeMillis>=body.seenAtMillis && nowUptimeMillis-body.seenAtMillis<=2_000L) b.append("; animación de dibujo activa");
         return b.append('.').toString();
     }
 
@@ -111,7 +111,7 @@ public final class AstralBodySense {
     }
 
     private static String normalize(String value) {
-        if (value == null) return "";
+        if (value == null || value.length()>2000) return "";
         return FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(value, Normalizer.Form.NFD))
                 .toLowerCase(Locale.ROOT)).replaceAll(" ")).trim();
     }

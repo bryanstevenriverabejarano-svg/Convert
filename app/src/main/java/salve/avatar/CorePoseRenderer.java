@@ -19,46 +19,57 @@ final class CorePoseRenderer {
     private String requested, loaded;
     private Bitmap bitmap;
     private boolean attached;
+    private int failures;private long retryAfter;
 
     CorePoseRenderer(Context context, Runnable changed) {
         this.context = context.getApplicationContext(); this.changed = changed;
     }
-    void attach() { attached = true; worker = Executors.newSingleThreadExecutor(); }
+    void attach() {if(attached)return;attached=true;worker=Executors.newSingleThreadExecutor();}
     void detach() {
         attached = false; generation++;
         if (worker != null) worker.shutdownNow();
-        worker = null; requested = loaded = null;
-        if (bitmap != null) bitmap.recycle(); bitmap = null;
+        worker = null; requested = loaded = null;failures=0;
+        bitmap=null; // Published artwork may still be retained by a hardware display list.
     }
     void select(String id) {
-        if (!attached || java.util.Objects.equals(requested, id)) return;
+        if(!attached)return;
+        boolean same=java.util.Objects.equals(requested,id);
+        if(same&&(loaded!=null||failures==0||failures>=2||android.os.SystemClock.uptimeMillis()<retryAfter))return;
+        if(!same)failures=0;
+        if(id!=null&&!java.util.Arrays.asList("seated","kneeling","crouched").contains(id))return;
         requested = id; final long task = ++generation;
         loaded = null;
-        if (bitmap != null) bitmap.recycle(); bitmap = null;
+        bitmap=null; // Published artwork may still be retained by a hardware display list.
         if (id == null) return;
         // One queue slot matters: superseded requests never decode or publish a stale pose.
         worker.execute(() -> {
             if (task != generation) return;
-            Bitmap decoded = null;
-            try (InputStream in = context.getAssets().open("avatar/core/" + id + ".png")) {
+            Bitmap decoded=null;
+            try {
+                BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                try(InputStream in=context.getAssets().open("avatar/core/"+id+".png")){BitmapFactory.decodeStream(in,null,bounds);}
+                if(bounds.outWidth!=1024||bounds.outHeight!=1536||!"image/png".equals(bounds.outMimeType))throw new IllegalArgumentException("Invalid pose image");
+                if(task!=generation)return;
+                try(InputStream in=context.getAssets().open("avatar/core/"+id+".png")) {
                 BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false;
                 decoded = BitmapFactory.decodeStream(in, null, options);
                 if (decoded == null || decoded.getWidth() != 1024 || decoded.getHeight() != 1536)
                     throw new IllegalArgumentException("Unexpected core pose dimensions");
+                }
                 Bitmap ready = decoded;
                 main.post(() -> {
                     if (!attached || task != generation) { ready.recycle(); return; }
-                    bitmap = ready; loaded = id; changed.run();
+                    bitmap=ready;loaded=id;failures=0;changed.run();
                 });
             } catch (java.io.IOException | RuntimeException | OutOfMemoryError error) {
                 if (decoded != null) decoded.recycle();
-                main.post(() -> { if (attached && task == generation) changed.run(); });
+                main.post(()->{if(attached&&task==generation){loaded=null;failures++;retryAfter=android.os.SystemClock.uptimeMillis()+2000;changed.run();}});
             }
         });
     }
     /** Source images fill different canvases; scale by face size, not the pose's bounding box. */
     boolean draw(Canvas canvas, String id, AvatarMotion.Snapshot motion, float standingHeight) {
-        if (bitmap == null || !id.equals(loaded)) return false;
+        if(bitmap==null||id==null||motion==null||!id.equals(loaded)||!Float.isFinite(standingHeight)||standingHeight<=0)return false;
         float factor = "seated".equals(id) ? .55f : "kneeling".equals(id) ? .55f : .60f;
         float scale = standingHeight / 1536f * factor;
         canvas.save(); canvas.translate(-512f * scale, -1536f * scale); canvas.scale(scale, scale);
