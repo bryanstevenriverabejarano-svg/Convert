@@ -36,12 +36,7 @@ public final class SleepImprovementRuntime {
 
     /** Existing exam: no model re-execution, fabricated grades or network traffic. */
     public static JsonObject lastExam(Context context) {
-        File path = new File(new File(context.getApplicationContext().getFilesDir(), "exam"), "ultimo.json");
-        if (!path.isFile() || path.length() > MAX_BYTES) return null;
-        try {
-            return JsonParser.parseString(new String(Files.readAllBytes(path.toPath()),
-                    StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (Exception invalid) { return null; }
+        return ExamReceiptStore.read(context.getApplicationContext().getFilesDir());
     }
 
     /** Called only inside the existing sleep gate, after a bounded verified local challenge. */

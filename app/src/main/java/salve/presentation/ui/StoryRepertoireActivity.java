@@ -28,8 +28,18 @@ import salve.core.reading.StoryShelf;
  * Intent: ninguna otra app puede pedirle que cuente algo.
  */
 public final class StoryRepertoireActivity extends Activity {
-    /** El título elegido; MainActivity lo recoge al volver. */
+    /** ID de obra exacto, junto con la generación que autorizó su selección. */
     public static final AtomicReference<String> PICKED = new AtomicReference<>();
+    public static final java.util.concurrent.atomic.AtomicLong PICKED_GENERATION = new java.util.concurrent.atomic.AtomicLong(-1L);
+    private long generation = -1;
+    private boolean authorized() {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        return generation>=0 && identity.session().generation()==generation &&
+                identity.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR && identity.privateAccess();
+    }
+    private final Runnable revalidate = new Runnable(){
+        @Override public void run(){if(!authorized()){finish();return;}main.postDelayed(this,1000);}
+    };
 
     private static final int BG = 0xFF0B1420, CARD = 0xFF14233A, TEXT = 0xFFDCECFF, MUTED = 0xFF8FA6C1,
             INVENTED = 0xFFFFC46B, READ = 0xFF5AE0C8;
@@ -37,6 +47,9 @@ public final class StoryRepertoireActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        generation=identity.session().generation();
+        if(!authorized()){finish();return;}
         setTitle("Repertorio de cuentos");
         TextView wait = text("Abriendo mi repertorio…", 16, MUTED, false);
         wait.setGravity(Gravity.CENTER); wait.setBackgroundColor(BG);
@@ -44,14 +57,19 @@ public final class StoryRepertoireActivity extends Activity {
         new Thread(() -> {
             List<StoryShelf.Story> all;
             try {
-                all = new StoryShelf(new MindFileStore(new File(new File(getNoBackupFilesDir(), "mind"), StoryShelf.FILE)),
-                        System::currentTimeMillis).all();
+                if(!authorized())return;
+                StoryShelf shelf=new StoryShelf(new MindFileStore(new File(new File(getNoBackupFilesDir(), "mind"), StoryShelf.FILE)),
+                        System::currentTimeMillis);
+                all=shelf.available()?shelf.all():null;
             } catch (RuntimeException unreadable) { all = null; }
             List<StoryShelf.Story> stories = all;
-            main.post(() -> { if (!isFinishing() && !isDestroyed()) show(stories); });
+            main.post(() -> { if (!isFinishing() && !isDestroyed() && authorized()) show(stories); });
         }, "Salve-Repertorio").start();
     }
 
+    @Override protected void onResume(){super.onResume();main.removeCallbacks(revalidate);main.post(revalidate);}
+    @Override protected void onPause(){main.removeCallbacks(revalidate);super.onPause();}
+    @Override protected void onDestroy(){main.removeCallbacks(revalidate);super.onDestroy();}
     private void show(List<StoryShelf.Story> all) {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -110,8 +128,11 @@ public final class StoryRepertoireActivity extends Activity {
             }
             card.setClickable(true);
             card.setForeground(getDrawable(android.R.drawable.list_selector_background));
-            String title = s.title;
-            card.setOnClickListener(v -> { PICKED.set(title); finish(); });
+            String id=s.id;
+            card.setOnClickListener(v -> {
+                if(authorized()){PICKED_GENERATION.set(generation);PICKED.set(id);}
+                finish();
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(10);
             list.addView(card, lp);

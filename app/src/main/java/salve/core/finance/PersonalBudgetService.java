@@ -13,6 +13,10 @@ public final class PersonalBudgetService {
     public boolean handles(String input){return conversation.handles(input)||FinanceConversationPolicy.isPrivateBudgetInput(input);}
     public String respond(String input) { synchronized(STORAGE_LOCK) { return respondLocked(input); } }
     private String respondLocked(String input) {
+        if (FinanceConversationPolicy.containsBankData(input)) {
+            conversation.resetPending();
+            return "No he guardado datos bancarios o credenciales. Para el presupuesto solo necesito cantidades, divisa y período; no identificadores ni códigos de acceso.";
+        }
         PersonalBudget budget;
         try {budget=store.load();}
         catch(IOException|RuntimeException unreadable) {

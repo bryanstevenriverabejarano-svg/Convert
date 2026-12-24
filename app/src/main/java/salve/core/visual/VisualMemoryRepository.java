@@ -23,6 +23,12 @@ public final class VisualMemoryRepository {
 
     public VisualMemoryRecord capture(Bitmap photo, String question, String name,
                                       String relationship, String position, boolean localOnly) throws IOException {
+        return capture(photo,question,name,relationship,position,localOnly,"");
+    }
+
+    /** The caller already obtained analysis for this exact image and authorized its retention. */
+    public VisualMemoryRecord capture(Bitmap photo,String question,String name,String relationship,
+                                      String position,boolean localOnly,String analysis) throws IOException {
         int longest = Math.max(photo.getWidth(), photo.getHeight());
         Bitmap scaled = longest <= 1600 ? photo : Bitmap.createScaledBitmap(photo,
                 Math.max(1, photo.getWidth() * 1600 / longest), Math.max(1, photo.getHeight() * 1600 / longest), true);
@@ -31,7 +37,9 @@ public final class VisualMemoryRepository {
             if (!scaled.compress(Bitmap.CompressFormat.JPEG, 88, output)) throw new IOException("No se pudo guardar la foto");
             bytes = output.toByteArray();
         } finally { if (scaled != photo) scaled.recycle(); }
-        return persist(VisualMemoryRecord.create(question, name, relationship, position, localOnly), bytes, true);
+        VisualMemoryRecord record=VisualMemoryRecord.create(question,name,relationship,position,localOnly);
+        if(analysis!=null&&!analysis.trim().isEmpty())record=record.withAnalysis(analysis);
+        return persist(record,bytes,true);
     }
 
     public VisualMemoryRecord update(VisualMemoryRecord record) throws IOException { return persist(record, null, true); }

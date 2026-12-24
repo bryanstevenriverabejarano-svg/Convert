@@ -193,9 +193,6 @@ final class SelfPrDesk {
     }
 
     private JsonObject lastExam() {
-        File file = new File(new File(motor.context.getFilesDir(), "exam"), "ultimo.json");
-        if (!file.isFile()) return null;
-        try { return JsonParser.parseString(new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject(); }
-        catch (Exception damaged) { return null; }
+        return salve.core.evaluation.ExamReceiptStore.read(motor.context.getFilesDir());
     }
 }

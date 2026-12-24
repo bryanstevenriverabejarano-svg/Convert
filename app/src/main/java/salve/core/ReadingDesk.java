@@ -27,12 +27,22 @@ final class ReadingDesk {
     private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("[_]+");
 
     private final MotorConversacional m;
-    private final ExecutorService reader = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "salve-lectura");
-        t.setPriority(Thread.MIN_PRIORITY);
-        return t;
+    private final ExecutorService reader = new java.util.concurrent.ThreadPoolExecutor(1,1,0L,
+            java.util.concurrent.TimeUnit.MILLISECONDS, new java.util.concurrent.ArrayBlockingQueue<>(2), r -> {
+        Thread t = new Thread(r, "salve-lectura"); t.setPriority(Thread.MIN_PRIORITY); return t;
     });
     private volatile StoryShelf shelf;
+    private volatile boolean closed;
+    private salve.core.reading.ToldStory.Generated lastGenerated;
+    private StoryShelf.Story generatedSaved;
+
+    private boolean current(long generation) {
+        return !closed && !Thread.currentThread().isInterrupted() && m.privateSessionCurrent(generation);
+    }
+    private void speak(long generation,String text) {
+        if(current(generation))m.withPrivateSession(generation,()->m.deliverResponse(text,salve.avatar.AvatarMotionProtocol.parse(""),false,true,true));
+    }
+    private void state(long generation,String text) { if(current(generation))m.estado(text); }
 
     ReadingDesk(MotorConversacional m) { this.m = m; }
 
@@ -55,20 +65,29 @@ final class ReadingDesk {
      * @param save guardarlo (cuento: estantería y recuerdos; si no, recuerdos)
      */
     void leer(String name, String text, DocumentReading.Mode mode, boolean illustrate, boolean opinion, boolean save) {
-        if (text == null || text.trim().isEmpty()) { m.hablar("No he encontrado texto en ese documento. Si es escaneado, mándamelo como fotos."); return; }
-        String title = cleanTitle(name);
-        DocumentReading.Plan plan = DocumentReading.plan(text);
-        m.hablar("Voy a leer «" + title + "» con calma" + (plan.chunks.size() > 1 ? ", en " + plan.chunks.size() + " partes" : "")
-                + ": " + plannedWork(mode, illustrate, opinion, save) + " Puedes seguir hablando conmigo mientras.");
-        try { reader.execute(() -> leerAhora(title, text, plan, mode, illustrate, opinion, save)); }
-        catch (java.util.concurrent.RejectedExecutionException closed) { /* la app se cierra */ }
+        final long generation=m.privateSessionGeneration();
+        if(generation<0 || closed){m.deliverResponse("Necesito verificar al propietario antes de leer o guardar documentos.",salve.avatar.AvatarMotionProtocol.parse(""),false,true,false);return;}
+        if (text == null || text.trim().isEmpty()) { speak(generation,"No he encontrado texto en ese documento. Si es escaneado, mándamelo como fotos.");return; }
+        if(text.length()>DocumentReading.MAX_DOCUMENT_BYTES || text.getBytes(StandardCharsets.UTF_8).length>DocumentReading.MAX_DOCUMENT_BYTES) {
+            speak(generation,"El documento supera el límite local de lectura de 4 MB. Divide el documento para analizarlo sin perder partes.");return;
+        }
+        final String title=cleanTitle(name);
+        final boolean persist=save && mode!=DocumentReading.Mode.OPINION;
+        try {
+            reader.execute(()->{
+                if(!current(generation))return;
+                DocumentReading.Plan plan=DocumentReading.plan(text);
+                speak(generation,"Voy a leer «"+title+"» con calma"+(plan.chunks.size()>1?", en "+plan.chunks.size()+" partes":"")
+                        +": "+plannedWork(mode,illustrate,opinion,persist)+" Puedes seguir hablando conmigo mientras.");
+                leerAhora(title,text,plan,mode,illustrate,opinion,persist,generation);
+            });
+        } catch(java.util.concurrent.RejectedExecutionException busy) {
+            speak(generation,"La cola de lectura está ocupada. Inténtalo cuando termine una lectura.");
+        }
     }
 
-    /**
-     * Al cerrar la conversación: deja terminar la lectura en curso pero no acepta más y libera el
-     * hilo. Sin esto, cada pantalla recreada dejaba un hilo «salve-lectura» vivo para siempre.
-     */
-    void close() { reader.shutdown(); }
+    /** Revoke pending and in-flight work; no callback may publish after a close. */
+    void close() { closed=true; reader.shutdownNow(); }
 
     /** «lo entenderé, lo ilustraré, te diré qué me parece y lo guardaré en mis cuentos.» */
     static String plannedWork(DocumentReading.Mode mode, boolean illustrate, boolean opinion, boolean save) {
@@ -82,144 +101,170 @@ final class ReadingDesk {
         return b.append('.').toString();
     }
 
-    private void leerAhora(String title, String text, DocumentReading.Plan plan, DocumentReading.Mode mode,
-                           boolean illustrate, boolean opinion, boolean save) {
+    private void leerAhora(String title,String text,DocumentReading.Plan plan,DocumentReading.Mode mode,
+                           boolean illustrate,boolean opinion,boolean save,long generation) {
         try {
-            if (m.llm == null) { m.hablar("Ahora no tengo un modelo cargado para leer. Prueba en un momento."); return; }
-            List<String> notes = new ArrayList<>();
-            for (int i = 0; i < plan.chunks.size(); i++) {
-                if (m.closed) return;
-                m.estado("Leyendo «" + title + "»: parte " + (i + 1) + " de " + plan.chunks.size() + "…");
-                ModelResult r = m.llm.generateResult(DocumentReading.notesPrompt(mode, title, i + 1, plan.chunks.size(), plan.chunks.get(i)),
-                        SalveLLM.Role.CONVERSACIONAL);
-                if (r.isSuccess() && r.getText() != null && !r.getText().trim().isEmpty()) {
-                    String n = REGEX_1.matcher(r.getText().trim()).replaceAll(" · ");
-                    notes.add(n.length() > DocumentReading.NOTE_CHARS ? n.substring(0, DocumentReading.NOTE_CHARS - 1) + "…" : n);
-                } else notes.add("(no pude tomar notas de esta parte)");
+            if(!current(generation))return;
+            if(m.llm==null){speak(generation,"Ahora no tengo un modelo cargado para leer.");return;}
+            List<String> notes=new ArrayList<>();
+            List<Integer> completed=new ArrayList<>();
+            for(int i=0;i<plan.chunks.size();i++){
+                if(!current(generation))return;
+                int position=plan.positions.get(i);
+                state(generation,"Leyendo «"+title+"»: parte "+position+" de "+plan.total+"…");
+                ModelResult r=m.llm.generateLocalResult(DocumentReading.notesPrompt(mode,title,position,plan.total,plan.chunks.get(i)),
+                        SalveLLM.Role.CONVERSACIONAL,null);
+                if(!current(generation))return;
+                if(r.isSuccess() && r.getText()!=null && !r.getText().trim().isEmpty()){
+                    String n=REGEX_1.matcher(r.getText().trim()).replaceAll(" · ");
+                    notes.add("Parte original "+position+": "+(n.length()>DocumentReading.NOTE_CHARS?n.substring(0,DocumentReading.NOTE_CHARS-1)+"…":n));
+                    completed.add(position);
+                }else notes.add("Parte original "+position+": sin notas; no analizada");
             }
-            m.estado("Pensando en lo que he leído…");
-            ModelResult fin = m.llm.generateResult(DocumentReading.finalPrompt(mode, title, notes, plan.sampled(), opinion), SalveLLM.Role.CONVERSACIONAL);
-            if (!fin.isSuccess()) { m.hablar("He leído «" + title + "», pero no he conseguido terminar de analizarlo. Pídemelo otra vez en un rato."); return; }
-            DocumentReading.Analysis a = DocumentReading.parse(mode, fin.getText(), title);
-            String date = salve.core.mind.Biography.date(System.currentTimeMillis());
-            boolean saved = false;
-            if (save && mode == DocumentReading.Mode.STORY) {
-                String file = guardarTexto(a.title, text);
-                shelf().add(a, file);
-                List<String> tags = new ArrayList<>(java.util.Arrays.asList("cuento", "lectura"));
-                for (String c : a.characterNames()) if (tags.size() < 8) tags.add(c);
-                m.memoria.guardarRecuerdo(a.memoryText(date), "alegria", 6, tags);
-                saved = true;
-            } else if (save) {
-                m.memoria.guardarRecuerdo(a.memoryText(date), "curiosidad", 6, java.util.Arrays.asList("lectura", "documento",
-                        mode == DocumentReading.Mode.LEARN ? "aprendizaje" : "opinion"));
-                saved = true;
+            if(completed.isEmpty()){speak(generation,"No pude analizar ninguna parte de «"+title+"». No se ha guardado como conocimiento.");return;}
+            state(generation,"Pensando en las partes analizadas…");
+            ModelResult fin=m.llm.generateLocalResult(DocumentReading.finalPrompt(mode,title,notes,plan.sampled()||completed.size()!=plan.total,opinion),
+                    SalveLLM.Role.CONVERSACIONAL,null);
+            if(!current(generation))return;
+            if(!fin.isSuccess()){speak(generation,"No pude terminar el análisis de «"+title+"». No se ha guardado como conocimiento.");return;}
+            DocumentReading.Analysis a=DocumentReading.parse(mode,fin.getText(),title);
+            a.attachCoverage(plan,completed);
+            if(!a.usable()){speak(generation,a.spoken(false,plan.sampled(),opinion,false));return;}
+            String date=salve.core.mind.Biography.date(System.currentTimeMillis());
+            boolean shelfSaved=false,memorySaved=false;
+            if(save && a.isStructured() && mode==DocumentReading.Mode.STORY && current(generation)){
+                String file=guardarTexto(text,generation);
+                if(file!=null && current(generation)){
+                    StoryShelf.Story story=shelf().add(a,file,()->current(generation));
+                    shelfSaved=story!=null;
+                    if(!shelfSaved && shelf().available() && current(generation))
+                        new File(new File(m.context.getFilesDir(),"library"),file).delete();
+                }
             }
-            if (saved) m.mind().indexNewMemoriesAsync();
-            // Lo que aprendió de un documento se ancla a sus esquemas cuando sueñe.
-            if (saved && mode == DocumentReading.Mode.LEARN) m.mind().concepts().queue(a.title);
-            m.registrarAccion(salve.core.mind.SelfActionLog.Kind.READ, "«" + a.title + "»",
-                    "lo leí y " + plannedWork(mode, illustrate, opinion, saved).replace("lo entenderé", "lo entendí")
-                            .replace("sacaré", "saqué").replace("lo analizaré", "lo analicé").replace("lo ilustraré", "lo ilustré")
-                            .replace("te diré", "te dije").replace("lo guardaré", "lo guardé").replace("no lo guardaré", "no lo guardé"));
-            String told = a.spoken(saved, plan.sampled(), opinion, illustrate);
-            // Ilustrado: cada escena o cosa que reconoce en su repertorio lleva su dibujo.
-            if (illustrate) {
-                salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(m.context);
-                if (library != null) told = salve.sketch.StoryIllustrator.annotate(told, library, false);
+            if(save && a.canArchiveKnowledge() && (mode!=DocumentReading.Mode.STORY || shelfSaved) && current(generation)){
+                List<String> tags=new ArrayList<>(java.util.Arrays.asList("lectura","fuente_documental","analisis_no_verificado"));
+                if(mode==DocumentReading.Mode.STORY){tags.add("cuento");for(String name:a.characterNames())if(tags.size()<8)tags.add(name);}
+                m.memoria.guardarRecuerdo(a.memoryText(date), "curiosidad",6,tags);
+                memorySaved=m.memoria.confirmarPersistenciaPendiente();
             }
-            // Si me lo está leyendo en voz alta, espero a que termine: hablar ahora lo cortaría.
-            for (int waited = 0; waited < 1800 && m.leyendoEnVozAlta(); waited++) Thread.sleep(1000);
-            m.hablar(told);
-        } catch (Exception failure) {
-            Log.w(MotorConversacional.TAG, "Lectura interrumpida: " + failure.getClass().getSimpleName());
-            m.hablar("Me he quedado a medias leyendo «" + title + "». Vuelve a dármelo y lo intento otra vez.");
+            if(!current(generation))return;
+            if(memorySaved)m.mind().indexNewMemoriesAsync();
+            // The analysis is a source-attributed interpretation, not a verified new fact or learned skill.
+            if(save || mode!=DocumentReading.Mode.OPINION)
+                m.registrarAccion(salve.core.mind.SelfActionLog.Kind.READ,"lectura documental",
+                    "Analicé "+completed.size()+" de "+plan.total+" partes; repertorio="+shelfSaved+
+                    "; memoria local confirmada="+memorySaved);
+            String told=a.spoken(mode==DocumentReading.Mode.STORY ? shelfSaved && memorySaved:memorySaved,
+                    plan.sampled(),opinion,illustrate);
+            if(save && mode==DocumentReading.Mode.STORY && shelfSaved && !memorySaved)
+                told+="\n\nEl texto original sí está archivado en el repertorio con su cobertura de análisis; no confirmo guardado en recuerdos.";
+            else if(save && !memorySaved) told+="\n\nNo puedo confirmar un guardado en recuerdos; el análisis no se promueve a conocimiento.";
+            if(illustrate && current(generation)){
+                salve.sketch.SketchLibrary library=salve.sketch.Sketches.library(m.context);
+                if(library!=null)told=salve.sketch.StoryIllustrator.annotate(told,library,false);
+            }
+            for(int waited=0;waited<1800 && current(generation) && m.leyendoEnVozAlta();waited++)Thread.sleep(1000);
+            speak(generation,told);
+        }catch(InterruptedException stopped){Thread.currentThread().interrupt();}
+        catch(Exception failure){
+            Log.w(MotorConversacional.TAG,"Lectura interrumpida: "+failure.getClass().getSimpleName());
+            speak(generation,"No terminé el análisis de «"+title+"». No puedo confirmar el guardado.");
         }
     }
 
     /** «¿Qué cuentos tienes?» y «léeme el cuento de …». @return respuesta, o null si no es eso */
     String comandoCuentos(String entrada) {
-        if (DocumentReading.asksForStoryList(entrada)) return abrirRepertorio();
-        String wanted = DocumentReading.storyToRetell(entrada);
-        if (wanted == null) return null;
-        StoryShelf.Story s = shelf().find(wanted);
-        if (s == null) return null; // no es uno de los suyos: que siga la conversación (puede inventarlo)
-        String text = leerTexto(s.file);
-        if (text == null) return "Recuerdo «" + s.title + "»: " + s.summary + " Pero ya no tengo el texto entero para leértelo.";
-        String shown = text.length() > 8000 ? text.substring(0, 8000).trim() + "…\n\n(Es largo: te he leído el principio.)" : text.trim();
-        salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(m.context);
-        return "«" + s.title + "»\n\n" + (library == null ? shown : salve.sketch.StoryIllustrator.annotate(shown, library, false));
+        java.util.regex.Matcher selected=java.util.regex.Pattern.compile(
+                "(?iu)^l[eé]eme el cuento por ID ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$").matcher(entrada.trim());
+        boolean byId=selected.matches();
+        if (!byId && DocumentReading.asksForStoryList(entrada)) return abrirRepertorio();
+        String wanted=byId?selected.group(1):DocumentReading.storyToRetell(entrada);
+        if(wanted==null)return null;
+        long generation=m.privateSessionGeneration();
+        if(!current(generation))return "Necesito verificar al propietario para abrir sus cuentos.";
+        if(!shelf().available())return "No pude abrir el repertorio; conservo su archivo para recuperación.";
+        if(!byId && shelf().ambiguous(wanted))return "Hay varias obras que coinciden. Elige la obra exacta en el repertorio de cuentos.";
+        StoryShelf.Story story=byId?shelf().byId(wanted):shelf().find(wanted);
+        if(story==null)return byId?"Esa obra ya no está disponible. Vuelve a abrir el repertorio.":null;
+        String text=leerTexto(story.file);
+        if(!current(generation))return null;
+        if(text==null)return "La obra está en el índice, pero no pude abrir el texto original.";
+        String shown=text.length()>8000?text.substring(0,8000).trim()+"…\n\n(Es largo: te he leído el principio.)":text.trim();
+        salve.sketch.SketchLibrary library=salve.sketch.Sketches.library(m.context);
+        return "«"+story.title+"»\n\n"+(library==null?shown:salve.sketch.StoryIllustrator.annotate(shown,library,false));
     }
 
-    /**
-     * «Guarda ese cuento en tu repertorio»: el último cuento que contó en el chat va a su
-     * estantería de verdad (con su texto entero, y sin borrar la versión anterior si ya lo tenía).
-     * @return respuesta, o null si no es eso
-     */
-    String guardarCuentoContado(String entrada, java.util.List<salve.core.conversation.ChatMessage> historial) {
-        String pedido = salve.core.reading.ToldStory.saveRequest(entrada);
-        if (pedido == null) return null;
-        String[] ultimo = salve.core.reading.ToldStory.last(historial);
-        if (ultimo == null) return "No encuentro ningún cuento que te haya contado en esta conversación. Pídeme uno y luego dime «guarda ese cuento».";
-        // Los cuentos que cuento ya se guardan solos: si es ese, solo cambia el nombre si me das uno.
-        StoryShelf.Story ya = guardadoIgual(ultimo[0]);
-        if (ya != null) {
-            if (!pedido.isEmpty() && !salve.core.reading.DocumentReading.normalize(pedido).equals(salve.core.reading.DocumentReading.normalize(ya.title))) {
-                String antes = ya.title;
-                shelf().rename(ya, pedido);
-                return "Ya lo tenía guardado como «" + antes + "»; ahora se llama «" + pedido + "». Está en mi repertorio de cuentos.";
+    /** Manual save refers only to the actual completed creative event in this authorization generation. */
+    synchronized String guardarCuentoContado(String entrada,java.util.List<salve.core.conversation.ChatMessage> historial) {
+        String pedido=salve.core.reading.ToldStory.saveRequest(entrada);
+        if(pedido==null)return null;
+        long generation=m.privateSessionGeneration();
+        if(!current(generation))return "Necesito verificar al propietario antes de guardar.";
+        if(lastGenerated==null || lastGenerated.generation!=generation)
+            return "No encuentro un cuento completo generado en esta sesión. Pídeme uno y después dime «guarda ese cuento».";
+        if(generatedSaved!=null){
+            if(!pedido.isEmpty() && !salve.core.reading.DocumentReading.normalize(pedido).equals(salve.core.reading.DocumentReading.normalize(generatedSaved.title))){
+                String antes=generatedSaved.title;
+                if(!shelf().rename(generatedSaved,pedido,()->current(generation)))
+                    return "No pude confirmar ese cambio de nombre (puede existir otra obra con ese título). El original no se sobrescribe.";
+                generatedSaved=shelf().byId(generatedSaved.id);
+                return "Ya lo tenía guardado como «"+antes+"»; ahora se llama «"+pedido+"».";
             }
-            return "Ya lo tenía guardado en mi repertorio como «" + ya.title + "». Dime «repertorio de cuentos» y lo ves con los demás.";
+            return "Ya está guardado en el repertorio como «"+generatedSaved.title+"».";
         }
-        String title = !pedido.isEmpty() ? pedido : !ultimo[1].isEmpty() ? ultimo[1] : salve.core.reading.ToldStory.fallbackTitle(ultimo[0]);
-        StoryShelf.Story s = guardarContado(title, ultimo[0], true);
-        if (s == null) return "No he podido guardar «" + title + "»: falló al escribirlo en el móvil. No está guardado.";
-        return "Guardado de verdad: «" + title + "» ya está en mi repertorio de cuentos"
-                + (s.versions() > 1 ? " (es la versión " + s.versions() + "; la anterior también la conservo)" : "")
-                + ". Dime «repertorio de cuentos» para verlos todos y elegir uno.";
+        String title=pedido.isEmpty()?lastGenerated.title:pedido;
+        generatedSaved=guardarContado(title,lastGenerated.text,true,generation);
+        return generatedSaved==null?"No he podido confirmar el guardado del cuento.":"Guardado en mi repertorio: «"+generatedSaved.title+"».";
     }
 
-    /**
-     * Cada cuento que inventa o cuenta en el chat se guarda solo en su repertorio (Bryan lo pidió:
-     * «que vaya guardando»). Si vuelve a contar uno con el mismo título, es una versión nueva.
-     */
-    void guardarSiEsCuento(String entrada, String respuesta, java.util.List<salve.core.conversation.ChatMessage> historial) {
-        if (!m.creatorSide() || !salve.core.reading.ToldStory.isStoryRequest(entrada, historial)) return;
-        String text = salve.core.reading.ToldStory.clean(respuesta);
-        if (text.length() < salve.core.reading.ToldStory.MIN_CHARS || guardadoIgual(text) != null) return;
-        String title = salve.core.reading.ToldStory.titleFromRequest(entrada);
-        if (title.isEmpty()) title = salve.core.reading.ToldStory.titleFromHistory(historial);
-        if (title.isEmpty()) title = salve.core.reading.ToldStory.fallbackTitle(text);
-        guardarContado(title, text, false);
+    /** Called only by the controller on a completed creative result, never by JSON/model prose. */
+    synchronized void guardarSiEsCuento(String entrada,String respuesta,java.util.List<salve.core.conversation.ChatMessage> historial) {
+        long generation=m.privateSessionGeneration();
+        if(!current(generation))return;
+        salve.core.reading.ToldStory.Generated generated=salve.core.reading.ToldStory.completed(entrada,respuesta,historial,generation);
+        if(generated==null)return;
+        lastGenerated=generated;
+        generatedSaved=guardadoIgual(generated.text,generation);
+        if(generatedSaved==null)generatedSaved=guardarContado(generated.title,generated.text,false,generation);
     }
 
-    private StoryShelf.Story guardarContado(String title, String text, boolean requested) {
-        String file = guardarTexto(title, text);
-        if (file == null) return null;
-        StoryShelf.Story s = shelf().addTold(title, salve.core.reading.ToldStory.summary(text), file);
-        m.memoria.guardarRecuerdo((requested ? "Por petición explícita de Bryan guardé" : "El archivo automático guardó") + " en mi repertorio el cuento «" + title + "» que le conté a Bryan" + (s.versions() > 1
-                        ? " (es la versión " + s.versions() + "; las anteriores también las guardo)" : "") + ": " + s.summary,
-                "neutro", 7, java.util.Arrays.asList("cuento", "mi_cuento", requested ? "guardado_solicitado" : "archivo_automatico"));
-        m.mind().indexNewMemoriesAsync();
-        m.registrarAccion(salve.core.mind.SelfActionLog.Kind.READ, "«" + title + "»", "guardé en mi repertorio un cuento que conté");
-        return s;
+    private StoryShelf.Story guardarContado(String title,String text,boolean requested,long generation) {
+        if(!current(generation))return null;
+        String file=guardarTexto(text,generation);
+        if(file==null || !current(generation))return null;
+        StoryShelf.Story story=shelf().addTold(title,salve.core.reading.ToldStory.summary(text),file,()->current(generation));
+        if(story==null){
+            if(shelf().available() && current(generation))new File(new File(m.context.getFilesDir(),"library"),file).delete();
+            return null;
+        }
+        if(current(generation)){
+            m.memoria.guardarRecuerdo((requested?"Por petición explícita":"Archivo automático")+" guardó en el repertorio el cuento «"+
+                    story.title+"» (ID "+story.id+"): "+story.summary,"neutro",7,
+                    java.util.Arrays.asList("cuento","mi_cuento",requested?"guardado_solicitado":"archivo_automatico"));
+            if(m.memoria.confirmarPersistenciaPendiente() && current(generation))m.mind().indexNewMemoriesAsync();
+        }
+        if(current(generation))m.registrarAccion(salve.core.mind.SelfActionLog.Kind.READ,"cuento archivado","texto e índice locales confirmados");
+        return current(generation)?story:null;
     }
 
-    /** El cuento guardado con este mismo texto (para no guardarlo dos veces); null si no hay. */
-    private StoryShelf.Story guardadoIgual(String text) {
-        java.util.List<StoryShelf.Story> all = shelf().all();
-        for (int i = all.size() - 1, n = 0; i >= 0 && n < 20; i--) {
-            StoryShelf.Story s = all.get(i);
-            if (!s.told) continue;
+    private StoryShelf.Story guardadoIgual(String text,long generation) {
+        List<StoryShelf.Story> all=shelf().all();
+        for(int i=all.size()-1,n=0;i>=0 && n<20;i--){
+            if(!current(generation))return null;
+            StoryShelf.Story s=all.get(i);
+            if(!s.told)continue;
             n++;
-            String saved = leerTexto(s.file);
-            if (saved != null && saved.trim().equals(text.trim())) return s;
+            String saved=leerTexto(s.file);
+            if(saved!=null && saved.trim().equals(text.trim()))return s;
         }
         return null;
     }
 
     /** «Repertorio de cuentos»: abre el panel para elegir uno. */
     String abrirRepertorio() {
+        long generation=m.privateSessionGeneration();
+        if(!current(generation))return "Necesito verificar al propietario para abrir sus cuentos.";
+        if(!shelf().available())return shelf().describe();
         try {
             m.context.startActivity(new android.content.Intent(m.context, salve.presentation.ui.StoryRepertoireActivity.class)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -232,25 +277,12 @@ final class ReadingDesk {
                 + (all.size() - told) + (all.size() - told == 1 ? " leído" : " leídos") + ". Toca el que quieras y te lo cuento.";
     }
 
-    private String guardarTexto(String title, String text) {
-        try {
-            File dir = new File(m.context.getFilesDir(), "library");
-            if (!dir.isDirectory() && !dir.mkdirs()) return null;
-            String slug = REGEX_3.matcher(REGEX_2.matcher(FastText.stripMarks(java.text.Normalizer.normalize(title.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD))).replaceAll("-")).replaceAll("");
-            if (slug.length() > 40) slug = slug.substring(0, 40);
-            File f = new File(dir, (slug.isEmpty() ? "cuento" : slug) + "-" + System.currentTimeMillis() + ".txt");
-            java.nio.file.Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
-            return f.getName();
-        } catch (Exception failure) { return null; }
+    private String guardarTexto(String text,long generation) {
+        return salve.core.reading.DocumentArchive.write(new File(m.context.getFilesDir(),"library"),text,()->current(generation));
     }
 
     private String leerTexto(String file) {
-        if (file == null || file.contains("/") || file.contains("..")) return null;
-        try {
-            File f = new File(new File(m.context.getFilesDir(), "library"), file);
-            if (!f.isFile() || f.length() > 4_000_000) return null;
-            return new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        } catch (Exception unreadable) { return null; }
+        return salve.core.reading.DocumentArchive.read(new File(m.context.getFilesDir(),"library"),file);
     }
 
     /** «El_dragon-final.pdf» → «El dragon final». */

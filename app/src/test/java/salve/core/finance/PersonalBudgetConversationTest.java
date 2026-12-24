@@ -55,8 +55,8 @@ public class PersonalBudgetConversationTest {
     @Test public void changingSubjectOrCancellingDiscardsPendingDetails() {
         say("cobro 1800");
         assertFalse(conversation.handles("hablemos de cine"));
-        // Routing is a pure query; the caller cancels pending state when the topic changes.
-        assertTrue(conversation.hasPendingClarification());
+        // Routing observes each user turn; a topic change invalidates pending state even if not handled here.
+        assertFalse(conversation.hasPendingClarification());
         conversation.resetPending();
         assertFalse(conversation.hasPendingClarification());
         unchanged("EUR netos al mes");
@@ -253,5 +253,20 @@ public class PersonalBudgetConversationTest {
         String reply = fresh.handle("cuánto puedo ahorrar", restored).reply;
         assertTrue(reply.contains("360 EUR"));
         assertTrue(reply.contains("790 EUR"));
+    }
+
+    @Test public void expiresTransientProposalAndNeverPersistsLateDetails() {
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
+        PersonalBudgetConversation local = new PersonalBudgetConversation(clock::get);
+        PersonalBudget initial = new PersonalBudget();
+        assertFalse(local.handle("cobro 1800", initial).changed);
+        assertTrue(local.hasPendingClarification());
+        clock.set(java.util.concurrent.TimeUnit.MINUTES.toNanos(2));
+        assertFalse(local.hasPendingClarification());
+        assertTrue(local.handles("EUR netos al mes"));
+        assertFalse(local.handle("EUR netos al mes", initial).changed);
+        assertFalse(local.handle("cobro 1800", initial).changed);
+        local.resetPending();
+        assertFalse(local.handle("EUR netos al mes", initial).changed);
     }
 }
