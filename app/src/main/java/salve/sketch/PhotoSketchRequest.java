@@ -23,6 +23,7 @@ public final class PhotoSketchRequest {
 
     private PhotoSketchRequest(Kind kind, String name) { this.kind = kind; this.name = name == null ? "" : name; }
 
+    private static final Pattern NEGATED = Pattern.compile("\\b(?:no|nunca) (?:lo |la |me |te )?(?:aprendas|aprende|guardes|guarda|recuerdes|dibujes|dibujas|dibujar|dibuje|copies|copiar)\\b");
     private static final Pattern NAME = Pattern.compile(
             "(?:^|\\b)(?:esto|esta|este|eso|esa|ese|aqui|aquí)\\s+(?:(?:es|son)\\s+(?=(?:un|una|unos|unas|el|la|los|las|mi|mis)\\s)|se llama\\s+)"
             + "((?:(?:un|una|unos|unas|el|la|los|las|mi|mis)\\s+)?[\\p{L}][\\p{L} -]{1,40}?)"
@@ -47,13 +48,16 @@ public final class PhotoSketchRequest {
     public static PhotoSketchRequest parse(String text, boolean withNewPhoto) {
         if (text == null || text.trim().isEmpty() || text.length() > 300) return new PhotoSketchRequest(Kind.NONE, null);
         String t = text.trim();
+        if (SketchRequest.deniesDrawing(SketchLibrary.normalize(t)) || NEGATED.matcher(SketchLibrary.normalize(t)).find()) return new PhotoSketchRequest(Kind.NONE, null);
         if (REGEX_1.matcher(t).matches() && !DRAW.matcher(t).find())
             return new PhotoSketchRequest(Kind.NONE, null); // una pregunta sobre la foto no es una lección
         String name = clean(match(NAME, t));
         if (name.isEmpty()) name = clean(match(LEARN_NAME, t));
         boolean draw = DRAW.matcher(t).find();
         if (!withNewPhoto && !REFERS_TO_PHOTO.matcher(t).find()) return new PhotoSketchRequest(Kind.NONE, null);
-        if (!name.isEmpty()) return new PhotoSketchRequest(Kind.LEARN, name);
+        if (!name.isEmpty() && (draw || !match(LEARN_NAME, t).isEmpty())) return new PhotoSketchRequest(Kind.LEARN, name);
+        // Naming a photo alone is not consent to store its contours. Keep the name as metadata only.
+        if (!name.isEmpty()) return new PhotoSketchRequest(Kind.NONE, name);
         return new PhotoSketchRequest(draw ? Kind.DRAW : Kind.NONE, null);
     }
 

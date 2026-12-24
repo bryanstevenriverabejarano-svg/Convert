@@ -57,7 +57,10 @@ public final class TeachSketchDialog {
             String value = name.getText().toString().trim();
             if (value.isEmpty()) { name.setError("Dile qué es"); return; }
             if (canvas.strokes().isEmpty()) { Toast.makeText(activity, "Dibuja algo primero", Toast.LENGTH_SHORT).show(); return; }
-            HandDrawing.Result drawing = HandDrawing.normalize(canvas.strokes());
+            HandDrawing.Result drawing;
+            try { drawing = HandDrawing.normalize(canvas.strokes()); }
+            catch (IllegalArgumentException invalid) { Toast.makeText(activity, "El dibujo excede los límites del lienzo", Toast.LENGTH_SHORT).show(); return; }
+            if (drawing.strokes.isEmpty()) { Toast.makeText(activity, "Dibuja algo primero", Toast.LENGTH_SHORT).show(); return; }
             dialog.dismiss();
             callback.onTaught(value, drawing.strokes, drawing.aspect);
         }));
@@ -93,14 +96,15 @@ public final class TeachSketchDialog {
         void clear() { strokes.clear(); count = 0; invalidate(); }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
-            getParent().requestDisallowInterceptTouchEvent(true);
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: count = 0; add(e.getX(), e.getY()); break;
                 case MotionEvent.ACTION_MOVE:
                     for (int h = 0; h < e.getHistorySize(); h++) add(e.getHistoricalX(h), e.getHistoricalY(h));
                     add(e.getX(), e.getY());
                     break;
-                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_CANCEL: count = 0; break;
+                case MotionEvent.ACTION_UP:
                     add(e.getX(), e.getY());
                     if (count >= 1 && strokes.size() < 200) strokes.add(java.util.Arrays.copyOf(current, 2 * Math.max(count, 1)));
                     count = 0;
@@ -112,6 +116,7 @@ public final class TeachSketchDialog {
         }
 
         private void add(float x, float y) {
+            if (!Float.isFinite(x) || !Float.isFinite(y) || count >= 2000 || strokes.size() >= 200) return;
             if (count > 0 && Math.hypot(x - current[2 * count - 2], y - current[2 * count - 1]) < 2) return;
             if (2 * count + 2 > current.length) current = java.util.Arrays.copyOf(current, Math.max(64, current.length * 2));
             current[2 * count] = x; current[2 * count + 1] = y; count++;

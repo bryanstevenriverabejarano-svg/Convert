@@ -28,24 +28,41 @@ public final class LearnedSketches {
 
     public static final int MAX_MOTIFS = 80, MAX_POINTS = 2600;
     private final File file;
+    private final java.util.function.BooleanSupplier access;
     private List<SketchLibrary.Motif> cache;
+    private boolean readOnly;
+    private static final long MAX_BYTES = 8_000_000L;
 
-    public LearnedSketches(File directory) {
-        this.file = new File(directory, "learned.json");
+    public LearnedSketches(File directory) { this(directory, () -> true); }
+
+    public LearnedSketches(File directory, java.util.function.BooleanSupplier access) {
+        this.file = new File(directory, "learned.json"); this.access = access;
     }
 
+    private boolean allowed() { try { return access != null && access.getAsBoolean(); } catch (RuntimeException revoked) { return false; } }
+
     public synchronized List<SketchLibrary.Motif> all() {
+        if (!allowed()) { cache = null; readOnly = true; return Collections.emptyList(); }
         if (cache != null) return cache;
         List<SketchLibrary.Motif> out = new ArrayList<>();
+        readOnly = false;
+        if (file.exists() && !file.isFile()) readOnly = true;
         if (file.isFile()) {
             try {
-                JsonArray list = JsonParser.parseString(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8))
-                        .getAsJsonObject().getAsJsonArray("motifs");
+                if (Files.size(file.toPath()) > MAX_BYTES) throw new IOException("Repertorio excede límite");
+                JsonObject root = JsonParser.parseString(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject();
+                if (!root.has("version") || !"1".equals(root.get("version").getAsString())) throw new IOException("Versión no reconocida");
+                JsonArray list = root.getAsJsonArray("motifs");
+                if (list == null || list.size() > MAX_MOTIFS) throw new IOException("Repertorio inválido");
+                java.util.Set<String> ids = new java.util.HashSet<>();
                 for (JsonElement e : list) {
-                    try { out.add(SketchLibrary.parseMotif(e.getAsJsonObject(), "photo")); }
-                    catch (RuntimeException skip) { /* un motivo dañado no borra los demás */ }
+                    try {
+                        SketchLibrary.Motif motif = SketchLibrary.parseMotif(e.getAsJsonObject(), "photo");
+                        if (motif.self || "salve".equals(motif.id) || !ids.add(motif.id)) throw new IllegalArgumentException("Motivo reservado o duplicado");
+                        out.add(motif);
+                    } catch (RuntimeException skip) { readOnly = true; /* conservar el archivo original */ }
                 }
-            } catch (IOException | RuntimeException damaged) { /* se empieza de cero sin perder el archivo */ }
+            } catch (IOException | RuntimeException damaged) { readOnly = true; }
         }
         return cache = Collections.unmodifiableList(out);
     }
@@ -63,7 +80,23 @@ public final class LearnedSketches {
     /** @param parts partes con sentido sobre los índices de {@code strokes} (o null) */
     public synchronized SketchLibrary.Motif learn(String spokenName, List<float[]> strokes, float aspect, String source,
                                                   List<SketchLibrary.Part> parts) throws IOException {
-        if (strokes != null && parts != null && !parts.isEmpty()) {
+        return learn(spokenName, strokes, aspect, source, parts, () -> true);
+    }
+
+    /** Caller binds the permission to this operation's owner generation. */
+    public synchronized SketchLibrary.Motif learn(String spokenName, List<float[]> strokes, float aspect, String source,
+                                                  List<SketchLibrary.Part> parts, java.util.function.BooleanSupplier valid) throws IOException {
+        verify(valid);
+        if (strokes == null || strokes.isEmpty() || strokes.size() > 400) throw new IllegalArgumentException("Trazos inválidos");
+        int inputPoints = 0;
+        for (float[] st : strokes) {
+            if (st == null || st.length < 4) continue;
+            if (st.length % 2 != 0 || st.length > 8_192) throw new IllegalArgumentException("Trazo inválido");
+            inputPoints += st.length / 2;
+            if (inputPoints > 150_000) throw new IllegalArgumentException("Presupuesto de puntos excedido");
+            for (float v : st) if (!Float.isFinite(v) || v < -1f || v > 1001f) throw new IllegalArgumentException("Coordenada inválida");
+        }
+        if (parts != null && !parts.isEmpty()) {
             // Quita trazos vacíos sin descolocar las partes.
             List<float[]> clean = new ArrayList<>();
             int[] newIndex = new int[strokes.size() + 1];
@@ -75,7 +108,7 @@ public final class LearnedSketches {
             newIndex[strokes.size()] = clean.size();
             List<SketchLibrary.Part> moved = new ArrayList<>();
             for (SketchLibrary.Part p : parts) {
-                if (p.from < 0 || p.to > strokes.size() || p.to <= p.from) continue;
+                if (p == null || p.from < 0 || p.to > strokes.size() || p.to <= p.from) continue;
                 int from = newIndex[p.from], to = newIndex[p.to];
                 if (to > from) moved.add(new SketchLibrary.Part(p.name, p.description, from, to));
             }
@@ -85,19 +118,22 @@ public final class LearnedSketches {
         String name = displayName(spokenName);
         String key = SketchLibrary.normalize(stripArticle(name));
         if (key.length() < 2 || key.length() > 40) throw new IllegalArgumentException("Nombre de dibujo no válido");
-        if (strokes == null || strokes.isEmpty()) throw new IllegalArgumentException("No hay líneas que aprender");
+        if (strokes.isEmpty()) throw new IllegalArgumentException("No hay líneas que aprender");
         List<float[]> kept = budget(strokes);
+        if (kept.isEmpty()) throw new IllegalArgumentException("No hay líneas que aprender");
         String id = slug(key);
-        List<SketchLibrary.Motif> current = new ArrayList<>(all());
+        List<SketchLibrary.Motif> current = writableSnapshot();
+        if ("salve".equals(id)) throw new IOException("Identidad reservada");
+        for (SketchLibrary.Motif m : current) if (m.id.equals(id) && !SketchLibrary.normalize(stripArticle(m.name)).equals(key)) throw new IOException("Nombre de dibujo en conflicto");
         current.removeIf(m -> m.id.equals(id));
-        while (current.size() >= MAX_MOTIFS) current.remove(current.size() - 1); // olvida lo más antiguo
+        if (current.size() >= MAX_MOTIFS) throw new IOException("Repertorio lleno: elige qué dibujo olvidar");
         JsonObject json = new JsonObject();
         json.addProperty("id", id);
         json.addProperty("name", name);
         json.addProperty("place", "any");
         json.addProperty("aspect", Float.isFinite(aspect) && aspect > 0 ? Math.max(.2f, Math.min(5f, aspect)) : 1f);
         json.addProperty("source", "hand".equals(source) || "model".equals(source) || "web".equals(source)
-                || "icon".equals(source) ? source : "photo");
+                || "icon".equals(source) || "photo".equals(source) ? source : "desconocido");
         json.addProperty("learnedAt", System.currentTimeMillis());
         JsonArray words = new JsonArray();
         words.add(key);
@@ -114,21 +150,39 @@ public final class LearnedSketches {
         if (parts != null && !parts.isEmpty() && kept.size() == strokes.size()) json.add("parts", partsJson(parts));
         SketchLibrary.Motif motif = SketchLibrary.parseMotif(json, "photo");
         current.add(0, motif);
-        write(current, json);
+        write(current, json, valid);
         cache = Collections.unmodifiableList(current);
         return motif;
     }
 
-    public synchronized boolean forget(String spokenName) throws IOException {
+    public synchronized boolean forget(String spokenName) throws IOException { return forget(spokenName, () -> true); }
+
+    public synchronized boolean forget(String spokenName, java.util.function.BooleanSupplier valid) throws IOException {
+        verify(valid);
         String id = slug(SketchLibrary.normalize(stripArticle(displayName(spokenName))));
-        List<SketchLibrary.Motif> current = new ArrayList<>(all());
-        if (!current.removeIf(m -> m.id.equals(id))) return false;
-        write(current, null);
+        List<SketchLibrary.Motif> current = writableSnapshot();
+        String key = SketchLibrary.normalize(stripArticle(displayName(spokenName)));
+        if (!current.removeIf(m -> m.id.equals(id) && SketchLibrary.normalize(stripArticle(m.name)).equals(key))) return false;
+        write(current, null, valid);
         cache = Collections.unmodifiableList(current);
         return true;
     }
 
-    private void write(List<SketchLibrary.Motif> motifs, JsonObject fresh) throws IOException {
+    private List<SketchLibrary.Motif> writableSnapshot() throws IOException {
+        cache = null;
+        List<SketchLibrary.Motif> current = new ArrayList<>(all());
+        if (readOnly) throw new IOException("Repertorio no modificable: conserva el archivo original");
+        return current;
+    }
+
+    private void verify(java.util.function.BooleanSupplier valid) throws IOException {
+        if (!allowed()) { cache = null; throw new IOException("Acceso privado no vigente"); }
+        try { if (valid != null && valid.getAsBoolean()) return; } catch (RuntimeException revoked) { }
+        throw new IOException("Autorización no vigente");
+    }
+
+    private void write(List<SketchLibrary.Motif> motifs, JsonObject fresh, java.util.function.BooleanSupplier valid) throws IOException {
+        verify(valid);
         JsonArray list = new JsonArray();
         for (SketchLibrary.Motif m : motifs) {
             if (fresh != null && m.id.equals(fresh.get("id").getAsString())) { list.add(fresh); continue; }
@@ -140,8 +194,14 @@ public final class LearnedSketches {
         File dir = file.getParentFile();
         if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("No se pudo crear " + dir);
         File tmp = new File(dir, file.getName() + ".tmp");
-        Files.write(tmp.toPath(), root.toString().getBytes(StandardCharsets.UTF_8));
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        byte[] bytes = root.toString().getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_BYTES) throw new IOException("Repertorio excede límite");
+        try {
+            verify(valid);
+            Files.write(tmp.toPath(), bytes);
+            verify(valid);
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally { Files.deleteIfExists(tmp.toPath()); }
     }
 
     private static JsonObject toJson(SketchLibrary.Motif m) {
@@ -177,13 +237,15 @@ public final class LearnedSketches {
     /** Recorta puntos (quitando los trazos más cortos primero) para que la DFT siga siendo ligera. */
     static List<float[]> budget(List<float[]> strokes) {
         List<float[]> out = new ArrayList<>();
-        int total = 0;
-        for (float[] s : strokes) if (s != null && s.length >= 4) { out.add(s); total += s.length / 2; }
+        long total = 0;
+        for (float[] s : strokes) if (s != null && s.length >= 4 && s.length % 2 == 0) { out.add(s.clone()); total += s.length / 2; }
+        if (out.size() > 400) throw new IllegalArgumentException("Demasiados trazos");
         if (total <= MAX_POINTS) return out;
-        float step = total / (float) MAX_POINTS;
+        int remaining = MAX_POINTS - 2 * out.size();
+        long extras = total - 2L * out.size();
         List<float[]> thinned = new ArrayList<>();
         for (float[] s : out) {
-            int n = s.length / 2, m = Math.max(2, Math.round(n / step));
+            int n = s.length / 2, m = 2 + (int) ((n-2L) * remaining / extras);
             float[] r = new float[2 * m];
             for (int i = 0; i < m; i++) {
                 int k = Math.min(n - 1, Math.round(i * (n - 1) / (float) (m - 1)));

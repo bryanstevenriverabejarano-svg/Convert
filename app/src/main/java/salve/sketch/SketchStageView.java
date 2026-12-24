@@ -45,14 +45,15 @@ public final class SketchStageView extends View {
         super.onDraw(canvas);
         Sketches.Showing showing = Sketches.showing();
         if (showing == null) return;
-        SketchAnimation animation = Sketches.animation(showing.scene);
-        if (animation == null) { postInvalidateOnAnimation(); return; }
+        boolean visible=isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE;
+        boolean reduced=android.os.Build.VERSION.SDK_INT>=26&&!android.animation.ValueAnimator.areAnimatorsEnabled();
+        SketchAnimation animation=Sketches.animation(showing.scene);
+        if(animation==null){if(Sketches.animationFailed(showing.scene)||SystemClock.uptimeMillis()-showing.startedAt>8000)Sketches.clearShowing(showing);else if(visible)postInvalidateDelayed(100);return;}
         float seconds = (SystemClock.uptimeMillis() - showing.startedAt) / 1000f;
         float after = seconds - animation.duration();
         float alpha = after <= HOLD ? 1f : 1f - (after - HOLD) / FADE;
-        if (alpha <= 0) {
-            Sketches.clearShowing();
-            salve.avatar.AstralBody.get().setDrawing(null);
+        if(alpha<=0){
+            Sketches.clearShowing(showing);
             return;
         }
         // Delante de ella, a la altura de las manos: lo proyecta sin taparse la cara.
@@ -63,9 +64,10 @@ public final class SketchStageView extends View {
         float r = 22 * density;
         canvas.drawRoundRect(box.left - 8 * density, box.top - 8 * density, box.right + 8 * density,
                 box.bottom + 8 * density, r, r, veil);
-        painter.draw(canvas, animation, seconds, box, alpha, true);
+        if(Sketches.showing()!=showing)return;
+        painter.draw(canvas,animation,reduced?animation.duration():seconds,box,alpha,!reduced);
         // Qué parte está trazando ahora, y su atención la sigue («dibujo: brazos»).
-        String caption = animation.caption(seconds);
+        String caption=reduced?null:animation.caption(seconds);
         if (caption != null) {
             int fits = text.breakText(caption, true, w * .92f, null);
             String shown = fits < caption.length() ? caption.substring(0, Math.max(1, fits - 1)) + "…" : caption;
@@ -74,10 +76,9 @@ public final class SketchStageView extends View {
             int part = animation.partAt(seconds);
             if (part != lastPart) {
                 lastPart = part;
-                salve.core.mind.AttentionSchema.get().attend(showing.scene.title + ": " + animation.scene.parts.get(part).name,
-                        salve.core.mind.AttentionSchema.Source.DRAWING, System.currentTimeMillis());
+                // Captions are local visual state only; no private titles enter shared attention.
             }
         } else lastPart = -1;
-        postInvalidateOnAnimation();
+        if(visible){if(reduced)postInvalidateDelayed(250);else postInvalidateOnAnimation();}
     }
 }

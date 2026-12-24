@@ -19,12 +19,16 @@ public final class SketchAnimation {
         this.scene = scene;
         List<FourierStroke> list = new ArrayList<>();
         List<Integer> partOf = new ArrayList<>();
-        float[] sceneWeight = StrokeWeight.weights(scene.strokes, scene.isSelfPortrait());
+        List<float[]> source=scene.snapshotStrokes();SketchLimits.strokes(source,2);
+        float[] sceneWeight = StrokeWeight.weights(source, scene.isSelfPortrait());
         List<Float> weights = new ArrayList<>();
         float total = 0;
         float step = Math.max(scene.width, scene.height) / 160f; // pluma a velocidad constante
-        for (int k = 0; k < scene.strokes.size(); k++) {
-            FourierStroke f = new FourierStroke(FourierStroke.uniform(scene.strokes.get(k), step, 220));
+        long work=0;
+        for(int k=0;k<source.size();k++){
+            SketchLimits.checkInterrupted();float[] pts=FourierStroke.uniform(source.get(k),step,220);
+            long samples=pts.length;work+=samples*samples;if(work>40_000_000L)throw new IllegalArgumentException("Presupuesto de epiciclos excedido");
+            FourierStroke f=new FourierStroke(pts);
             if (f.length < 1f) continue;
             list.add(f);
             partOf.add(partIndex(scene, k));
@@ -62,7 +66,7 @@ public final class SketchAnimation {
             SketchLibrary.Part p = scene.parts.get(i);
             if (stroke >= p.from && stroke < p.to) return i;
         }
-        return Math.max(0, scene.parts.size() - 1);
+        return -1;
     }
 
     /** Parte que se está trazando en {@code seconds} (índice en scene.parts); -1 si ya terminó. */
@@ -92,6 +96,8 @@ public final class SketchAnimation {
     /** Progreso 0..1 del trazo i en {@code seconds}. */
     public float progress(int i, float seconds) {
         if (i < 0 || i >= span.length) return 1f;
+        if(Float.isNaN(seconds)||seconds==Float.NEGATIVE_INFINITY)return 0;
+        if(seconds==Float.POSITIVE_INFINITY)return 1;
         float p = (seconds - start[i]) / span[i];
         // Suaviza la entrada y salida de la pluma.
         p = clamp(p, 0, 1);

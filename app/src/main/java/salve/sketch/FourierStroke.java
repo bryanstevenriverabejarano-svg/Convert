@@ -22,8 +22,7 @@ public final class FourierStroke {
     private final float[] source;
 
     public FourierStroke(float[] points) {
-        if (points == null || points.length < 4 || points.length % 2 != 0)
-            throw new IllegalArgumentException("Un trazo necesita al menos dos puntos");
+        SketchLimits.points(points,2,SketchLimits.MAX_DFT_POINTS);
         int n = points.length / 2;
         for (float v : points) if (!Float.isFinite(v)) throw new IllegalArgumentException("Coordenada inválida");
         source = points.clone();
@@ -52,6 +51,7 @@ public final class FourierStroke {
         int[] freq = new int[m];
         float[] re = new float[m], im = new float[m];
         for (int k = 0; k < m; k++) {
+            if((k&31)==0)SketchLimits.checkInterrupted();
             int f = k <= m / 2 ? k : k - m; // frecuencias centradas: -m/2..m/2
             double sr = 0, si = 0;
             for (int t = 0; t < m; t++) {
@@ -68,7 +68,7 @@ public final class FourierStroke {
         final float[] amp = new float[m];
         for (int i = 0; i < m; i++) amp[i] = (float) Math.hypot(re[i], im[i]);
         // El término de frecuencia 0 (centro) va primero: es el ancla fija de la cadena.
-        Arrays.sort(order, (a, b) -> freq[a] == 0 ? -1 : freq[b] == 0 ? 1 : Float.compare(amp[b], amp[a]));
+        Arrays.sort(order, (a,b)->a.equals(b)?0:freq[a]==0?-1:freq[b]==0?1:Float.compare(amp[b],amp[a]));
         frequency = new int[m]; radius = new float[m]; phase = new float[m];
         for (int i = 0; i < m; i++) {
             int k = order[i];
@@ -81,7 +81,9 @@ public final class FourierStroke {
      * las esquinas; si hay demasiados, reparte exactamente {@code maxPoints} por longitud de arco.
      */
     public static float[] uniform(float[] pts, float step, int maxPoints) {
-        if (pts == null || pts.length < 4) return pts;
+        if(pts==null||pts.length<4)return pts;
+        SketchLimits.points(pts,2,SketchLimits.MAX_SOURCE_POINTS);
+        if(!Float.isFinite(step)||step<=0||maxPoints<2||maxPoints>SketchLimits.MAX_DFT_POINTS)throw new IllegalArgumentException("Remuestreo fuera de límites");
         int n = pts.length / 2;
         float total = 0;
         float[] seg = new float[n - 1];
@@ -89,11 +91,11 @@ public final class FourierStroke {
             seg[i] = (float) Math.hypot(pts[2 * i + 2] - pts[2 * i], pts[2 * i + 3] - pts[2 * i + 1]);
             total += seg[i];
         }
-        if (total <= 0 || step <= 0) return pts.clone();
-        int count = 1;
-        for (float l : seg) count += Math.max(1, (int) Math.ceil(l / step));
+        if(total<=0)return new float[]{pts[0],pts[1],pts[pts.length-2],pts[pts.length-1]};
+        long count=1;
+        for(float l:seg){count+=Math.max(1L,(long)Math.min(maxPoints+1d,Math.ceil((double)l/step)));if(count>maxPoints)break;}
         if (count <= maxPoints) {
-            float[] out = new float[2 * count];
+            float[] out = new float[2 * (int)count];
             int k = 0;
             out[k++] = pts[0]; out[k++] = pts[1];
             for (int i = 0; i < n - 1; i++) {
@@ -127,6 +129,7 @@ public final class FourierStroke {
      */
     public static float[] lowPass(float[] pts, int harmonics) {
         if (pts == null || pts.length < 6 || harmonics <= 0) return pts;
+        SketchLimits.points(pts,2,SketchLimits.MAX_DFT_POINTS);
         FourierStroke f = new FourierStroke(pts);
         if (harmonics >= f.terms()) return pts.clone();
         int n = pts.length / 2;
@@ -142,6 +145,7 @@ public final class FourierStroke {
 
     /** Punta usando sólo las frecuencias |f| ≤ maxFrequency. */
     void band(float turn, int maxFrequency, float[] out) {
+        if(out==null||out.length<2||!Float.isFinite(turn))throw new IllegalArgumentException("Salida o fase inválida");
         double x = 0, y = 0;
         for (int i = 0; i < frequency.length; i++) {
             if (Math.abs(frequency[i]) > maxFrequency) continue;
@@ -161,6 +165,7 @@ public final class FourierStroke {
      * {@code terms} términos más grandes.
      */
     public void point(float turn, int terms, float[] out) {
+        if(out==null||out.length<2||!Float.isFinite(turn))throw new IllegalArgumentException("Salida o fase inválida");
         int count = Math.max(1, Math.min(terms, frequency.length));
         double x = 0, y = 0;
         for (int i = 0; i < count; i++) {
@@ -176,6 +181,7 @@ public final class FourierStroke {
      * Devuelve cuántos centros se escribieron (incluye la punta final).
      */
     public int chain(float turn, int terms, float[] out) {
+        if(out==null||out.length<4||!Float.isFinite(turn))throw new IllegalArgumentException("Salida o fase inválida");
         int count = Math.max(1, Math.min(Math.min(terms, frequency.length), out.length / 2 - 1));
         double x = 0, y = 0;
         for (int i = 0; i < count; i++) {
