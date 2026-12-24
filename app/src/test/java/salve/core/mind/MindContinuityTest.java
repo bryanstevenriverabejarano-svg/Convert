@@ -16,8 +16,8 @@ import salve.core.cognition.CognitivePrompt;
 /**
  * Contrato de continuidad de extremo a extremo con un modelo guionizado.
  *
- * <p>Comprueba la tubería, no la inteligencia: que lo consolidado un día llega al prompt de una
- * conversación una semana después con sus fuentes, que la reflexión se puede retomar, que una
+ * <p>Comprueba la tubería, no la inteligencia: que una paráfrasis no acreditada no llega al prompt
+ * de una conversación una semana después como creencia, que la reflexión se puede retomar, que una
  * contradicción se refleja y que olvidar un recuerdo borra lo que dependía de él. La calidad con
  * el modelo real se mide en {@code MindContinuityRealTest} (prueba instrumentada opcional).</p>
  */
@@ -25,7 +25,7 @@ public class MindContinuityTest {
     private final MindTestSupport.MemoryStore store = new MindTestSupport.MemoryStore();
     private final MindTestSupport.Clock clock = new MindTestSupport.Clock();
 
-    @Test public void aWeekLaterSalveStillKnowsWhatItLearnedAndWhy() {
+    @Test public void aWeekLaterUnverifiedParaphraseIsNotRestoredAsBelief() {
         SelfModelJournal journal = MindTestSupport.journal(store, clock);
         List<Episode> day1 = new ArrayList<>();
         day1.add(new Episode("recuerdos:21", "[declaracion_usuario] Cada lunes cuadro las facturas de la empresa", clock.get()));
@@ -47,8 +47,9 @@ public class MindContinuityTest {
         String self = later.render(1400);
         JsonObject data = promptData(self, "¿Qué me recomiendas para el lunes?");
         String seen = data.get("SELF_MODEL").getAsString();
-        assertTrue(seen.contains("Bryan cuadra las facturas cada lunes"));
-        assertTrue("La creencia conserva su procedencia", seen.contains("recuerdos:21"));
+        assertTrue("Una paráfrasis sin afirmación verificable no se guarda como creencia", later.beliefs().isEmpty());
+        assertFalse("La creencia no acreditada tampoco llega al prompt tras recargar", seen.contains("Bryan cuadra las facturas cada lunes"));
+        assertFalse("La referencia no acredita esa creencia", seen.contains("fuentes:recuerdos:21"));
         assertTrue("El pensamiento propio se puede retomar", seen.contains("preparar un resumen cada lunes"));
         assertTrue(seen.contains("¿Qué parte del cierre trimestral le agobia más?"));
         assertTrue(seen.contains("hace 7 días"));
