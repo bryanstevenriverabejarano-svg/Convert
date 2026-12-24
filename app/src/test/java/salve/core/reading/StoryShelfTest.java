@@ -23,7 +23,7 @@ public class StoryShelfTest {
         assertTrue(shelf.describe().contains("Todavía no he leído ningún cuento"));
         shelf.add(story("El dragón y la luna", "Lía: niña valiente", "Fuego: dragón tímido"), "el-dragon-1.txt");
         shelf.add(story("Caperucita Roja", "Caperucita", "El lobo"), "caperucita-2.txt");
-        shelf.add(story("El dragón y la luna", "Lía: niña valiente"), null); // releerlo no lo duplica
+        assertNull(shelf.add(story("El dragón y la luna", "Lía: niña valiente"), null)); // texto ausente no altera la obra
         StoryShelf again = new StoryShelf(store, () -> 2L);
         assertEquals(2, again.all().size());
         assertEquals("el-dragon-1.txt", again.find("dragon y la luna").file);
@@ -31,6 +31,6 @@ public class StoryShelfTest {
         assertEquals("El dragón y la luna", again.find("el cuento de lia").title);
         assertNull(again.find("piratas"));
         String d = again.describe();
-        assertTrue(d, d.startsWith("Tengo 2 cuentos: «Caperucita Roja» (Caperucita, El lobo); «El dragón y la luna» (Lía)"));
+        assertTrue(d, d.startsWith("Tengo 2 cuentos: «Caperucita Roja» (Caperucita, El lobo); «El dragón y la luna» (Lía, Fuego)"));
     }
 }

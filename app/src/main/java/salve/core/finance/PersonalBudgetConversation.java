@@ -53,7 +53,22 @@ public final class PersonalBudgetConversation {
     private static final Pattern WANT = Pattern.compile("\\b(?:ocio|restaurantes?|cine|videojuegos?|streaming|netflix|spotify|vacaciones|caprichos?)\\b");
     private static final String HELP = "Puedo llevar tu presupuesto personal mensual aquí. Por ejemplo: «mi sueldo es 1800 EUR netos al mes» y «pago 650 EUR de alquiler al mes». Usa importes sin separadores de miles. También puedes preguntarme cómo va tu presupuesto, corregir un gasto o borrarlo. Los datos de tu empresa se tratan por separado.";
 
+    private static final long PENDING_TTL_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(2);
+    private final java.util.function.LongSupplier monotonic;
     private String pending;
+    private long pendingSince;
+
+    public PersonalBudgetConversation() { this(System::nanoTime); }
+    // Inject only a monotonic clock for deterministic expiry tests.
+    PersonalBudgetConversation(java.util.function.LongSupplier monotonic) { this.monotonic = monotonic; }
+
+    private void expirePending() {
+        if (pending != null && monotonic.getAsLong() - pendingSince >= PENDING_TTL_NANOS) resetPending();
+    }
+    private void rememberPending(String declaration) {
+        pending = declaration;
+        pendingSince = monotonic.getAsLong();
+    }
 
     public static final class Response {
         public final String reply;
@@ -75,13 +90,18 @@ public final class PersonalBudgetConversation {
     }
 
     public synchronized boolean handles(String input) {
+        expirePending();
         boolean clarification = pending != null && isClarification(normalize(input));
+        // A non-clarification turn invalidates the previous proposal even if this turn is
+        // handled by another service and this instance never receives handle().
+        if (!clarification) resetPending();
         return FinanceConversationPolicy.isPrivateBudgetInput(input) || clarification;
     }
-    public synchronized boolean hasPendingClarification() { return pending != null; }
-    public synchronized void resetPending() { pending = null; }
+    public synchronized boolean hasPendingClarification() { expirePending(); return pending != null; }
+    public synchronized void resetPending() { pending = null; pendingSince = 0; }
 
     public synchronized Response handle(String input, PersonalBudget current) {
+        expirePending();
         if (current == null) throw new IllegalArgumentException("Falta el presupuesto actual.");
         if (input == null || input.length() > 1000) { pending = null; return unchanged(HELP); }
         String text = normalize(input);
@@ -145,7 +165,7 @@ public final class PersonalBudgetConversation {
         if (currency == null || !monthly || !net) {
             if (!rest.isEmpty() && !REGEX_9.matcher(rest).matches()) return unchanged(HELP);
             if (!rest.isEmpty()) return unchanged("No he guardado el ingreso. Especifica la divisa (por ejemplo EUR, USD o COP) y vuelve a indicar el ingreso neto mensual completo.");
-            pending = text;
+            rememberPending(text);
             return unchanged("Antes de guardarlo, confirma " + missing(currency == null, !monthly, !net) + ". Puedes responder, por ejemplo, «EUR netos al mes». Pesos o dólares necesitan el país o el código de divisa.");
         }
         if (!rest.isEmpty()) return unchanged(HELP);
@@ -180,7 +200,7 @@ public final class PersonalBudgetConversation {
         if (currency == null || !monthly || category == null) {
             // Ambiguous currency words must not accidentally become an expense's identity.
             if (REGEX_14.matcher(name).matches()) return unchanged("No he guardado el gasto. Especifica la divisa: por ejemplo EUR, USD o COP; vuelve a indicar el gasto completo.");
-            pending = text;
+            rememberPending(text);
             String need = currency == null || !monthly ? missing(currency == null, !monthly, false) : "";
             if (category == null) need += (need.isEmpty() ? "" : " y ") + "si es una necesidad u ocio (responde «necesidad» u «ocio»)";
             return unchanged("Antes de guardarlo, confirma " + need + ".");

@@ -52,18 +52,39 @@ public final class ToldStory {
         return capital(o.find() ? o.group(1).trim() : m.group(1).trim());
     }
 
-    /** El último cuento que contó: {texto limpio, título por la petición de Bryan (o "")}; null si no hay. */
+    /** A completed narrative supplied by the creative controller, not an arbitrary assistant message. */
+    public static final class Generated {
+        public final String id, text, title;
+        public final long generation;
+        private Generated(String text,String title,long generation) {
+            this.id=java.util.UUID.randomUUID().toString();this.text=text;this.title=title;this.generation=generation;
+        }
+    }
+
+    /** Caller must have a successful completed creative result, not a partial or action response. */
+    public static Generated completed(String request,String response,List<ChatMessage> history,long generation) {
+        if(generation<0 || !isStoryRequest(request,history))return null;
+        String text=clean(response);
+        if(text.length()<MIN_CHARS)return null;
+        String title=titleFromRequest(request);
+        if(title.isEmpty())title=titleFromHistory(history);
+        if(title.isEmpty())title=fallbackTitle(text);
+        return new Generated(text,title,generation);
+    }
+
+    /** Legacy helper for conversational analysis only; never authorize persistence from history. */
     public static String[] last(List<ChatMessage> history) {
-        if (history == null) return null;
-        for (int i = history.size() - 1; i >= 0; i--) {
-            ChatMessage m = history.get(i);
-            if (m.getRole() != ChatMessage.Role.ASSISTANT) continue;
-            String text = clean(m.getContent());
-            if (text.length() < MIN_CHARS) continue;
-            String title = "";
-            for (int j = i - 1; j >= 0 && j >= i - 4 && title.isEmpty(); j--)
-                if (history.get(j).getRole() == ChatMessage.Role.USER) title = titleFromRequest(history.get(j).getContent());
-            return new String[]{text, title};
+        if(history==null)return null;
+        for(int i=history.size()-1;i>=1;i--){
+            ChatMessage m=history.get(i);
+            if(m.getRole()!=ChatMessage.Role.ASSISTANT)continue;
+            String text=clean(m.getContent());
+            if(text.length()<MIN_CHARS)continue;
+            ChatMessage preceding=history.get(i-1);
+            if(preceding.getRole()!=ChatMessage.Role.USER || !isStoryRequest(preceding.getContent(),history.subList(0,i)))continue;
+            String title=titleFromRequest(preceding.getContent());
+            if(title.isEmpty()) title=titleFromHistory(history.subList(Math.max(0,i-4),i));
+            return new String[]{text,title};
         }
         return null;
     }
@@ -77,12 +98,12 @@ public final class ToldStory {
      */
     public static boolean isStoryRequest(String input, List<ChatMessage> history) {
         String t = DocumentReading.normalize(input == null ? "" : input);
-        if (NOT_A_STORY.matcher(t).find()) return false;
-        if (STORY_WORD.matcher(t).find()) return true;
+        if (NOT_A_STORY.matcher(t).find() || t.matches("(?s).*\\b(no quiero|no cuentes|no inventes|no escribas|no me cuentes|no me inventes|sin cuento|guarda|archiva|repertorio|que es|que significa|explica|analiza|resume)\\b.*")) return false;
+        if (STORY_WORD.matcher(t).find() && t.matches("(?s).*(?:^|\\s)(cuent[a-z]*me|cuentalo|invent[a-z]*|escribeme|narra|narrame|leeme|crea|hazme)(?:\\s|$).*")) return true;
         if (!REGEX_2.matcher(t).matches()) return false;
         String before = previousUser(history, input);
         String b = DocumentReading.normalize(before);
-        return STORY_WORD.matcher(b).find() && !NOT_A_STORY.matcher(b).find();
+        return !b.equals(t) && isStoryRequest(b,null);
     }
 
     /** El título que dio Bryan al pedir el cuento unos turnos antes («cuéntame el cuento de …»). */

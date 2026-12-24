@@ -70,4 +70,33 @@ public class ReportLibraryTest {
         assertNull(ReportLibrary.openRequest("hazme un informe pdf de tu código"));
         assertNull(ReportLibrary.openRequest(null));
     }
+    @Test public void publicationIsUniqueAndKeepsPreviousReportsOnFailureOrCancellation() throws Exception {
+        File dir = Files.createTempDirectory("atomic-report").toFile();
+        File source = new File(dir, "provisional.pdf");
+        Files.write(source.toPath(), "%PDF-1.4".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String id = "11111111-1111-1111-1111-111111111111";
+        String body = SelfReport.compose("Informe anterior", "x");
+        File first = ReportLibrary.publish(dir, source, body, () -> true, () -> id,
+                e -> "{\"title\":\"Informe anterior\",\"state\":\"confirmed\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(1, ReportLibrary.list(dir, null).size());
+        byte[] before = Files.readAllBytes(first.toPath());
+        assertThrows(java.io.IOException.class, () -> ReportLibrary.publish(dir, source, body, () -> true, () -> id, e -> new byte[]{1}));
+        assertThrows(java.io.IOException.class, () -> ReportLibrary.publish(dir, source, body, () -> true,
+                () -> "22222222-2222-2222-2222-222222222222", e -> { throw new java.io.IOException("disk"); }));
+        java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(java.io.IOException.class, () -> ReportLibrary.publish(dir, source, body, () -> checks.incrementAndGet() < 3,
+                () -> "33333333-3333-3333-3333-333333333333", e -> new byte[]{1}));
+        assertArrayEquals(before, Files.readAllBytes(first.toPath()));
+        assertEquals(1, ReportLibrary.list(dir, null).size());
+        assertEquals(0, dir.listFiles(f -> f.getName().endsWith(".part")).length);
+    }
+
+    @Test public void oversizedAndUncommittedCardsAreNotListed() throws Exception {
+        File dir = Files.createTempDirectory("broken-report").toFile();
+        File pending = new File(dir, "informe-v2-11111111-1111-1111-1111-111111111111.pdf");
+        Files.write(pending.toPath(), new byte[]{'%', 'P', 'D', 'F','-'});
+        assertTrue(ReportLibrary.list(dir, null).isEmpty());
+        Files.write(ReportLibrary.metaFile(pending).toPath(), new byte[20_000]);
+        assertTrue(ReportLibrary.list(dir, null).isEmpty());
+    }
 }

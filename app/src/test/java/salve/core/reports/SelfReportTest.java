@@ -34,4 +34,13 @@ public class SelfReportTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void emptyReportIsRejected() { SelfReport.compose("t", "   "); }
+    @Test public void negationsMentionsAndReadingDoNotAuthorizeSaving() {
+        for (String input : new String[]{"PDF", "¿Qué es un PDF?", "no hagas un informe", "no quiero que guardes un PDF",
+                "No generes un reporte", "haz un informe sin PDF", "¿Cómo se crea un PDF?"})
+            assertFalse(input, SelfReport.requested(input));
+    }
+    @Test public void hypothesisIsNotPresentedAsVerifiedInspection() {
+        assertTrue(SelfReport.compose("Código", "Texto").contains("no acredita inspecciones"));
+        assertTrue(SelfReport.composeIndexEvidence("Índice").contains("no lectura línea a línea"));
+    }
 }

@@ -56,4 +56,36 @@ public class LocationSyncTest {
                     () -> LocationSync.apply(locations, versions, received, "pc", JsonParser.parseString(bad).getAsJsonObject(), NOW));
         assertTrue(locations.isEmpty());
     }
+
+    @Test public void incompleteOrMalformedWithdrawalAndStaleCapturePreserveCache() {
+        LocationSync.apply(locations, versions, received, "pc", status("0123456789abcdef", place("Vitoria", "static", NOW)), NOW);
+        String before = locations.get("pc");
+        String[] invalid = {
+            "{\"protocol\":1,\"available\":true,\"location_version\":\"none\"}",
+            "{\"protocol\":1,\"available\":true,\"location\":null,\"location_version\":\"1234567890abcdef\"}",
+            "{\"protocol\":1,\"available\":\"true\",\"location\":null,\"location_version\":\"none\"}",
+            "{\"protocol\":1,\"available\":true,\"location_version\":\"0123456789abcdef\",\"unchanged\":true,\"location\":null}"
+        };
+        for(String bad : invalid) assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received,
+                "pc", JsonParser.parseString(bad).getAsJsonObject(), NOW));
+        assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, "pc",
+                status("aaaaaaaaaaaaaaaa", place("Antigua", "static", NOW-10)), NOW));
+        assertEquals(before, locations.get("pc"));
+        assertEquals("0123456789abcdef", versions.get("pc"));
+        assertEquals(Long.valueOf(NOW), received.get("pc"));
+    }
+
+    @Test public void delayedResponseCannotReplaceNewerStateOrUndoWithdrawal() {
+        LocationSync.apply(locations, versions, received, "pc", status("aaaaaaaaaaaaaaaa", place("A", "static", NOW)), NOW);
+        LocationSync.RequestReceipt delayed = LocationSync.request(locations, versions, received, "pc");
+        LocationSync.apply(locations, versions, received, "pc", status("bbbbbbbbbbbbbbbb", place("B", "static", NOW+1)), NOW+1);
+        assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, delayed,
+                status("none", "null"), NOW+2));
+        assertEquals("B · Casa", LocationSync.place(LocationSync.current(locations, "pc", NOW+2)));
+        LocationSync.RequestReceipt beforeWithdrawal = LocationSync.request(locations, versions, received, "pc");
+        assertTrue(LocationSync.apply(locations, versions, received, "pc", status("none", "null"), NOW+2));
+        assertThrows(IllegalArgumentException.class, () -> LocationSync.apply(locations, versions, received, beforeWithdrawal,
+                status("bbbbbbbbbbbbbbbb", place("B", "static", NOW+1)), NOW+3));
+        assertNull(LocationSync.current(locations, "pc", NOW+3));
+    }
 }

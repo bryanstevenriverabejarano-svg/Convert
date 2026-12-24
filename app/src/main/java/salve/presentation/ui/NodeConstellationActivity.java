@@ -251,13 +251,18 @@ public final class NodeConstellationActivity extends Activity {
             for (ComputeNode node : enabled) {
                 if (Thread.currentThread().isInterrupted() || store.revision() != revision) return;
                 try {
-                    String known = vault.read().versions.get(node.id);
-                    com.google.gson.JsonObject response = transport.familyStatus(node, known,
+                    FamilyVault.Data before = vault.read();
+                    if (!before.credentials.containsKey(node.id)) continue;
+                    LocationSync.RequestReceipt receipt = LocationSync.request(before.locations, before.versions, before.receivedAt, node.id);
+                    com.google.gson.JsonObject response = transport.familyStatus(node, receipt.knownVersion,
                             () -> Thread.currentThread().isInterrupted() || store.revision() != revision);
                     long now = System.currentTimeMillis() / 1000;
-                    final boolean[] updated = {false};
-                    vault.edit(data -> updated[0] = LocationSync.apply(data.locations, data.versions, data.receivedAt, node.id, response, now));
-                    changed |= updated[0];
+                    if (Thread.currentThread().isInterrupted() || store.revision() != revision) return;
+                    changed |= vault.editIf(data -> {
+                        if (Thread.currentThread().isInterrupted() || store.revision() != revision
+                                || data.revision != before.revision || !data.credentials.containsKey(node.id)) return false;
+                        return LocationSync.apply(data.locations, data.versions, data.receivedAt, receipt, response, now);
+                    });
                 } catch (Exception unavailable) { /* un nodo sin respuesta conserva su última ubicación conocida */ }
             }
             if (changed) runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) { loadVault(); render(); } });

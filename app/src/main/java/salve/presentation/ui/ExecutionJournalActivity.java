@@ -646,11 +646,15 @@ public class ExecutionJournalActivity extends Activity {
     /** El último examen tal cual (ultimo.txt), sin resumir. */
     private void showExam() {
         worker.execute(() -> {
-            File file = new File(new File(getFilesDir(), "exam"), "ultimo.txt");
-            String text;
-            try { text = file.isFile() ? new String(java.nio.file.Files.readAllBytes(file.toPath()),
-                    java.nio.charset.StandardCharsets.UTF_8) : "Aún no me he examinado. Pídeme «hazte el examen»."; }
-            catch (java.io.IOException unreadable) { text = "No pude leer el examen."; }
+            com.google.gson.JsonObject receipt = salve.core.evaluation.ExamReceiptStore.read(getFilesDir());
+            String text = receipt == null ? "Aún no tengo un examen con recibo completo. Pídeme «hazte el examen»."
+                    : receipt.get("report").getAsString();
+            if(receipt==null){
+                File legacy=new File(new File(getFilesDir(),"exam"),"ultimo.txt");
+                if(legacy.isFile()&&legacy.length()<=20_000)try{
+                    text="Examen histórico sin recibo comparable:\n"+new String(java.nio.file.Files.readAllBytes(legacy.toPath()),java.nio.charset.StandardCharsets.UTF_8);
+                }catch(java.io.IOException ignored){}
+            }
             String shown = text.length() > 20000 ? text.substring(0, 20000) + "…" : text;
             main.post(() -> {
                 if (isDestroyed()) return;

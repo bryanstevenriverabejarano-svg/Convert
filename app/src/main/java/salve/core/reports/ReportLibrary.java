@@ -76,7 +76,12 @@ public final class ReportLibrary {
             category = Category.OTHER;
         }
         return new Entry(pdf, cut(title, 90), category, preview(lines), createdAt,
-                salve.core.selfpr.EvolutionSignals.improvementOf(text));
+                salve.core.selfpr.EvolutionSignals.improvementOf(analysisOnly(text)));
+    }
+
+    private static String analysisOnly(String text) {
+        int evidence = text.indexOf("\nEVIDENCIA REGISTRADA\n");
+        return evidence >= 0 ? text.substring(0, evidence) : text;
     }
 
     /** Lo primero con contenido después de la cabecera y del aviso de «Estado». */
@@ -96,17 +101,98 @@ public final class ReportLibrary {
         return new File(pdf.getParentFile(), REGEX_2.matcher(pdf.getName()).replaceFirst(".json"));
     }
 
-    /** Guarda la ficha al lado del PDF. Si falla, el PDF sigue en la biblioteca con un título genérico. */
-    public static void writeMeta(Entry entry) {
+    private static final int MAX_META_BYTES = 16 * 1024;
+    private static final int MAX_REPORT_CHARS = 100_000;
+    private static final String V2 = "informe-v2-";
+    private static final long MAX_PDF_BYTES = 64L * 1024 * 1024;
+
+    private static byte[] metaBytes(Entry entry) throws java.io.IOException {
+        JsonObject o = new JsonObject();
+        o.addProperty("title", cut(entry.title, 90));
+        o.addProperty("category", entry.category.name());
+        o.addProperty("preview", cut(entry.preview, 200));
+        o.addProperty("created", entry.createdAt);
+        o.addProperty("state", "confirmed");
+        if (!entry.improvement.isEmpty()) o.addProperty("improvement", cut(entry.improvement, 1000));
+        byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_META_BYTES) throw new java.io.IOException("Ficha demasiado grande");
+        return bytes;
+    }
+
+    /** Ficha atómica para informes antiguos; no modifica el PDF. */
+    public static boolean writeMeta(Entry entry) {
+        java.nio.file.Path stage = null;
         try {
-            JsonObject o = new JsonObject();
-            o.addProperty("title", entry.title);
-            o.addProperty("category", entry.category.name());
-            o.addProperty("preview", entry.preview);
-            o.addProperty("created", entry.createdAt);
-            if (!entry.improvement.isEmpty()) o.addProperty("improvement", entry.improvement);
-            Files.write(metaFile(entry.pdf).toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Informes", "No se guardaron los datos del informe", ignored); }
+            File dest = metaFile(entry.pdf);
+            stage = Files.createTempFile(dest.getParentFile().toPath(), ".meta-", ".part");
+            Files.write(stage, metaBytes(entry));
+            Files.move(stage, dest.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (Exception ignored) {
+            salve.core.SafeLog.w("Salve/Informes", "No se guardaron los datos del informe", ignored);
+            return false;
+        } finally { removeStage(stage); }
+    }
+
+    /** Publica PDF y ficha juntos lógicamente: la ficha primero, el PDF visible al final.
+     * En un cierre abrupto solo puede quedar una ficha huérfana que list() nunca muestra.
+     * Los archivos anteriores no se sustituyen. */
+    public static File publish(File directory, File generated, String body, java.util.function.BooleanSupplier current)
+            throws java.io.IOException {
+        return publish(directory, generated, body, current, () -> java.util.UUID.randomUUID().toString(), ReportLibrary::metaBytes);
+    }
+
+    interface MetaEncoder { byte[] encode(Entry entry) throws java.io.IOException; }
+
+    static synchronized File publish(File directory, File generated, String body, java.util.function.BooleanSupplier current,
+            java.util.function.Supplier<String> ids, MetaEncoder encode) throws java.io.IOException {
+        if (directory == null || generated == null || body == null || body.trim().isEmpty()
+                || body.length() > MAX_REPORT_CHARS || current == null || !current.getAsBoolean())
+            throw new java.io.IOException("Informe inválido o cancelado");
+        if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Biblioteca inaccesible");
+        if (!directory.isDirectory() || Files.isSymbolicLink(directory.toPath())
+                || !Files.isRegularFile(generated.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || generated.length() < 5 || generated.length() > MAX_PDF_BYTES)
+            throw new java.io.IOException("PDF provisional inválido");
+        try (java.io.InputStream in = Files.newInputStream(generated.toPath())) {
+            if (in.read() != '%' || in.read() != 'P' || in.read() != 'D' || in.read() != 'F' || in.read() != '-')
+                throw new java.io.IOException("Archivo no PDF");
+        }
+        String id = ids.get();
+        if (id == null || !id.matches("[0-9a-f-]{36}")) throw new java.io.IOException("ID inválido");
+        File pdf = new File(directory, V2 + id + ".pdf");
+        File meta = metaFile(pdf);
+        if (Files.exists(pdf.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(meta.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new java.io.IOException("Identificador de informe ya usado");
+        java.nio.file.Path stagePdf = null, stageMeta = null;
+        boolean metaCommitted = false, committed = false;
+        try {
+            stagePdf = Files.createTempFile(directory.toPath(), ".report-", ".pdf.part");
+            stageMeta = Files.createTempFile(directory.toPath(), ".report-", ".json.part");
+            Files.copy(generated.toPath(), stagePdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if (Files.size(stagePdf) != generated.length()) throw new java.io.IOException("Copia incompleta");
+            byte[] metadata = encode.encode(describe(pdf, body, System.currentTimeMillis()));
+            if (metadata == null || metadata.length == 0 || metadata.length > MAX_META_BYTES)
+                throw new java.io.IOException("Ficha inválida");
+            Files.write(stageMeta, metadata);
+            if (!current.getAsBoolean()) throw new java.io.IOException("Informe cancelado");
+            Files.move(stageMeta, meta.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            metaCommitted = true;
+            if (!current.getAsBoolean()) throw new java.io.IOException("Informe cancelado");
+            Files.move(stagePdf, pdf.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            committed = true;
+            return pdf;
+        } finally {
+            removeStage(stagePdf);
+            removeStage(stageMeta);
+            if (metaCommitted && !committed) removeStage(meta.toPath());
+        }
+    }
+
+    private static void removeStage(java.nio.file.Path stage) {
+        if (stage != null) try { Files.deleteIfExists(stage); } catch (java.io.IOException ignored) { }
     }
 
     public static Entry read(File pdf) {
@@ -114,18 +200,31 @@ public final class ReportLibrary {
         Matcher m = STAMP.matcher(pdf.getName());
         if (m.matches()) try { created = Long.parseLong(m.group(1)); } catch (NumberFormatException ignored) { }
         File meta = metaFile(pdf);
-        if (meta.isFile()) {
+        if (meta.isFile() && !Files.isSymbolicLink(meta.toPath())) {
             try {
-                JsonObject o = JsonParser.parseString(new String(Files.readAllBytes(meta.toPath()), StandardCharsets.UTF_8)).getAsJsonObject();
+                if (meta.length() <= 0 || meta.length() > MAX_META_BYTES) throw new java.io.IOException("Ficha fuera de límite");
+                byte[] bytes;
+                try (java.io.InputStream in = Files.newInputStream(meta.toPath())) {
+                    java.io.ByteArrayOutputStream bounded = new java.io.ByteArrayOutputStream();
+                    byte[] buffer = new byte[1024]; int n;
+                    while ((n = in.read(buffer)) != -1) {
+                        if (bounded.size() + n > MAX_META_BYTES) throw new java.io.IOException("Ficha fuera de límite");
+                        bounded.write(buffer, 0, n);
+                    }
+                    bytes = bounded.toByteArray();
+                }
+                JsonObject o = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+                if (pdf.getName().startsWith(V2) && (!o.has("state") || !"confirmed".equals(o.get("state").getAsString())))
+                    throw new java.io.IOException("Ficha no confirmada");
                 Category c = Category.OTHER;
                 try { c = Category.valueOf(o.get("category").getAsString()); } catch (RuntimeException ignored) { }
-                return new Entry(pdf, o.get("title").getAsString(), c,
-                        o.has("preview") ? o.get("preview").getAsString() : "",
+                return new Entry(pdf, cut(o.get("title").getAsString(), 90), c,
+                        o.has("preview") ? cut(o.get("preview").getAsString(), 200) : "",
                         o.has("created") ? o.get("created").getAsLong() : created,
-                        o.has("improvement") ? o.get("improvement").getAsString() : "");
+                        o.has("improvement") ? cut(o.get("improvement").getAsString(), 1000) : "");
             } catch (Exception broken) { /* ficha rota: como un PDF antiguo */ }
         }
-        return new Entry(pdf, "Informe", Category.OTHER, "", created);
+        return pdf.getName().startsWith(V2) ? null : new Entry(pdf, "Informe", Category.OTHER, "", created);
     }
 
     /** Todos los informes, el más reciente primero; {@code only} = null para todos. */
@@ -133,8 +232,9 @@ public final class ReportLibrary {
         List<Entry> out = new ArrayList<>();
         File[] files = directory == null ? null : directory.listFiles((d, n) -> n.startsWith("informe-") && n.endsWith(".pdf"));
         if (files != null) for (File f : files) {
+            if (!f.isFile() || Files.isSymbolicLink(f.toPath())) continue;
             Entry e = read(f);
-            if (only == null || e.category == only) out.add(e);
+            if (e != null && (only == null || e.category == only)) out.add(e);
         }
         out.sort((a, b) -> Long.compare(b.createdAt, a.createdAt));
         return out;

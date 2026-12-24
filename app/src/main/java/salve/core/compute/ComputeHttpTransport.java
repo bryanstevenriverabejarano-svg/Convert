@@ -48,11 +48,16 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
         void worked(String base) { preferred = bases.indexOf(base); preferredAt = System.currentTimeMillis(); }
     }
 
-    private Route route(ComputeNode node) throws IOException {
+    private Route route(ComputeNode node) throws IOException { return route(node, false); }
+
+    private Route route(ComputeNode node, boolean requireMutualTls) throws IOException {
         salve.core.privatefamily.FamilyVault.Credential credential;
         try { credential = vault.read().credentials.get(node.id); }
         catch (RuntimeException unreadable) { throw new IOException("No se pudo abrir el perfil privado del nodo"); }
-        if (credential == null) return new Route(LEGACY, java.util.Collections.singletonList(node.endpoint));
+        if (credential == null) {
+            if (requireMutualTls) throw new IOException("Vincula el certificado del nodo para compartir o consultar ubicación");
+            return new Route(LEGACY, java.util.Collections.singletonList(node.endpoint));
+        }
         String key = node.id + "|" + node.endpoint + "|" + credential.remote + "|" + credential.cert.hashCode() + "|" + credential.ca.hashCode();
         Route known = ROUTES.get(key);
         if (known != null) return known;
@@ -223,7 +228,8 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
     private JsonObject request(ComputeNode node, String path, JsonObject payload, int seconds, BooleanSupplier stopped,
                                String knownLocation) throws IOException {
         if (stopped.getAsBoolean()) throw new CancellationException();
-        Route route = route(node);
+        // The family location endpoints must never fall back to a bearer-only legacy route.
+        Route route = route(node, "/v1/family/status".equals(path) || "/v1/location".equals(path));
         java.util.List<String> bases = route.ordered();
         for (int i = 0; ; i++) {
             try {

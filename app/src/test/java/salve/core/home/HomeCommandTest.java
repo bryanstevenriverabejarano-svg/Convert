@@ -44,4 +44,15 @@ public class HomeCommandTest {
         assertEquals(2, m.candidates.size());
         assertNull(HomeCommand.parse("enciende el ventilador").resolve(HOUSE).entity);   // no hay ventilador
     }
+
+    @Test public void domainAloneDoesNotOverrideRoomOrIdentity() {
+        List<HomeCommand.Entity> onlyKitchen = Arrays.asList(HOUSE.get(1));
+        HomeCommand.Match wrongRoom = HomeCommand.parse("enciende la luz del dormitorio").resolve(onlyKitchen);
+        assertNull(wrongRoom.entity);
+        assertEquals(1, wrongRoom.candidates.size());
+        assertNull(HomeCommand.parse("enciende la luz del dormitorio").resolve(HOUSE).entity);
+        assertEquals("light.cocina", HomeCommand.parse("enciende la luz de la cocina").resolve(onlyKitchen).entity.id);
+        assertNull(HomeCommand.parse("enciende el ventilador del salón").resolve(onlyKitchen).entity);
+        assertNull(HomeCommand.parse("enciende la luz y el ventilador").resolve(onlyKitchen).entity);
+    }
 }

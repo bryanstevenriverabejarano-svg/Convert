@@ -586,6 +586,11 @@ public class MainActivity extends AppCompatActivity {
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         stageController.appendMessage(false, limpio);
+        if (motorConversacional.isPrivateBudgetInput(limpio)) {
+            motorConversacional.procesarEntradaPresupuesto(limpio, porVoz);
+            inputChat.setText("");
+            return;
+        }
         // «Te enseño a dibujar una lámpara»: abre el lienzo para dibujar con el dedo.
         java.util.regex.Matcher teach = ENSENAR_DIBUJO.matcher(limpio);
         if (teach.find()) {
@@ -608,11 +613,6 @@ public class MainActivity extends AppCompatActivity {
                 || salve.core.tasks.TaskCommand.parse(limpio) != null || salve.core.agent.AgentCommand.parse(limpio) != null) {
             // Goals, sensors and explicit laboratory challenges stay in their local flows.
             motorConversacional.procesarEntrada(limpio, porVoz);
-            inputChat.setText("");
-            return;
-        }
-        if (motorConversacional.isPrivateBudgetInput(limpio)) {
-            motorConversacional.procesarEntradaPresupuesto(limpio, porVoz);
             inputChat.setText("");
             return;
         }
@@ -947,9 +947,10 @@ public class MainActivity extends AppCompatActivity {
         activityResumed = true;
         // Un cuento elegido en su repertorio: lo cuenta en el chat.
         String cuentoElegido = StoryRepertoireActivity.PICKED.getAndSet(null);
-        if (cuentoElegido != null && motorConversacional != null) {
+        long cuentoGeneration=StoryRepertoireActivity.PICKED_GENERATION.getAndSet(-1L);
+        if (cuentoElegido != null && motorConversacional != null && motorConversacional.privateSessionCurrent(cuentoGeneration)) {
             stageController.showChat(false);
-            procesarMensajeUsuario("Léeme el cuento «" + cuentoElegido + "»", false);
+            procesarMensajeUsuario("Léeme el cuento por ID " + cuentoElegido, false);
         }
         // Verificación del dueño (rostro/huella/PIN) solo si el sistema está libre: nunca durante
         // un turno de conversación ni mientras se carga el modelo.
@@ -1206,10 +1207,15 @@ public class MainActivity extends AppCompatActivity {
 
     /** Saca el texto (fuera del hilo de la pantalla) y pregunta qué hacer con él. */
     private void prepararLectura(Uri uri, String mime) {
+        final long readingGeneration=motorConversacional==null?-1:motorConversacional.privateSessionGeneration();
+        if(readingGeneration<0){
+            Toast.makeText(this,"Verifica al propietario antes de abrir un documento.",Toast.LENGTH_LONG).show();return;
+        }
         String name = nombreDeArchivo(uri);
         boolean pdf = (mime != null && mime.startsWith("application/pdf")) || name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf");
         Toast.makeText(this, "Abriendo «" + name + "»…", Toast.LENGTH_SHORT).show();
         inferenceChecks.execute(() -> {
+            if(motorConversacional==null||!motorConversacional.privateSessionCurrent(readingGeneration))return;
             String texto = null;
             try {
                 if (pdf) {
@@ -1224,7 +1230,7 @@ public class MainActivity extends AppCompatActivity {
                             Toast.LENGTH_LONG).show();
                     return;
                 }
-                mostrarModoLectura(name, leido);
+                if(motorConversacional!=null&&motorConversacional.privateSessionCurrent(readingGeneration)) mostrarModoLectura(name,leido);
             });
         });
     }
@@ -1234,6 +1240,8 @@ public class MainActivity extends AppCompatActivity {
      * Bryan las combina como quiera: ilustrarlo, que opine, guardarlo o no, y leerlo en voz alta.
      */
     private void mostrarModoLectura(String name, String texto) {
+        final long generation=motorConversacional==null?-1:motorConversacional.privateSessionGeneration();
+        if(generation<0)return;
         float dp = getResources().getDisplayMetrics().density;
         LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding((int) (20 * dp), (int) (8 * dp), (int) (20 * dp), 0);
@@ -1254,20 +1262,20 @@ public class MainActivity extends AppCompatActivity {
         // Cada tipo propone lo habitual; luego se puede cambiar.
         tipo.setOnCheckedChangeListener((g, id) -> {
             boolean cuento = id == ids[0], aprender = id == ids[1];
-            ilustrar.setChecked(cuento); opinar.setChecked(!aprender); guardar.setChecked(cuento || aprender);
+            ilustrar.setChecked(cuento); opinar.setChecked(!aprender); guardar.setChecked(false);
         });
         tipo.check(ids[0]);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(form);
         new AlertDialog.Builder(this).setTitle("«" + name + "» (" + Math.max(1, texto.length() / 1800) + " pág. aprox.)")
                 .setView(scroll)
                 .setPositiveButton("Leer", (d, which) -> {
-                    if (motorConversacional == null) return;
+                    if (motorConversacional == null || !motorConversacional.privateSessionCurrent(generation)) return;
                     // Lo que está marcado al pulsar «Leer» (no un valor recordado de antes).
                     int checked = tipo.getCheckedRadioButtonId();
                     String modo = checked == ids[1] ? "aprender" : checked == ids[2] ? "opinar" : "cuento";
                     motorConversacional.leerDocumento(name, texto, modo, ilustrar.isChecked(), opinar.isChecked(), guardar.isChecked());
                     if (voz.isChecked()) motorConversacional.leerEnVozAlta(name, texto);
-                    if (guardar.isChecked()) guardarAprendizaje("cuento".equals(modo) ? "cuento" : "documento", texto);
+                    // Only ReadingDesk may publish archive/memory after actual analysis and receipt.
                 })
                 .setNegativeButton("Cancelar", null).show();
     }
@@ -1290,26 +1298,6 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    // Guarda el contenido aprendido: registra en la nube (cola+sync)
-    // y deja una copia local en /Android/data/<pkg>/files/Documents
-    private void guardarAprendizaje(String tipo, String textoLargo) {
-        try {
-            String resumen = (textoLargo != null && textoLargo.length() > 2000)
-                    ? textoLargo.substring(0, 2000)
-                    : (textoLargo == null ? "" : textoLargo);
-            guardarEventoNube("document_ingested:" + tipo, resumen, null);
-        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo registrar el aprendizaje", ignored); }
-
-        try {
-            File dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
-            if (dir != null && !dir.exists()) dir.mkdirs();
-            File out = new File(dir, tipo + "-" + System.currentTimeMillis() + ".txt");
-            try (FileOutputStream fos = new FileOutputStream(out)) {
-                fos.write((textoLargo == null ? "" : textoLargo).getBytes(StandardCharsets.UTF_8));
-            }
-        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo guardar la copia del texto", ignored); }
     }
 
     // ========= SANEADOR ANTIBUCLE Y TTS =========
@@ -2041,6 +2029,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarFotoParaEnviar(Bitmap photo, String question, boolean localOnly) {
+        final long ownerGeneration = motorConversacional == null ? -1 : motorConversacional.privateSessionGeneration();
+        if (ownerGeneration < 0) {
+            photo.recycle();
+            Toast.makeText(this, "Verifica al propietario antes de analizar una foto.", Toast.LENGTH_LONG).show();
+            return;
+        }
         LinearLayout form = photoForm();
         android.widget.ImageView preview = new android.widget.ImageView(this);
         preview.setImageBitmap(photo); preview.setAdjustViewBounds(true);
@@ -2081,15 +2075,22 @@ public class MainActivity extends AppCompatActivity {
                 : "Se enviará la foto y el mensaje a Gemini (Google) para analizarlos. ")
                 + "Con cosas o un sitio, separo cada objeto y dónde está; con personas, el nombre lo confirmas tú "
                 + "(escribe «yo» en relación para asociarla a tu perfil). "
-                + "La foto quedará en el chat y en tus recuerdos. "
-                + (CloudSyncManager.isEnabled(this) ? "También se copiará a pCloud porque la sincronización está activa." : "La sincronización con pCloud está desactivada."));
+                + "Por defecto no guardo la foto ni su análisis. Para conservarlos, marca Guardar.");
         form.addView(info);
+        android.widget.CheckBox save = new android.widget.CheckBox(this);
+        save.setText(CloudSyncManager.isEnabled(this)
+                ? "Guardar foto y análisis en recuerdos (incluye copia a pCloud)"
+                : "Guardar foto y análisis en recuerdos de este móvil");
+        save.setChecked(false);
+        form.addView(save);
+
         final boolean[] transferred = {false};
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(form);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Foto y mensaje").setView(scroll)
                 .setPositiveButton("Enviar", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (motorConversacional == null || isDestroyed()) return;
+            if (!motorConversacional.privateSessionCurrent(ownerGeneration)) { dialog.dismiss(); return; }
             int k = selected.getAsInt();
             boolean people = k == 1;
             if (people && !name.getText().toString().trim().isEmpty() && position.getText().toString().trim().isEmpty()) {
@@ -2098,7 +2099,7 @@ public class MainActivity extends AppCompatActivity {
             transferred[0] = true;
             motorConversacional.procesarImagen(message.getText().toString(), photo, localOnly,
                     people ? name.getText().toString() : "", people ? relation.getText().toString() : "",
-                    people ? position.getText().toString() : "", k == 0 ? objects.getText().toString() : "", k != 2);
+                    people ? position.getText().toString() : "", k == 0 ? objects.getText().toString() : "", k != 2, save.isChecked());
             if (inputChat.getText().toString().trim().equals(question == null ? "" : question)) inputChat.setText("");
             dialog.dismiss();
         }));

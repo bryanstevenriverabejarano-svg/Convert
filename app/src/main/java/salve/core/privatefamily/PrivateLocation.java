@@ -26,9 +26,25 @@ public final class PrivateLocation {
         result.addProperty("city", city); result.addProperty("zone", zone); result.addProperty("source", source);
         result.addProperty("captured_at", capturedAt); result.addProperty("accuracy_m", accuracy); return result;
     }
+    private static String string(JsonObject json, String name) {
+        com.google.gson.JsonElement value = json.get(name);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("Campo de ubicación inválido");
+        return value.getAsString();
+    }
+    private static java.math.BigDecimal number(JsonObject json, String name) {
+        com.google.gson.JsonElement value = json.get(name);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+            throw new IllegalArgumentException("Campo de ubicación inválido");
+        if (value.getAsString().length() > 40) throw new IllegalArgumentException("Número de ubicación inválido");
+        return value.getAsBigDecimal();
+    }
     public static PrivateLocation parse(JsonObject json, long now) {
-        return new PrivateLocation(json.get("latitude").getAsDouble(), json.get("longitude").getAsDouble(),
-                json.get("city").getAsString(), json.get("zone").getAsString(), json.get("source").getAsString(),
-                json.get("captured_at").getAsLong(), json.get("accuracy_m").getAsDouble(), now);
+        if (json == null) throw new IllegalArgumentException("Ubicación inválida");
+        try {
+            return new PrivateLocation(number(json, "latitude").doubleValue(), number(json, "longitude").doubleValue(),
+                    string(json, "city"), string(json, "zone"), string(json, "source"),
+                    number(json, "captured_at").longValueExact(), number(json, "accuracy_m").doubleValue(), now);
+        } catch (ArithmeticException malformed) { throw new IllegalArgumentException("Fecha de ubicación inválida", malformed); }
     }
 }

@@ -1,13 +1,11 @@
 package salve.core;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.util.Log;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -23,6 +21,8 @@ import salve.core.conversation.ReasoningPlan;
 import salve.core.conversation.ReasoningPlanner;
 import salve.core.conversation.ReplyReviewer;
 import salve.core.evaluation.ConversationExam;
+import salve.core.evaluation.ExamReceiptStore;
+import java.util.function.BooleanSupplier;
 
 /**
  * «Hazte el examen»: repasa las conversaciones fijas con su modelo de verdad y las puntúa.
@@ -34,7 +34,6 @@ import salve.core.evaluation.ConversationExam;
  */
 final class ConversationExamRunner {
     private static final String TAG = "Salve/Examen";
-    private static final String PREFS = "salve_exam";
     private final MotorConversacional motor;
 
     ConversationExamRunner(MotorConversacional motor) { this.motor = motor; }
@@ -48,57 +47,75 @@ final class ConversationExamRunner {
      */
     String runQuietly(java.util.function.BooleanSupplier stop) { return execute(false, stop); }
 
-    private String execute(boolean announce, java.util.function.BooleanSupplier stop) {
+    private synchronized String execute(boolean announce, BooleanSupplier externalStop) {
         Context context = motor.context;
+        final long ownerGeneration = announce ? motor.privateSessionGeneration() : -1;
+        BooleanSupplier stop = () -> motor.closed || Thread.currentThread().isInterrupted()
+                || (announce && (!motor.privateSessionCurrent(ownerGeneration) || !motor.isVoiceContextCurrent()))
+                || (externalStop != null && externalStop.getAsBoolean());
+        if (stop.getAsBoolean()) return announce ? "Examen interrumpido." : null;
+        final String corpus, core, sketch;
         List<ConversationExam.Case> cases;
-        try { cases = ConversationExam.parse(asset(context)); }
-        catch (Exception broken) { return "No pude abrir mi examen: " + broken.getMessage(); }
+        try {
+            corpus = asset(context, ConversationExam.ASSET);
+            core = asset(context, "prompts/salve_cognitive_core_v1.txt");
+            sketch = asset(context, "sketch/library.json");
+            cases = ConversationExam.parse(corpus);
+        } catch (Exception broken) { return announce ? "No pude abrir los archivos de prueba." : null; }
         if (motor.llm == null || motor.llm.isLoading())
-            return announce ? "Para hacer el examen necesito mi modelo cargado. Espera a que diga «activo» y pídemelo otra vez." : null;
-        if (announce) motor.hablar("Empiezo el examen: " + cases.size() + " conversaciones con mi modelo de verdad. Tardaré unos minutos y, "
-                + "mientras, no podré contestarte. No toco tus recuerdos ni nuestra conversación.");
-        long started = System.currentTimeMillis();
+            return announce ? "Para hacer el examen necesito mi modelo local cargado." : null;
+        final String path = motor.llm.activeModelPath();
+        if (path == null) return announce ? "Necesito un modelo local activo." : null;
+        final File model = new File(path);
+        final long size = model.length(), modified = model.lastModified();
+        final String modelHash;
+        try { modelHash = ExamReceiptStore.modelHash(model, stop); }
+        catch (Exception failed) { return announce ? "No pude verificar la identidad del modelo; no he publicado nota." : null; }
+        final String runtime = motor.llm.localExperimentSignature();
+        final int budget = motor.llm.getConversationPromptBudgetChars();
+        final String fixture = ExamReceiptStore.sha256((corpus + "\n" + core + "\n" + sketch).getBytes(StandardCharsets.UTF_8));
+        BooleanSupplier cancelled = () -> stop.getAsBoolean() || !path.equals(motor.llm.activeModelPath())
+                || model.length()!=size || model.lastModified()!=modified || !runtime.equals(motor.llm.localExperimentSignature())
+                || budget!=motor.llm.getConversationPromptBudgetChars();
+        if (announce) motor.hablar("Empiezo el examen con " + cases.size() + " situaciones sintéticas. "
+                + "Las herramientas son simuladas y no leen tus recuerdos ni fotos.");
+        long started = System.nanoTime();
+        long startedAt = System.currentTimeMillis();
         List<ConversationExam.Grade> grades = new ArrayList<>();
         List<ConversationExam.Attempt> attempts = new ArrayList<>();
+        salve.sketch.SketchLibrary library = salve.sketch.SketchLibrary.parse(sketch);
         int n = 0;
         for (ConversationExam.Case c : cases) {
-            if (motor.closed) return announce ? "Examen interrumpido." : null;
-            if (stop != null && stop.getAsBoolean()) return null;
+            if (cancelled.getAsBoolean()) return announce ? "Examen interrumpido; no he publicado nota." : null;
             n++;
-            if (announce) motor.estado("Examen " + n + "/" + cases.size() + ": «" + c.question + "»");
+            if (announce) motor.estado("Examen " + n + "/" + cases.size());
             ConversationExam.Attempt attempt;
-            try { attempt = answer(c); }
+            try { attempt = answer(c, core, library, budget, cancelled); }
             catch (RuntimeException failed) {
-                Log.w(TAG, "Caso " + c.id + " falló", failed);
+                Log.w(TAG, "Caso " + c.id + " falló: " + failed.getClass().getSimpleName());
                 attempt = new ConversationExam.Attempt("No me salió bien la respuesta.", null, null);
             }
+            if (cancelled.getAsBoolean()) return announce ? "Examen interrumpido; no he publicado nota." : null;
             ConversationExam.Grade g = ConversationExam.grade(c, attempt);
             grades.add(g); attempts.add(attempt);
-            Log.i(TAG, c.id + " " + (g.ok() ? "OK" : "FALLA " + g.failed) + " :: " + attempt.reply);
+            Log.i(TAG, c.id + " " + (g.ok() ? "OK" : "FALLA"));
         }
-        // Un examen a medias no es una medida: si hubo que parar durante el último caso, tampoco se guarda.
-        if (stop != null && stop.getAsBoolean()) return null;
-        long millis = System.currentTimeMillis() - started;
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Double previous = prefs.getInt("exam_version", 1) == 2 && prefs.contains("last_mark") ? (double) prefs.getFloat("last_mark", 0) : null;
-        String report = ConversationExam.report(grades, previous, millis);
-        double mark = ConversationExam.mark(grades);
-        save(context, prefs, mark, report, grades, attempts);
-        // Si tenía un cambio propio instalado sin comprobar, este examen es su veredicto.
-        int failedCases = 0;
-        for (ConversationExam.Grade g : grades) if (!g.ok()) failedCases++;
-        String verdict = salve.core.selfpr.SelfVerification.afterExam(context, failedCases, grades.size(), System.currentTimeMillis());
-        if (!verdict.isEmpty()) {
-            salve.core.trace.ExecutionTrace.note("VEREDICTO DE MI CAMBIO", verdict);
-            report = report + "\n\n" + verdict;
-        }
-        return report + "\n(Para ver lo que contesté en cada fallo, dime «respuestas del examen». Vuelve a pedírmelo tras cada actualización para comparar.)";
+        long millis = (System.nanoTime() - started) / 1_000_000L;
+        Double previous = ExamReceiptStore.comparableMark(ExamReceiptStore.read(context.getFilesDir()), fixture, modelHash, runtime+":prompt:"+budget);
+        String report = ConversationExam.report(grades, previous, millis)
+                + "\n\nPrueba local con historial fijo y herramientas simuladas. "
+                + "No verifica cambios del código ni autoriza su aplicación."
+                + (previous == null ? "\nNo tengo una nota anterior comparable con la identidad verificada de estas pruebas." : "");
+        if (!save(context, ConversationExam.mark(grades), report, grades, attempts, fixture,
+                modelHash, runtime+":prompt:"+budget, budget, startedAt, millis, cancelled))
+            return announce ? "El examen no quedó guardado de forma verificable. La última nota válida se conserva." : null;
+        return report + "\n(Para ver lo que contesté en cada fallo, dime «respuestas del examen».)";
     }
 
     /** Un caso: lo enruta como un turno de verdad y deja las herramientas simuladas. */
-    private ConversationExam.Attempt answer(ConversationExam.Case c) {
+    private ConversationExam.Attempt answer(ConversationExam.Case c, String core, salve.sketch.SketchLibrary library, int budget, BooleanSupplier stop) {
         List<ChatMessage> history = new ArrayList<>();
-        long now = System.currentTimeMillis();
+        long now = 1_700_000_000_000L;
         long t = now - 60_000L * (c.history.size() + 1);
         salve.core.conversation.DialogueFocus.State focus = new salve.core.conversation.DialogueFocus.State();
         String lastReply = null;
@@ -117,20 +134,20 @@ final class ConversationExamRunner {
                 new salve.core.research.ResearchConversation().route(c.question, history);
         if (route.kind == salve.core.research.ResearchConversation.Kind.SEARCH) {
             tools.add("web.search");
-            return new ConversationExam.Attempt(research(route.question, queries), tools, queries);
+            return new ConversationExam.Attempt(research(route.question, queries, stop), tools, queries);
         }
         // 2. Cuentos y poemas: su escritura libre.
         List<String> recent = new ArrayList<>();
         if (lastReply != null) recent.add(lastReply);
         if (salve.core.conversation.CreativeRequest.isCreative(c.question, recent)) {
-            ModelResult creative = motor.generarTextoCreativo(c.question, null,
-                    salve.core.conversation.CreativeRequest.parts(c.question), null);
+            ModelResult creative = motor.llm.generateLocalResult(
+                    salve.core.conversation.CreativeRequest.prompt(c.question, "", null, history, null),
+                    SalveLLM.Role.NARRADOR, null);
             if (MotorConversacional.creativeUsable(creative))
                 return new ConversationExam.Attempt(salve.core.conversation.CreativeRequest.stripPreamble(creative.getText()), tools, queries);
         }
         // 3. Dibujo: se reconoce como en un turno; el trazo no se hace.
         String drawing = "";
-        salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(motor.context);
         if (library != null) {
             salve.sketch.SketchRequest request = salve.sketch.SketchRequest.parse(c.question, library);
             if (request.kind != salve.sketch.SketchRequest.Kind.NONE && !request.implicit) {
@@ -151,12 +168,12 @@ final class ConversationExamRunner {
                 + salve.core.reasoning.MathGrounding.promptBlock(c.question)
                 + salve.core.reasoning.AnalogyReasoner.promptBlock(c.question, null);
         // Igual que un turno real: piensa antes de responder en las preguntas difíciles.
+        boolean wasThinking = LiteRTLlm.isThinking();
         LiteRTLlm.setThinking(salve.core.reasoning.HardQuestion.needsThinking(c.question));
         CognitiveTurn.Outcome outcome;
         try {
-            outcome = motor.runCognitiveTurn(c.question, context, null, false, null, false,
-                    history, catalog -> dryRun(examCatalog(c.question, catalog), tools, queries));
-        } finally { LiteRTLlm.setThinking(false); }
+            outcome = isolatedTurn(c.question, context, core, history, tools, queries, budget, stop);
+        } finally { LiteRTLlm.setThinking(wasThinking); }
         if (outcome.handedOff) return new ConversationExam.Attempt("(acción del móvil preparada para confirmar)", tools, queries);
         String reply = outcome.result.isSuccess() ? outcome.result.getText() : motor.modelFailureMessage(outcome.result);
         // 5. El mismo revisor que en un turno: como mucho una reescritura.
@@ -165,8 +182,8 @@ final class ConversationExamRunner {
                     salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(c.question, reply, true),
                             salve.core.reasoning.MathGrounding.problem(c.question, reply)));
             if (review.needsRewrite()) {
-                CognitiveTurn.Outcome retry = motor.runCognitiveTurn(c.question, context + review.instruction(), null, false, null, false,
-                        history, catalog -> dryRun(examCatalog(c.question, catalog), tools, queries));
+                CognitiveTurn.Outcome retry = isolatedTurn(c.question, context + review.instruction(), core,
+                        history, tools, queries, budget, stop);
                 if (!retry.handedOff && retry.result.isSuccess() && ReplyReviewer.better(
                         ReplyReviewer.review(retry.result.getText(), c.question, recent, reading, true,
                                 salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(c.question, retry.result.getText(), true),
@@ -186,15 +203,20 @@ final class ConversationExamRunner {
      * herramientas que de noche, y dos exámenes no medían lo mismo. Todo sigue simulado: nada se ejecuta.
      * Mismo orden y mismo recorte que en un turno real.
      */
-    private Map<String, CognitiveTurn.Tool> examCatalog(String question, Map<String, CognitiveTurn.Tool> real) {
-        int budget = motor.llm == null ? 10500 : motor.llm.getConversationPromptBudgetChars();
-        Map<String, CognitiveTurn.Tool> verified = salve.core.cognition.CognitiveToolCatalog.build(
-                question, false, true, true, (name, args) -> new CognitiveTurn.Receipt("Hecho (simulado)."));
-        Map<String, CognitiveTurn.Tool> out = new LinkedHashMap<>(salve.core.cognition.CognitivePrompt.limitTools(
-                salve.core.cognition.CognitivePrompt.prioritize(verified, question), budget));
-        // Lo que el turno real ofrecía y esa lista no trae (p. ej. evidencia de la conversación) se conserva.
-        for (Map.Entry<String, CognitiveTurn.Tool> e : real.entrySet()) out.putIfAbsent(e.getKey(), e.getValue());
-        return out;
+    private CognitiveTurn.Outcome isolatedTurn(String question, String context, String core, List<ChatMessage> history,
+                                                List<String> toolsUsed,List<String> queries,int budget,BooleanSupplier stop) {
+        Map<String,CognitiveTurn.Tool> candidates = salve.core.cognition.CognitiveToolCatalog.build(
+                question, false, true, true, (name,args) -> new CognitiveTurn.Receipt("Hecho (simulado)."));
+        Map<String,CognitiveTurn.Tool> catalog = dryRun(salve.core.cognition.CognitivePrompt.limitTools(
+                salve.core.cognition.CognitivePrompt.prioritize(candidates, question), budget), toolsUsed, queries);
+        JsonObject synthetic = new JsonObject();
+        synthetic.addProperty("source", "fixture");
+        synthetic.addProperty("phase", "before_inference");
+        synthetic.addProperty("pending_action", "none");
+        return CognitiveTurn.run((results, repair, remaining) -> motor.llm.generateLocalResult(
+                salve.core.cognition.CognitivePrompt.build(core,question,synthetic,"","Memoria de prueba sin datos privados.",
+                        context,history,catalog,results,repair,remaining,budget), SalveLLM.Role.CONVERSACIONAL,null),
+                catalog,stop);
     }
 
     /** Mismas herramientas y descripciones que de verdad; lo que hacen, simulado y anotado. */
@@ -232,7 +254,7 @@ final class ConversationExamRunner {
     }
 
     /** La investigación guiada con su modelo de verdad y fuentes de prueba (no sale a internet). */
-    private String research(String question, List<String> queries) {
+    private String research(String question, List<String> queries, BooleanSupplier stop) {
         int budget = motor.llm.getConversationPromptBudgetChars();
         salve.core.research.PublicResearchCoordinator.Result result = new salve.core.research.PublicResearchCoordinator(
                 (query, stopped) -> {
@@ -242,16 +264,16 @@ final class ConversationExamRunner {
                                     + "describe el tema de forma general, con fechas y lugares de ejemplo.", 200, 200, "Ficha: " + query));
                     return new WikipediaResearchClient.ResearchBatch(WikipediaResearchClient.Status.COMPLETE, pages, 0);
                 },
-                (phase, prompt) -> motor.generarRespuestaConversacionalLocal(prompt), budget,
+                (phase, prompt) -> motor.llm.generateLocalResult(prompt, SalveLLM.Role.CONVERSACIONAL, null), budget,
                 new salve.core.research.PublicResearchCoordinator.Observer() {
                     @Override public void onSearch(String query) { queries.add(query); }
                 })
-                .runConversation(question, () -> motor.closed);
+                .runConversation(question, stop);
         return result.toConversationText();
     }
 
-    private static String asset(Context context) throws Exception {
-        try (InputStream in = context.getAssets().open(ConversationExam.ASSET)) {
+    private static String asset(Context context, String name) throws Exception {
+        try (InputStream in = context.getAssets().open(name)) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             for (int r; (r = in.read(buf)) > 0; ) out.write(buf, 0, r);
@@ -259,72 +281,54 @@ final class ConversationExamRunner {
         }
     }
 
-    /** Nota y las últimas 20 notas, para comparar; el informe completo en un archivo. */
-    private static void save(Context context, SharedPreferences prefs, double mark, String report, List<ConversationExam.Grade> grades,
-                             List<ConversationExam.Attempt> attempts) {
-        JsonArray history;
-        try { history = JsonParser.parseString(prefs.getString("history", "[]")).getAsJsonArray(); }
-        catch (RuntimeException broken) { history = new JsonArray(); }
-        JsonObject entry = new JsonObject();
-        entry.addProperty("at", System.currentTimeMillis());
-        entry.addProperty("mark", mark);
-        int ok = 0; for (ConversationExam.Grade g : grades) if (g.ok()) ok++;
-        entry.addProperty("perfect", ok);
-        entry.addProperty("cases", grades.size());
-        entry.addProperty("exam_version", 2);
-        history.add(entry);
-        while (history.size() > 20) history.remove(0);
-        prefs.edit().putInt("exam_version", 2).putFloat("last_mark", (float) mark).putString("history", history.toString()).apply();
-        try {
-            File dir = new File(context.getFilesDir(), "exam");
-            if (!dir.isDirectory() && !dir.mkdirs()) return;
-            try (FileOutputStream out = new FileOutputStream(new File(dir, "ultimo.txt"))) {
-                out.write(report.getBytes(StandardCharsets.UTF_8));
-            }
-            // Detalle por caso, para las propuestas de mejora («evoluciona», «prográmate»).
-            JsonObject detail = new JsonObject();
-            detail.addProperty("at", System.currentTimeMillis());
-            detail.addProperty("mark", mark);
-            detail.addProperty("exam_version", 2);
-            JsonArray cases = new JsonArray();
-            for (int i = 0; i < grades.size(); i++) {
-                ConversationExam.Grade g = grades.get(i);
-                JsonObject c = new JsonObject();
-                c.addProperty("id", g.exam.id); c.addProperty("question", g.exam.question); c.addProperty("topic", g.exam.topic);
-                JsonArray failed = new JsonArray();
-                for (String f : g.failed) failed.add(f);
-                c.add("failed", failed);
-                String reply = i < attempts.size() ? attempts.get(i).reply : "";
-                c.addProperty("reply", reply.length() > 400 ? reply.substring(0, 400) + "…" : reply);
-                cases.add(c);
-            }
-            detail.add("cases", cases);
-            try (FileOutputStream out = new FileOutputStream(new File(dir, "ultimo.json"))) {
-                out.write(detail.toString().getBytes(StandardCharsets.UTF_8));
-            }
-        } catch (java.io.IOException ignored) { /* la nota ya está guardada */ }
-        salve.core.trace.ExecutionTrace.note("EXAMEN DE CONVERSACIÓN", report);
+    /** Publish the score, evidence and report together; legacy independent notes are not comparable. */
+    private static boolean save(Context context,double mark,String report,List<ConversationExam.Grade> grades,
+                                List<ConversationExam.Attempt> attempts,String fixture,String model,String runtime,
+                                int budget,long startedAt,long millis,BooleanSupplier stopped) {
+        JsonObject detail = new JsonObject();
+        detail.addProperty("at", System.currentTimeMillis());
+        detail.addProperty("started_at", startedAt);
+        detail.addProperty("run_id",java.util.UUID.randomUUID().toString());
+        detail.addProperty("duration_ms", millis);
+        detail.addProperty("mark",mark);
+        detail.addProperty("exam_version", ExamReceiptStore.VERSION);
+        detail.addProperty("complete",true);
+        detail.addProperty("simulated_tools",true);
+        detail.addProperty("fixture_sha256",fixture);
+        detail.addProperty("model_sha256",model);
+        detail.addProperty("runtime_signature",runtime);
+        detail.addProperty("prompt_budget_chars",budget);
+        detail.addProperty("seed","not exposed by runtime");
+        detail.addProperty("report",report);
+        detail.addProperty("case_count",grades.size());
+        JsonArray cases = new JsonArray();
+        for (int i=0;i<grades.size();i++) {
+            ConversationExam.Grade g=grades.get(i);
+            JsonObject c=new JsonObject();
+            c.addProperty("id",g.exam.id); c.addProperty("question",g.exam.question); c.addProperty("topic",g.exam.topic);
+            JsonArray pass=new JsonArray(), failed=new JsonArray();
+            for(String rule:g.passed) pass.add(rule);
+            for(String rule:g.failed) failed.add(rule);
+            c.add("passed",pass); c.add("failed",failed);
+            String reply=attempts.get(i).reply;
+            c.addProperty("reply",reply.length()>400?reply.substring(0,400)+"…":reply);
+            cases.add(c);
+        }
+        detail.add("cases",cases);
+        boolean saved=ExamReceiptStore.publish(context.getFilesDir(),detail,stopped);
+        if(saved) salve.core.trace.ExecutionTrace.note("EXAMEN DE CONVERSACIÓN", "Recibo completo: "+grades.size()+" casos sintéticos.");
+        return saved;
     }
 
-    /** «Respuestas del examen»: lo que contestó en cada fallo, para que Bryan lo vea. */
+    /** «Respuestas del examen»: access only the last complete receipt. */
     String answers() {
-        File file = new File(new File(motor.context.getFilesDir(), "exam"), "ultimo.json");
-        JsonObject exam = null;
-        if (file.isFile()) {
-            try { exam = JsonParser.parseString(new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject(); }
-            catch (Exception damaged) { exam = null; }
-        }
-        return ConversationExam.answers(exam);
+        if (!motor.creatorSide()) return "Necesito verificar al propietario.";
+        return ConversationExam.answers(ExamReceiptStore.read(motor.context.getFilesDir()));
     }
 
-    /** Propuestas de mejora desde el último examen y las correcciones de Bryan. */
     String proposals() {
-        JsonObject exam = null;
-        File file = new File(new File(motor.context.getFilesDir(), "exam"), "ultimo.json");
-        if (file.isFile()) {
-            try { exam = JsonParser.parseString(new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject(); }
-            catch (Exception damaged) { exam = null; }
-        }
+        if (!motor.creatorSide()) return "Necesito verificar al propietario.";
+        JsonObject exam = ExamReceiptStore.read(motor.context.getFilesDir());
         return salve.core.evaluation.ImprovementProposals.report(exam, motor.mind().lessons().all())
                 + salve.core.synergy.SynergyEvolution.describe(exam);
     }
