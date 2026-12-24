@@ -53,6 +53,7 @@ public final class DeviceControlIntent {
      * exacta pero su modelo de significado lo entendió («no veo nada, dame luz»), vale su canónica.
      */
     public static Command parse(String input) {
+        if(!safe(input))return null;
         Command exact = parseExact(input);
         if (exact != null || input == null) return exact;
         String canonical = ActionMeaning.canonicalFor(input, TOOL);
@@ -60,9 +61,10 @@ public final class DeviceControlIntent {
     }
 
     static Command parseExact(String input) {
-        if (input == null) return null;
+        if (!safe(input)) return null;
         String s = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)).replace("%", " por ciento")).replaceAll(" ")).trim();
         if (s.isEmpty() || s.length() > 200 || NEGATED.matcher(s).find()) return null;
+        if(conflicting(s))return null;
         if (TORCH_OFF.matcher(s).find()) return new Command(Action.TORCH_OFF, 0);
         if (TORCH_ON.matcher(s).find()) return new Command(Action.TORCH_ON, 0);
         Matcher set = VOLUME_SET.matcher(s);
@@ -77,6 +79,12 @@ public final class DeviceControlIntent {
         return null;
     }
 
+    private static boolean safe(String input){
+        return IntentSafety.effect(input,200)&&!ActionMeaning.refused(input)&&!input.matches("(?s).*(?:[-+]\\s*\\d|\\d[.,]\\d).*")
+                && !IntentSafety.words(input).matches(".*\\b(?:no|nunca|jamas)\\b.*")
+                && !conflicting(IntentSafety.words(input));
+    }
+    private static boolean conflicting(String s){return (s.matches(".*\\b(?:apaga|desactiva|quita)\\b.*")&&s.matches(".*\\b(?:enciende|prende|activa)\\b.*"))||(s.matches(".*\\b(?:sube|aumenta)\\b.*")&&s.matches(".*\\b(?:baja|reduce)\\b.*"));}
     public static boolean offered(String input) { return parse(input) != null; }
 
     /** Una línea de catálogo con el único mando que pidió el usuario. */
@@ -90,7 +98,7 @@ public final class DeviceControlIntent {
     /** El modelo nunca convierte «apaga» en «enciende» ni «baja» en «sube». */
     public static Command verified(String input, String proposed) {
         Command expected = parse(input);
-        if (expected == null || proposed == null || !expected.action.name().equalsIgnoreCase(proposed.trim()))
+        if (expected == null || !IntentSafety.clean(proposed,50) || !expected.action.name().equalsIgnoreCase(proposed.trim()))
             throw new IllegalArgumentException("Mando distinto de la petición original.");
         return expected;
     }
@@ -98,15 +106,16 @@ public final class DeviceControlIntent {
     /** Nuevo índice de volumen para un máximo dado; nunca fuera de 0..max. */
     public static int targetVolume(Command command, int current, int max) {
         if (max <= 0) return 0;
-        int step = Math.max(1, Math.round(max * .15f));
-        int target;
+        if(command==null||current<0||current>max||command.percent<0||command.percent>100)throw new IllegalArgumentException("Volumen no verificable");
+        long step = Math.max(1, Math.round(max * .15f));
+        long target;
         switch (command.action) {
             case VOLUME_UP: target = current + step; break;
             case VOLUME_DOWN: target = current - step; break;
             case VOLUME_MUTE: target = 0; break;
-            case VOLUME_SET: target = Math.round(max * command.percent / 100f); break;
+            case VOLUME_SET: target = Math.round(max * (double)command.percent / 100.0); break;
             default: target = current; break;
         }
-        return Math.max(0, Math.min(max, target));
+        return (int)Math.max(0, Math.min(max, target));
     }
 }

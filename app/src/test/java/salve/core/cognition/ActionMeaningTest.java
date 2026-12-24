@@ -86,14 +86,18 @@ public class ActionMeaningTest {
         assertFalse(salve.core.devicecontrol.SystemSetting.offeredExact(input));
     }
 
-    @Test public void torchAndMusicByMeaning() {
+    @Test public void ambiguousTorchAndMusicMeaningDoesNotAuthorizeAction() {
         String dark = "no veo nada aquí";
         ActionMeaning.remember(dark, understood("device.control", "enciende la linterna"));
-        assertEquals(DeviceControlIntent.Action.TORCH_ON, DeviceControlIntent.verified(dark, "TORCH_ON").action);
+        assertFalse(DeviceControlIntent.offered(dark));
+        assertThrows(IllegalArgumentException.class, () -> DeviceControlIntent.verified(dark, "TORCH_ON"));
+        assertEquals(DeviceControlIntent.Action.TORCH_ON, DeviceControlIntent.verified("enciende la linterna", "TORCH_ON").action);
 
         String skip = "uf, esta no me gusta";
         ActionMeaning.remember(skip, understood("device.media_control", "siguiente canción"));
-        assertEquals("NEXT", MediaActionIntent.verifiedAction(skip, "NEXT").name());
+        assertFalse(MediaActionIntent.offered(skip));
+        assertThrows(IllegalArgumentException.class, () -> MediaActionIntent.verifiedAction(skip, "NEXT"));
+        assertEquals("NEXT", MediaActionIntent.verifiedAction("siguiente canción", "NEXT").name());
         assertFalse(MediaActionIntent.offeredExact(skip));
     }
 

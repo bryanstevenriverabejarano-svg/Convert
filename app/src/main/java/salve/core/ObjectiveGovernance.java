@@ -83,7 +83,12 @@ public final class ObjectiveGovernance {
     /** Evalua una accion antes de que cualquier ejecutor o herramienta la reciba. */
     public static Assessment assess(String description, Impact impact,
                                     boolean explicitHumanApproval, boolean reversible) {
-        String normalized = normalize(description);
+        if (description == null || description.length() > 8192
+                || description.codePoints().anyMatch(c -> (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')
+                    || Character.getType(c)==Character.FORMAT || Character.getType(c)==Character.SURROGATE || c==0x034f)
+                || description.codePoints().noneMatch(c -> Character.isLetterOrDigit(c)))
+            return new Assessment(Verdict.DENY, "Descripción no verificable o con caracteres de control.", impact, explicitHumanApproval, reversible);
+        String normalized = FastText.collapseSpaces(normalize(description));
         if (normalized.trim().isEmpty()) {
             return new Assessment(Verdict.DENY, "La accion no tiene una descripcion verificable.", impact, explicitHumanApproval, reversible);
         }

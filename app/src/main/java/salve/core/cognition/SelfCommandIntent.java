@@ -61,7 +61,7 @@ public final class SelfCommandIntent {
 
     /** All own functions the CURRENT user turn asked for (normally one). */
     public static Set<Command> detected(String input) {
-        if (input == null) return Collections.emptySet();
+        if (!IntentSafety.clean(input,300)||IntentSafety.ambiguous(input)||ActionMeaning.refused(input)) return Collections.emptySet();
         String s = normalize(input);
         if (s.isEmpty() || s.length() > 300 || NEGATED.matcher(s).find())
             return Collections.emptySet();
@@ -84,6 +84,8 @@ public final class SelfCommandIntent {
         if (salve.core.voice.AssistantLaunch.asksToBecomeAssistant(input)) found.add(Command.DEFAULT_ASSISTANT);
         if (CHESS.matcher(s).find()) found.add(Command.CHESS_START);
         if (salve.core.reading.DocumentReading.asksForStoryList(input)) found.add(Command.STORY_SHELF);
+        if(!IntentSafety.effect(input,300))found.removeIf(c->!c.readOnly);
+        if(found.stream().anyMatch(c->!c.readOnly)&&found.size()>1)return Collections.emptySet();
         return Collections.unmodifiableSet(found);
     }
 
@@ -92,11 +94,14 @@ public final class SelfCommandIntent {
 
     /** Lo pedido por frase conocida o, si su modelo de significado lo entendió en este turno, por significado. */
     public static Set<Command> understood(String input) {
+        if(!IntentSafety.clean(input,300)||IntentSafety.ambiguous(input)||ActionMeaning.refused(input))return Collections.emptySet();
         Set<Command> exact = detected(input);
         ActionMeaning.Match meaning = ActionMeaning.forTurn(input);
         // Lo entendido puede ser una herramienta del móvil (su id lleva punto): eso no es función propia.
-        Command command = meaning == null || meaning.command.indexOf('.') >= 0 ? null : Command.valueOf(meaning.command);
+        Command command=null;try{if(meaning!=null&&meaning.command!=null&&meaning.command.indexOf('.')<0)command=Command.valueOf(meaning.command);}catch(IllegalArgumentException ignored){}
         if (command == null || exact.contains(command)) return exact;
+        if(!command.readOnly&&!IntentSafety.effect(input,300))return exact;
+        if(!exact.isEmpty()&&(!command.readOnly||exact.stream().anyMatch(c->!c.readOnly)))return Collections.emptySet();
         EnumSet<Command> out = EnumSet.noneOf(Command.class);
         out.addAll(exact);
         out.add(command);
@@ -110,6 +115,7 @@ public final class SelfCommandIntent {
      * entendieron por significado, la frase canónica emparejada por el controlador (nunca texto del modelo).
      */
     public static String wordsFor(String input, Command command) {
+        if(command==null||!understood(input).contains(command))return null;
         if (detected(input).contains(command)) return input;
         ActionMeaning.Match meaning = ActionMeaning.forTurn(input);
         return meaning != null && command.name().equals(meaning.command) ? meaning.canonical : input;
@@ -130,14 +136,14 @@ public final class SelfCommandIntent {
      * by a known phrase or by meaning (matched by the controller for this exact input).
      */
     public static Command verified(String input, String proposed) {
-        if (proposed == null) throw new IllegalArgumentException("Falta la función.");
+        if (!IntentSafety.clean(proposed,80)) throw new IllegalArgumentException("Falta la función.");
         Command chosen;
         try {
             chosen = Command.valueOf(proposed.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException unknown) {
             throw new IllegalArgumentException("Función propia desconocida.");
         }
-        if (!chosen.readOnly && !understood(input).contains(chosen))
+        if (!understood(input).contains(chosen))
             throw new IllegalArgumentException("El usuario no pidió esa función en este turno.");
         return chosen;
     }

@@ -266,16 +266,18 @@ object LiteRTLlm {
                 override fun onDone() { done.countDown() }
                 override fun onError(throwable: Throwable) { error.set(throwable); done.countDown() }
             }, responseFormat = format)
-            val startedAt = System.currentTimeMillis()
+            val startedAt = sentAt
             try {
                 // No fixed deadline: wait while tokens keep arriving; stop a stalled engine.
                 while (!done.await(1, TimeUnit.SECONDS)) {
                     val verdict = GenerationWatchdog.check(System.currentTimeMillis(), startedAt, lastTokenAt.get(), repair, creative)
                     if (verdict == GenerationWatchdog.Verdict.RUNNING) continue
                     conversation.cancelProcess()
-                    if (GenerationWatchdog.keepPartial(structured, text.length)) {
+                    error.get()?.let { throw IllegalStateException("Falló la generación LiteRT-LM", it) }
+                    val publicPartial = stripThoughts(text.toString()).trim()
+                    if (GenerationWatchdog.keepPartial(structured, publicPartial.length)) {
                         Log.w(TAG, "Generación detenida ($verdict); se entrega el texto escrito")
-                        throw ModelResult.Incomplete(stripThoughts(text.toString()).trim(), "Generación LiteRT incompleta ($verdict)")
+                        throw ModelResult.Incomplete(publicPartial, "Generación LiteRT incompleta ($verdict)")
                     }
                     throw java.util.concurrent.TimeoutException("El modelo local dejó de responder ($verdict)")
                 }
@@ -283,6 +285,10 @@ object LiteRTLlm {
                 conversation.cancelProcess()
                 Thread.currentThread().interrupt()
                 throw interrupted
+            }
+            if (Thread.currentThread().isInterrupted) {
+                conversation.cancelProcess()
+                throw InterruptedException("Generación cancelada")
             }
             error.get()?.let { throw IllegalStateException("Falló la generación LiteRT-LM", it) }
             val finished = stripThoughts(text.toString()).trim()

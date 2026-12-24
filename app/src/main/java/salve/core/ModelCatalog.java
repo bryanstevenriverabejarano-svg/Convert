@@ -61,10 +61,11 @@ public final class ModelCatalog {
     /** Selection does not download or activate anything. Only verified adapters may be routed a turn. */
     public Entry selectReady(Set<Capability> required, Map<String, Set<Capability>> verifiedCapabilities, String preferredId) {
         if (required == null || required.isEmpty()) throw invalid("Indica la capacidad requerida");
+        if (verifiedCapabilities == null) return null;
         Entry first = null;
         for (Entry entry : entries) {
             if (entry.artifactKind != ArtifactKind.LANGUAGE_MODEL || !verifiedCapabilities.containsKey(entry.id)
-                    || !verifiedCapabilities.get(entry.id).containsAll(required)) continue;
+                    || verifiedCapabilities.get(entry.id) == null || !verifiedCapabilities.get(entry.id).containsAll(required)) continue;
             Entry companion = findById(entry.id + " · visión");
             boolean paired = companion != null && companion.artifactKind == ArtifactKind.VISION_COMPANION;
             if (!entry.declaredCapabilities.containsAll(required) && !(paired &&
@@ -177,7 +178,8 @@ public final class ModelCatalog {
             if (!REGEX_1.matcher(filename).matches()) throw invalid("Nombre o formato de modelo inválido");
             url = string(item, "url", true);
             Matcher pinned = PINNED_URL.matcher(url);
-            if (!NetworkResourcePolicy.validateModelUrl(url).allowed || !pinned.matches()) {
+            if (!NetworkResourcePolicy.validateModelUrl(url).allowed || !pinned.matches()
+                    || !java.net.URI.create(url).normalize().toString().equals(url)) {
                 throw invalid("El enlace debe fijar una revisión de Hugging Face y un archivo LiteRT-LM o GGUF");
             }
             revision = pinned.group(1);
