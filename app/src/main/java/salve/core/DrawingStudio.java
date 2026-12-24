@@ -1700,7 +1700,10 @@ final class DrawingStudio {
                     if (words.isEmpty()) break; // sin pistas: la más reciente
                 }
             }
-        } catch (java.io.IOException failure) { scene = null; }
+        } catch (RuntimeException | OutOfMemoryError failure) {
+            // Scene access and parsing do not throw checked IOException. Failed or incomplete reads stay private and unrendered.
+            scene = null;
+        }
         if (!current())return "";
         if (scene == null) return " | DIBUJO_ESCENA: Bryan quiere un dibujo con cada cosa en su sitio, pero "
                 + (photo == null ? "no tienes ninguna foto con su escena medida que encaje. Pídele que te mande una foto de ese sitio."
