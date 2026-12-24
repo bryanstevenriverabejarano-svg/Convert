@@ -2,7 +2,7 @@
     <!-- General -->
     <string name="app_name">Salve</string>
     <string name="salve">Salve</string>
-    <string name="acceso_salve_descripcion">Permite a Salve interactuar con la pantalla para ayudarte</string>
+    <string name="acceso_salve_descripcion">Permite observar y actuar en la pantalla mediante Accesibilidad. Actívalo solo si necesitas esta función; no autoriza acciones privadas por sí mismo.</string>
 
     <!-- Chat e interacción -->
     <string name="hint_chat">Escribe aquí tu mensaje</string>
@@ -22,14 +22,14 @@
 
     <!-- Mensajes hablados -->
     <string name="mensaje_saludo">Estoy aquí, ¿en qué puedo ayudarte?</string>
-    <string name="mensaje_dormir_confirmacion">Necesito verte para confirmar que eres tú.</string>
+    <string name="mensaje_dormir_confirmacion">La detección visual no verifica tu identidad. Las acciones privadas requieren verificación del propietario.</string>
     <string name="mensaje_no_camara">No puedo acceder a la cámara en este momento.</string>
-    <string name="mensaje_confirmado">Confirmación visual aceptada. Entrando en modo sueño...</string>
-    <string name="mensaje_no_reconocido">No te reconozco. No puedo dormir aún.</string>
-    <string name="mensaje_descanso">Estoy descansando... reorganizando mis recuerdos.</string>
-    <string name="mensaje_anomalia">Detecté algo inusual. Estoy aislando y analizando el problema.</string>
-    <string name="mensaje_auto_mejora">Activando protocolo de auto-mejora.</string>
-    <string name="mensaje_expansion">Buscando espacio para expandirme...</string>
+    <string name="mensaje_confirmado">La detección visual no autoriza el modo sueño ni acciones privadas.</string>
+    <string name="mensaje_no_reconocido">No se ha verificado la identidad del propietario.</string>
+    <string name="mensaje_descanso">Estoy en pausa. El trabajo de mantenimiento se indica por separado.</string>
+    <string name="mensaje_anomalia">Detecté algo inusual; el problema aún requiere comprobación.</string>
+    <string name="mensaje_auto_mejora">Las propuestas de mejora requieren revisión antes de aplicarse.</string>
+    <string name="mensaje_expansion">No se ampliará el almacenamiento a otros dispositivos sin autorización.</string>
     <string name="mensaje_aprendizaje">Lo guardaré como un recuerdo: %1$s</string>
     <string name="mensaje_aprendizaje_dato">He aprendido que %1$s es %2$s</string>
     <string name="mensaje_recuerdo_encontrado">Esto es lo que recuerdo: %1$s</string>

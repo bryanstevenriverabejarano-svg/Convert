@@ -357,7 +357,7 @@ public final class VidaActivity extends androidx.fragment.app.FragmentActivity {
         }
         rec.addView(items);
         Button apply = button(this, "Aplicar plan de hoy", BLUE);
-        size(this, apply, 13); apply.setMinHeight(dp(this, 40)); apply.setMinimumHeight(dp(this, 40)); apply.setAllCaps(false);
+        size(this, apply, 13); apply.setMinHeight(dp(this, 48)); apply.setMinimumHeight(dp(this, 48)); apply.setAllCaps(false);
         apply.setEnabled(!plan.isEmpty());
         apply.setOnClickListener(v -> confirmPlan(today, plan));
         rec.addView(apply, new LinearLayout.LayoutParams(-1, -2));
@@ -366,7 +366,7 @@ public final class VidaActivity extends androidx.fragment.app.FragmentActivity {
         Button why = button(this, "Explicación del plan", CARD);
         for (Button b : new Button[]{full, why}) {
             size(this, b, 12); b.setAllCaps(false); b.setMaxLines(1);
-            b.setMinHeight(dp(this, 36)); b.setMinimumHeight(dp(this, 36)); b.setPadding(dp(this, 4), 0, dp(this, 4), 0);
+            b.setMinHeight(dp(this, 48)); b.setMinimumHeight(dp(this, 48)); b.setPadding(dp(this, 4), 0, dp(this, 4), 0);
         }
         full.setOnClickListener(v -> go("Horario"));
         why.setOnClickListener(v -> explainPlan(today, plan));
@@ -403,7 +403,7 @@ public final class VidaActivity extends androidx.fragment.app.FragmentActivity {
         LinearLayout.LayoutParams gll = new LinearLayout.LayoutParams(-1, dp(this, 5)); gll.setMargins(0, dp(this, 3), 0, dp(this, 8));
         goal.addView(gline, gll);
         Button gbtn = button(this, f == null ? (goalText == null ? "Elegir objetivo" : "Marcar como objetivo") : f.done ? "Deshacer" : "Marcar como completado", BLUE);
-        size(this, gbtn, 12); gbtn.setAllCaps(false); gbtn.setMinHeight(dp(this, 36)); gbtn.setMinimumHeight(dp(this, 36)); gbtn.setPadding(dp(this, 4), 0, dp(this, 4), 0);
+        size(this, gbtn, 12); gbtn.setAllCaps(false); gbtn.setMinHeight(dp(this, 48)); gbtn.setMinimumHeight(dp(this, 48)); gbtn.setPadding(dp(this, 4), 0, dp(this, 4), 0);
         String chosen = goalText;
         gbtn.setOnClickListener(v -> {
             if (f != null) change(l -> VidaCoach.completeFocus(l, today));

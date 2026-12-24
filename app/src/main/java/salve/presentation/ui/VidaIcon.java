@@ -31,6 +31,8 @@ final class VidaIcon extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         float s = Math.min(getWidth(), getHeight()) / 24f;
+        if(s<=0||type==null)return;
+        p.setColor(color);
         canvas.save();
         canvas.translate((getWidth() - 24 * s) / 2, (getHeight() - 24 * s) / 2);
         canvas.scale(s, s);
@@ -110,9 +112,9 @@ final class VidaIcon extends View {
             case CHECKBOX_ON:
                 canvas.drawRoundRect(new RectF(4, 4, 20, 20), 3.5f, 3.5f, p);
                 if (type == Type.CHECKBOX_ON) {
-                    p.setStyle(Paint.Style.FILL); p.setAlpha(70);
+                    p.setStyle(Paint.Style.FILL); p.setAlpha(Math.min(70,Color.alpha(color)));
                     canvas.drawRoundRect(new RectF(4, 4, 20, 20), 3.5f, 3.5f, p);
-                    p.setAlpha(255); p.setStyle(Paint.Style.STROKE);
+                    p.setAlpha(Color.alpha(color)); p.setStyle(Paint.Style.STROKE);
                     path.moveTo(8, 12.3f); path.lineTo(11, 15.2f); path.lineTo(16.5f, 9.3f);
                 }
                 break;

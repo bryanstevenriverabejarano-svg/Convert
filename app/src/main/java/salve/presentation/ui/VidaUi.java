@@ -75,7 +75,7 @@ final class VidaUi {
     /** Botón principal: degradado azul con borde brillante. */
     static android.graphics.drawable.Drawable neonButton(Activity a) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.rgb(16, 104, 230), BLUE, CYAN});
+                new int[]{Color.rgb(14,75,163),Color.rgb(18,90,184),Color.rgb(0,94,133)});
         g.setCornerRadius(dp(a, 14));
         g.setStroke(Math.max(2, dp(a, 1)), Color.rgb(140, 205, 255));
         return g;
@@ -106,8 +106,8 @@ final class VidaUi {
     }
 
     /**
-     * Escala del texto según el ancho de la pantalla (411 dp = 1). Los tamaños van en dp para que
-     * la letra grande del sistema no rompa el panel; en móviles estrechos todo se reduce un poco.
+     * Escala del texto según ancho (411 dp = 1), respetando el tamaño de letra del sistema en sp.
+     * Los controles permiten crecer en altura y mantienen áreas táctiles suficientes.
      */
     static float scale(Activity a) {
         int w = a.getResources().getConfiguration().screenWidthDp;
@@ -116,7 +116,7 @@ final class VidaUi {
 
     static boolean narrow(Activity a) { return a.getResources().getConfiguration().screenWidthDp < 360; }
 
-    static void size(Activity a, TextView t, float dpSize) { t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, dpSize * scale(a)); }
+    static void size(Activity a, TextView t, float dpSize) { t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, dpSize * scale(a)); }
 
     static TextView text(Activity a, LinearLayout parent, String value, int size, int color, boolean bold) {
         return text(a, parent, value, (float) size, color, bold);
@@ -152,7 +152,10 @@ final class VidaUi {
 
     static TextView chip(Activity a, String label, boolean selected) {
         TextView t = new TextView(a); t.setText(label); size(a, t, 14);
-        t.setTextColor(selected ? Color.WHITE : LIGHT);
+        t.setTextColor(selected ? BG : LIGHT);
+        t.setSelected(selected);
+        t.setMinHeight(dp(a,48));
+        t.setGravity(Gravity.CENTER_VERTICAL);
         t.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         int p = dp(a, 14); t.setPadding(p, dp(a, 8), p, dp(a, 8));
         t.setBackground(rounded(a, selected ? BLUE : CARD_2, 18));
@@ -161,7 +164,9 @@ final class VidaUi {
 
     static TextView link(Activity a, String label, View.OnClickListener click) {
         TextView t = new TextView(a); t.setText(label); t.setTextColor(BLUE); size(a, t, 14);
-        t.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8)); t.setOnClickListener(click);
+        t.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
+        t.setMinHeight(dp(a,48)); t.setMinWidth(dp(a,48)); t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setOnClickListener(click);
         return t;
     }
 
@@ -186,5 +191,5 @@ final class VidaUi {
         };
     }
 
-    static String hours(int minutes) { return minutes / 60 + " h " + String.format(Locale.ROOT, "%02d", minutes % 60) + " min"; }
+    static String hours(int minutes) { if(minutes<0)return "—"; return minutes / 60 + " h " + String.format(Locale.ROOT, "%02d", minutes % 60) + " min"; }
 }
