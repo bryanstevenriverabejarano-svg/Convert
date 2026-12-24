@@ -61,6 +61,9 @@ public final class GymActivity extends Activity {
             BLUE = Color.rgb(33, 150, 243), MUTED = Color.rgb(143, 163, 199), DONE = Color.rgb(27, 94, 32);
     private static final int[] RESTS = {0, 60, 90, 120, 150, 180, 240};
     private static final int PICK_CSV = 41;
+    private long csvGeneration=-1;
+    private long csvOwner(){return OwnerSettingsGate.owner(this)?OwnerSettingsGate.generation(this):-1;}
+    private boolean csvCurrent(long g){return g>=0&&csvOwner()==g&&!isFinishing()&&!isDestroyed();}
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -217,6 +220,7 @@ public final class GymActivity extends Activity {
 
         Button importer = button("Importar CSV de Hevy", CARD);
         importer.setOnClickListener(v -> {
+            csvGeneration=csvOwner();if(csvGeneration<0){Toast.makeText(this,"Verifica al propietario en Salve.",Toast.LENGTH_LONG).show();return;}
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values", "application/csv", "text/plain"});
             try { startActivityForResult(pick, PICK_CSV); }
@@ -447,23 +451,13 @@ public final class GymActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != PICK_CSV || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        Toast.makeText(this, "Importando…", Toast.LENGTH_SHORT).show();
-        io.execute(() -> {
-            String message;
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri), StandardCharsets.UTF_8))) {
-                StringBuilder sb = new StringBuilder(); String line;
-                while ((line = r.readLine()) != null) sb.append(line).append('\n');
-                message = vida.importHevy(sb.toString());
-                log = vida.read();
-            } catch (Exception e) { message = "No pude leer el CSV; tu registro anterior se conserva."; }
-            final String m = message;
-            ui.post(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
-                if (workout == null) showHome();
-            });
-        });
+        Uri uri=data.getData();long g=csvGeneration;csvGeneration=-1;if(!csvCurrent(g))return;
+        io.execute(()->{try{String csv=PrivateUiInput.utf8(getContentResolver().openInputStream(uri),PrivateUiInput.MAX_CSV,()->csvCurrent(g));salve.core.vida.HevyCsvImporter.Result parsed=salve.core.vida.HevyCsvImporter.parse(csv);
+            ui.post(()->{if(!csvCurrent(g))return;PrivateUiReview review=new PrivateUiReview(g,android.os.SystemClock.elapsedRealtime());
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Importar CSV Hevy").setMessage(parsed.sets.size()+" series válidas; "+parsed.skipped+" filas omitidas. Se fusionarán con tu registro.")
+                    .setPositiveButton("Importar",(d,w)->{if(!csvCurrent(g)||!review.consume(csvOwner(),android.os.SystemClock.elapsedRealtime()))return;io.execute(()->{String message=vida.importHevy(csv,()->csvCurrent(g));try{log=vida.readLocal();}catch(Exception ignored){}ui.post(()->{if(csvCurrent(g)){Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(workout==null)showHome();}});});})
+                    .setNegativeButton("Cancelar",null).show();OwnerSettingsGate.protect(dialog);dialog.setOnDismissListener(d->review.cancel());});
+        }catch(Exception invalid){ui.post(()->{if(csvCurrent(g))Toast.makeText(this,"CSV inválido; no se importó nada.",Toast.LENGTH_LONG).show();});}});
     }
 
     // ================================================================ entreno en curso

@@ -644,44 +644,70 @@ public final class CloudSyncManager {
     /** Compatibility entry point; no implicit recovery. */
     public static int restoreEvents(Context ctx, int maxEvents) { return 0; }
 
-    public static void enqueueMemory(Context ctx, RecuerdoEntity record) {
-        if (record == null || !verifiedOwner(ctx)) return;
+    /** Capture at the controller/store entry, before a queued write can outlive its owner session. */
+    public static CloudOutboxPolicy.Capture capturePersistence(Context ctx, CloudOutboxPolicy.Purpose purpose) {
+        if (ctx == null) return null;
+        long generation = salve.core.identity.IdentityManager.get(ctx).session().generation();
+        boolean owner = verifiedOwner(ctx);
         CloudOutboxPolicy.Grant grant = currentGrant(ctx);
-        if (grant == null || !grant.permitsNew(record.timestamp)) return;
+        return CloudOutboxPolicy.capture(grant, generation, owner
+                && generation == salve.core.identity.IdentityManager.get(ctx).session().generation(), purpose);
+    }
+
+    private static boolean currentCapture(Context ctx, CloudOutboxPolicy.Capture capture,
+                                          CloudOutboxPolicy.Purpose purpose, String payload, long time) {
+        if (capture == null || !current(ctx, capture.grant())) return false;
+        long generation = salve.core.identity.IdentityManager.get(ctx).session().generation();
+        boolean owner = verifiedOwner(ctx);
+        return generation == salve.core.identity.IdentityManager.get(ctx).session().generation()
+                && CloudOutboxPolicy.permittedForCapture(capture,currentGrant(ctx),generation,owner,purpose,payload,time);
+    }
+
+    public static void enqueueMemory(Context ctx, RecuerdoEntity record, CloudOutboxPolicy.Capture capture) {
+        if (record == null || capture == null) return;
         com.google.gson.JsonObject payload = com.google.gson.JsonParser.parseString(CloudMemoryImporter.serialize(record)).getAsJsonObject();
-        // Keep only user-provided record and provenance; do not export inferred emotion as telemetry.
         payload.remove("emotion"); payload.remove("intensity");
-        enqueueStable(ctx, grant, payload.toString(), record.timestamp);
+        enqueueStable(ctx,capture,CloudOutboxPolicy.Purpose.PERSONAL_MEMORY,payload.toString(),record.timestamp);
     }
 
-    public static void enqueueProfileDeletion(Context ctx, String category, long time) {
-        if (!verifiedOwner(ctx)) return;
-        CloudOutboxPolicy.Grant grant = currentGrant(ctx);
-        if (grant == null || !grant.permitsNew(time)) return;
+    public static void enqueueProfileDeletion(Context ctx, String category, long time, CloudOutboxPolicy.Capture capture) {
+        if (capture == null) return;
         com.google.gson.JsonObject event = new com.google.gson.JsonObject();
-        event.addProperty("type", "profile_delete"); event.addProperty("category", category);
-        event.addProperty("time_ms", time);
-        enqueueStable(ctx, grant, event.toString(), time);
+        event.addProperty("type","profile_delete");
+        event.addProperty("category",category);
+        event.addProperty("time_ms",time);
+        enqueueStable(ctx,capture,CloudOutboxPolicy.Purpose.PROFILE_DELETION,event.toString(),time);
     }
 
-    private static void enqueueStable(Context ctx, CloudOutboxPolicy.Grant grant, String payload, long time) {
-        if (!current(ctx, grant) || !verifiedOwner(ctx) || !grant.permitsNew(time) || !CloudOutboxPolicy.allowedOutboundPayload(payload)) return;
+    private static void enqueueStable(Context ctx, CloudOutboxPolicy.Capture capture,
+                                      CloudOutboxPolicy.Purpose purpose, String payload, long time) {
+        if (!currentCapture(ctx,capture,purpose,payload,time)) return;
+        CloudOutboxPolicy.Grant grant = capture.grant();
         MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
         final boolean[] added = {false};
         db.runInTransaction(() -> {
-            if (!current(ctx, grant)) return;
+            if (!currentCapture(ctx,capture,purpose,payload,time)) return;
             SyncEventDao dao = db.syncEventDao();
-            if (dao.countExact(time, payload) > 0) return; // including prior grants: never auto-resend
+            if (dao.countExact(time,payload)>0 || dao.authorizedPendingCount(grant.prefix(),CloudOutboxPolicy.MAX_TRIES)
+                    >= CloudOutboxPolicy.MAX_PENDING) return;
             SyncEventEntity event = new SyncEventEntity();
-            event.payload = payload; event.createdAt = time; event.tries = 0;
-            long id = dao.insert(event); // if consent expires, leave canonical local record unbound
-            if (current(ctx, grant) && verifiedOwner(ctx) && dao.authorizedPendingCount(grant.prefix(), CloudOutboxPolicy.MAX_TRIES) < CloudOutboxPolicy.MAX_PENDING) {
-                db.memorySyncStateDao().put(MemorySyncStateEntity.of(grant.receipt(id), time, false));
-                added[0] = true;
+            event.payload=payload; event.createdAt=time; event.tries=0;
+            event.id=dao.insert(event);
+            String key=grant.receipt(event.id);
+            if (!currentCapture(ctx,capture,purpose,payload,time)) {
+                dao.delete(event); // only this uncommitted outbox copy; canonical memory remains local
+                return;
             }
+            db.memorySyncStateDao().put(MemorySyncStateEntity.of(key,time,false));
+            if (!currentCapture(ctx,capture,purpose,payload,time)) {
+                db.memorySyncStateDao().remove(key);
+                dao.delete(event);
+                return;
+            }
+            added[0]=true;
         });
-        if (added[0] && current(ctx, grant)) try { SyncWorker.enqueueWhenOnline(ctx); }
-        catch (RuntimeException unavailable) { Log.w(TAG, "Evento conservado localmente; sincronización no programada"); }
+        if (added[0] && current(ctx,grant)) try { SyncWorker.enqueueWhenOnline(ctx); }
+        catch (RuntimeException unavailable) { Log.w(TAG,"Evento conservado localmente; sincronización no programada"); }
     }
 
     public static void enqueueExistingProfiles(Context ctx) { }

@@ -31,7 +31,7 @@ import salve.core.trace.ExecutionTrace;
  * (los informes PDF de Salve: mejoras de su código, investigaciones, sueño y los que pides en el chat).
  * La lectura de disco va fuera del hilo de la interfaz.
  */
-public class ExecutionJournalActivity extends Activity {
+public class ExecutionJournalActivity extends androidx.fragment.app.FragmentActivity {
     /** Pestaña con la que abrir: {@link ReportLibrary#TAB_LIBRARY} o {@link ReportLibrary#TAB_EXECUTION}. */
     public static final String EXTRA_TAB = "salve.journal.tab";
 
@@ -322,15 +322,7 @@ public class ExecutionJournalActivity extends Activity {
     }
 
     private void share(ReportLibrary.Entry e) {
-        try {
-            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".provider", e.pdf);
-            Intent send = new Intent(Intent.ACTION_SEND).setType("application/pdf")
-                    .putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, e.title)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(send, "Compartir informe"));
-        } catch (RuntimeException failed) {
-            Toast.makeText(this, "No se pudo compartir el PDF", Toast.LENGTH_LONG).show();
-        }
+        if (e != null) SelectedPdfShare.share(this,e.pdf,"Compartir informe",e.title);
     }
 
     /** Lector a pantalla completa: páginas del PDF con Anterior / Siguiente. */

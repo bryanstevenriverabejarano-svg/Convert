@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Coincide con getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) -->
-    <external-files-path name="docs" path="Documents/" />
-    <!-- Scripts del nodo que el dueño envía a su PC (NodeSetupShare) -->
+    <!-- Only the user-selected PDF is staged here. Historical reports and docs are not URI roots. -->
+    <cache-path name="pdf_selected" path="pdf-share/" />
+    <!-- Explicitly selected existing node documentation/scripts; never credentials or profiles. -->
     <cache-path name="nodo" path="nodo/" />
-    <!-- Biblioteca de informes PDF de Salve (para «Compartir») -->
-    <files-path name="informes" path="salve-improvement-reports/" />
 </paths>

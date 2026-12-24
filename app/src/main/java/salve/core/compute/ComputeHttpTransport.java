@@ -34,7 +34,9 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
     private static final long PREFERENCE_MS = 10 * 60 * 1000L;
     private final salve.core.privatefamily.FamilyVault vault;
     private final ComputeNodeStore registry;
+    private final android.content.Context context;
     public ComputeHttpTransport(android.content.Context context) {
+        this.context=context.getApplicationContext();
         vault = new salve.core.privatefamily.FamilyVault(context);
         registry = new ComputeNodeStore(context);
     }
@@ -63,7 +65,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
                 throw new IOException("Vincula de nuevo el perfil seguro de este nodo; no se usará una conexión degradada");
             return new Route(LEGACY, java.util.Collections.singletonList(node.endpoint));
         }
-        String key = node.id + "|" + node.endpoint + "|" + credential.remote + "|" + credential.cert.hashCode() + "|" + credential.ca.hashCode();
+        String key = node.id + "|" + node.endpoint + "|" + credential.remote + "|" + sha256((credential.cert + "\n" + credential.ca + "\n" + credential.key).getBytes(StandardCharsets.UTF_8));
         Route known = ROUTES.get(key);
         if (known != null) return known;
         java.util.List<String> bases = new java.util.ArrayList<>();
@@ -135,15 +137,52 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
 
     /** Dispositivos de casa permitidos en el nodo (Home Assistant local); IOException «(404)» si no tiene hogar. */
     public JsonObject home(ComputeNode node, BooleanSupplier stopped) throws IOException {
-        return json(exchange(node, "GET", "/v1/home", null, "json", 262144, 15, stopped));
+        return home(HomeAccess.capture(context,node),stopped);
+    }
+    public JsonObject home(HomeAccess access, BooleanSupplier stopped) throws IOException {
+        return json(homeExchange(access,"GET","/v1/home",null,262144,stopped));
     }
 
-    /** Una acción sobre una entidad permitida. Solo se llama tras la confirmación explícita de Bryan. */
+    /** One explicitly authorized action; an uncertain result is not retried. */
     public JsonObject homeAction(ComputeNode node, String entity, String service, Double value, BooleanSupplier stopped) throws IOException {
-        JsonObject body = new JsonObject(); body.addProperty("entity", entity); body.addProperty("service", service);
-        if (value != null) body.addProperty("value", value);
-        return json(exchange(node, "POST", "/v1/home/action",
-                RequestBody.create(body.toString(), MediaType.get("application/json; charset=utf-8")), "json", 65536, 15, stopped));
+        return homeAction(HomeAccess.capture(context,node),entity,service,value,stopped);
+    }
+    public JsonObject homeAction(HomeAccess access,String entity,String service,Double value,BooleanSupplier stopped) throws IOException {
+        if(entity==null||entity.length()>120||!entity.matches("[a-z0-9_]+\\.[a-z0-9_]+")||service==null||!service.matches("[a-z_]{1,40}")||value!=null&&!Double.isFinite(value))throw new IOException("Orden del hogar no válida");
+        // A card or voice proposal is not a permanent capability. Re-read the same
+        // authorized node's allow-list without sending a mutation.
+        JsonObject listing=home(access,stopped);int matches=0;
+        try{
+            JsonArray entities=listing.getAsJsonArray("entities");if(listing.get("protocol").getAsInt()!=1||entities.size()>256)throw new IllegalStateException();
+            for(JsonElement el:entities){JsonObject item=el.getAsJsonObject();if(!entity.equals(item.get("entity").getAsString()))continue;
+                boolean allowed=false;for(JsonElement option:item.getAsJsonArray("services"))if(service.equals(option.getAsString()))allowed=true;
+                if(!allowed)throw new IOException("Esa acción ya no está permitida");matches++;
+            }
+        }catch(RuntimeException malformed){throw new IOException("Permisos actuales de hogar inválidos");}
+        if(matches!=1)throw new IOException("Entidad de hogar no vigente o ambigua");
+        JsonObject body=new JsonObject();body.addProperty("entity",entity);body.addProperty("service",service);if(value!=null)body.addProperty("value",value);
+        JsonObject response=json(homeExchange(access,"POST","/v1/home/action",RequestBody.create(body.toString(),MediaType.get("application/json; charset=utf-8")),65536,stopped));
+        try{JsonObject returned=response.getAsJsonObject("entity");if(response.get("protocol").getAsInt()!=1||!response.get("done").isJsonPrimitive()||!response.get("done").getAsJsonPrimitive().isBoolean()||!response.get("done").getAsBoolean()||!HomeBinding.receiptMatches(entity,returned.get("entity").getAsString(),returned.get("state").getAsString()))throw new IOException("El nodo no confirmó la entidad solicitada");}
+        catch(RuntimeException malformed){throw new IOException("Resultado del hogar no verificable");}
+        if(!access.current()||stopped.getAsBoolean())throw new CancellationException();return response;
+    }
+    private byte[] homeExchange(HomeAccess access,String method,String path,RequestBody body,int maximum,BooleanSupplier stopped) throws IOException {
+        if(access==null)throw new IOException("Falta autorización del hogar");
+        BooleanSupplier revoked=()->stopped.getAsBoolean()||!access.current();
+        if(revoked.getAsBoolean())throw new CancellationException();
+        ComputeNode node=access.node;Route route=route(node,true);
+        java.util.List<String> bases=route.ordered();
+        for(int i=0;;i++){
+            if(revoked.getAsBoolean())throw new CancellationException();
+            try{
+                Request request=new Request.Builder().url(bases.get(i)+path).header("Authorization","Bearer "+node.token).header("Accept","application/json").method(method,body).build();
+                byte[] result=call(route.client,request,"json",maximum,15,revoked);
+                if(revoked.getAsBoolean())throw new CancellationException();
+                route.worked(bases.get(i));return result;
+            }catch(IOException failure){
+                if(!HomeBinding.retryableMethod(method)||i+1>=bases.size()||!retryable(failure,true))throw failure;
+            }
+        }
     }
 
     private static JsonObject json(byte[] raw) throws IOException {
@@ -288,6 +327,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
     /** Ejecuta una llamada cancelable con plazo, comprobando tipo y tamaño de la respuesta. */
     private byte[] call(OkHttpClient client, Request built, String subtype, int maximum, int seconds,
                         BooleanSupplier stopped) throws IOException {
+        if(stopped.getAsBoolean())throw new CancellationException();
         Call call = client.newCall(built); call.timeout().timeout(seconds, TimeUnit.SECONDS);
         CompletableFuture<byte[]> future = new CompletableFuture<>();
         call.enqueue(new Callback() {

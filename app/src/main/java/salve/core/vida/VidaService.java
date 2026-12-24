@@ -86,11 +86,14 @@ public final class VidaService {
     }
 
     /** Fusiona un CSV de Hevy sin duplicar series ya importadas. */
-    public String importHevy(String csv) {
+    public String importHevy(String csv) {return importHevy(csv,()->true);}
+    public String importHevy(String csv,java.util.function.BooleanSupplier current) {
+        if(!current.getAsBoolean())return "Importación cancelada.";
         HevyCsvImporter.Result parsed;
         try { parsed = HevyCsvImporter.parse(csv); }
         catch (IllegalArgumentException invalid) { return invalid.getMessage(); }
         synchronized (lock) {
+            if(!current.getAsBoolean())return "Importación cancelada.";
             VidaLog log;
             try { log = load(); }
             catch (IOException unreadable) { return "No puedo leer tu registro de Vida; no he importado nada para no reemplazarlo."; }
@@ -105,9 +108,10 @@ public final class VidaService {
             }
             if (added == 0) return "Hevy: no hay series nuevas (" + parsed.sets.size() + " ya estaban importadas).";
             VidaLog updated = VidaRevisions.edited(log,log.withSets(next),clock);
+            if(!current.getAsBoolean())return "Importación cancelada.";
             try { store.save(updated); cached = updated; }
             catch (IOException failed) { return "No pude guardar la importación de Hevy. Tu registro anterior se conserva."; }
-            boolean remote = push(updated);
+            boolean remote = current.getAsBoolean()&&push(updated);
             return "Importado de Hevy: " + added + " series de " + sessions.size() + " entrenamientos"
                     + (parsed.skipped > 0 ? " (" + parsed.skipped + " filas inválidas, ignoradas)" : "")
                     + (remote?"; copia en la nube verificada":cloud!=null?"; copia remota pendiente de confirmación":"")

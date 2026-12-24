@@ -99,4 +99,16 @@ public class ScreenTargetMatcherTest {
         c.add(button("Buscar", 10, 10, 10, 10));
         assertFalse(ScreenTargetMatcher.match("buscar", c, false).found());
     }
+    @Test public void incompleteOrDuplicateTraversalDoesNotChooseOne() {
+        List<ScreenTargetMatcher.Candidate> c = new ArrayList<>();
+        c.add(button("Ficticio", 0, 0, 100, 100));
+        assertEquals(ScreenTargetMatcher.Result.Status.INCOMPLETE, ScreenTargetMatcher.match("Ficticio", c, false, false).status);
+        c.add(button("Ficticio", 0, 0, 100, 100));
+        assertEquals(ScreenTargetMatcher.Result.Status.AMBIGUOUS, ScreenTargetMatcher.match("Ficticio", c, false).status);
+    }
+    @Test public void namedFieldRequiresExactMatchOrKnownAlias() {
+        List<ScreenTargetMatcher.Candidate> c = new ArrayList<>();
+        c.add(new ScreenTargetMatcher.Candidate("Ficticio", true, true, 0, 0, 100, 100));
+        assertFalse(ScreenTargetMatcher.match("Otro campo", c, true).found());
+    }
 }

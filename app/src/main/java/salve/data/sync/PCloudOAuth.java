@@ -37,6 +37,10 @@ public final class PCloudOAuth {
     }
 
     public void start(Context context, String clientId, Result result) throws Exception {
+        final long ownerGeneration = salve.core.identity.IdentityManager.get(context).session().generation();
+        final java.util.function.BooleanSupplier ownerCurrent = () -> !cancelled && CloudSyncManager.verifiedOwner(context)
+                && ownerGeneration == salve.core.identity.IdentityManager.get(context).session().generation();
+        if (!ownerCurrent.getAsBoolean()) throw new SecurityException("Verifica al propietario antes de conectar pCloud.");
         if (clientId == null || !REGEX_1.matcher(clientId).matches())
             throw new IllegalArgumentException("Client ID de pCloud no válido");
         server = new ServerSocket(PORT, 1, InetAddress.getByName("127.0.0.1"));
@@ -49,7 +53,7 @@ public final class PCloudOAuth {
             String error = "La conexión con pCloud caducó o fue cancelada";
             try (ServerSocket listener = server) {
                 long deadline = System.nanoTime() + 180_000_000_000L;
-                while (!cancelled && System.nanoTime() < deadline) {
+                while (ownerCurrent.getAsBoolean() && System.nanoTime() < deadline) {
                     listener.setSoTimeout((int)Math.max(1, (deadline-System.nanoTime())/1_000_000L));
                     try (Socket socket = listener.accept()) {
                         socket.setSoTimeout((int)Math.max(1, Math.min(8000, (deadline-System.nanoTime())/1_000_000L)));
@@ -84,10 +88,13 @@ public final class PCloudOAuth {
                             if (expected.equals(values.get("state")) && "bearer".equalsIgnoreCase(values.get("token_type"))
                                     && values.get("access_token") != null && !values.get("access_token").isEmpty()
                                     && values.get("hostname") != null) {
-                                CloudSyncManager.configurePCloud(context, values.get("access_token"), values.get("hostname"), () -> cancelled);
+                                if (!ownerCurrent.getAsBoolean() || System.nanoTime() >= deadline) throw new java.util.concurrent.CancellationException();
+                                CloudSyncManager.configurePCloud(context, values.get("access_token"), values.get("hostname"),
+                                        () -> !ownerCurrent.getAsBoolean() || System.nanoTime() >= deadline);
+                                if (!ownerCurrent.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                                 // Connection does not authorize synchronization.
                                 error = null;
-                                html = "Salve ya está conectada con pCloud. Puedes volver a la app.";
+                                html = "Cuenta conectada; sincronización en pausa hasta que autorices en Salve.";
                             } else {
                                 html = "No se pudo verificar la autorización. Vuelve a Salve e inténtalo de nuevo.";
                             }
@@ -103,7 +110,7 @@ public final class PCloudOAuth {
             } catch (Exception e) {
                 if (!cancelled) error = e instanceof IllegalStateException ? e.getMessage() : "No se completó la conexión con pCloud";
             } finally {
-                if (!cancelled) result.complete(error);
+                if (ownerCurrent.getAsBoolean()) result.complete(error);
             }
         }, "salve-pcloud-oauth");
         receiver.start();

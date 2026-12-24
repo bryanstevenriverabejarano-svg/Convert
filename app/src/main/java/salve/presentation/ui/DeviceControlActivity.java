@@ -37,6 +37,9 @@ import java.util.Map;
 import salve.core.GestorConectividad;
 import salve.devices.BluetoothInspector;
 import salve.core.devicecontrol.AppActionCommand;
+import salve.core.devicecontrol.PanelProposalGate;
+import salve.core.identity.IdentityManager;
+import salve.core.identity.SessionIdentity;
 import salve.devices.LocalServiceBrowser;
 import salve.devices.PhoneActions;
 import salve.devices.WhatsAppDraft;
@@ -53,10 +56,22 @@ public final class DeviceControlActivity extends Activity {
     private static final int REQUEST_BLUETOOTH = 81;
     private static final int REQUEST_CONTACTS = 82;
     private static final int REQUEST_CALL = 83;
-    private String pendingCallName;
-    /** Borrador de WhatsApp esperando el permiso de contactos: nombre y texto. */
-    private String pendingDraftName, pendingDraftMessage;
-    private PhoneActions.Contact pendingCall;
+    private final PanelProposalGate proposals=new PanelProposalGate();
+    private final PanelProposalGate scans=new PanelProposalGate();
+    private long panelOwner=-1;
+    private final android.os.Handler guardHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sessionWatch=new Runnable(){@Override public void run(){
+        if(!visible)return;
+        if(owner()<0){finish();return;}
+        if(discovery!=null&&!discoveryCurrent()){scans.clear();discovery=null;discoveredNetwork=null;localBrowser.close();localServices.removeAllViews();wifiStatus.setText("Búsqueda caducada o cambió la red. Inicia otra.");}
+        guardHandler.postDelayed(this,500L);
+    }};
+    private PanelProposalGate.Proposal bluetoothPermission;
+    private PanelProposalGate.Proposal discovery;
+    private Network discoveredNetwork;
+    private long bluetoothGeneration=-1;
+    private boolean initialIntent;
+    private final List<AlertDialog> dialogs=new ArrayList<>();
     private LinearLayout content;
     private LinearLayout localServices;
     private TextView screenStatus;
@@ -69,10 +84,7 @@ public final class DeviceControlActivity extends Activity {
     private BluetoothInspector bluetooth;
     private LocalServiceBrowser localBrowser;
     private boolean visible;
-    private boolean waitingOverlay;
-    private String pendingSearch = "";
-    /** Orden de voz explícita: abrir el borrador sin un segundo diálogo de aprobación. */
-    private boolean autoOpenRequestedDraft;
+
     public static final String EXTRA_PANEL = "open_mobile_panel";
     public static final String EXTRA_PHONE = "whatsapp_phone";
     public static final String EXTRA_MESSAGE = "whatsapp_message";
@@ -84,6 +96,11 @@ public final class DeviceControlActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        panelOwner=rawOwner();
+        if(owner()<0){android.widget.Toast.makeText(this,"Verifica al propietario en Salve antes de abrir el panel.",android.widget.Toast.LENGTH_LONG).show();finish();return;}
+        initialIntent=state==null;
+        if(!initialIntent)setIntent(new Intent(this,DeviceControlActivity.class));
         setTitle("Móvil y dispositivos");
         ScrollView scroll = new ScrollView(this);
         content = new LinearLayout(this);
@@ -134,7 +151,7 @@ public final class DeviceControlActivity extends Activity {
         button("Emparejar en ajustes de Android", () -> openSettings(Settings.ACTION_BLUETOOTH_SETTINGS, bluetoothStatus));
         button("Ver dispositivos emparejados", this::requestPairedDevices);
         button("Desconectar Bluetooth", () -> {
-            bluetooth.disconnect();
+            bluetoothGeneration=-1;bluetooth.disconnect();
             bluetoothStatus.setText("Conexión Bluetooth de Salve cerrada.");
         });
         bluetoothStatus = text("Sin conexión Bluetooth de Salve.");
@@ -145,7 +162,7 @@ public final class DeviceControlActivity extends Activity {
                 ? Settings.Panel.ACTION_WIFI : Settings.ACTION_WIFI_SETTINGS, wifiStatus));
         button("Buscar servicios Wi-Fi (12 s)", this::discoverLocalServices);
         button("Detener búsqueda", () -> {
-            localBrowser.close();
+            scans.clear();discovery=null;discoveredNetwork=null;localBrowser.close();localServices.removeAllViews();
             wifiStatus.setText("Búsqueda y consultas pendientes detenidas.");
         });
         wifiStatus = text("Sin búsqueda activa.");
@@ -158,93 +175,99 @@ public final class DeviceControlActivity extends Activity {
         button("Volver a Salve", this::finish);
 
         bluetooth = new BluetoothInspector(this, new BluetoothInspector.Listener() {
-            @Override public void onStatus(String status) { if (visible) bluetoothStatus.setText(status); }
+            @Override public void onStatus(String status) { if (bluetoothCurrent()) bluetoothStatus.setText(status); }
             @Override public void onServices(List<String> serviceIds) {
-                if (!visible) return;
+                if (!bluetoothCurrent()) return;
                 bluetoothStatus.setText("Servicios consultados: " + serviceIds.size());
-                new AlertDialog.Builder(DeviceControlActivity.this).setTitle("Servicios BLE del dispositivo")
+                show(new AlertDialog.Builder(DeviceControlActivity.this).setTitle("Servicios BLE del dispositivo")
                         .setMessage(serviceIds.isEmpty() ? "El dispositivo no expone servicios GATT."
                                 : "Identificadores anunciados:\n" + join(serviceIds, "\n")
                                 + "\n\nSalve no escribe en servicios desconocidos.")
-                        .setPositiveButton("Cerrar", null).show();
+                        .setPositiveButton("Cerrar", null).create());
             }
-        });
+        },this::bluetoothCurrent);
         localBrowser = new LocalServiceBrowser(this, new LocalServiceBrowser.Listener() {
-            @Override public void onStatus(String message) { if (visible) wifiStatus.setText(message); }
+            @Override public void onStatus(String message) { if (discoveryCurrent()) wifiStatus.setText(message); }
             @Override public void onServices(List<LocalServiceBrowser.Service> services) {
-                if (!visible) return;
+                if (!discoveryCurrent()) return;
                 localServices.removeAllViews();
                 for (LocalServiceBrowser.Service service : services) {
                     Button row = new Button(DeviceControlActivity.this);
                     row.setAllCaps(false);
                     row.setText(service.getName() + " · " + service.getType());
-                    row.setOnClickListener(view -> resolveService(service));
+                    final PanelProposalGate.Proposal scan=discovery;
+                    row.setOnClickListener(view -> {if(scan==discovery && discoveryCurrent())resolveService(service);});
                     localServices.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
             }
         });
-        autoOpenRequestedDraft = getIntent().getBooleanExtra(EXTRA_DIRECT_DRAFT, false);
-        if (state != null) {
-            autoOpenRequestedDraft = state.getBoolean("auto_open_requested_draft", autoOpenRequestedDraft);
-            waitingOverlay = state.getBoolean("waiting_overlay");
-            pendingSearch = state.getString("pending_search", "");
-            pendingCallName = state.getString("pending_call_name");
-            pendingDraftName = state.getString("pending_draft_name");
-            pendingDraftMessage = state.getString("pending_draft_message");
-        } else if (getIntent().getBooleanExtra(EXTRA_PANEL, false)) {
-            openWorkspace(getIntent().getStringExtra(MobileWorkspaceService.QUERY));
-        } else if (getIntent().hasExtra(EXTRA_PHONE)) {
-            try { chooseWhatsApp(WhatsAppDraft.create(getIntent().getStringExtra(EXTRA_PHONE), getIntent().getStringExtra(EXTRA_MESSAGE))); }
-            catch (IllegalArgumentException invalid) { appStatus.setText(invalid.getMessage()); }
-        } else if (getIntent().hasExtra(EXTRA_WHATSAPP_CONTACT)) {
-            startDraftToContact(getIntent().getStringExtra(EXTRA_WHATSAPP_CONTACT), getIntent().getStringExtra(EXTRA_MESSAGE));
-        } else if (getIntent().hasExtra(EXTRA_CALL)) {
-            startCall(getIntent().getStringExtra(EXTRA_CALL));
-        }
     }
 
-    @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
-        state.putBoolean("auto_open_requested_draft", autoOpenRequestedDraft);
-        state.putBoolean("waiting_overlay", waitingOverlay); state.putString("pending_search", pendingSearch); state.putString("pending_call_name", pendingCallName);
-        state.putString("pending_draft_name", pendingDraftName); state.putString("pending_draft_message", pendingDraftMessage);
+    private long rawOwner(){
+        IdentityManager identity=IdentityManager.get(this);
+        SessionIdentity session=identity.session();
+        return session.state()==SessionIdentity.State.VERIFIED_CREATOR && identity.privateAccess()?session.generation():-1L;
     }
-
-    private void openWorkspace(String search) {
-        pendingSearch = search == null ? "" : search;
+    private long owner(){long now=rawOwner();return now==panelOwner?now:-1;}
+    private PanelProposalGate.Proposal begin(String purpose){return proposals.begin(visible?owner():-1L,IdentityManager.now(),purpose);}
+    private boolean current(PanelProposalGate.Proposal p,String purpose){return proposals.current(p,owner(),IdentityManager.now(),purpose,visible&&!isFinishing()&&!isDestroyed());}
+    private boolean consume(PanelProposalGate.Proposal p,String purpose){return proposals.consume(p,owner(),IdentityManager.now(),purpose,visible&&!isFinishing()&&!isDestroyed());}
+    private boolean bluetoothCurrent(){return visible&&owner()>=0&&owner()==bluetoothGeneration;}
+    private Network wifiNetwork(){
+        try {ConnectivityManager c=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);if(c==null)return null;
+            Network n=c.getActiveNetwork();NetworkCapabilities cap=n==null?null:c.getNetworkCapabilities(n);
+            return cap!=null&&cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?n:null;
+        }catch(RuntimeException unavailable){return null;}
+    }
+    private boolean discoveryCurrent(){return scans.current(discovery,owner(),IdentityManager.now(),"wifi_scan",visible&&!isFinishing()&&!isDestroyed())&&discoveredNetwork!=null&&discoveredNetwork.equals(wifiNetwork());}
+    private void processInitialIntent(){
+        if(!initialIntent)return;initialIntent=false;
+        Intent input=getIntent();setIntent(new Intent(this,DeviceControlActivity.class));
+        if(input.getBooleanExtra(EXTRA_PANEL,false)) openWorkspace(input.getStringExtra(MobileWorkspaceService.QUERY),input.getBooleanExtra(MobileWorkspaceService.LIVE,false));
+        else if(input.hasExtra(EXTRA_PHONE)){
+            try{chooseWhatsApp(WhatsAppDraft.create(input.getStringExtra(EXTRA_PHONE),input.getStringExtra(EXTRA_MESSAGE)));}
+            catch(IllegalArgumentException invalid){appStatus.setText(invalid.getMessage());}
+        }else if(input.hasExtra(EXTRA_WHATSAPP_CONTACT))startDraftToContact(input.getStringExtra(EXTRA_WHATSAPP_CONTACT),input.getStringExtra(EXTRA_MESSAGE));
+        else if(input.hasExtra(EXTRA_CALL))startCall(input.getStringExtra(EXTRA_CALL));
+    }
+    private void show(AlertDialog dialog){
+        if(!visible || owner()<0 || isFinishing()){dialog.dismiss();return;}
+        dialogs.add(dialog);dialog.setOnDismissListener(d->dialogs.remove(dialog));
+        dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    }
+    private void openWorkspace(String search){openWorkspace(search,false);}
+    private void openWorkspace(String search,boolean live){
+        if(!visible||owner()<0)return;
         if (!Settings.canDrawOverlays(this)) {
-            waitingOverlay = true;
+            // System permission is not a request to resume an old search/panel.
+            appStatus.setText("Concede el permiso y vuelve a pulsar Abrir panel; no se conserva la solicitud anterior.");
             try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
-            catch (RuntimeException unavailable) { waitingOverlay = false; appStatus.setText("Abre Ajustes → Aplicaciones → Acceso especial → Mostrar sobre otras apps y activa Salve."); }
+            catch (RuntimeException unavailable) { appStatus.setText("Abre Ajustes → Aplicaciones → Acceso especial → Mostrar sobre otras apps y activa Salve."); }
             return;
         }
-        waitingOverlay = false;
-        boolean opened = getIntent().getBooleanExtra(MobileWorkspaceService.LIVE, false)
-                ? salve.core.web.SearchLive.resume(this) : MobileWorkspaceService.open(this, pendingSearch);
+        boolean opened=live?salve.core.web.SearchLive.resume(this):MobileWorkspaceService.open(this,search==null?"":search);
         appStatus.setText(opened ? "Panel solicitado. La notificación permite cerrarlo en cualquier momento."
                 : "Android no permitió abrir el panel flotante. Revisa el permiso Mostrar sobre otras apps.");
     }
-
-    @Override protected void onResume() {
-        super.onResume();
-        visible = true;
-        updateScreenStatus();
-        if (drivingStatus != null) drivingStatus.setText(salve.core.driving.DrivingModeManager.get(this).description());
-        networkStatus.setText(new GestorConectividad(this).analizarEntorno());
-        if (waitingOverlay && Settings.canDrawOverlays(this)) openWorkspace(pendingSearch);
+    @Override protected void onResume(){
+        super.onResume();if(content==null||owner()<0){finish();return;}
+        visible=true;guardHandler.removeCallbacks(sessionWatch);guardHandler.post(sessionWatch);updateScreenStatus();
+        if(drivingStatus!=null)drivingStatus.setText(salve.core.driving.DrivingModeManager.get(this).description());
+        networkStatus.setText(new GestorConectividad(this).analizarEntorno());processInitialIntent();
     }
-
-    @Override protected void onStop() {
-        visible = false;
-        if (bluetooth != null) bluetooth.disconnect();
-        if (localBrowser != null) localBrowser.close();
-        bluetoothStatus.setText("Conexión cerrada al salir del panel.");
-        wifiStatus.setText("Búsqueda detenida al salir del panel. Puedes iniciarla de nuevo.");
-        localServices.removeAllViews();
+    @Override protected void onStop(){
+        visible=false;guardHandler.removeCallbacks(sessionWatch);proposals.clear();scans.clear();bluetoothPermission=null;bluetoothGeneration=-1;discovery=null;discoveredNetwork=null;
+        for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();dialogs.clear();
+        if(bluetooth!=null)bluetooth.disconnect();if(localBrowser!=null)localBrowser.close();
+        if(bluetoothStatus!=null)bluetoothStatus.setText("Conexión cerrada al salir del panel.");
+        if(wifiStatus!=null)wifiStatus.setText("Búsqueda detenida al salir del panel. Puedes iniciarla de nuevo.");
+        if(localServices!=null)localServices.removeAllViews();
+        if(appStatus!=null)appStatus.setText("Las solicitudes anteriores han caducado al salir del panel. Vuelve a solicitar la acción.");
         super.onStop();
     }
 
     private void chooseApp() {
+        PanelProposalGate.Proposal p=begin("open_app");if(p==null)return;
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> resolved = getPackageManager().queryIntentActivities(launcher, 0);
         Map<String, String> labels = new LinkedHashMap<>();
@@ -259,55 +282,62 @@ public final class DeviceControlActivity extends Activity {
         if (packages.isEmpty()) { appStatus.setText("Android no devolvió aplicaciones disponibles para abrir."); return; }
         String[] choices = new String[packages.size()];
         for (int i = 0; i < packages.size(); i++) choices[i] = labels.get(packages.get(i)) + "\n" + packages.get(i);
-        new AlertDialog.Builder(this).setTitle("Elige una aplicación")
+        show(new AlertDialog.Builder(this).setTitle("Elige una aplicación")
                 .setItems(choices, (dialog, index) -> {
+                    if(!consume(p,"open_app"))return;
                     String selected = packages.get(index);
                     Intent launch = getPackageManager().getLaunchIntentForPackage(selected);
                     if (launch == null) { appStatus.setText("La aplicación elegida ya no está disponible."); return; }
                     try { startActivity(launch); appStatus.setText("Apertura solicitada: " + labels.get(selected) + "."); }
                     catch (RuntimeException error) { appStatus.setText("Android no permitió abrir esa aplicación."); }
-                }).setNegativeButton("Cancelar", null).show();
+                }).setNegativeButton("Cancelar", (d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
     }
 
     private void composeWhatsApp() {
         // Los borradores iniciados manualmente siguen teniendo su revisión habitual.
-        autoOpenRequestedDraft = false;
+        PanelProposalGate.Proposal p=begin("compose");
+        if(p==null)return;
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
         EditText phone = new EditText(this);
         phone.setHint("Número internacional: +34123456789");
         phone.setInputType(InputType.TYPE_CLASS_PHONE);
+        phone.setSaveEnabled(false);
         phone.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         EditText message = new EditText(this);
         message.setHint("Texto exacto del mensaje");
         message.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         message.setMinLines(3);
         message.setMaxLines(7);
+        message.setSaveEnabled(false);
         message.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         form.addView(phone); form.addView(message);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Borrador de WhatsApp")
-                .setView(form).setPositiveButton("Revisar", null).setNegativeButton("Cancelar", null).create();
+                .setView(form).setPositiveButton("Revisar", null).setNegativeButton("Cancelar", (d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if(!current(p,"compose")){dialog.dismiss();return;}
             try {
                 WhatsAppDraft draft = WhatsAppDraft.create(phone.getText().toString(), message.getText().toString());
+                if(!consume(p,"compose")){dialog.dismiss();return;}
                 dialog.dismiss();
                 chooseWhatsApp(draft);
             } catch (IllegalArgumentException error) { message.setError(error.getMessage()); }
         }));
-        dialog.show();
+        show(dialog);
     }
 
     private void chooseWhatsApp(WhatsAppDraft draft) {
+        PanelProposalGate.Proposal p=begin("choose_draft_app");if(p==null)return;
         List<String> packages = new ArrayList<>();
         List<String> names = new ArrayList<>();
         if (installed("com.whatsapp")) { packages.add("com.whatsapp"); names.add("WhatsApp"); }
         if (installed("com.whatsapp.w4b")) { packages.add("com.whatsapp.w4b"); names.add("WhatsApp Business"); }
         if (packages.isEmpty()) { appStatus.setText("No se encuentra WhatsApp ni WhatsApp Business instalado."); return; }
-        if (packages.size() == 1) reviewDraft(draft, packages.get(0), names.get(0));
-        else new AlertDialog.Builder(this).setTitle("¿Qué WhatsApp quieres usar?")
-                .setItems(names.toArray(new String[0]), (dialog, which) -> reviewDraft(draft, packages.get(which), names.get(which)))
-                .setNegativeButton("Cancelar", null).show();
+        if (packages.size() == 1) {if(consume(p,"choose_draft_app"))reviewDraft(draft, packages.get(0), names.get(0));}
+        else show(new AlertDialog.Builder(this).setTitle("¿Qué WhatsApp quieres usar?")
+                .setItems(names.toArray(new String[0]), (dialog, which) -> {if(consume(p,"choose_draft_app"))reviewDraft(draft, packages.get(which), names.get(which));})
+                .setNegativeButton("Cancelar", (d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
     }
 
     private boolean installed(String packageName) {
@@ -316,21 +346,18 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void reviewDraft(WhatsAppDraft draft, String packageName, String appName) {
-        if (autoOpenRequestedDraft) {
-            // Ya lo pidió expresamente el usuario. Elegir un contacto o una app si hay empate
-            // no equivale a aprobar dos veces la misma acción; el mensaje NO se envía aquí.
-            autoOpenRequestedDraft = false;
-            openDraft(draft, packageName, appName);
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle("Revisar borrador")
+        PanelProposalGate.Proposal p=begin("review_draft");if(p==null)return;
+        show(new AlertDialog.Builder(this).setTitle("Revisar borrador")
                 .setMessage("Abrir en " + appName + "\nDestinatario: " + draft.getPhone() + "\n\n"
                         + draft.getMessage() + "\n\nComprueba el contacto en WhatsApp antes de pulsar Enviar.")
-                .setPositiveButton("Abrir borrador", (dialog, which) -> openDraft(draft, packageName, appName))
-                .setNegativeButton("Cancelar", null).show();
+                .setPositiveButton("Abrir borrador", (dialog, which) -> {
+                    if(consume(p,"review_draft")&&installed(packageName))openDraft(draft,packageName,appName);
+                    else appStatus.setText("La autorización o la aplicación cambió. Revisa el borrador de nuevo.");
+                }).setNegativeButton("Cancelar", (d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
     }
 
     private void openDraft(WhatsAppDraft draft, String packageName, String appName) {
+        if(!visible||owner()<0)return;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(draft.getUrl())).setPackage(packageName));
             appStatus.setText("Apertura del borrador solicitada a " + appName
@@ -357,46 +384,32 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void requestPairedDevices() {
+        if(!visible||owner()<0)return;
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQUEST_BLUETOOTH);
+            bluetoothPermission=begin("bluetooth_permission");if(bluetoothPermission!=null)requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQUEST_BLUETOOTH);
             return;
         }
         showPairedDevices();
     }
-
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-        if (requestCode == REQUEST_CONTACTS && pendingDraftName != null) {
-            String name = pendingDraftName, body = pendingDraftMessage;
-            pendingDraftName = null; pendingDraftMessage = null;
-            if (granted) resolveDraftContact(name, body);
-            else appStatus.setText("Sin acceso a los contactos no puedo buscar a «" + name + "». Dime el número: «escribe un whatsapp a +34…: texto».");
-            return;
+        if(!visible||owner()<0)return;
+        if(requestCode==REQUEST_CONTACTS){
+            appStatus.setText("Permiso de contactos actualizado. Vuelve a solicitar el contacto, el borrador o la llamada; no se conserva la anterior orden.");return;
         }
-        if (requestCode == REQUEST_CONTACTS) {
-            String name = pendingCallName; pendingCallName = null;
-            if (name == null) return;
-            if (granted) resolveCall(name);
-            else appStatus.setText("Sin acceso a los contactos no puedo buscar a «" + name + "». Puedes decir el número: «llama al +34…».");
-            return;
+        if(requestCode==REQUEST_CALL){appStatus.setText("No se realizará ninguna llamada desde este permiso. Solicita el marcador nuevamente.");return;}
+        if(requestCode==REQUEST_BLUETOOTH){
+            PanelProposalGate.Proposal p=bluetoothPermission;bluetoothPermission=null;
+            if(consume(p,"bluetooth_permission")&&permissions.length==1&&Manifest.permission.BLUETOOTH_CONNECT.equals(permissions[0])&&results.length==1&&results[0]==PackageManager.PERMISSION_GRANTED)showPairedDevices();
+            else bluetoothStatus.setText("Permiso actualizado o solicitud caducada. Pulsa Ver dispositivos emparejados de nuevo.");
         }
-        if (requestCode == REQUEST_CALL) {
-            PhoneActions.Contact contact = pendingCall; pendingCall = null;
-            if (contact == null) return;
-            if (granted) placeCall(contact); else dial(contact);
-            return;
-        }
-        if (requestCode != REQUEST_BLUETOOTH) return;
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) showPairedDevices();
-        else bluetoothStatus.setText("Permiso Bluetooth denegado. Puedes conceder Dispositivos cercanos desde los ajustes de Salve.");
     }
 
     /** Borrador pedido por voz a un contacto: buscar → (elegir) → revisar → abrir en WhatsApp. Nunca envía. */
     private void startDraftToContact(String name, String body) {
-        if (name == null || name.trim().isEmpty() || body == null || body.trim().isEmpty()) return;
+        if (!visible||owner()<0||name == null || name.trim().isEmpty() || body == null || body.trim().isEmpty()) return;
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            pendingDraftName = name.trim(); pendingDraftMessage = body;
+            proposals.clear();appStatus.setText("Concede acceso y vuelve a solicitar ese borrador; no se guarda el texto.");
             requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS);
             return;
         }
@@ -404,6 +417,7 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void resolveDraftContact(String name, String body) {
+        PanelProposalGate.Proposal p=begin("draft_contact");if(p==null)return;
         PhoneActions.ContactLookup lookup = PhoneActions.findContacts(this, name);
         if (!reportContactLookup(lookup)) return;
         List<PhoneActions.Contact> found = lookup.contacts;
@@ -431,12 +445,12 @@ public final class DeviceControlActivity extends Activity {
         }
         if (found.isEmpty()) { appStatus.setText("No encuentro a «" + name + "» en tus contactos."); return; }
         final List<PhoneActions.Contact> options = found;
-        if (options.size() == 1) { draftFor(options.get(0), body); return; }
+        if (options.size() == 1) { if(consume(p,"draft_contact"))draftFor(options.get(0), body); return; }
         String[] choices = new String[options.size()];
         for (int i = 0; i < choices.length; i++) choices[i] = options.get(i).describe();
-        new AlertDialog.Builder(this).setTitle("¿A quién le escribo?")
-                .setItems(choices, (d, which) -> draftFor(options.get(which), body))
-                .setNegativeButton("Cancelar", null).show();
+        show(new AlertDialog.Builder(this).setTitle("¿A quién le escribo?")
+                .setItems(choices, (d, which) -> {if(consume(p,"draft_contact"))draftFor(options.get(which), body);})
+                .setNegativeButton("Cancelar", (d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
     }
 
     private void draftFor(PhoneActions.Contact contact, String body) {
@@ -470,11 +484,11 @@ public final class DeviceControlActivity extends Activity {
 
     /** Llamada pedida por el usuario: contacto → (elegir) → confirmar → llamar. */
     private void startCall(String target) {
-        if (target == null || target.trim().isEmpty()) return;
+        if (!visible||owner()<0||target == null || target.trim().isEmpty()) return;
         String clean = target.trim();
         if (AppActionCommand.isPhoneNumber(clean)) { confirmCall(new PhoneActions.Contact(clean, clean, "")); return; }
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            pendingCallName = clean;
+            proposals.clear();appStatus.setText("Concede acceso y vuelve a solicitar la llamada; no se guarda el contacto.");
             requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS);
             return;
         }
@@ -482,16 +496,17 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void resolveCall(String name) {
+        PanelProposalGate.Proposal p=begin("call_contact");if(p==null)return;
         PhoneActions.ContactLookup lookup = PhoneActions.findContacts(this, name);
         if (!reportContactLookup(lookup)) return;
         List<PhoneActions.Contact> found = lookup.contacts;
         if (found.isEmpty()) { appStatus.setText("No encuentro a «" + name + "» en tus contactos."); return; }
-        if (found.size() == 1) { confirmCall(found.get(0)); return; }
+        if (found.size() == 1) { if(consume(p,"call_contact"))confirmCall(found.get(0)); return; }
         String[] choices = new String[found.size()];
         for (int i = 0; i < choices.length; i++) choices[i] = found.get(i).describe();
-        new AlertDialog.Builder(this).setTitle("¿A quién llamo?")
-                .setItems(choices, (d, which) -> confirmCall(found.get(which)))
-                .setNegativeButton("Cancelar", null).show();
+        show(new AlertDialog.Builder(this).setTitle("¿A quién llamo?")
+                .setItems(choices, (d, which) -> {if(consume(p,"call_contact"))confirmCall(found.get(which));})
+                .setNegativeButton("Cancelar", (d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
     }
 
     private boolean reportContactLookup(PhoneActions.ContactLookup result) {
@@ -503,29 +518,23 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void confirmCall(PhoneActions.Contact contact) {
-        if (WhatsAppDraft.singleNumberOrNull(contact.number) == null) {
+        String normalized=WhatsAppDraft.singleNumberOrNull(contact.number);
+        if (normalized == null) {
             appStatus.setText("Selecciona o corrige un único número sin alternativas ni extensiones antes de llamar.");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("¿Llamar a " + contact.name + "?")
-                .setMessage(contact.number + (contact.label.isEmpty() ? "" : " · " + contact.label))
-                .setPositiveButton("Llamar", (d, w) -> {
-                    if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) placeCall(contact);
-                    else { pendingCall = contact; requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, REQUEST_CALL); }
-                })
-                .setNegativeButton("Cancelar", (d, w) -> appStatus.setText("Llamada cancelada."))
-                .show();
-    }
-
-    private void placeCall(PhoneActions.Contact contact) {
-        try {
-            startActivity(new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", contact.number, null)));
-            appStatus.setText("Llamando a " + contact.name + ".");
-        } catch (ActivityNotFoundException | SecurityException blocked) { dial(contact); }
+        PhoneActions.Contact reviewed=new PhoneActions.Contact(contact.name,normalized,contact.label);
+        PanelProposalGate.Proposal p=begin("review_call");if(p==null)return;
+        show(new AlertDialog.Builder(this).setTitle("¿Abrir marcador para " + contact.name + "?")
+                .setMessage(reviewed.number + (reviewed.label.isEmpty() ? "" : " · " + reviewed.label))
+                .setPositiveButton("Abrir marcador", (d,w)->{if(consume(p,"review_call"))dial(reviewed);else appStatus.setText("La solicitud de llamada caducó.");})
+                .setNegativeButton("Cancelar", (d,w)->{proposals.cancel(p);appStatus.setText("Llamada cancelada.");})
+                .setOnCancelListener(d->proposals.cancel(p)).create());
     }
 
     /** Sin permiso de llamada: abre el marcador con el número puesto; el usuario pulsa llamar. */
     private void dial(PhoneActions.Contact contact) {
+        if(!visible||owner()<0)return;
         try {
             startActivity(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", contact.number, null)));
             appStatus.setText("He abierto el marcador con el número de " + contact.name + ". Pulsa llamar para hacerla.");
@@ -533,6 +542,7 @@ public final class DeviceControlActivity extends Activity {
     }
 
     private void showPairedDevices() {
+        PanelProposalGate.Proposal p=begin("select_bluetooth");if(p==null)return;
         try {
             BluetoothManager manager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
             BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
@@ -545,48 +555,54 @@ public final class DeviceControlActivity extends Activity {
                 BluetoothDevice device = devices.get(i);
                 choices[i] = (device.getName() == null ? "Sin nombre" : device.getName()) + "\n" + device.getAddress();
             }
-            new AlertDialog.Builder(this).setTitle("Consultar dispositivo emparejado")
-                    .setItems(choices, (dialog, which) -> new AlertDialog.Builder(this)
-                            .setTitle("Conectar para consultar")
-                            .setMessage(choices[which] + "\n\nConsultar servicios BLE y batería estándar, si están disponibles.")
-                            .setPositiveButton("Conectar", (confirmation, button) -> bluetooth.connect(devices.get(which)))
-                            .setNegativeButton("Cancelar", null).show())
-                    .setNegativeButton("Cancelar", null).show();
+            show(new AlertDialog.Builder(this).setTitle("Consultar dispositivo emparejado")
+                    .setItems(choices, (dialog,which)->{
+                        if(!consume(p,"select_bluetooth"))return;
+                        BluetoothDevice device=devices.get(which);
+                        PanelProposalGate.Proposal selected=begin("confirm_bluetooth");if(selected==null)return;
+                        show(new AlertDialog.Builder(this).setTitle("Conectar para consultar")
+                                .setMessage(choices[which]+"\n\nConsultar servicios BLE y batería estándar, si están disponibles.")
+                                .setPositiveButton("Conectar",(d,w)->{
+                                    if(!consume(selected,"confirm_bluetooth"))return;
+                                    try{
+                                        BluetoothManager current=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE);
+                                        BluetoothAdapter active=current==null?null:current.getAdapter();
+                                        if(active==null||!active.isEnabled()||!active.getBondedDevices().contains(device)||device.getBondState()!=BluetoothDevice.BOND_BONDED){bluetoothStatus.setText("El dispositivo ya no está emparejado. Elige de nuevo.");return;}
+                                        bluetoothGeneration=owner();bluetooth.connect(device);
+                                    }catch(RuntimeException revoked){bluetoothStatus.setText("Permiso o emparejamiento no vigente.");}
+                                }).setNegativeButton("Cancelar",(d,w)->proposals.cancel(selected)).setOnCancelListener(d->proposals.cancel(selected)).create());
+                    }).setNegativeButton("Cancelar",(d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
         } catch (SecurityException error) { bluetoothStatus.setText("Falta permiso Bluetooth o ha sido revocado."); }
         catch (RuntimeException error) { bluetoothStatus.setText("Android no pudo consultar los dispositivos Bluetooth."); }
     }
 
     private void discoverLocalServices() {
-        try {
-            ConnectivityManager connectivity = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            boolean wifi = false;
-            if (connectivity != null) for (Network network : connectivity.getAllNetworks()) {
-                NetworkCapabilities capabilities = connectivity.getNetworkCapabilities(network);
-                if (capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) { wifi = true; break; }
-            }
-            if (!wifi) { wifiStatus.setText("Conecta el móvil a la red Wi-Fi de tus dispositivos antes de buscar."); return; }
-            localBrowser.start();
-        } catch (RuntimeException error) { wifiStatus.setText("Android no pudo comprobar la conexión Wi-Fi."); }
+        Network network=wifiNetwork();
+        if(network==null){wifiStatus.setText("Conecta el móvil a la red Wi-Fi de tus dispositivos antes de buscar.");return;}
+        localBrowser.close();localServices.removeAllViews();
+        discovery=scans.begin(owner(),IdentityManager.now(),"wifi_scan");discoveredNetwork=network;
+        if(discoveryCurrent())localBrowser.start();
     }
 
-    private void resolveService(LocalServiceBrowser.Service service) {
-        wifiStatus.setText("Consultando dirección de " + service.getName() + "…");
-        localBrowser.resolve(service, new LocalServiceBrowser.Resolution() {
-            @Override public void onResolved(String url) {
-                if (!visible) return;
-                wifiStatus.setText("Dirección resuelta: " + url);
-                new AlertDialog.Builder(DeviceControlActivity.this).setTitle("Abrir servicio elegido")
-                        .setMessage(service.getName() + "\n" + url + "\n\nLa dirección local no verifica la identidad del equipo. Ábrela solo si reconoces este destino.")
-                        .setPositiveButton("Abrir navegador", (dialog, which) -> {
-                            if (!visible || !localBrowser.consumeResolved(service, url)) {
-                                wifiStatus.setText("La selección caducó o cambió. Busca y confirma de nuevo.");
-                                return;
-                            }
-                            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-                            catch (RuntimeException error) { wifiStatus.setText("No hay un navegador disponible para esa dirección."); }
-                        }).setNegativeButton("Cancelar", null).show();
+    private void resolveService(LocalServiceBrowser.Service service){
+        if(!discoveryCurrent())return;
+        PanelProposalGate.Proposal p=begin("open_service");if(p==null)return;
+        final PanelProposalGate.Proposal scan=discovery;final Network network=discoveredNetwork;
+        wifiStatus.setText("Consultando dirección de "+service.getName()+"…");
+        localBrowser.resolve(service,new LocalServiceBrowser.Resolution(){
+            private boolean authorized(){return current(p,"open_service")&&scan==discovery&&discoveryCurrent()&&network.equals(wifiNetwork());}
+            @Override public void onResolved(String url){
+                if(!authorized())return;
+                wifiStatus.setText("Dirección resuelta: "+url);
+                show(new AlertDialog.Builder(DeviceControlActivity.this).setTitle("Abrir servicio elegido")
+                        .setMessage(service.getName()+"\n"+url+"\n\nLa dirección local no verifica la identidad del equipo. Ábrela solo si reconoces este destino.")
+                        .setPositiveButton("Abrir navegador",(d,w)->{
+                            if(!authorized()||!consume(p,"open_service")||!localBrowser.consumeResolved(service,url)){wifiStatus.setText("La selección caducó o cambió. Busca y confirma de nuevo.");return;}
+                            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+                            catch(RuntimeException error){wifiStatus.setText("No hay un navegador disponible para esa dirección.");}
+                        }).setNegativeButton("Cancelar",(d,w)->proposals.cancel(p)).setOnCancelListener(d->proposals.cancel(p)).create());
             }
-            @Override public void onError(String message) { if (visible) wifiStatus.setText(message); }
+            @Override public void onError(String message){if(authorized())wifiStatus.setText(message);}
         });
     }
 
@@ -623,7 +639,7 @@ public final class DeviceControlActivity extends Activity {
         button.setText(label);
         button.setAllCaps(false);
         button.setMinHeight(dp(48));
-        button.setOnClickListener(view -> action.run());
+        button.setOnClickListener(view -> {if(visible&&owner()>=0){proposals.clear();action.run();}else finish();});
         content.addView(button, new LinearLayout.LayoutParams(-1, -2));
         return button;
     }

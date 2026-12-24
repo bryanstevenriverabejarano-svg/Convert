@@ -38,10 +38,14 @@ public final class ScreenSnapshotGuard {
     public static String label(CharSequence raw) {
         if (raw == null) return "";
         StringBuilder result = new StringBuilder();
-        for (int i = 0; i < raw.length() && result.length() < MAX_LABEL_LENGTH; i++) {
-            char c = raw.charAt(i);
-            result.append(Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
-                    ? ' ' : c);
+        for (int i = 0; i < raw.length() && result.length() < MAX_LABEL_LENGTH;) {
+            int cp = Character.codePointAt(raw, i);
+            int length = Character.charCount(cp);
+            if (result.length() + length > MAX_LABEL_LENGTH) break;
+            i += length;
+            if (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT
+                    || cp >= 0xD800 && cp <= 0xDFFF) result.append(' ');
+            else result.appendCodePoint(cp);
         }
         return result.toString().trim();
     }

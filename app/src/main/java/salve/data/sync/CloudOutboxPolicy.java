@@ -34,6 +34,33 @@ public final class CloudOutboxPolicy {
         return new Grant(scope,id,issuedAt);
     }
 
+    /** Local purpose and owner generation captured before an asynchronous persistence operation. */
+    public enum Purpose { PERSONAL_MEMORY, PROFILE_DELETION }
+    public static final class Capture {
+        private final Grant grant;
+        private final long generation;
+        private final Purpose purpose;
+        private Capture(Grant grant, long generation, Purpose purpose) {
+            this.grant=grant; this.generation=generation; this.purpose=purpose;
+        }
+        public Grant grant() { return grant; }
+        public boolean valid(Grant current, long currentGeneration, boolean owner, Purpose expected) {
+            return owner && currentGeneration == generation && purpose == expected && grant.same(current);
+        }
+    }
+    public static Capture capture(Grant grant,long generation,boolean owner,Purpose purpose) {
+        return grant == null || generation < 0 || !owner || purpose == null ? null : new Capture(grant,generation,purpose);
+    }
+    public static boolean permittedForCapture(Capture capture,Grant current,long generation,boolean owner,
+                                              Purpose expected,String payload,long originalTime) {
+        if (capture == null || !capture.valid(current,generation,owner,expected)
+                || !capture.grant.permitsNew(originalTime) || !allowedOutboundPayload(payload)) return false;
+        JsonObject obj = JsonParser.parseString(payload).getAsJsonObject();
+        String type = obj.get("type").getAsString();
+        return obj.get("time_ms").getAsLong() == originalTime
+                && (expected == Purpose.PROFILE_DELETION ? "profile_delete".equals(type) : "memory".equals(type));
+    }
+
     /** Only explicit user-provenance personal records, not logs, prompts, agent archives, photos or inferred states. */
     public static boolean allowedPayload(String payload) {
         if(payload==null || payload.length()>MAX_PAYLOAD_BYTES

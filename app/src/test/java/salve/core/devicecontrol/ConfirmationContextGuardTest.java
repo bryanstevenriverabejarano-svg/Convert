@@ -40,13 +40,12 @@ public class ConfirmationContextGuardTest {
         assertFalse(guard.isCurrent(context("com.whatsapp", 2, "chat-A"), 2000));
     }
 
-    @Test public void overlayAndUnrelatedEventsDoNotCancelStableReview() {
+    @Test public void unrelatedRelevantEventRevokesEvenIfOriginalReturns() {
         ConfirmationContextGuard guard = new ConfirmationContextGuard();
-        guard.begin(context("com.whatsapp", 2, "chat-A"), 1000);
-        assertFalse(guard.onTargetEvent("salve.app", true));
-        assertFalse(guard.onTargetEvent(null, true));
-        assertFalse(guard.onTargetEvent("com.whatsapp", false));
-        assertTrue(guard.isCurrent(context("com.whatsapp", 2, "chat-A"), 2000));
+        guard.begin(context("com.example.a", 2, "fictitious"), 1000);
+        assertFalse(guard.onTargetEvent("com.example.a", false));
+        assertTrue(guard.onTargetEvent("com.example.b", true));
+        assertFalse(guard.isCurrent(context("com.example.a", 2, "fictitious"), 2000));
     }
 
     @Test public void invalidatedApprovalCannotBeReused() {

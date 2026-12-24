@@ -35,7 +35,8 @@ final class SalvePointerOverlay {
     private final Context context;
     private final WindowManager windowManager;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable hideRunnable = this::detach;
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+    private final Runnable hideRunnable = this::hideNow;
     private PointerView view;
     private ValueAnimator move;
     private ValueAnimator click;
@@ -48,15 +49,19 @@ final class SalvePointerOverlay {
 
     /** Desliza el puntero hasta (x, y). {@code clickAfter} dibuja la onda del toque al llegar. */
     void pointAt(int x, int y, boolean clickAfter, long visibleMillis) {
+        final long expected = generation.incrementAndGet();
         runOnMain(() -> {
-            if (!attach()) return;
+            if (expected != generation.get() || !attach()) return;
             main.removeCallbacks(hideRunnable);
             float fromX = lastX < 0 ? x : lastX, fromY = lastY < 0 ? y + view.density * 140 : lastY;
-            if (move != null) move.cancel();
+            if (move != null) { move.removeAllListeners(); move.removeAllUpdateListeners(); move.cancel(); }
+            if (click != null) { click.removeAllListeners(); click.removeAllUpdateListeners(); click.cancel(); }
+            view.ripple = -1f;
             view.alpha = 1f;
             move = ValueAnimator.ofFloat(0f, 1f).setDuration(MOVE_MS);
             move.setInterpolator(new DecelerateInterpolator(1.6f));
             move.addUpdateListener(a -> {
+                if (expected != generation.get() || view == null) return;
                 float t = (float) a.getAnimatedValue();
                 view.x = fromX + (x - fromX) * t;
                 view.y = fromY + (y - fromY) * t;
@@ -64,7 +69,7 @@ final class SalvePointerOverlay {
             });
             move.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
-                    if (clickAfter) pulse();
+                    if (clickAfter && expected == generation.get()) pulse(expected);
                 }
             });
             lastX = x; lastY = y;
@@ -74,15 +79,15 @@ final class SalvePointerOverlay {
     }
 
     /** Onda del «clic» en el sitio actual del puntero. */
-    void pulse() {
+    private void pulse(long expected) {
         runOnMain(() -> {
-            if (view == null) return;
+            if (expected != generation.get() || view == null) return;
             if (click != null) click.cancel();
             click = ValueAnimator.ofFloat(0f, 1f).setDuration(CLICK_MS);
-            click.addUpdateListener(a -> { view.ripple = (float) a.getAnimatedValue(); view.invalidate(); });
+            click.addUpdateListener(a -> { if (expected == generation.get() && view != null) { view.ripple = (float) a.getAnimatedValue(); view.invalidate(); } });
             click.addListener(new android.animation.AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(android.animation.Animator animation) {
-                    if (view != null) { view.ripple = -1f; view.invalidate(); }
+                    if (expected == generation.get() && view != null) { view.ripple = -1f; view.invalidate(); }
                 }
             });
             click.start();
@@ -99,7 +104,10 @@ final class SalvePointerOverlay {
         });
     }
 
-    void hideNow() { runOnMain(this::detach); }
+    void hideNow() {
+        final long expected = generation.incrementAndGet();
+        runOnMain(() -> { if (expected == generation.get()) detach(); });
+    }
 
     private boolean attach() {
         if (view != null) return true;
@@ -124,8 +132,8 @@ final class SalvePointerOverlay {
 
     private void detach() {
         main.removeCallbacks(hideRunnable);
-        if (move != null) move.cancel();
-        if (click != null) click.cancel();
+        if (move != null) { move.removeAllListeners(); move.removeAllUpdateListeners(); move.cancel(); }
+        if (click != null) { click.removeAllListeners(); click.removeAllUpdateListeners(); click.cancel(); }
         move = null; click = null;
         if (view != null) {
             try { windowManager.removeView(view); } catch (RuntimeException ignored) { /* ya quitada */ }

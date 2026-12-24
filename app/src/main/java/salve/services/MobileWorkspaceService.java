@@ -115,6 +115,7 @@ public final class MobileWorkspaceService extends Service {
     private EditText query, text, label;
     private volatile WebView web;
     private boolean added, collapsed, destroyed, receiverRegistered, networkRegistered, reviewing;
+    private long observationOwner = -1, pendingOwner = -1, controlsOwner = -1;
     private boolean pageFailed, paused;
     private ConnectivityManager connectivity;
     private String pendingText = "";
@@ -226,7 +227,10 @@ public final class MobileWorkspaceService extends Service {
         LinearLayout controls = column(); scroll.addView(controls);
         message(controls, "Prepara el texto; selecciona después el campo en la otra app y pulsa Revisar escritura. Cada acción se revisa sobre su destino.");
         text = input(controls, "Texto para escribir (reemplaza el campo)", 4000); text.setMaxLines(3);
+        controlsOwner = salve.core.identity.IdentityManager.get(this).session().generation();
         button(controls, "Preparar texto", () -> {
+            if (!currentControlOwner()) { report("Verifica al propietario y prepara el texto de nuevo."); return; }
+            pendingOwner = controlsOwner;
             pendingText = text.getText().toString(); releaseFocus();
             report(pendingText.isEmpty() ? "Escribe primero el texto." : "Texto preparado. Toca el campo en la otra app y vuelve a Revisar escritura.");
         });
@@ -585,8 +589,32 @@ public final class MobileWorkspaceService extends Service {
         NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
         return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
+    private boolean currentControlOwner() {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+        long owner = identity.session().generation();
+        if (identity.privateAccess() && owner == controlsOwner) return true;
+        controlsOwner = identity.privateAccess() ? owner : -1;
+        pendingOwner = -1; pendingText = ""; observationOwner = -1;
+        if (text != null) text.setText("");
+        if (label != null) label.setText("");
+        if (observation != null) observation.setText("");
+        if (reviewing && SalveAccessibilityService.getInstance() != null)
+            SalveAccessibilityService.getInstance().cancelarConfirmacion();
+        return false;
+    }
+
     private void tick() {
-        if (destroyed || panel == null || web == null || locked()) return;
+        if (destroyed || panel == null) return;
+        currentControlOwner();
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+        if (!identity.privateAccess() || observationOwner >= 0 && observationOwner != identity.session().generation()) {
+            if (observation != null) observation.setText("");
+            observationOwner = -1;
+            pendingText = "";
+            if (reviewing && SalveAccessibilityService.getInstance() != null)
+                SalveAccessibilityService.getInstance().cancelarConfirmacion();
+        }
+        if (web == null || locked()) return;
         long now = SystemClock.elapsedRealtime();
         if (recovery.timedOut(now)) {
             pageFailed = true; recovery.failed(true); web.stopLoading(); nextRetry = now + 3000;
@@ -609,6 +637,7 @@ public final class MobileWorkspaceService extends Service {
         releaseFocus(); report("Panel pausado. Búsqueda y acción pendiente detenidas; pulsa Buscar para empezar de nuevo.");
     }
     private void actOnApp(boolean writing) {
+        if (!currentControlOwner() || writing && pendingOwner != controlsOwner) { report("La preparación no sigue vigente. Selecciónala de nuevo."); return; }
         String payload = writing ? pendingText : label.getText().toString().trim();
         if (payload.isEmpty()) { report(writing ? "Pulsa Preparar texto antes de seleccionar el campo de destino." : "Escribe la etiqueta exacta del botón."); return; }
         withApp(service -> {
@@ -616,11 +645,20 @@ public final class MobileWorkspaceService extends Service {
             if (destination == null || getPackageName().equals(destination)) { restorePanel(); report("Abre la app de destino y selecciona su campo; después repite la revisión."); return; }
             String description = writing ? "Reemplazar el campo seleccionado por:\n\n" + payload
                     : "Tocar el botón exacto «" + payload + "».\nSi es Enviar, comprueba el destinatario y el mensaje visibles en la aplicación. El toque puede enviar el mensaje.";
-            service.solicitarConfirmacion(destination, description, approved -> {
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+            long owner = identity.session().generation();
+            salve.core.devicecontrol.ScreenActionReceipt.Binding receipt = SalveAccessibilityService.bind(
+                    writing ? salve.core.devicecontrol.ScreenActionReceipt.Operation.FOCUSED_WRITE
+                            : salve.core.devicecontrol.ScreenActionReceipt.Operation.EXACT_CLICK,
+                    destination, writing ? "" : payload, writing ? payload : "", 0, 0);
+            service.solicitarConfirmacion(receipt, description, -1, approved -> {
                 if (destroyed) return;
+                if (!reviewing || locked() || !identity.privateAccess() || owner != identity.session().generation()) {
+                    service.cancelarConfirmacion(); restorePanel(); report("Sesión modificada; acción revocada."); return;
+                }
                 boolean accepted = false;
-                if (approved) accepted = writing ? service.escribirTextoEnPantalla(destination, payload) : service.tocarTextoExacto(destination, payload, null);
-                if (approved) { if (writing) pendingText = ""; else label.setText(""); }
+                if (approved) accepted = writing ? service.escribirTextoEnPantalla(receipt, destination, payload) : service.tocarTextoExacto(receipt, destination, payload, null);
+                if (approved) { if (writing) { pendingText = ""; pendingOwner = -1; } else label.setText(""); }
                 restorePanel();
                 report(!approved ? "Revisión cancelada, caducada o pantalla modificada. Selecciona de nuevo el destino y revisa otra vez."
                         : accepted ? "Android aceptó la acción. Comprueba el resultado en la aplicación. No se repetirá automáticamente."
@@ -629,21 +667,44 @@ public final class MobileWorkspaceService extends Service {
         });
     }
     private void readScreen() {
-        withApp(service -> { String result = service.escanearPantallaParaLLM(); restorePanel(); observation.setText(result); report("Pantalla leída a petición tuya. El texto queda en este panel hasta cerrarlo o leer otra pantalla."); });
+        withApp(service -> {
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+            long owner = identity.session().generation();
+            String result = service.escanearPantallaParaLLM();
+            restorePanel();
+            if (!identity.privateAccess() || owner != identity.session().generation() || locked()) return;
+            observationOwner = owner;
+            observation.setText(result);
+            report("Lectura solicitada; el texto es efímero y se elimina al cambiar de sesión.");
+        });
     }
     private void global(int action) {
         withApp(service -> { boolean accepted = service.ejecutarAccionGlobal(action); restorePanel(); report(accepted ? "Android aceptó la navegación." : "Control pausado, móvil bloqueado o acción no disponible."); });
     }
     private void withApp(java.util.function.Consumer<SalveAccessibilityService> action) {
         if (reviewing) return;
+        if (!currentControlOwner()) { report("Verifica al propietario y vuelve a solicitarlo."); return; }
         SalveAccessibilityService service = SalveAccessibilityService.getInstance();
         if (service == null || !service.isControlEnabled()) { report("Activa Sistema Motor de Salve en Accesibilidad y los controles en Mi móvil."); return; }
         if (locked()) return;
-        reviewing = true; releaseFocus(); detach();
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+        if (!identity.privateAccess()) { report("Verifica al propietario antes de usar la pantalla."); return; }
+        final long owner = identity.session().generation();
+        releaseFocus();
+        final long expectedEpoch = service.screenEpoch();
+        final String expectedPackage = service.getActivePackageName();
+        final int expectedWindow = service.getActiveWindowId();
+        if (expectedPackage == null || expectedWindow < 0 || getPackageName().equals(expectedPackage)) {
+            report("Selecciona una ventana de destino primero."); return;
+        }
+        reviewing = true; paused = false; releaseFocus(); detach();
         // Our overlay must not become the destination. The existing guard re-reads app/window/focus.
         main.postDelayed(() -> {
             if (destroyed) return;
-            if (locked() || SalveAccessibilityService.getInstance() != service) { restorePanel(); report("La app o el servicio dejó de estar disponible. Repite la revisión."); return; }
+            if (locked() || !reviewing || paused || !identity.privateAccess() || owner != identity.session().generation()
+                    || expectedEpoch != service.screenEpoch()
+                    || !expectedPackage.equals(service.getActivePackageName()) || expectedWindow != service.getActiveWindowId()
+                    || SalveAccessibilityService.getInstance() != service) { restorePanel(); report("La app o el servicio dejó de estar disponible. Repite la revisión."); return; }
             try { action.accept(service); } catch (RuntimeException unavailable) { restorePanel(); report("La pantalla dejó de estar disponible. No repito la acción."); }
         }, 250);
     }
@@ -668,7 +729,15 @@ public final class MobileWorkspaceService extends Service {
     }
     private void visibility() {
         if (panel == null) return;
-        boolean hidden = locked(); panel.setVisibility(hidden ? View.GONE : View.VISIBLE);
+        boolean hidden = locked() || !salve.core.identity.IdentityManager.get(this).privateAccess();
+        if (hidden) {
+            if (observation != null) observation.setText("");
+            observationOwner = -1;
+            pendingText = "";
+            SalveAccessibilityService service = SalveAccessibilityService.getInstance();
+            if (reviewing && service != null) service.cancelarConfirmacion();
+        }
+        panel.setVisibility(hidden ? View.GONE : View.VISIBLE);
         if (hidden) { pause(); if (web != null) web.onPause(); }
         else if (web != null) web.onResume();
     }

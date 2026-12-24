@@ -700,7 +700,7 @@ public class MotorConversacional {
     public boolean isVidaInput(String input) { return vida.handles(input); }
 
     /** Importa un CSV exportado de Hevy. Llamar fuera del hilo de la pantalla. */
-    public String importarHevyCsv(String csv) { return vida.importHevy(csv); }
+    public String importarHevyCsv(String csv,long generation,java.util.function.BooleanSupplier valid) { return vida.importHevy(csv,()->privateSessionCurrent(generation)&&valid.getAsBoolean()); }
 
     public static boolean isSensorInput(String input) { return salve.core.sensors.SensorCommand.parse(input) != null; }
 
@@ -712,14 +712,16 @@ public class MotorConversacional {
     public synchronized void detenerSensores() { sensores.detenerSesion(); }
 
     /** Ráfaga de solo lectura pedida en este turno (device.sense); no abre ni alarga sesiones. */
-    String percibirDispositivo(salve.core.sensors.DeviceSenses.Group group) {
-        if (closed || !conversationForeground || !salve.core.identity.IdentityManager.get(context).privateAccess()) return "Sin lecturas: sesión no autorizada o conversación cerrada.";
-        return sensores.percibir(group);
+    salve.core.sensors.DeviceSenses.Observation percibirDispositivo(salve.core.sensors.DeviceSenses.Group group) {
+        final long generation=privateSessionGeneration(), observed=observationGeneration.get();
+        final salve.core.voice.LiveVoiceChannel.Ticket ticket=liveVoiceTurn.get();
+        if (!isVoiceContextCurrent()||!conversationForeground||generation<0)return salve.core.sensors.DeviceSenses.Observation.denied("sesión no autorizada o conversación cerrada");
+        return sensores.percibir(group,()->!closed&&conversationForeground&&privateSessionCurrent(generation)&&observationGeneration.get()==observed&&(ticket==null||liveVoiceChannel.owns(ticket)));
     }
 
     /** Mando local ya verificado contra la frase del usuario (device.control). */
     String accionarDispositivo(salve.core.cognition.DeviceControlIntent.Command command) {
-        if (closed) return "MANDO_RECHAZADO: la conversación se cerró.";
+        if (closed||!conversationForeground||privateSessionGeneration()<0||!isVoiceContextCurrent()) return "MANDO_RECHAZADO: sesión no autorizada.";
         return sensores.accionar(command);
     }
 
@@ -2876,6 +2878,7 @@ public class MotorConversacional {
     }
 
     private void resetTransientConversation() {
+        if(sensores!=null)sensores.detenerSesion();
         dibujo.clearPrivateDrawing();
         cortexSeguridad.cancel();
         researchConversation.clear(); setActivePhoto(null);
@@ -2883,7 +2886,7 @@ public class MotorConversacional {
         guestStory = new salve.core.conversation.StoryMode.State();
         pendingToolAction = null; pendingMemoryDeletion = null;
         pendingFeature = null; pendingFeatureUntil = 0; pendingTone = null;
-        turnFeatureOffer.set(null); mesaFunciones.pendingHome = null; cloudPhotoOnce = false;
+        turnFeatureOffer.set(null); mesaFunciones.clearHomeProposal(); cloudPhotoOnce = false;
         personalBudget.cancelPending(); salve.core.voice.MusicSearchContext.clear();
         if(leyendoTexto){stopVoicePlayback();leyendoTexto=false;}
     }

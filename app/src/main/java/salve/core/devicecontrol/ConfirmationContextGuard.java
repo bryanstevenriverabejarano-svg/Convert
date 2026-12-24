@@ -17,7 +17,7 @@ public final class ConfirmationContextGuard {
     public synchronized boolean hasContext() { return context != null; }
 
     public synchronized boolean onTargetEvent(String eventPackage, boolean relevant) {
-        if (context == null || !relevant || !context.packageName.equals(eventPackage)) return false;
+        if (context == null || !relevant) return false;
         context = null;
         return true;
     }

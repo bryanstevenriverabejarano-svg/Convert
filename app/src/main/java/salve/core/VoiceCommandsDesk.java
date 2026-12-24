@@ -44,12 +44,15 @@ final class VoiceCommandsDesk {
         long generation = identity.session().generation();
         long observation = m.observationGeneration.get();
         String packageName = eyes.getActivePackageName();
-        if (!salve.core.voice.ScreenReadCommand.isUserApp(packageName,m.context.getPackageName())) {
+        int window = eyes.getActiveWindowId();
+        if (window < 0 || !salve.core.voice.ScreenReadCommand.isUserApp(packageName,m.context.getPackageName())) {
             m.hablar("Abre la ventana que deseas leer antes de solicitarlo."); return true;
         }
         m.<String>startConversationCallback(callback -> eyes.leerPantallaDelUsuario(callback), text -> {
             if (m.closed || !identity.privateAccess() || generation != identity.session().generation()
-                    || observation != m.observationGeneration.get() || !packageName.equals(eyes.getActivePackageName())) return;
+                    || observation != m.observationGeneration.get() || !m.hasOfflineVoice()
+                    || eyes != salve.services.SalveAccessibilityService.getInstance()
+                    || window != eyes.getActiveWindowId() || !packageName.equals(eyes.getActivePackageName())) return;
             // Do not write to history or publish private content to chat/overlay.
             m.deliverResponse(text, AvatarMotionProtocol.parse(""), false, false, true);
         });
