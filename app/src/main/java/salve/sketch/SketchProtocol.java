@@ -63,9 +63,19 @@ public final class SketchProtocol {
             "\\s*(\\(\\s*Dibuj[eé] con mis trazos de luz:[^)]*\\)|\\[\\s*dibujo mostrado:[^\\]]*\\])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    private static final Pattern QUOTED = Pattern.compile(
+            "(?s)```.*?(?:```|$)|~~~.*?(?:~~~|$)|`[^`\\n]*`|«[^»]*»|“[^”]*”|\"[^\"\\n]*\"|‘[^’]*’");
+    private static String literalQuotes(String text) {
+        Matcher m = QUOTED.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while(m.find()) m.appendReplacement(out, Matcher.quoteReplacement(literalText(m.group())));
+        m.appendTail(out);
+        return out.toString();
+    }
+
     public static Extraction extract(String text, SketchLibrary library) {
         if (text == null) text = "";
-        text = ECHO.matcher(text).replaceAll("");
+        text = ECHO.matcher(literalQuotes(text)).replaceAll("");
         List<SketchScene> scenes = new ArrayList<>();
         StringBuilder clean = new StringBuilder(), display = new StringBuilder();
         Matcher any = ANY.matcher(text);
@@ -105,6 +115,7 @@ public final class SketchProtocol {
     public static List<String[]> segments(String display) {
         List<String[]> out = new ArrayList<>();
         if (display == null) return out;
+        display = literalQuotes(display);
         Matcher m = VALID.matcher(display);
         int cursor = 0;
         while (m.find()) {

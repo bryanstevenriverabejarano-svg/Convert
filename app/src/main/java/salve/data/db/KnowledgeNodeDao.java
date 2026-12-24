@@ -34,4 +34,6 @@ public interface KnowledgeNodeDao {
 
     @Query("UPDATE knowledge_nodes SET relevanciaCreativa = max(-1000,min(1000,relevanciaCreativa + :delta)) WHERE id = :nodeId")
     void incrementarRelevancia(long nodeId, int delta);
+    @Query("DELETE FROM knowledge_nodes WHERE id=:nodeId AND tipo='persona_confirmada' AND substr(etiqueta,1,length('persona_confirmada:'))='persona_confirmada:' AND NOT EXISTS(SELECT 1 FROM knowledge_relations WHERE origenId=:nodeId OR destinoId=:nodeId)")
+    int deleteOrphanVisualPerson(long nodeId);
 }

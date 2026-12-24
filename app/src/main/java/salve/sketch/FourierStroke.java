@@ -81,7 +81,7 @@ public final class FourierStroke {
      * las esquinas; si hay demasiados, reparte exactamente {@code maxPoints} por longitud de arco.
      */
     public static float[] uniform(float[] pts, float step, int maxPoints) {
-        if(pts==null||pts.length<4)return pts;
+        if(pts==null)return null;
         SketchLimits.points(pts,2,SketchLimits.MAX_SOURCE_POINTS);
         if(!Float.isFinite(step)||step<=0||maxPoints<2||maxPoints>SketchLimits.MAX_DFT_POINTS)throw new IllegalArgumentException("Remuestreo fuera de límites");
         int n = pts.length / 2;
@@ -99,7 +99,7 @@ public final class FourierStroke {
             int k = 0;
             out[k++] = pts[0]; out[k++] = pts[1];
             for (int i = 0; i < n - 1; i++) {
-                int parts = Math.max(1, (int) Math.ceil(seg[i] / step));
+                int parts = Math.max(1, (int) Math.ceil((double)seg[i] / step));
                 for (int j = 1; j <= parts; j++) {
                     float t = j / (float) parts;
                     out[k++] = pts[2 * i] + (pts[2 * i + 2] - pts[2 * i]) * t;
@@ -128,8 +128,9 @@ public final class FourierStroke {
      * radio grande) y conserva la forma, como dibujar «a pulso firme».
      */
     public static float[] lowPass(float[] pts, int harmonics) {
-        if (pts == null || pts.length < 6 || harmonics <= 0) return pts;
+        if (pts == null) return null;
         SketchLimits.points(pts,2,SketchLimits.MAX_DFT_POINTS);
+        if (pts.length < 6 || harmonics <= 0) return pts.clone();
         FourierStroke f = new FourierStroke(pts);
         if (harmonics >= f.terms()) return pts.clone();
         int n = pts.length / 2;

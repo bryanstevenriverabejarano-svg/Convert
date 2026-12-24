@@ -132,4 +132,21 @@ public final class AvatarWardrobeRepositoryTest {
         try { new AvatarWardrobeRepository(file); fail(); } catch (IOException expected) { }
         assertEquals(damaged, new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
     }
+    @Test public void symbolicLinkCannotReadWardrobeFromAnotherLocation() throws Exception {
+        File outside = new File(temp.getRoot(), "external.json");
+        AvatarWardrobeRepository other = new AvatarWardrobeRepository(outside);
+        other.select(AvatarDesignSpec.KURO_ID);
+        File link = new File(temp.getRoot(),"link.json");
+        Files.createSymbolicLink(link.toPath(),outside.toPath());
+        assertThrows(IOException.class, () -> new AvatarWardrobeRepository(link));
+        assertEquals(AvatarDesignSpec.KURO_ID,new AvatarWardrobeRepository(outside).selected().id);
+    }
+    @Test public void staleRepositoryCannotReplaceMoreRecentFile() throws Exception {
+        File file = new File(temp.getRoot(), "wardrobe.json");
+        AvatarWardrobeRepository first = new AvatarWardrobeRepository(file);
+        AvatarWardrobeRepository stale = new AvatarWardrobeRepository(file);
+        first.select(AvatarDesignSpec.KURO_ID);
+        assertThrows(IOException.class, () -> stale.select(AvatarDesignSpec.SHIRO_ID));
+        assertEquals(AvatarDesignSpec.KURO_ID,new AvatarWardrobeRepository(file).selected().id);
+    }
 }

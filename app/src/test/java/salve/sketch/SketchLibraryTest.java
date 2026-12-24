@@ -34,4 +34,12 @@ public class SketchLibraryTest {
         assertEquals("castillo", m.get(0).motif.id);
         assertEquals("mar", m.get(1).motif.id);
     }
+
+
+    @Test public void identityAndGeometryTypesCannotBeCoerced() {
+        String prefix="{\"motifs\":[{\"id\":\"cat\",\"name\":\"Cat\",\"words\":[\"cat\"],";
+        assertThrows(IllegalArgumentException.class, () -> SketchLibrary.parse(prefix+"\"self\":\"true\",\"strokes\":[[0,0,10,10]]}]}"));
+        assertThrows(IllegalArgumentException.class, () -> SketchLibrary.parse(prefix+"\"strokes\":[[0,0,\"10\",10]]}]}"));
+    }
+
 }

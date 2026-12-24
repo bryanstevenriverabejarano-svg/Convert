@@ -26,4 +26,13 @@ public class SelfPortraitRequestTest {
         assertFalse(SelfPortraitRequest.of("dibuja a mi madre", "madre").any());
         assertFalse(SelfPortraitRequest.of("dibuja dos gatos juntos", "gatos").any());
     }
+
+
+    @Test public void classifierSubjectAndVocativeAreNotPortraitConsent() {
+        assertFalse(SelfPortraitRequest.of("dibuja un gato", "bryan").any());
+        assertFalse(SelfPortraitRequest.of("Salve, dibuja un gato", "gato").any());
+        assertFalse(SelfPortraitRequest.of("«dibújame a mí»", "mi").any());
+        assertTrue(SelfPortraitRequest.of("dibújame a mí", "gato").bryan);
+    }
+
 }

@@ -23,19 +23,21 @@ public final class SelfPortraitRequest {
     public boolean together() { return salve && bryan; }
 
     private static final Pattern SALVE = Pattern.compile(
-            "\\b(a ti|dibujate|dibujarte|retratate|tu misma|ti misma|autorretrato|autoretrato|tu cuerpo|como eres tu|salve)\\b");
+            "\\b(a ti|dibujate|dibujarte|retratate|tu misma|ti misma|autorretrato|autoretrato|tu cuerpo|como eres tu|a salve)\\b");
     private static final Pattern BRYAN = Pattern.compile(
-            "\\b(bryan|mi retrato|como soy yo)\\b|\\ba mi( y\\b| con\\b| junto| tambien| solo| mismo| misma|$)");
+            "\\b(a bryan|mi retrato|como soy yo)\\b|\\ba mi( y\\b| con\\b| junto| tambien| solo| mismo| misma|$)");
     private static final Pattern BOTH = Pattern.compile("\\b(juntos|juntas|los dos|las dos|nosotros|nosotras|tu y yo|ti y yo|yo y tu)\\b");
     private static final Pattern SUBJECT_SALVE = Pattern.compile("^(salve|ti|tu|ti misma|tu misma|autorretrato|ti y yo|tu y yo)$");
 
     /** @param input lo que escribió Bryan; @param subject lo que el analizador cree que hay que dibujar */
     public static SelfPortraitRequest of(String input, String subject) {
-        String t = normalize(input).trim(), s = normalize(subject).trim();
-        if (SketchRequest.deniesDrawing(t)) return new SelfPortraitRequest(false, false);
+        String t = normalize(input).trim();
+        if (SketchRequest.untrustedDrawingText(input) || SketchRequest.deniesDrawing(t)) return new SelfPortraitRequest(false, false);
         boolean both = BOTH.matcher(t).find();
-        boolean salve = SALVE.matcher(t).find() || SUBJECT_SALVE.matcher(s).matches();
-        boolean bryan = BRYAN.matcher(t).find() || s.equals("bryan") || s.equals("mi");
+        // The analyzed subject is not user consent to access personal imagery.
+        // A vocative ("Salve, dibuja un gato") is not a requested portrait.
+        boolean salve = SALVE.matcher(t).find();
+        boolean bryan = BRYAN.matcher(t).find();
         // «juntos» une a los dos sólo si uno de ellos ya aparece (no «dibuja dos gatos juntos»).
         if (both && (salve || bryan)) { salve = true; bryan = true; }
         return new SelfPortraitRequest(salve, bryan);

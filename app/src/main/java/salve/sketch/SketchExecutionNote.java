@@ -12,7 +12,14 @@ public final class SketchExecutionNote {
     public static String fingerprint(SketchScene scene) {
         try {
             MessageDigest hash = MessageDigest.getInstance("SHA-256");
-            hash.update(scene.key.getBytes(StandardCharsets.UTF_8));
+            hash.update(scene.cacheKey.getBytes(StandardCharsets.UTF_8));
+            // Geometry alone cannot establish provenance. Keep the receipt
+            // linked to the exact scene and its recorded source.
+            for (SketchLibrary.Motif motif : scene.motifs) {
+                byte[] id = motif.id.getBytes(StandardCharsets.UTF_8);
+                byte[] src = motif.source.getBytes(StandardCharsets.UTF_8);
+                put(hash,id.length); hash.update(id); put(hash,src.length); hash.update(src);
+            }
             for (float[] stroke : scene.strokes) {
                 put(hash, stroke.length);
                 for (float value : stroke) put(hash, Float.floatToIntBits(value));
