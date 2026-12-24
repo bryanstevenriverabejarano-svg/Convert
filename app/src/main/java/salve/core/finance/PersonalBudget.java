@@ -285,7 +285,12 @@ public final class PersonalBudget {
 
     private static String cleanName(String raw) {
         if (raw == null || raw.length() > 160) throw new IllegalArgumentException("Indica un nombre de gasto de hasta 80 caracteres.");
-        for (int i = 0; i < raw.length(); i++) if (Character.isISOControl(raw.charAt(i)))
+        if (raw.codePoints().anyMatch(ch -> Character.isISOControl(ch)
+                || Character.getType(ch) == Character.FORMAT
+                || Character.getType(ch) == Character.LINE_SEPARATOR
+                || Character.getType(ch) == Character.PARAGRAPH_SEPARATOR
+                || Character.getType(ch) == Character.SURROGATE)
+                || FinanceConversationPolicy.containsBankIdentifier(raw))
             throw new IllegalArgumentException("Nombre de gasto inválido.");
         String name = FastText.collapseSpaces(Normalizer.normalize(raw, Normalizer.Form.NFKC)).trim();
         if (name.isEmpty() || name.length() > 80) throw new IllegalArgumentException("Indica un nombre de gasto de hasta 80 caracteres.");

@@ -63,7 +63,9 @@ public final class PersonalBudgetConversation {
     PersonalBudgetConversation(java.util.function.LongSupplier monotonic) { this.monotonic = monotonic; }
 
     private void expirePending() {
-        if (pending != null && monotonic.getAsLong() - pendingSince >= PENDING_TTL_NANOS) resetPending();
+        if (pending == null) return;
+        long elapsed = monotonic.getAsLong() - pendingSince;
+        if (elapsed < 0 || elapsed >= PENDING_TTL_NANOS) resetPending();
     }
     private void rememberPending(String declaration) {
         pending = declaration;
@@ -91,7 +93,7 @@ public final class PersonalBudgetConversation {
 
     public synchronized boolean handles(String input) {
         expirePending();
-        boolean clarification = pending != null && isClarification(normalize(input));
+        boolean clarification = pending != null && !invalidControls(input) && isClarification(normalize(input));
         // A non-clarification turn invalidates the previous proposal even if this turn is
         // handled by another service and this instance never receives handle().
         if (!clarification) resetPending();
@@ -103,7 +105,11 @@ public final class PersonalBudgetConversation {
     public synchronized Response handle(String input, PersonalBudget current) {
         expirePending();
         if (current == null) throw new IllegalArgumentException("Falta el presupuesto actual.");
-        if (input == null || input.length() > 1000) { pending = null; return unchanged(HELP); }
+        if (input == null || input.length() > 1000 || invalidControls(input)) { resetPending(); return unchanged(HELP); }
+        if (FinanceConversationPolicy.containsBankData(input)) {
+            resetPending();
+            return unchanged("No he guardado datos bancarios o identificadores; solo cantidades y su contexto mensual.");
+        }
         String text = normalize(input);
         if (text.equals("cancela") || text.equals("cancelar")) {
             pending = null;
@@ -126,9 +132,12 @@ public final class PersonalBudgetConversation {
         if (REGEX_4.matcher(text).matches())
             return new Response("He borrado tu presupuesto personal guardado en este dispositivo.", null, true);
         if (REGEX_5.matcher(text).matches())
-            return update(current, current.withoutIncome(), "He eliminado el ingreso guardado; conservé tus gastos.");
+            return current.monthlyIncome == null ? unchanged("No había ningún ingreso guardado.")
+                    : update(current, current.withoutIncome(), "He eliminado el ingreso guardado; conservé tus gastos.");
         if (REGEX_6.matcher(text).matches())
-            return update(current, current.withoutAllExpenses(), "He eliminado los gastos guardados. El presupuesto vuelve a estar incompleto.");
+            return current.expenses.isEmpty()
+                    ? update(current, current.withoutAllExpenses(), "No había gastos guardados. La lista queda sin confirmar.")
+                    : update(current, current.withoutAllExpenses(), "He eliminado los gastos guardados. El presupuesto vuelve a estar incompleto.");
         Matcher deletion = DELETION_PATTERN.matcher(text);
         if (deletion.matches()) {
             PersonalBudget next = current.withoutExpense(deletion.group(1));
@@ -304,6 +313,13 @@ public final class PersonalBudgetConversation {
     private static String clarificationDetails(String text) {
         return REGEX_17.matcher(text).replaceFirst("");
     }
+    private static boolean invalidControls(String raw) {
+        return raw != null && raw.codePoints().anyMatch(ch -> Character.isISOControl(ch)
+                || Character.getType(ch) == Character.FORMAT
+                || Character.getType(ch) == Character.LINE_SEPARATOR
+                || Character.getType(ch) == Character.PARAGRAPH_SEPARATOR);
+    }
+
     private static String normalize(String raw) {
         if (raw == null) return "";
         return REGEX_19.matcher(REGEX_18.matcher(FinanceConversationPolicy.normalize(raw)).replaceFirst("")).replaceFirst("").trim();

@@ -52,6 +52,8 @@ public final class LocationSync {
                 || !java.util.Objects.equals(receipt.receivedAt, receivedAt.get(receipt.nodeId)))
             throw new IllegalArgumentException("Respuesta de una solicitud obsoleta");
         String nodeId = receipt.nodeId;
+        if (nowSeconds <= 0 || (receipt.receivedAt != null && nowSeconds < receipt.receivedAt))
+            throw new IllegalArgumentException("Reloj de ubicación inválido");
         if (response == null || !number(response.get("protocol")) || !"1".equals(response.get("protocol").getAsString())
                 || !bool(response.get("available"), true))
             throw new IllegalArgumentException("Estado de nodo inválido");
@@ -72,15 +74,19 @@ public final class LocationSync {
         if (raw == null) throw new IllegalArgumentException("Falta ubicación o retirada explícita");
         if (raw.isJsonNull()) {
             if (!"none".equals(version)) throw new IllegalArgumentException("Retirada sin versión none");
-            boolean changed = receipt.location != null || receipt.receivedAt != null || !"none".equals(receipt.knownVersion);
+            boolean changed = receipt.location != null || receipt.receivedAt == null || !"none".equals(receipt.knownVersion);
             if (!changed) return false;
-            locations.remove(nodeId); receivedAt.remove(nodeId); versions.put(nodeId, version);
+            locations.remove(nodeId); receivedAt.put(nodeId, nowSeconds); versions.put(nodeId, version);
             return true;
         }
         if ("none".equals(version) || !raw.isJsonObject()) throw new IllegalArgumentException("Ubicación inválida");
         PrivateLocation location = PrivateLocation.parse(raw.getAsJsonObject(), nowSeconds);
         if (!location.fresh(nowSeconds))
-            throw new IllegalArgumentException("Ubicación recibida caducada");
+            throw new IllegalArgumentException("Ubicación recibida caducada o futura");
+        // Preserve only the withdrawal timestamp (no coordinates), so an old fix cannot revive.
+        if ("none".equals(receipt.knownVersion) && (receipt.receivedAt == null
+                || location.capturedAt <= receipt.receivedAt))
+            throw new IllegalArgumentException("Ubicación anterior a la retirada");
         String json = location.json().toString();
         if (receipt.location != null) {
             PrivateLocation prior = null;
@@ -118,7 +124,7 @@ public final class LocationSync {
     public static String place(PrivateLocation location) {
         if (location == null) return "";
         String city = location.city.trim(), zone = location.zone.trim();
-        if (city.isEmpty() && zone.isEmpty()) return String.format(java.util.Locale.ROOT, "%.3f, %.3f", location.latitude, location.longitude);
+        if (city.isEmpty() && zone.isEmpty()) return "Ubicación compartida";
         return city.isEmpty() ? zone : zone.isEmpty() ? city : city + " · " + zone;
     }
 }

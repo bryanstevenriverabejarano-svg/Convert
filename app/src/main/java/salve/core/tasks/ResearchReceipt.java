@@ -24,6 +24,7 @@ public final class ResearchReceipt {
         for (PublicResearchCoordinator.Source source : result.sources)
             receipt.sources.add(new Source(source.url, source.excerpt));
         receipt.validate();
+        receipt.downgradeUnverifiedAnswer();
         return receipt;
     }
     public static final class Source {
@@ -32,17 +33,39 @@ public final class ResearchReceipt {
     }
     public String encode() {
         validate();
+        downgradeUnverifiedAnswer();
         String json = new Gson().toJson(this);
         if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES)
             throw new IllegalArgumentException("Recibo demasiado grande");
         return json;
     }
     public static ResearchReceipt decode(String json) {
-        if (json == null || json.length() > MAX_BYTES) throw new IllegalArgumentException("Recibo inválido");
-        ResearchReceipt receipt = new Gson().fromJson(json, ResearchReceipt.class);
-        if (receipt == null) throw new IllegalArgumentException("Recibo vacío");
-        receipt.validate();
-        return receipt;
+        if (json == null || json.length() > MAX_BYTES
+                || json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES)
+            throw new IllegalArgumentException("Recibo inválido");
+        try {
+            com.google.gson.JsonObject data = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+            if (!text(data.get("status")) || !text(data.get("answer"))
+                    || !data.has("sources") || !data.get("sources").isJsonArray()
+                    || (data.has("providers") && !data.get("providers").isJsonArray()))
+                throw new IllegalArgumentException("Recibo inválido");
+            for (com.google.gson.JsonElement source : data.getAsJsonArray("sources")) {
+                if (!source.isJsonObject() || !text(source.getAsJsonObject().get("url"))
+                        || !text(source.getAsJsonObject().get("excerpt")))
+                    throw new IllegalArgumentException("Fuente inválida");
+            }
+            if (data.has("providers")) {
+                for (com.google.gson.JsonElement provider : data.getAsJsonArray("providers"))
+                    if (!text(provider)) throw new IllegalArgumentException("Proveedor inválido");
+            } else data.add("providers", new com.google.gson.JsonArray()); // Legacy receipt: no trace, only partial.
+            ResearchReceipt receipt = new Gson().fromJson(data, ResearchReceipt.class);
+            receipt.validate();
+            receipt.downgradeUnverifiedAnswer();
+            return receipt;
+        } catch (RuntimeException invalid) { throw new IllegalArgumentException("Recibo inválido"); }
+    }
+    private static boolean text(com.google.gson.JsonElement field) {
+        return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString();
     }
     public void validate() {
         if (!("ANSWERED".equals(status) || "PARTIAL".equals(status) || "SOURCES_ONLY".equals(status)))
@@ -51,14 +74,36 @@ public final class ResearchReceipt {
                 || sources == null || sources.isEmpty() || sources.size() > 9
                 || providers == null || providers.size() > 4)
             throw new IllegalArgumentException("Evidencia fuera de límites");
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (Source source : sources) {
             if (source == null || source.url == null || source.url.length() > 500
-                    || !NetworkResourcePolicy.validateKnowledgeUrl(source.url).allowed
+                    || !NetworkResourcePolicy.validateKnowledgeUrl(source.url).allowed || !seen.add(source.url)
                     || source.excerpt == null || source.excerpt.trim().isEmpty() || source.excerpt.length() > 2500)
                 throw new IllegalArgumentException("Fuente inválida");
         }
         for (String provider : providers)
-            if (provider == null || provider.length() > 240) throw new IllegalArgumentException("Proveedor inválido");
+            if (provider == null || provider.trim().isEmpty() || provider.length() > 240
+                    || provider.codePoints().anyMatch(c -> Character.isISOControl(c)
+                        || Character.getType(c) == Character.FORMAT
+                        || Character.getType(c) == Character.LINE_SEPARATOR
+                        || Character.getType(c) == Character.PARAGRAPH_SEPARATOR))
+                throw new IllegalArgumentException("Proveedor inválido");
     }
-    public String completionStatus() { return "ANSWERED".equals(status) ? "SUCCEEDED" : "PARTIAL"; }
+    private boolean hasRecordedSynthesis() {
+        java.util.regex.Pattern schema = java.util.regex.Pattern.compile("SYNTHESIZE: ([^·]{1,160}) · SUCCESS · [0-9]{1,18} ms");
+        for (String provider : providers) {
+            java.util.regex.Matcher match = schema.matcher(provider);
+            if (match.matches() && !match.group(1).trim().isEmpty()
+                    && !match.group(1).toLowerCase(java.util.Locale.ROOT).contains("proveedor local no confirmado"))
+                return true;
+        }
+        return false;
+    }
+    private void downgradeUnverifiedAnswer() {
+        if ("ANSWERED".equals(status) && !hasRecordedSynthesis()) status = "PARTIAL";
+    }
+    public String completionStatus() {
+        validate();
+        return "ANSWERED".equals(status) && hasRecordedSynthesis() ? "SUCCEEDED" : "PARTIAL";
+    }
 }
