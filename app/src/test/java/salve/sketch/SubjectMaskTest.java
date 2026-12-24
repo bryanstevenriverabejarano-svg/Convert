@@ -86,4 +86,12 @@ public class SubjectMaskTest {
         assertTrue("antes " + raw.strokes.size() + ", después " + clean.strokes.size(), clean.strokes.size() < raw.strokes.size());
         assertTrue("queda al menos el contorno", clean.strokes.size() >= 1);
     }
+
+
+    @Test public void unusableMaskCannotTraceTheWholeImage() {
+        float[] all=new float[W*H]; java.util.Arrays.fill(all,1f);
+        assertThrows(IllegalArgumentException.class, () -> SubjectMask.cutout(photo(false),all,W,H));
+        assertThrows(IllegalArgumentException.class, () -> SubjectMask.cutout(photo(false),new float[W*H],W,H));
+    }
+
 }

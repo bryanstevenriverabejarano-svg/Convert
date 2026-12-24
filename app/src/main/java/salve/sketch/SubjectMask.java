@@ -42,7 +42,7 @@ public final class SubjectMask {
      */
     public static int[] cutout(int[] argb, float[] mask, int width, int height) {
         int n=checkedSize(width,height);
-        if(width>ImageTracer.MAX_SIDE||height>ImageTracer.MAX_SIDE||argb==null||argb.length!=n||!validMask(mask,n))throw new IllegalArgumentException("Tamaños o máscara no válidos");
+        if(width>ImageTracer.MAX_SIDE||height>ImageTracer.MAX_SIDE||argb==null||argb.length!=n||!usable(mask,width,height))throw new IllegalArgumentException("Tamaños o máscara no válidos");
         float[] lum = new float[n];
         for(int i=0;i<n;i++){if((i&4095)==0)interrupted();
             int c = argb[i];
@@ -56,6 +56,7 @@ public final class SubjectMask {
         float[] soft = boxBlur(boxBlur(lum, width, height, r), width, height, r);
         int[] out = new int[n];
         for (int i = 0; i < n; i++) {
+            if((i&4095)==0)interrupted();
             int g;
             if (mask[i] >= THRESHOLD) {
                 // Aclarado (la textura se queda en matices suaves) pero nunca casi blanco: el contorno se ve.
@@ -94,11 +95,11 @@ public final class SubjectMask {
         float x0=box==null?0:box[0]*width,y0=box==null?0:box[1]*height;
         float bw = box == null ? width : (box[2] - box[0]) * width, bh = box == null ? height : (box[3] - box[1]) * height;
         float[] out=new float[target];
-        for (int y = 0; y < newHeight; y++) for (int x = 0; x < newWidth; x++) {
+        for (int y = 0; y < newHeight; y++) { interrupted(); for (int x = 0; x < newWidth; x++) {
             int sx = Math.min(width - 1, Math.max(0, (int) (x0 + (x + .5f) * bw / newWidth)));
             int sy = Math.min(height - 1, Math.max(0, (int) (y0 + (y + .5f) * bh / newHeight)));
             out[y * newWidth + x] = mask[sy * width + sx];
-        }
+        }}
         return out;
     }
 

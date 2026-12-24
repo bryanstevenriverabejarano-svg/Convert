@@ -134,7 +134,16 @@ public final class SketchRequest {
             "parecida", "feo", "fea", "raro", "rara", "mal", "estaba", "esta", "era", "ese", "esa", "este", "umm", "um", "vale",
             "ok", "bueno", "nada", "si", "dale", "venga", "quiero", "hazlo", "haslo", "pues", "joder", "ensene", "ensenaste", "hice", "hiciste", "anterior", "antes", "perfeccionalo", "reconocible"));
 
+    static boolean untrustedDrawingText(String input) {
+        if(input==null||input.trim().isEmpty()) return true;
+        String raw=input.trim();
+        return raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
+                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
+                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
+                    || Character.getType(c)==Character.FORMAT);
+    }
     public static SketchRequest parse(String input, SketchLibrary library) {
+        if(untrustedDrawingText(input)) return new SketchRequest(Kind.NONE,null,null);
         String text = SketchLibrary.normalize(input);
         if (library == null || text.isEmpty() || text.length() > 400 || NEGATED.matcher(text).find())
             return new SketchRequest(Kind.NONE, null, null);

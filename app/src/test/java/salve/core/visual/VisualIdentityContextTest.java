@@ -24,4 +24,16 @@ public class VisualIdentityContextTest {
         assertFalse(photo.promptContext(false).contains("puedes volver a analizarla"));
         assertTrue(photo.promptContext(true).contains("puedes volver a analizarla"));
     }
+    @Test public void negatedAndThirdPartyReferenceCannotBecomeSelfIdentity() {
+        for (String relation : new String[]{"no soy tu creador", "amigo de tu creador", "hermano de tu creador", "yo y tu creador"}) {
+            VisualMemoryRecord record = VisualMemoryRecord.create("Foto", "Fixture", relation, "centro", true);
+            assertFalse(record.identifiesUser());
+            assertFalse(record.promptContext(false).contains("segunda persona"));
+        }
+        assertFalse(VisualMemoryRecord.create("Foto", "Fixture", "yo", "", true).promptContext(false).contains("segunda persona"));
+    }
+    @Test public void implicitContextNeverClaimsPixelsAreAvailable() {
+        VisualMemoryRecord record = VisualMemoryRecord.create("Foto", "Fixture", "yo", "centro", true);
+        assertTrue(record.promptContext().contains("NO RECIBES PIXELES"));
+    }
 }

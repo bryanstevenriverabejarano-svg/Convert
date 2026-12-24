@@ -110,4 +110,45 @@ public class VisualMemoryStoreTest {
         VisualMemoryStore store = new VisualMemoryStore(temporary.newFolder());
         store.save(VisualMemoryRecord.create("", "", "", "", false), new byte[VisualMemoryStore.MAX_IMAGE_BYTES + 1]);
     }
+    @Test public void conflictingRevisionAndPrivacyDowngradeAreRejected() throws Exception {
+        VisualMemoryStore store = new VisualMemoryStore(temporary.newFolder());
+        VisualMemoryRecord first = VisualMemoryRecord.create("Foto de fixture", "A", "yo", "centro", true);
+        store.save(first, IMAGE);
+        VisualMemoryRecord conflict = new VisualMemoryRecord(first.id, first.createdAt, first.revision,
+                first.question, "", "B", "yo", "centro", true);
+        assertThrows(java.io.IOException.class, () -> store.save(conflict, null));
+        VisualMemoryRecord downgrade = new VisualMemoryRecord(first.id, first.createdAt, first.revision + 1,
+                first.question, "", "A", "yo", "centro", false);
+        assertThrows(java.io.IOException.class, () -> store.save(downgrade, null));
+        VisualMemoryRecord wrongDate = new VisualMemoryRecord(first.id, first.createdAt + 1, first.revision + 1,
+                first.question, "", "A", "yo", "centro", true);
+        assertThrows(java.io.IOException.class, () -> store.save(wrongDate, null));
+        assertEquals("A", store.read(first.id).personName);
+        assertTrue(store.read(first.id).localOnly);
+    }
+    @Test public void symlinkMetadataCannotReadAnotherFixture() throws Exception {
+        File outside = temporary.newFolder(), root = temporary.newFolder();
+        VisualMemoryStore external = new VisualMemoryStore(outside), target = new VisualMemoryStore(root);
+        VisualMemoryRecord row = VisualMemoryRecord.create("fixture", "", "", "", true);
+        external.save(row, IMAGE);
+        Files.createSymbolicLink(new File(root, row.id + ".json").toPath(), new File(outside, row.id + ".json").toPath());
+        assertThrows(java.io.IOException.class, () -> target.read(row.id));
+        assertTrue(target.list().isEmpty());
+    }
+    @Test public void duplicatePrivacyFieldIsNotAccepted() throws Exception {
+        File root = temporary.newFolder();
+        VisualMemoryStore store = new VisualMemoryStore(root);
+        VisualMemoryRecord row = VisualMemoryRecord.create("fixture", "", "", "", true);
+        store.save(row, IMAGE);
+        File metadata = new File(root, row.id + ".json");
+        String raw = new String(Files.readAllBytes(metadata.toPath()), StandardCharsets.UTF_8);
+        Files.write(metadata.toPath(),raw.replace("\"localOnly\":true","\"localOnly\":true,\"localOnly\":false").getBytes(StandardCharsets.UTF_8));
+        assertThrows(java.io.IOException.class, () -> store.read(row.id));
+    }
+    @Test public void oversizedSceneDoesNotCreateFile() throws Exception {
+        VisualMemoryStore store = new VisualMemoryStore(temporary.newFolder());
+        String id = "10000000-0000-0000-0000-000000000001";
+        assertThrows(java.io.IOException.class, () -> store.saveScene(id, "x".repeat(256 * 1024 + 1)));
+        assertFalse(store.sceneFile(id).exists());
+    }
 }

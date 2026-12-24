@@ -57,13 +57,12 @@ public final class VisualMemoryRepository {
     }
 
     public Bitmap loadImage(VisualMemoryRecord record) throws IOException {
-        File file = store.imageFile(record.id);
-        if (!file.isFile() || file.length() > VisualMemoryStore.MAX_IMAGE_BYTES) throw new IOException("No está disponible la foto original");
+        byte[] image = store.readImage(record.id);
         BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+        BitmapFactory.decodeByteArray(image,0,image.length,bounds);
         if (bounds.outWidth < 1 || bounds.outHeight < 1 || bounds.outWidth > 1600 || bounds.outHeight > 1600)
             throw new IOException("La foto no se puede abrir");
-        Bitmap result = BitmapFactory.decodeFile(file.getAbsolutePath());
+        Bitmap result = BitmapFactory.decodeByteArray(image,0,image.length);
         if (result == null) throw new IOException("La foto no se puede abrir");
         return result;
     }

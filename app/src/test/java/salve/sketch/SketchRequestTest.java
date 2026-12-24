@@ -68,4 +68,12 @@ public class SketchRequestTest {
         assertNotEquals(SketchRequest.Kind.ADD, parse("me falta tiempo").kind);
         assertNotEquals(SketchRequest.Kind.ADD, parse("dibuja un gato").kind);
     }
+
+
+    @Test public void quotedOrControlInputDoesNotStartDrawing() throws Exception {
+        assertEquals(SketchRequest.Kind.NONE, parse("«dibuja un gato»").kind);
+        assertEquals(SketchRequest.Kind.NONE, parse("dibuja\nun gato").kind);
+        assertEquals(SketchRequest.Kind.DRAW, parse("¿Puedes dibujar un castillo con un dragón?").kind);
+    }
+
 }

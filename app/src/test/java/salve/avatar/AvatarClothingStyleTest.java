@@ -53,4 +53,9 @@ public final class AvatarClothingStyleTest {
         int result=AvatarClothingStyle.blendHead(0xffffffff,0x00000000,.5f);
         assertEquals(128,result>>>24);assertEquals(0xffffff,result&0xffffff);
     }
+    @Test public void nonFiniteBlendKeepsOriginalArtwork() {
+        int original=0xffffede1, garment=0xff992244;
+        assertEquals(original,AvatarClothingStyle.blendHead(original,garment,Float.NaN));
+        assertEquals(original,AvatarClothingStyle.blendHead(original,garment,Float.NEGATIVE_INFINITY));
+    }
 }

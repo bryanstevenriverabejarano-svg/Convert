@@ -34,4 +34,10 @@ public class AvatarStageLayoutTest {
     @Test public void zeroViewportProducesNoCharacter() {
         assertEquals(0, AvatarStageLayout.fit(0, 0, .3f).height, 0);
     }
+    @Test public void impossibleFiniteViewportCannotOverflowGeometry() {
+        AvatarStageLayout layout = AvatarStageLayout.fit(Float.MAX_VALUE, Float.MAX_VALUE, .5f);
+        assertEquals(0, layout.height, 0);
+        assertTrue(Float.isFinite(layout.floor));
+        assertTrue(Float.isFinite(layout.bedCenterX));
+    }
 }

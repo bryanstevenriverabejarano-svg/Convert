@@ -33,4 +33,6 @@ public interface KnowledgeRelationDao {
 
     @Query("DELETE FROM knowledge_relations WHERE destinoId = :photoId AND tipoRelacion = :type")
     void deleteVisualIdentity(long photoId, String type);
+    @Query("SELECT origenId FROM knowledge_relations WHERE destinoId=:photoId AND tipoRelacion=:type")
+    List<Long> visualIdentityOwners(long photoId,String type);
 }

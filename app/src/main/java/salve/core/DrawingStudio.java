@@ -1373,7 +1373,7 @@ final class DrawingStudio {
 
     /**
      * Calca un bitmap (lo recicla). Con {@code cutout}, primero separa el sujeto del fondo con la
-     * segmentación del móvil y lo recorta a su tamaño; si no hay sujeto claro, lo calca como antes.
+     * segmentación del móvil y lo recorta a su tamaño; si se pidió sólo el sujeto y no se puede aislar, se cancela sin calcar el fondo.
      */
     salve.sketch.ImageTracer.Result trazarBitmap(Bitmap decoded, boolean cutout, boolean subjectOnly) {
         Bitmap small = null, source=decoded;
@@ -1383,6 +1383,8 @@ final class DrawingStudio {
             float[] mask = cutout ? salve.core.visual.SubjectCutout.mask(decoded) : null;
             int dw = decoded.getWidth(), dh = decoded.getHeight();
             boolean usable = mask != null && salve.sketch.SubjectMask.usable(mask, dw, dh);
+            if (cutout && subjectOnly && !usable)
+                throw new IllegalArgumentException("No se pudo aislar el sujeto sin incluir el fondo");
             float[] frame = usable ? salve.sketch.SubjectMask.bounds(mask, dw, dh) : null;
             if (frame != null) {
                 int x = Math.round(frame[0] * dw), y = Math.round(frame[1] * dh);

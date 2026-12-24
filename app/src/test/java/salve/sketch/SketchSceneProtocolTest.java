@@ -70,4 +70,15 @@ public class SketchSceneProtocolTest {
         assertTrue(animation.duration() > 0);
         assertTrue(animation.finished(animation.duration() + .01f));
     }
+
+
+    @Test public void quotedAndCodeMarkersAreLiteralNotDrawings() throws Exception {
+        SketchLibrary library=SketchTestAssets.library();
+        for(String quoted : new String[]{"«[[salve_draw:gato]]»","\"[[salve_draw:gato]]\"","`[[salve_draw:gato]]`"}) {
+            SketchProtocol.Extraction e=SketchProtocol.extract(quoted, library);
+            assertFalse(e.hasSketches());
+            assertFalse(SketchProtocol.contains(e.display));
+        }
+    }
+
 }

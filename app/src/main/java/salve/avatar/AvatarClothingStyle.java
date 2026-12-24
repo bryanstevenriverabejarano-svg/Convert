@@ -13,6 +13,7 @@ public final class AvatarClothingStyle {
     }
     /** Premultiplied alpha blending avoids dark transparent halos at the neck/hair transition. */
     public static int blendHead(int original,int garment,float weight) {
+        if(!Float.isFinite(weight))return original;
         if(weight>=1)return original;if(weight<=0)return garment;
         float a=(original>>>24)*weight,b=(garment>>>24)*(1-weight),sum=a+b;
         if(sum<.5f)return 0;

@@ -96,4 +96,19 @@ public class SceneGraphTest {
         assertTrue(SceneGraph.prompt("libro, tijeras").startsWith("Bryan dice que en la foto hay: libro, tijeras."));
         assertFalse(SceneGraph.prompt("").contains("Bryan dice"));
     }
+    @Test public void malformedTypedCoordinatesAndNamesAreNotObservations() {
+        assertNull(SceneGraph.parse("{\"objetos\":[{\"nombre\":true,\"caja\":[10,10,20,20]}]}"));
+        assertNull(SceneGraph.parse("{\"objetos\":[{\"nombre\":\"mesa\",\"caja\":[\"10\",10,20,20]}]}"));
+        assertNull(SceneGraph.fromJson("{\"schema\":\"1\",\"objetos\":[{\"nombre\":\"mesa\",\"caja\":[10,10,20,20]}]}"));
+        SceneGraph g = SceneGraph.parse("{\"objetos\":[{\"nombre\":\"mesa\",\"caja\":[10,10,20,20]}]}");
+        assertTrue(g.prominent(-1).isEmpty());
+    }
+    @Test public void negatedAndQuotedSceneRequestsDoNotAuthorizeWork() {
+        assertFalse(SceneGraph.isDrawRequest("No dibujes la escena de memoria"));
+        assertFalse(SceneGraph.isDrawRequest("No dibuja la escena de memoria"));
+        assertFalse(SceneGraph.isDrawRequest("«dibuja la escena de la foto»"));
+        assertFalse(SceneGraph.isCommand("No analiza la escena"));
+        assertFalse(SceneGraph.isCommand("\"analiza la escena\""));
+        assertTrue(SceneGraph.isCommand("¿Qué objetos hay?"));
+    }
 }
