@@ -25,20 +25,31 @@ public final class RoomConversationResearchStore {
         UUID.fromString(turnId);
         if (question == null || question.trim().isEmpty() || question.length() > 2048)
             throw new IllegalArgumentException("Tema inválido");
-        receipt.validate();
+        ConversationResearchEvidence frozen=ConversationResearchEvidence.snapshot(question,receipt);
         String tag = "research-turn:" + turnId;
         try {
             return db.runInTransaction(() -> {
                 check(stopped);
-                if (db.recuerdoDao().ultimoPorEtiqueta(tag) != null) return true;
+                RecuerdoEntity existing=db.recuerdoDao().ultimoPorEtiqueta(tag);
+                if(existing!=null) {
+                    check(stopped);
+                    // A legacy row without proof or a conflicting receipt is not a confirmed retry.
+                    return frozen.metadata.equals(existing.binario)
+                            && salve.data.db.StoredMemoryTags.contains(existing.etiquetas,frozen.tag);
+                }
                 RecuerdoEntity memory = new RecuerdoEntity();
                 memory.frase = "Investigación pública solicitada: " + question.trim()
-                        + "\nResultado " + receipt.status + " (síntesis o extractos, no hecho personal confirmado):\n"
-                        + receipt.answer;
+                        + "\nResultado " + frozen.status + " (síntesis o extractos, no hecho personal confirmado):\n"
+                        + frozen.answer;
+                // This typed envelope is local metadata, not decoded as legacy binary text
+                // and not included in the cloud payload. The digest permits exact retry checks.
+                memory.binario=frozen.metadata;
                 memory.emocion = "no evaluada"; memory.intensidad = 5; memory.timestamp = now;
-                memory.etiquetas = new Gson().toJson(Arrays.asList("investigacion_publica", "fuentes_externas", TAG, tag));
+                memory.etiquetas = new Gson().toJson(Arrays.asList("investigacion_publica", "fuentes_externas", TAG, tag, frozen.tag));
                 db.recuerdoDao().insertRecuerdo(memory);
                 if (syncEnabled.getAsBoolean()) {
+                    // Preserve the local outbox intent, unbound to a destination/grant.
+                    // Cloud07 holds unbound events locally; no automatic consent is inferred.
                     SyncEventEntity event = new SyncEventEntity();
                     event.payload = CloudMemoryImporter.serialize(memory); event.createdAt = now;
                     db.syncEventDao().insert(event);

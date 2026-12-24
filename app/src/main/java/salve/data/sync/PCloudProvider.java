@@ -32,6 +32,7 @@ public final class PCloudProvider implements CloudProvider {
     private final Context context;
     private final OkHttpClient client;
     private final PCloudCredentialStore.Credentials pinned;
+    private final CloudOutboxPolicy.Grant pinnedGrant;
     private volatile String scope;
     private static final java.util.Set<okhttp3.Call> ACTIVE = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.concurrent.atomic.AtomicLong AUTH_GENERATION = new java.util.concurrent.atomic.AtomicLong();
@@ -41,6 +42,7 @@ public final class PCloudProvider implements CloudProvider {
     public PCloudProvider(Context context) {
         this.context = context.getApplicationContext();
         this.pinned = PCloudCredentialStore.load(this.context);
+        this.pinnedGrant = CloudSyncManager.currentGrant(this.context);
         this.client = new OkHttpClient.Builder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(40, TimeUnit.SECONDS)
@@ -64,7 +66,7 @@ public final class PCloudProvider implements CloudProvider {
         try { account = new PCloudProvider(context).accountId(new Credentials(accessToken, PCloudCredentialStore.normalizeHost(apiHost))); }
         catch (java.io.IOException failure) { throw new IllegalStateException(safeFailure(failure)); }
         if (cancelled.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-        cancelSync();
+        CloudSyncManager.setEnabled(context, false, false);
         PCloudCredentialStore.save(context, accessToken, apiHost, account);
     }
 
@@ -113,11 +115,15 @@ public final class PCloudProvider implements CloudProvider {
     @Override
     public boolean uploadJson(String remotePath, String jsonPayload) {
         if (jsonPayload == null) return false;
+        String normalized;
+        try { normalized = normalizeRemotePath(remotePath); } catch (RuntimeException bad) { return false; }
+        if (!("/Salve/vida/vida.tsv".equals(normalized)
+                || (isEventPath(normalized) && CloudOutboxPolicy.allowedOutboundPayload(jsonPayload)))) return false;
         try {
             File tmp = File.createTempFile("salve-cloud-", ".json", context.getCacheDir());
             try {
                 java.nio.file.Files.write(tmp.toPath(), jsonPayload.getBytes(StandardCharsets.UTF_8));
-                return uploadFile(remotePath, tmp);
+                return uploadAllowedFile(normalized, tmp);
             } finally {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
@@ -128,7 +134,11 @@ public final class PCloudProvider implements CloudProvider {
     }
 
     @Override
-    public boolean uploadFile(String remotePath, File file) {
+    public boolean uploadFile(String remotePath, File file) { return false; }
+    private static boolean isEventPath(String path) {
+        return path.matches("/Salve/events/[0-9]{1,19}-[a-zA-Z0-9_-]{1,96}\\.json");
+    }
+    private boolean uploadAllowedFile(String remotePath, File file) {
         Credentials c = credentials();
         if (c == null || file == null || !file.isFile()) return false;
         try {
@@ -162,7 +172,7 @@ public final class PCloudProvider implements CloudProvider {
             String remote = checksum.has("sha256") ? checksum.get("sha256").getAsString() :
                     checksum.has("sha1") ? checksum.get("sha1").getAsString() : null;
             String algorithm = checksum.has("sha256") ? "SHA-256" : "SHA-1";
-            return remote != null && remote.equalsIgnoreCase(digest(file, algorithm));
+            return remote != null && remote.equalsIgnoreCase(digest(file, algorithm)) && authorized(c);
         } catch (Exception e) {
             return false;
         }
@@ -179,6 +189,7 @@ public final class PCloudProvider implements CloudProvider {
         if (c == null) throw new java.io.IOException("pCloud sin conectar");
         try {
             String normalized = normalizeRemotePath(folderPath);
+            if (!"/Salve/events".equals(normalized) && !"/Salve/vida".equals(normalized)) throw new ApiFailure("Carpeta no autorizada");
             JsonObject result = json(authenticatedGet(c, "listfolder", "path", normalized), c);
             if (result != null && result.has("result") && result.get("result").getAsInt() == 2005)
                 return Collections.emptyList();
@@ -227,6 +238,7 @@ public final class PCloudProvider implements CloudProvider {
         if (c == null || maxBytes < 1) return null;
         try {
             String normalized = normalizeRemotePath(remotePath);
+            if (!isEventPath(normalized) && !"/Salve/vida/vida.tsv".equals(normalized)) return null;
             JsonObject link = json(authenticatedGet(c, "getfilelink", "path", normalized), c);
             if (!ok(link)) return null;
             HttpUrl downloadUrl = downloadUrl(link);
@@ -325,7 +337,7 @@ public final class PCloudProvider implements CloudProvider {
     private boolean authorized(Credentials c) {
         return generation == AUTH_GENERATION.get() && c != null && pinned != null
                 && c.token.equals(pinned.accessToken) && c.host.equals(pinned.apiHost)
-                && CloudSyncManager.isEnabled(context) && !Thread.currentThread().isInterrupted();
+                && CloudSyncManager.current(context, pinnedGrant);
     }
     synchronized String scope() throws java.io.IOException {
         Credentials c = credentials();
@@ -335,6 +347,7 @@ public final class PCloudProvider implements CloudProvider {
             if (!authorized(c)) throw new java.io.IOException("Autorización cambiada");
             PCloudCredentialStore.bindAccount(context, c.host, id);
             scope = c.host + ":" + id;
+            if (!scope.equals(pinnedGrant.scope)) throw new java.io.IOException("Cuenta distinta del consentimiento");
         }
         return scope;
     }

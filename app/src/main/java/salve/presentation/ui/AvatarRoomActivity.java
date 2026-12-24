@@ -92,8 +92,7 @@ public final class AvatarRoomActivity extends Activity {
             if (!store.state().hasBed()) toast("Crea primero una cama.");
             else {
                 store.change(AvatarState::sleep);
-                salve.work.SleepFocusWorker.start(this);
-                toast("Sueño activo. La concentración se ejecuta cuando el móvil esté cargando.");
+                toast("Descanso visual. No inicia ninguna tarea de aprendizaje.");
             }
         });
         row(root, "Despertar", () -> {
@@ -103,6 +102,18 @@ public final class AvatarRoomActivity extends Activity {
             store.change(AvatarState::removeBed);
             salve.work.SleepFocusWorker.stop(this);
         });
+        button(root, "Solicitar un ciclo local de mantenimiento", () -> {
+            salve.work.SleepFocusWorker.start(this);
+            toast(salve.work.SleepFocusWorker.requestActive(this)
+                    ? "Solicitud local activa; requiere carga y autorización vigente."
+                    : "No se inició mantenimiento. Requiere descanso visual, propietario verificado y tareas habilitadas.");
+        });
+        row(root, "Descanso visual automático", () -> toast(salve.work.AutoSleepWorker.setVisualOnlyEnabled(this,true)
+                        ? "Descanso visual automático activado; no ejecuta tareas cognitivas." : "Verifica tu identidad antes de activar."),
+                "Desactivar descanso automático", () -> {
+                    salve.work.AutoSleepWorker.setVisualOnlyEnabled(this,false);
+                    toast("Descanso visual automático desactivado.");
+                });
         button(root, "Núcleo · vistas y movimiento", () -> startActivity(new Intent(this, AvatarCoreActivity.class)));
         button(root, "Taller de posturas · avatar anterior", () -> startActivity(new Intent(this, AvatarPoseActivity.class)));
         root.addView(label("Cómo me muevo", 19, Color.WHITE));

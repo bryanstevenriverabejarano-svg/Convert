@@ -1635,8 +1635,7 @@ public class MainActivity extends AppCompatActivity {
         if (salve.core.EmbeddingsIndex.artifacts(this).installed()) {
             // Ya descargada: nada que preparar ni pausar; sólo su estado.
             new AlertDialog.Builder(this).setTitle("Memoria en español")
-                    .setMessage("✓ Descargada y lista: funciona sin conexión.\n\n" + salve.work.EmbeddingDownloadWorker.describe(this)
-                            + "\n\nSalve ya puede recordar cosas aunque las digas con otras palabras.")
+                    .setMessage("Archivos descargados. La recuperación semántica requiere una comprobación separada.\n\n" + salve.work.EmbeddingDownloadWorker.describe(this))
                     .setPositiveButton("Cerrar", null).show();
             return;
         }
@@ -1649,8 +1648,7 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, "Puedes seguir el progreso en las notificaciones.", Toast.LENGTH_LONG).show();
                 })
                 .setNeutralButton("Pausar descarga", (dialog, which) -> {
-                    androidx.work.WorkManager.getInstance(this).cancelUniqueWork(salve.work.EmbeddingDownloadWorker.NAME);
-                    salve.work.EmbeddingDownloadWorker.status(this, "Descarga pausada; pulsa Preparar / reanudar para continuar");
+                    salve.work.EmbeddingDownloadWorker.pause(this);
                 })
                 .setNegativeButton("Cerrar", null).show();
     }
@@ -1660,14 +1658,13 @@ public class MainActivity extends AppCompatActivity {
     private void mostrarPCloud() {
         boolean connected = CloudSyncManager.isPCloudConfigured(this);
         new AlertDialog.Builder(this).setTitle("Memoria en pCloud")
-                .setMessage(connected ? "Autorización guardada. Sincronización: "
-                        + (CloudSyncManager.isEnabled(this) ? "activa" : "pausada") + "\n\n" + CloudSyncManager.memoryStatus(this)
+                .setMessage(connected ? "Cuenta conectada. Sincronización: "
+                        + (CloudSyncManager.isEnabled(this) ? "activa" : "pausada") + "\n\nAutorizar permite enviar nuevos recuerdos personales explícitos y Vida. Registros antiguos no se reenvían; fotos, chat, estado interno y telemetría no se copian. La recuperación de recuerdos es manual. " + CloudSyncManager.memoryStatus(this)
                         : "Cuenta sin conectar. Primero registra en pCloud esta Redirect URI:\n"
                         + PCloudOAuth.REDIRECT_URI + "\nDespués pulsa Conectar y autoriza Salve en el navegador.")
-                .setPositiveButton(connected ? "Sincronizar ahora" : "Conectar", (d, w) -> {
+                .setPositiveButton(connected ? "Autorizar / sincronizar" : "Conectar", (d, w) -> {
                     if (connected) {
-                        CloudSyncManager.setEnabled(this, true);
-                        Toast.makeText(this, "Recuperación y sincronización solicitadas", Toast.LENGTH_SHORT).show();
+                        autorizarPCloud();
                     } else conectarPCloud();
                 })
                 .setNeutralButton(connected ? "Pausar" : "Cerrar", (d, w) -> {
@@ -1686,54 +1683,44 @@ public class MainActivity extends AppCompatActivity {
             boolean success;
             try { result = new salve.data.sync.PCloudProvider(getApplicationContext()).checkConnection(); success = true; }
             catch (Exception failure) { result = salve.data.sync.PCloudProvider.safeFailure(failure); success = false; }
-            String report = result + "\n\n" + CloudSyncManager.memoryStatus(getApplicationContext());
+            String report = result + "\n\n" + CloudSyncManager.memoryStatus(getApplicationContext()) + "\n" + CloudSyncManager.outboxStatus(getApplicationContext());
             boolean verified = success;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || !status.isShowing()) return;
                 status.setMessage(report);
-                status.getButton(AlertDialog.BUTTON_POSITIVE).setText(verified ? "Sincronizar" : "Volver a conectar");
+                status.getButton(AlertDialog.BUTTON_POSITIVE).setText(verified ? "Autorizar nuevos recuerdos" : "Volver a conectar");
                 status.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                 status.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     status.dismiss();
-                    if (verified) CloudSyncManager.setEnabled(this, true); else conectarPCloud();
+                    if (verified) autorizarPCloud(); else conectarPCloud();
                 });
             });
         }, "salve-pcloud-check").start();
     }
 
-    private boolean autoPCloudChecked;
-
-    /**
-     * En cuanto su modelo está activo, si pCloud no está conectado, Salve abre ella misma la autorización
-     * (pCloud exige un toque de Bryan en su página: es la única parte que no puede hacer sola). Lo intenta
-     * como mucho dos veces por instalación y nunca si Bryan pausó la sincronización.
-     */
-    private void conectarPCloudSola(String status) {
-        if (autoPCloudChecked || status == null || !PCLOUD_ACTIVE_PATTERN.matcher(status).find()) return;
-        autoPCloudChecked = true;
-        try {
-            if (CloudSyncManager.isPCloudConfigured(this) || CloudSyncManager.pausedByUser(this)) return;
-            long installed = getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime;
-            android.content.SharedPreferences prefs = getSharedPreferences("salve_pcloud_auto", MODE_PRIVATE);
-            int attempts = prefs.getLong("install", 0L) == installed ? prefs.getInt("attempts", 0) : 0;
-            if (attempts >= 2) return;
-            prefs.edit().putLong("install", installed).putInt("attempts", attempts + 1).apply();
-            Toast.makeText(this, "Me conecto a pCloud para recuperar mis recuerdos: autorízame en el navegador",
-                    Toast.LENGTH_LONG).show();
-            conectarPCloud();
-        } catch (Exception ignored) { /* queda el botón manual en Recuerdos */ }
+    private void autorizarPCloud() {
+        new AlertDialog.Builder(this).setTitle("Autorizar transferencia de datos personales")
+                .setMessage("Permitir nuevos recuerdos explícitos y las operaciones de Vida que solicites. No se volverán a enviar registros anteriores, revocados ni agotados. Puedes pausar en cualquier momento.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Autorizar", (d,w) -> {
+                    salve.core.identity.IdentityManager.get(this).requestVerification("Autoriza pCloud", valid -> {
+                        if (!valid || isFinishing() || isDestroyed()) return;
+                        CloudSyncManager.setEnabled(this, true);
+                        Toast.makeText(this, CloudSyncManager.isEnabled(this) ? "Autorización vigente" : "No se pudo autorizar", Toast.LENGTH_LONG).show();
+                    });
+                }).show();
     }
+
+    private void conectarPCloudSola(String status) { /* Conexión sólo desde la interfaz explícita. */ }
 
     private void conectarPCloud() {
         try {
             if (pCloudOAuth != null) pCloudOAuth.cancel();
             pCloudOAuth = new PCloudOAuth();
             pCloudOAuth.start(this, PCloudOAuth.CLIENT_ID, error -> runOnUiThread(() -> {
-                if (error == null) try { CloudSyncManager.setEnabled(getApplicationContext(), true, false); }
-                catch (RuntimeException ignored) { /* la sincronización automática lo reintentará */ }
                 if (!isFinishing() && !isDestroyed()) {
                     new AlertDialog.Builder(this).setTitle("pCloud")
-                            .setMessage(error == null ? "Salve conectada. Ya está recuperando sus recuerdos y se sincronizará sola." : error)
+                            .setMessage(error == null ? "Cuenta conectada. La sincronización sigue pausada hasta que autorices nuevos recuerdos." : error)
                             .setPositiveButton("Cerrar", null).show();
                 }
             }));
@@ -2122,30 +2109,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void restaurarFotosPCloud() {
-        if (!CloudSyncManager.isPCloudConfigured(this) || !CloudSyncManager.isEnabled(this)) {
-            Toast.makeText(this, "Conecta pCloud y activa la sincronización en IA y cámara → Nube pCloud.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        AlertDialog progress = new AlertDialog.Builder(this).setTitle("Recuperar fotos")
-                .setMessage("Recuperando recuerdos y fotos de pCloud, desde los más antiguos…")
-                .setPositiveButton("Cerrar", null).show();
-        inferenceChecks.execute(() -> {
-            salve.core.visual.VisualMemoryRepository archive = new salve.core.visual.VisualMemoryRepository(this);
-            int before = archive.store.list().size();
-            CloudSyncManager.restoreEvents(this, 200);
-            SyncWorker.enqueueWhenOnline(this);
-            int after = archive.store.list().size();
-            if (after > 0) salve.core.GrafoRecuerdos.generarVisual(getApplicationContext());
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                progress.dismiss();
-                new AlertDialog.Builder(this).setTitle("Fotos disponibles: " + after)
-                        .setMessage("Fotos añadidas: " + Math.max(0, after - before)
-                                + ". " + CloudSyncManager.memoryStatus(this))
-                        .setPositiveButton("Ver fotos", (d, which) -> mostrarFotosGuardadas())
-                        .setNegativeButton("Cerrar", null).show();
-            });
-        });
+        Toast.makeText(this, "Las fotos requieren autorización separada; no se recuperan con el permiso de recuerdos.", Toast.LENGTH_LONG).show();
     }
 
     private void mostrarIdentidadFoto(salve.core.visual.VisualMemoryRecord record) {
@@ -2174,24 +2138,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ===================== NUBE: MÓDULO =========================
-    private void guardarEventoNube(String tipo, String contenido, Integer emocion) {
-        if (!CloudSyncManager.isEnabled(getApplicationContext())) {
-            Log.d("Salve/Nube", "Sincronización omitida: falta consentimiento explícito.");
-            return;
-        }
-        try {
-            JSONObject obj = new JSONObject();
-            obj.put("type", tipo);
-            if (contenido != null) obj.put("content", contenido);
-            if (emocion != null) obj.put("emotion", emocion);
-            obj.put("time_ms", System.currentTimeMillis());
-
-            CloudSyncManager.enqueue(getApplicationContext(), obj.toString());
-            SyncWorker.enqueueWhenOnline(getApplicationContext());
-        } catch (Exception e) {
-            Log.e("Salve/Nube", "Error creando/encolando JSON", e);
-        }
-    }
+    private void guardarEventoNube(String tipo, String contenido, Integer emocion) { /* No se exportan conversaciones como telemetría. */ }
 
     // ===================== HELPERS PDF/IMAGEN =========================
     private Bitmap cargarBitmapSeguro(Uri uri) throws Exception {

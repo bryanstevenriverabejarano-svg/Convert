@@ -18,7 +18,7 @@ import salve.core.salvente.SalventeTrait;
 
 /**
  * Almacén de Salventes: fichas en salventes.db y recuerdos cifrados con la clave de cada uno.
- * Crear es atómico (clave + fila, o nada); borrar quita filas y destruye la clave.
+ * La retirada se confirma sólo tras quitar la clave y los datos. Un fallo conserva el estado bloqueado.
  */
 public final class SalventeRepository implements SalventeGenesisSession.Store {
     /** Recuerdos que conserva cada Salvente; los más antiguos se descartan. */
@@ -30,6 +30,7 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
         Memory(long at, String text) { this.at = at; this.text = text; }
     }
 
+    private static final Object LOCAL_MUTATIONS = new Object();
     private final SalventeDatabase db;
     private final SalventeIdentityManager identity;
     private final LongSupplier clock;
@@ -45,15 +46,20 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
     @Override public Collection<String> names() { return identity.takenNames(); }
 
     @Override public SalventeProfile create(SalventeProfile approved) {
-        try { identity.admit(approved); }
-        catch (IllegalArgumentException | IllegalStateException invalid) { throw invalid; }
-        catch (Exception keystore) { throw new IllegalStateException("No se pudo crear su clave propia en el teléfono"); }
-        try {
-            db.runInTransaction(() -> db.dao().insert(toEntity(approved, clock.getAsLong())));
-            return approved;
-        } catch (RuntimeException failure) {
-            try { identity.retire(approved.id); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Salvente", "No se pudo retirar la clave de " + approved.id, ignored); }
-            throw new IllegalStateException("No se pudo guardar el Salvente; no ha quedado nada a medias");
+        synchronized (LOCAL_MUTATIONS) {
+            try { identity.admit(approved); }
+            catch (IllegalArgumentException | IllegalStateException invalid) { throw invalid; }
+            catch (Exception keystore) { throw new IllegalStateException("No se pudo confirmar la creación de la clave local."); }
+            try {
+                db.runInTransaction(() -> db.dao().insert(toEntity(approved, clock.getAsLong())));
+                return approved;
+            } catch (RuntimeException failure) {
+                try { identity.retire(approved.id); }
+                catch (Exception cleanup) {
+                    throw new IllegalStateException("No se guardó la ficha y no se pudo confirmar la retirada de su clave.");
+                }
+                throw new IllegalStateException("No se pudo guardar la ficha.");
+            }
         }
     }
 
@@ -65,13 +71,34 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
 
     public SalventeProfile get(String id) { SalventeProfileEntity e = db.dao().get(id); return e == null ? null : fromEntity(e); }
 
-    public boolean setState(String id, SalventeProfile.State state) { return db.dao().setState(id, state.name(), clock.getAsLong()) == 1; }
+    public boolean setState(String id, SalventeProfile.State state) {
+        synchronized (LOCAL_MUTATIONS) {
+            if (state == null) return false;
+            if (state == SalventeProfile.State.ACTIVO) {
+                try { if (!identity.keys().exists(id)) return false; }
+                catch (Exception unavailable) { return false; }
+            }
+            return db.dao().setState(id, state.name(), clock.getAsLong()) == 1;
+        }
+    }
 
-    /** Borra la ficha y sus recuerdos (cascada) y destruye su clave. */
+    public boolean retiring(String id) { return "RETIRANDO".equals(db.dao().state(id)); }
+
+    /** Revoke before erasing: failure leaves the record blocked and permits an explicit retry. */
     public boolean delete(String id) {
-        boolean removed = db.dao().delete(id) == 1;
-        try { identity.retire(id); } catch (Exception ignored) { /* sin clave ya no hay nada legible */ }
-        return removed;
+        synchronized (LOCAL_MUTATIONS) {
+            if (db.dao().beginRetire(id, clock.getAsLong()) != 1) return false;
+            try { identity.retire(id); }
+            catch (Exception unconfirmed) { return false; }
+            try {
+                db.runInTransaction(() -> {
+                    db.dao().deleteMemories(id);
+                    if (db.dao().finishRetire(id, clock.getAsLong()) != 1)
+                        throw new IllegalStateException("Retirada de datos no confirmada");
+                });
+                return true;
+            } catch (RuntimeException unconfirmed) { return false; }
+        }
     }
 
     /** Guarda un recuerdo en el espacio del Salvente, cifrado con su clave. */
@@ -94,14 +121,26 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
         });
     }
 
-    /** Recuerdos más recientes primero. Los que no se pueden descifrar (clave perdida) se omiten. */
+    /** Never present a partially unreadable set as an empty or successful read. */
     public List<Memory> memories(String id, int limit) {
-        List<Memory> out = new ArrayList<>();
-        for (SalventeMemoryEntity m : db.dao().memories(id, Math.max(1, Math.min(limit, MAX_MEMORIES)))) {
-            try { out.add(new Memory(m.createdAt, new String(identity.keys().open(id, m.iv, m.ciphertext), StandardCharsets.UTF_8))); }
-            catch (Exception unreadable) { /* clave destruida o dato manipulado: no se inventa nada */ }
+        synchronized (LOCAL_MUTATIONS) {
+            String state = db.dao().state(id);
+            if ("RETIRANDO".equals(state) || "RETIRADO".equals(state))
+                throw new IllegalStateException("Perfil retirado o retirada pendiente.");
+            List<Memory> out = new ArrayList<>();
+            for (SalventeMemoryEntity m : db.dao().memories(id, Math.max(1, Math.min(limit, MAX_MEMORIES)))) {
+                byte[] plain = null;
+                try {
+                    plain = identity.keys().open(id, m.iv, m.ciphertext);
+                    out.add(new Memory(m.createdAt, new String(plain, StandardCharsets.UTF_8)));
+                } catch (Exception unreadable) {
+                    throw new IllegalStateException("No se pudo comprobar la lectura de todos los recuerdos.");
+                } finally {
+                    if (plain != null) java.util.Arrays.fill(plain, (byte) 0);
+                }
+            }
+            return out;
         }
-        return out;
     }
 
     public int memoryCount(String id) { return db.dao().memoryCount(id); }
@@ -116,45 +155,14 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
         return out;
     }
 
-    /** Todo, descifrado en memoria, para sellarlo en una copia. Nunca se escribe así en disco. */
+    /** Whole-profile export is disabled; it would expose agent state and capabilities. */
     public List<salve.core.salvente.SalventeArchive.Entry> exportAll() {
-        List<salve.core.salvente.SalventeArchive.Entry> out = new ArrayList<>();
-        for (SalventeProfile p : all()) {
-            List<salve.core.salvente.SalventeMind.Memory> mem = recentForMind(p.id, MAX_MEMORIES);
-            java.util.Collections.reverse(mem);   // cronológico
-            out.add(new salve.core.salvente.SalventeArchive.Entry(p, mem));
-        }
-        return out;
+        throw new IllegalStateException(SalventeGuardianBackup.UNAVAILABLE);
     }
 
-    /**
-     * Restaura un Salvente de una copia con una clave nueva de este teléfono. Si ya existe (mismo id)
-     * o su nombre está ocupado, no lo toca y devuelve false. Atómico: clave + ficha + recuerdos, o nada.
-     */
+    /** Previously deleted or archived profiles cannot be reactivated from old copies. */
     public boolean restore(salve.core.salvente.SalventeArchive.Entry entry) {
-        SalventeProfile p = entry.profile;
-        if (db.dao().countId(p.id) > 0) return false;
-        for (String other : names()) if (SalventeProfileValidator.nameKey(other).equals(SalventeProfileValidator.nameKey(p.name))) return false;
-        try { identity.admit(p); }
-        catch (IllegalArgumentException | IllegalStateException invalid) { return false; }
-        catch (Exception keystore) { throw new IllegalStateException("No se pudo crear su clave en este teléfono"); }
-        try {
-            List<SalventeMemoryEntity> rows = new ArrayList<>();
-            List<salve.core.salvente.SalventeMind.Memory> mem = entry.memories;
-            for (salve.core.salvente.SalventeMind.Memory m : mem.subList(Math.max(0, mem.size() - MAX_MEMORIES), mem.size())) {
-                if (m.text.trim().isEmpty()) continue;
-                String value = m.text.length() > MAX_MEMORY_CHARS ? m.text.substring(0, MAX_MEMORY_CHARS) : m.text;
-                SalventeKeyVault.Sealed sealed = identity.keys().seal(p.id, value.getBytes(StandardCharsets.UTF_8));
-                SalventeMemoryEntity row = new SalventeMemoryEntity();
-                row.salventeId = p.id; row.createdAt = m.at; row.iv = sealed.iv; row.ciphertext = sealed.ciphertext;
-                rows.add(row);
-            }
-            db.runInTransaction(() -> { db.dao().insert(toEntity(p, clock.getAsLong())); db.dao().insertMemories(rows); });
-            return true;
-        } catch (Exception failure) {
-            try { identity.retire(p.id); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Salvente", "No se pudo retirar la clave de " + p.id, ignored); }
-            throw new IllegalStateException("No se pudo restaurar a " + p.name + "; no ha quedado nada a medias");
-        }
+        return false;
     }
 
     static SalventeProfileEntity toEntity(SalventeProfile p, long now) {
@@ -175,14 +183,25 @@ public final class SalventeRepository implements SalventeGenesisSession.Store {
         EnumMap<SalventeTrait, Double> traits = new EnumMap<>(SalventeTrait.class);
         for (Map.Entry<String, Double> t : e.traits.entrySet()) {
             SalventeTrait trait = SalventeTrait.fromKey(t.getKey());
-            if (trait != null && t.getValue() != null) traits.put(trait, t.getValue());
+            if (trait == null || t.getValue() == null) throw new IllegalStateException("Rasgos de ficha no válidos.");
+            traits.put(trait, t.getValue());
         }
         EnumSet<SalventeCapability> caps = EnumSet.noneOf(SalventeCapability.class);
-        for (String c : e.capabilities) { SalventeCapability cap = SalventeCapability.fromKey(c); if (cap != null) caps.add(cap); }
+        for (String c : e.capabilities) {
+            SalventeCapability cap = SalventeCapability.fromKey(c);
+            if (cap == null || !caps.add(cap)) throw new IllegalStateException("Capacidades de ficha no válidas.");
+        }
         SalventeProfile.State state;
-        try { state = SalventeProfile.State.valueOf(e.state); } catch (RuntimeException unknown) { state = SalventeProfile.State.PAUSADO; }
+        if ("RETIRANDO".equals(e.state)) state = SalventeProfile.State.PAUSADO;
+        else try { state = SalventeProfile.State.valueOf(e.state); }
+        catch (RuntimeException unknown) { throw new IllegalStateException("Estado de ficha no válido."); }
         SalventeProfile.Origin origin;
-        try { origin = SalventeProfile.Origin.valueOf(e.origin); } catch (RuntimeException unknown) { origin = SalventeProfile.Origin.DETERMINISTA; }
-        return new SalventeProfile(e.id, e.name, e.species, e.purpose, e.greeting, traits, caps, state, origin, e.createdAt);
+        try { origin = SalventeProfile.Origin.valueOf(e.origin); }
+        catch (RuntimeException unknown) { throw new IllegalStateException("Origen de ficha no válido."); }
+        SalventeProfile profile = new SalventeProfile(e.id, e.name, e.species, e.purpose, e.greeting, traits, caps, state, origin, e.createdAt);
+        if (!SalventeProfileValidator.validate(profile, java.util.Collections.emptyList()).ok()
+                || !SalventeProfileValidator.nameKey(profile.name).equals(e.nameKey))
+            throw new IllegalStateException("Ficha no válida; acceso bloqueado.");
+        return profile;
     }
 }

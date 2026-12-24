@@ -25,7 +25,10 @@ public final class SalventeIdentityManager {
     }
 
     /** Destrucción criptográfica: sin la clave, ningún recuerdo cifrado de ese Salvente se puede leer. */
-    public void retire(String salventeId) throws Exception { keys.destroy(salventeId); }
+    public void retire(String salventeId) throws Exception {
+        keys.destroy(salventeId);
+        if (keys.exists(salventeId)) throw new IllegalStateException("Retirada de clave no confirmada");
+    }
 
     public SalventeKeyVault keys() { return keys; }
 }

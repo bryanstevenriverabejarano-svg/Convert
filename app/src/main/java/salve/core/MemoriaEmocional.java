@@ -520,7 +520,7 @@ public class MemoriaEmocional {
         // índice semántico) la hace DreamWorker con el modelo local. Antes aquí se copiaban
         // recuerdos al azar como "reflexiones", se enlazaban por la primera palabra y se
         // reproducía ruido aleatorio en CognitiveCore: nada de eso producía conocimiento.
-        salve.work.DreamWorker.enqueueNow(context);
+        // This legacy maintenance helper never starts a new worker. Only explicit user requests do.
 
         insertarReflexionesDB();
         CloudLogger.log("sleep_cycle_end", "Fin ciclo sueño | recuerdos=" + recuerdos.size()

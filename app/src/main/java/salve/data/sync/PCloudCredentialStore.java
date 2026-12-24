@@ -81,7 +81,7 @@ public final class PCloudCredentialStore {
     }
 
     public static void clear(Context context) {
-        if (context != null) { PCloudProvider.cancelSync(); context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit(); }
+        if (context != null) { CloudSyncManager.setEnabled(context, false, false); context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit(); }
     }
 
     static String normalizeHost(String host) {

@@ -39,7 +39,11 @@ public class SalventeRepositoryTest {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key(id), new GCMParameterSpec(128, iv));
             c.updateAAD(id.getBytes(StandardCharsets.UTF_8)); return c.doFinal(data);
         }
-        public void destroy(String id) { keys.remove(id); }
+        boolean failDestroy;
+        public void destroy(String id) {
+            if (failDestroy) throw new IllegalStateException("synthetic failure");
+            keys.remove(id);
+        }
         SecretKey key(String id) { SecretKey k = keys.get(id); if (k == null) throw new IllegalStateException("sin clave"); return k; }
     }
 
@@ -129,55 +133,57 @@ public class SalventeRepositoryTest {
         assertNotNull(repo.get(nyra.id));
     }
 
-    @Test public void sealedCopyRestoresOnAnotherPhoneWithNewKeys() throws Exception {
-        SalventeProfile nyra = approve("acompañar a la abuela", "Nyra");
-        now = 6_000; repo.remember(nyra.id, "Le encanta el cocido");
-        now = 7_000; repo.remember(nyra.id, "Mañana tiene médico");
-        char[] pass = "frase larga de prueba".toCharArray();
-        byte[] sealed = salve.core.salvente.SealedBox.seal(
-                salve.core.salvente.SalventeArchive.toJson(repo.exportAll(), now).getBytes(StandardCharsets.UTF_8), pass.clone(),
-                new java.security.SecureRandom());
-
-        // «Otro teléfono»: base de datos y almacén de claves vacíos.
-        context.deleteDatabase("salventes-otro");
-        SalventeDatabase other = SalventeDatabase.builder(context, "salventes-otro").allowMainThreadQueries().build();
-        try {
-            SoftVault newKeys = new SoftVault();
-            SalventeRepository phone = new SalventeRepository(other, newKeys, () -> now);
-            List<salve.core.salvente.SalventeArchive.Entry> entries = salve.core.salvente.SalventeArchive.fromJson(
-                    new String(salve.core.salvente.SealedBox.open(sealed, pass.clone()), StandardCharsets.UTF_8));
-            assertTrue(phone.restore(entries.get(0)));
-            assertFalse("restaurar dos veces no duplica", phone.restore(entries.get(0)));
-            assertEquals(nyra.id, phone.get(nyra.id).id);
-            List<SalventeRepository.Memory> mem = phone.memories(nyra.id, 10);
-            assertEquals("Mañana tiene médico", mem.get(0).text);
-            assertEquals(7_000, mem.get(0).at);
-            assertTrue(newKeys.exists(nyra.id));
-            assertNotSame(vault.keys.get(nyra.id), newKeys.keys.get(nyra.id));
-        } finally { other.close(); context.deleteDatabase("salventes-otro"); }
+    @Test public void historicalArchiveCannotReactivateRetiredId() {
+        SalventeProfile profile = approve("acompañar a la abuela", "Nyra");
+        assertThrows(IllegalStateException.class, repo::exportAll);
+        assertTrue(repo.delete(profile.id));
+        var entry = new salve.core.salvente.SalventeArchive.Entry(profile, Collections.emptyList());
+        assertFalse(repo.restore(entry));
+        assertFalse(repo.setState(profile.id, SalventeProfile.State.ACTIVO));
+        assertThrows(IllegalStateException.class, () -> repo.create(profile));
+        assertNull(repo.get(profile.id));
+        assertFalse(vault.exists(profile.id));
     }
 
-    @Test public void guardianOnlyEverSeesSealedBytesAndRestoreDoesNotDuplicate() throws Exception {
-        SalventeProfile nyra = approve("acompañar a la abuela", "Nyra");
-        repo.remember(nyra.id, "Le encanta el cocido");
-        Map<String, byte[]> guardian = new HashMap<>();
+    @Test public void guardianIsNeverContactedAndPassphraseIsCleared() {
+        int[] calls = {0};
         SalventeGuardianBackup.Remote remote = new SalventeGuardianBackup.Remote() {
-            public void put(String name, byte[] sealed) { guardian.put(name, sealed); }
-            public byte[] get(String name) { return guardian.get(name); }
+            public void put(String name, byte[] sealed) { calls[0]++; }
+            public byte[] get(String name) { calls[0]++; return null; }
         };
         SalventeGuardianBackup backup = new SalventeGuardianBackup(repo, remote, () -> now);
-        char[] pass = "frase larga de prueba".toCharArray();
-        SalventeGuardianBackup.Summary up = backup.backup(pass);
-        assertEquals(1, up.salventes); assertEquals(1, up.memories);
-        assertTrue("la frase se borra de memoria", new String(pass).replace("\0", "").isEmpty());
-        String stored = new String(guardian.get(SalventeGuardianBackup.BLOB), StandardCharsets.ISO_8859_1);
-        assertTrue(stored.startsWith("SLVB1"));
-        assertFalse(stored.contains("cocido")); assertFalse(stored.contains("Nyra"));
+        char[] pass = "synthetic".toCharArray();
+        assertThrows(IllegalStateException.class, () -> backup.backup(pass));
+        assertArrayEquals(new char[pass.length], pass);
+        char[] restored = "synthetic".toCharArray();
+        assertThrows(IllegalStateException.class, () -> backup.restore(restored));
+        assertArrayEquals(new char[restored.length], restored);
+        assertEquals(0, calls[0]);
+        assertTrue(repo.all().isEmpty());
+    }
 
-        assertThrows(IllegalArgumentException.class, () -> backup.restore("frase equivocada!!".toCharArray()));
-        SalventeGuardianBackup.Summary again = backup.restore("frase larga de prueba".toCharArray());
-        assertEquals(0, again.salventes); assertEquals(1, again.skipped);   // ya existe aquí: no se duplica
-        assertThrows(IllegalArgumentException.class, () -> backup.backup("corta".toCharArray()));
+    @Test public void failedKeyDestructionDoesNotClaimSuccessOrPermitResume() {
+        SalventeProfile profile = approve("acompañar a la abuela", "Nyra");
+        repo.remember(profile.id, "synthetic");
+        vault.failDestroy = true;
+        assertFalse(repo.delete(profile.id));
+        assertTrue(repo.retiring(profile.id));
+        assertFalse(repo.setState(profile.id, SalventeProfile.State.ACTIVO));
+        assertThrows(IllegalStateException.class, () -> repo.memories(profile.id, 5));
+        assertEquals(1, repo.memoryCount(profile.id));
+        vault.failDestroy = false;
+        assertTrue(repo.delete(profile.id));
+        assertNull(repo.get(profile.id));
+        assertEquals(0, repo.memoryCount(profile.id));
+        assertFalse(vault.exists(profile.id));
+    }
+
+    @Test public void unreadableRecordDoesNotLookLikeAnEmptyMemoryList() {
+        SalventeProfile profile = approve("acompañar a la abuela", "Nyra");
+        repo.remember(profile.id, "synthetic");
+        vault.destroy(profile.id);
+        assertThrows(IllegalStateException.class, () -> repo.memories(profile.id, 5));
+        assertEquals(1, repo.memoryCount(profile.id));
     }
 
     @Test public void pauseKeepsIdentity() {

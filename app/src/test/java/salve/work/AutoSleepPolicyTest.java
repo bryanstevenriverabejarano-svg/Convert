@@ -29,4 +29,8 @@ public class AutoSleepPolicyTest {
         assertEquals(NOW - HOUR, AutoSleepPolicy.nextLastUse(false, NOW, NOW - HOUR));
         assertEquals(NOW, AutoSleepPolicy.nextLastUse(false, NOW, 0));
     }
+    @Test public void monotonicClockResetDoesNotCountOldIdleTime() {
+        assertEquals(NONE, AutoSleepPolicy.decide(true,false,true,NOW-HOUR,NOW,false,false));
+        assertEquals(NOW-HOUR, AutoSleepPolicy.nextLastUse(false,NOW-HOUR,NOW));
+    }
 }

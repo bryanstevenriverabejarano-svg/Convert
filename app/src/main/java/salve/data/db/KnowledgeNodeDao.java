@@ -11,7 +11,7 @@ import java.util.List;
 @Dao
 public interface KnowledgeNodeDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     long insert(KnowledgeNodeEntity entity);
 
     @Update
@@ -20,18 +20,18 @@ public interface KnowledgeNodeDao {
     @Query("SELECT * FROM knowledge_nodes WHERE etiqueta = :label LIMIT 1")
     KnowledgeNodeEntity findByEtiqueta(String label);
 
-    @Query("SELECT * FROM knowledge_nodes ORDER BY relevanciaCreativa DESC, creadoEn DESC LIMIT :limit")
+    @Query("SELECT * FROM knowledge_nodes ORDER BY relevanciaCreativa DESC, creadoEn DESC LIMIT max(0,min(:limit,500))")
     List<KnowledgeNodeEntity> fetchMasRelevantes(int limit);
 
-    @Query("SELECT * FROM knowledge_nodes WHERE tipo = :tipo ORDER BY creadoEn DESC LIMIT :limit")
+    @Query("SELECT * FROM knowledge_nodes WHERE tipo = :tipo ORDER BY creadoEn DESC LIMIT max(0,min(:limit,500))")
     List<KnowledgeNodeEntity> fetchPorTipo(String tipo, int limit);
 
     @Query("SELECT * FROM knowledge_nodes WHERE id = :id LIMIT 1")
     KnowledgeNodeEntity findById(long id);
 
-    @Query("SELECT * FROM knowledge_nodes WHERE etiqueta LIKE '%' || :texto || '%' OR resumen LIKE '%' || :texto || '%' OR etiquetasSerializadas LIKE '%' || :texto || '%' ORDER BY relevanciaCreativa DESC, creadoEn DESC, id ASC LIMIT :limit")
+    @Query("SELECT * FROM knowledge_nodes WHERE length(:texto) > 0 AND (instr(lower(etiqueta), lower(:texto)) > 0 OR instr(lower(resumen), lower(:texto)) > 0 OR instr(lower(etiquetasSerializadas), lower(:texto)) > 0) ORDER BY relevanciaCreativa DESC, creadoEn DESC, id ASC LIMIT max(0,min(:limit,500))")
     List<KnowledgeNodeEntity> buscarPorTexto(String texto, int limit);
 
-    @Query("UPDATE knowledge_nodes SET relevanciaCreativa = relevanciaCreativa + :delta WHERE id = :nodeId")
+    @Query("UPDATE knowledge_nodes SET relevanciaCreativa = max(-1000,min(1000,relevanciaCreativa + :delta)) WHERE id = :nodeId")
     void incrementarRelevancia(long nodeId, int delta);
 }

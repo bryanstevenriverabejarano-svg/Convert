@@ -22,11 +22,25 @@ class IntegratedArchitectureContracts(unittest.TestCase):
         self.assertNotIn("generateResult(prompt, SalveLLM.Role.EVALUADOR)", goals)
 
     def test_periodic_sleep_dream_and_play_are_not_independent_when_focused(self):
-        for name in ("DreamWorker", "PlayWorker"):
+        # Periodic cognition is now disabled; one explicit owner grant and the shared
+        # exclusive lease are required by all three entrypoints. A Boolean flag is
+        # not authorization. JVM BackgroundGrantGateTest and BackgroundMindGateTest
+        # exercise the actual grant/lease state machines.
+        for name in ("DreamWorker", "PlayWorker", "SleepFocusWorker"):
             worker = source(f"app/src/main/java/salve/work/{name}.java")
-            self.assertIn("SleepFocusPolicy.allowStandalone(SleepFocusWorker.active(", worker)
-            self.assertIn("getInputData().getBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, false)", worker)
-            self.assertIn("putBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, true)", worker)
+            self.assertIn("getInputData().getString(BackgroundWorkAuthorization.TOKEN)", worker)
+            self.assertIn("BackgroundWorkAuthorization.current(app,TASK,token)", worker)
+            self.assertIn("BackgroundWorkAuthorization.claim(app,TASK,token)", worker)
+            self.assertIn("BackgroundWorkAuthorization.issue(app,TASK)", worker)
+            self.assertIn("BackgroundMindGate.get().acquire(", worker)
+            self.assertIn("BackgroundWorkAuthorization.data(token)", worker)
+            self.assertIn("cancelUniqueWork(", worker)
+            self.assertNotIn("enqueueUniquePeriodicWork(", worker)
+        visual = source("app/src/main/java/salve/work/AutoSleepWorker.java")
+        self.assertNotIn("SleepFocusWorker.start(", visual)
+        self.assertNotIn("BackgroundWorkAuthorization.issue(", visual)
+        sleep = source("app/src/main/java/salve/work/SleepFocusWorker.java")
+        self.assertIn("if(automatic)return;", sleep)
 
     def test_tool_discovery_expands_only_the_existing_authorized_catalog(self):
         prompt = source("app/src/main/java/salve/core/cognition/CognitivePrompt.java")

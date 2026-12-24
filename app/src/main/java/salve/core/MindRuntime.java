@@ -756,7 +756,9 @@ public final class MindRuntime {
             }
             case ACCEPT_NARRATIVE: return journal.acceptNarrative();
             case REJECT_NARRATIVE: return journal.rejectNarrative();
-            case PAUSE: return journal.setPaused(true);
+            case PAUSE:
+                salve.work.BackgroundWorkAuthorization.revokeAll(app);
+                return journal.setPaused(true);
             case RESUME: return journal.setPaused(false);
             case EXPORT: return exportForTraining();
             case RESTORE_NARRATIVE: return journal.restorePreviousNarrative();
@@ -776,8 +778,9 @@ public final class MindRuntime {
             }
             case WHAT_I_DID: return actions.render(8, 2400);
             case DREAM_NOW:
-                salve.work.DreamWorker.enqueueNow(app);
-                return "Programé un sueño: consolidaré mis recuerdos cuando el móvil esté cargando y sin una conversación activa.";
+                return salve.work.DreamWorker.enqueueNow(app)
+                        ? "He solicitado un único ciclo de memoria local durante el plazo autorizado. Aún no está completado."
+                        : "No se programó el ciclo: verifica al propietario y comprueba la pausa.";
             default: return null;
         }
     }
@@ -913,7 +916,6 @@ public final class MindRuntime {
         String detail;
         if (embeddings != null && c != null && c.passed) { state = salve.core.mind.MemoryHealth.Semantic.READY; detail = c.describe(); }
         else if (!EmbeddingsIndex.artifacts(app).installed()) {
-            salve.work.EmbeddingDownloadWorker.enqueue(app, false);
             state = salve.core.mind.MemoryHealth.Semantic.DOWNLOADING; detail = salve.work.EmbeddingDownloadWorker.describe(app);
         } else if (c == null) { warmUpEmbeddings(); state = salve.core.mind.MemoryHealth.Semantic.LOADING; detail = ""; }
         else { state = salve.core.mind.MemoryHealth.Semantic.FAILED; detail = c.describe(); }
@@ -923,7 +925,7 @@ public final class MindRuntime {
         String cloud = "";
         if (salve.data.sync.CloudSyncManager.isPCloudConfigured(app)) {
             cloud = salve.data.sync.CloudSyncManager.memoryStatus(app);
-            if (!salve.data.sync.CloudSyncManager.memoryRestoreComplete(app)) salve.data.sync.CloudAutoSync.kick(app, "estado de la memoria");
+            // Describing status does not authorize a new transfer or restore.
         }
         return salve.core.mind.MemoryHealth.describe(total, vectors.size(), state, detail, people.closest(3))
                 + salve.core.mind.MemoryHealth.extra(busy, lastIndexError, cloud,
@@ -953,7 +955,6 @@ public final class MindRuntime {
                     || android.os.SystemClock.elapsedRealtime() - lastEmbeddingAttempt >= 60_000)) {
                 lastEmbeddingAttempt = android.os.SystemClock.elapsedRealtime();
                 if (!EmbeddingsIndex.artifacts(app).installed()) {
-                    salve.work.EmbeddingDownloadWorker.enqueue(app, false);
                     calibration = EmbeddingCalibration.failed(salve.work.EmbeddingDownloadWorker.describe(app));
                     return null;
                 }
@@ -1093,8 +1094,10 @@ public final class MindRuntime {
 
     public String dream(BooleanSupplier stopped) {
         BooleanSupplier stop = combined(stopped);
+        if (stop.getAsBoolean()) return "Ciclo cancelado antes de empezar.";
         int pruned = pruneDeletedMemories();
         int indexed = indexMissing(400, stop);
+        if (stop.getAsBoolean()) return "Ciclo interrumpido; no se confirma consolidación.";
         long cursor = journal.metrics().lastDreamMemoryId;
         List<RecuerdoEntity> page;
         try { page = memories.pageForCloud(Math.max(0, cursor), DreamCycle.MAX_EPISODES); }
@@ -1104,9 +1107,8 @@ public final class MindRuntime {
         if (page != null) for (RecuerdoEntity r : page) { addEpisode(episodes, r); maxId = Math.max(maxId, r.id); }
         if (episodes.isEmpty() && maxId > cursor) {
             // Solo había registros de configuración: avanzar el cursor para no quedarse atascada.
-            journal.apply(new salve.core.mind.MindPatch("sueño").asDream(maxId));
-            String study = studyChess(stop, false);
-            return "Sin experiencias personales nuevas que consolidar." + (study.isEmpty() ? "" : "\n"+study);
+            if (!stop.getAsBoolean()) journal.apply(new salve.core.mind.MindPatch("sueño").asDream(maxId));
+            return "Sin experiencias personales nuevas que consolidar.";
         }
         String result = new DreamCycle(journal, local(SalveLLM.Role.SINTETIZADOR)).run(episodes, stop);
         // Al soñar también ancla los conceptos que quedaron pendientes (como mucho 3 por sueño).
@@ -1123,8 +1125,7 @@ public final class MindRuntime {
         }
         if (anchored > 0) result = (result == null ? "" : result + " ") + "Guardé " + anchored + (anchored == 1 ? " hipótesis de esquema" : " hipótesis de esquemas") + " sin verificar generalización.";
         Log.i(TAG, "Sueño: indexados=" + indexed + " podados=" + pruned + " conceptos=" + anchored);
-        String study = studyChess(stop, false);
-        return study.isEmpty() ? result : (result == null ? study : result+"\n"+study);
+        return result; // No automatic self-evaluation or transfer to a different task.
     }
 
     // ── Curiosidad propia ───────────────────────────────────────────────────────
@@ -1387,15 +1388,17 @@ public final class MindRuntime {
                 String note = salve.core.autonomy.PlayCycle.reflection(family, outcome);
                 if (note != null) notes.add(note);
             }
+            if (journal.isPaused() || stopped != null && stopped.getAsBoolean())
+                return "Práctica interrumpida; no se confirma el guardado del progreso.";
             boolean saved = writeAtomically(file, gson.toJson(state));
             // Solo lo que cambió de verdad (nivel o estrategia) pasa a ser un pensamiento suyo.
-            if (!notes.isEmpty()) {
+            if (saved && !notes.isEmpty() && !journal.isPaused() && (stopped == null || !stopped.getAsBoolean())) {
                 salve.core.mind.MindPatch patch = new salve.core.mind.MindPatch("juego");
                 for (String note : notes.subList(Math.max(0, notes.size() - 2), notes.size()))
                     patch.thought(note, java.util.Collections.singletonList("juego:laboratorio"));
                 journal.apply(patch);
             }
-            lastPlay = state;
+            if (saved) lastPlay = state;
             return played == 0 ? "No pude jugar ahora (laboratorio pausado o no disponible)."
                     : "Jugué " + played + " retos inventados por mí; resolví " + solved + "."
                     + (notes.isEmpty() ? "" : " " + String.join(" ", notes))
