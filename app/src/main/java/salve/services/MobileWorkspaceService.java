@@ -51,13 +51,13 @@ public final class MobileWorkspaceService extends Service {
     private int mediaAttempts;
     private final salve.core.web.SearchLive.Listener live = new salve.core.web.SearchLive.Listener() {
         @Override public void onSearch(String value) {
-            if (destroyed || query == null) return;
+            if (!liveCurrent() || query == null) return;
             readings.clear(); readingUrls.clear(); showReadings();
             feed("🔎 Busco en " + engineName(value) + ": «" + shortText(value, 80) + "»");
             query.setText(value); search(); report("Salve está buscando: " + value);
         }
         @Override public void onReading(String url, String title) {
-            if (destroyed) return;
+            if (!liveCurrent()) return;
             String host = Uri.parse(url).getHost();
             String line = "· " + (host == null ? url : host) + (title.isEmpty() ? "" : " — " + title);
             readings.addLast(line); readingUrls.addLast(url);
@@ -65,15 +65,15 @@ public final class MobileWorkspaceService extends Service {
             showReadings();
             feed("📖 Leo " + (host == null ? url : host) + (title.isEmpty() ? "" : ": " + shortText(title, 60)));
         }
-        @Override public void onActivity(String text) { if (!destroyed) feed("💭 " + shortText(text, 110)); }
+        @Override public void onActivity(String text) { if (liveCurrent()) feed("💭 " + shortText(text, 110)); }
         @Override public void onTyping(String text) {
-            if (destroyed) return;
+            if (!liveCurrent()) return;
             // Si ya lo vimos escribirse en directo, no se vuelve a teclear.
             if (drafting) { drafting = false; typed = shortText(text, 220); typedShown = typed.length(); renderFeed(); return; }
             type(text);
         }
         @Override public void onDraft(String text) {
-            if (destroyed) return;
+            if (!liveCurrent()) return;
             main.removeCallbacks(typer);
             if (!drafting && !typed.isEmpty()) { feed.addLast("✍ " + shortText(typed, 160)); while (feed.size() > 4) feed.removeFirst(); }
             drafting = true;
@@ -81,9 +81,9 @@ public final class MobileWorkspaceService extends Service {
             typed = tail.length() > 220 ? "…" + tail.substring(tail.length() - 219) : tail; typedShown = typed.length();
             renderFeed();
         }
-        @Override public void onImages(String subject, salve.core.web.SearchLive.ImagesCallback callback) { lookAtImages(subject, callback); }
+        @Override public void onImages(String subject, salve.core.web.SearchLive.ImagesCallback callback) { if (liveCurrent()) lookAtImages(subject, callback); else callback.done(null, "ventana pausada o acceso revocado"); }
         @Override public void onMarkImage(int index, String label, boolean chosen) {
-            if (destroyed) return;
+            if (!liveCurrent()) return;
             WebView view = web;
             if (view != null) view.evaluateJavascript(salve.core.web.GoogleImages.markJs(index, chosen), null);
             feed((chosen ? "✔ Elijo «" : "👁 Miro «") + shortText(label, 60) + "»");
@@ -117,6 +117,8 @@ public final class MobileWorkspaceService extends Service {
     private boolean added, collapsed, destroyed, receiverRegistered, networkRegistered, reviewing;
     private long observationOwner = -1, pendingOwner = -1, controlsOwner = -1;
     private boolean pageFailed, paused;
+    private boolean liveCurrent() { return !destroyed && !paused && !locked() && currentControlOwner(); }
+    private long controlRevision, pageRevision;
     private ConnectivityManager connectivity;
     private String pendingText = "";
     private long nextRetry;
@@ -341,7 +343,9 @@ public final class MobileWorkspaceService extends Service {
                 pageFailed = false;
                 if (!MobileBrowserPolicy.embeddedAllowed(url)) { pageFailed = true; view.stopLoading(); recovery.failed(false); report("Dirección no compatible con esta ventana."); return; }
                 recovery.started(webAttempt, url);
-                recovery.navigation("GET", url); report("Cargando · " + Uri.parse(url).getHost());
+                pageRevision++;
+                if (!url.equals(recovery.url())) recovery.navigation("UNKNOWN", url);
+                report("Cargando · " + Uri.parse(url).getHost());
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (view != web || pageFailed || paused || recovery.state() == BrowserRecovery.State.WAITING_NETWORK
@@ -451,9 +455,11 @@ public final class MobileWorkspaceService extends Service {
     /** Lee las miniaturas visibles; si aún no hay suficientes, espera un poco y vuelve a mirar. */
     private void collectImages() {
         WebView view = web;
-        if (view == null || destroyed || pendingImages == null) return;
+        if (view == null || destroyed || paused || locked() || pendingImages == null) return;
+        final long revision = pageRevision;
+        final String expectedUrl = view.getUrl();
         view.evaluateJavascript(salve.core.web.GoogleImages.COLLECT_JS, value -> {
-            if (destroyed || web != view || pendingImages == null) return;
+            if (destroyed || paused || locked() || web != view || pendingImages == null || revision != pageRevision || !java.util.Objects.equals(expectedUrl, view.getUrl())) return;
             salve.core.web.GoogleImages.Page page = salve.core.web.GoogleImages.parse(value);
             if (page.spots.size() < 4 && ++imagesAttempts < 6) { main.postDelayed(collectImages, 700); return; }
             java.util.List<salve.core.web.SearchLive.Thumb> thumbs = thumbs(view, page);
@@ -559,10 +565,10 @@ public final class MobileWorkspaceService extends Service {
     /** Los resultados de YouTube se dibujan tras cargar: se reintenta unos segundos. */
     private void findFirstVideo() {
         WebView view = web;
-        if (view == null || destroyed || mediaQuery == null || !videoPage(view.getUrl(), "/results")) return;
+        if (view == null || destroyed || paused || locked() || mediaQuery == null || !videoPage(view.getUrl(), "/results")) return;
         final long attempt = webAttempt;
         view.evaluateJavascript("(function(){var a=document.querySelector('a[href*=\"/watch?v=\"]');return a?a.getAttribute('href'):'';})()", value -> {
-            if (destroyed || web != view || mediaQuery == null || webAttempt != attempt || !videoPage(view.getUrl(), "/results")) return;
+            if (destroyed || paused || locked() || web != view || mediaQuery == null || webAttempt != attempt || !videoPage(view.getUrl(), "/results")) return;
             String id = salve.core.web.MediaRequest.videoId(value == null ? "" : value.replace("\\u0026", "&").replace("\"", ""));
             if (id != null) { report("Abriendo el primer resultado de «" + mediaQuery + "»…"); view.loadUrl("https://m.youtube.com/watch?v=" + id); return; }
             if (++mediaAttempts < 12) main.postDelayed(this::findFirstVideo, 700);
@@ -572,9 +578,17 @@ public final class MobileWorkspaceService extends Service {
     private void startVideo() {
         WebView view = web;
         if (view == null) return;
-        report("Sonando: " + mediaQuery + ". Puedes minimizar la ventana y seguir usando el móvil; × la cierra.");
-        main.postDelayed(() -> { if (web == view && !destroyed)
-            view.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.play();return 'ok';}return '';})()", null); }, 1500);
+        final long revision = pageRevision;
+        final long attempt = webAttempt;
+        if (paused || locked() || !mediaAutoplay) return;
+        report("Vídeo abierto; esperando confirmación de reproducción.");
+        main.postDelayed(() -> {
+            if (web != view || destroyed || paused || locked() || attempt != webAttempt || revision != pageRevision) return;
+            view.evaluateJavascript("(function(){var v=document.querySelector('video');return v&&!v.paused&&!v.ended&&v.readyState>=2?'playing':'';})()", value -> {
+                if (web != view || destroyed || paused || locked() || revision != pageRevision || attempt != webAttempt) return;
+                report("\"playing\"".equals(value) ? "Reproducción confirmada." : "Vídeo abierto. Pulsa reproducir en la página.");
+            });
+        }, 1500);
     }
     private void observeEnvironment() {
         connectivity = getSystemService(ConnectivityManager.class);
@@ -593,6 +607,14 @@ public final class MobileWorkspaceService extends Service {
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
         long owner = identity.session().generation();
         if (identity.privateAccess() && owner == controlsOwner) return true;
+        if (controlsOwner >= 0) {
+            pause();
+            main.removeCallbacks(typer); typed = ""; typedShown = 0; drafting = false;
+            feed.clear(); readings.clear(); readingUrls.clear(); mediaQuery = null; externalTarget = null;
+            if (query != null) query.setText("");
+            disposeBrowser(); showReadings(); renderFeed();
+        }
+        controlRevision++; pageRevision++;
         controlsOwner = identity.privateAccess() ? owner : -1;
         pendingOwner = -1; pendingText = ""; observationOwner = -1;
         if (text != null) text.setText("");
@@ -630,10 +652,13 @@ public final class MobileWorkspaceService extends Service {
         }
     }
     private void pause() {
-        paused = true; recovery.pause(); if (web != null) web.stopLoading(); pendingText = "";
+        main.removeCallbacks(typer); typed = ""; typedShown = 0; drafting = false;
+        paused = true; controlRevision++; pageRevision++; recovery.pause(); if (web != null) web.stopLoading(); pendingText = "";
+        mediaAutoplay = false;
         finishImages(null, "pausaste la ventana");
         SalveAccessibilityService service = SalveAccessibilityService.getInstance();
         if (reviewing && service != null) service.cancelarConfirmacion();
+        if (reviewing) { reviewing = false; if (!destroyed) try { attach(); } catch (RuntimeException unavailable) { stopSelf(); } }
         releaseFocus(); report("Panel pausado. Búsqueda y acción pendiente detenidas; pulsa Buscar para empezar de nuevo.");
     }
     private void actOnApp(boolean writing) {
@@ -697,10 +722,10 @@ public final class MobileWorkspaceService extends Service {
         if (expectedPackage == null || expectedWindow < 0 || getPackageName().equals(expectedPackage)) {
             report("Selecciona una ventana de destino primero."); return;
         }
-        reviewing = true; paused = false; releaseFocus(); detach();
+        reviewing = true; paused = false; final long revision = ++controlRevision; releaseFocus(); detach();
         // Our overlay must not become the destination. The existing guard re-reads app/window/focus.
         main.postDelayed(() -> {
-            if (destroyed) return;
+            if (destroyed || revision != controlRevision) return;
             if (locked() || !reviewing || paused || !identity.privateAccess() || owner != identity.session().generation()
                     || expectedEpoch != service.screenEpoch()
                     || !expectedPackage.equals(service.getActivePackageName()) || expectedWindow != service.getActiveWindowId()
@@ -738,7 +763,7 @@ public final class MobileWorkspaceService extends Service {
             if (reviewing && service != null) service.cancelarConfirmacion();
         }
         panel.setVisibility(hidden ? View.GONE : View.VISIBLE);
-        if (hidden) { pause(); if (web != null) web.onPause(); }
+        if (hidden) { currentControlOwner(); pause(); if (web != null) web.onPause(); }
         else if (web != null) web.onResume();
     }
     private void focus() {

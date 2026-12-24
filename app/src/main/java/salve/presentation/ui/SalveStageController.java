@@ -47,6 +47,7 @@ final class SalveStageController {
     private final ArrayList<String> messages = new ArrayList<>();
     private final java.util.Map<Long, java.io.File> pdfAttachments = new java.util.HashMap<>();
     private final java.util.Map<Long, View> pdfCards = new java.util.HashMap<>();
+    private android.app.AlertDialog pdfPreviewDialog;
     /** Hora de cada mensaje (0 = desconocida, p. ej. restaurado de una versión anterior). */
     private final ArrayList<Long> times = new ArrayList<>();
     private String active = "";
@@ -88,6 +89,7 @@ final class SalveStageController {
         activity.getLifecycle().addObserver(new androidx.lifecycle.DefaultLifecycleObserver() {
             @Override public void onDestroy(androidx.lifecycle.LifecycleOwner owner) {
                 Sketches.removeListener(sketchesChanged);
+                if (pdfPreviewDialog != null) { pdfPreviewDialog.dismiss(); pdfPreviewDialog = null; }
                 thinkingHandler.removeCallbacks(thinkingTimeout);
                 if (presencePulse != null) { presencePulse.cancel(); presencePulse = null; }
             }
@@ -472,19 +474,9 @@ final class SalveStageController {
         String visible = text.length() > 12000 ? text.substring(0, 12000) + "…" : text;
         long serial = ++serialCounter;
         if (fromSalve) {
-            // Los dibujos que ya se trazaban en el borrador continúan sin reiniciarse en el mensaje final.
-            int ordinal = 0;
-            java.util.Set<String> drafted = new java.util.HashSet<>();
-            for (String[] seg : SketchProtocol.segments(visible)) {
-                if (!"sketch".equals(seg[0])) continue;
-                SketchView view = sketchViews.remove("draft:" + seg[1]);
-                if (view != null) { sketchViews.put(serial + ":" + ordinal, view); drafted.add(seg[1]); }
-                ordinal++;
-            }
+            // Chat text is data, never a drawing command. The explicit sketch tool owns drawings.
             draft = null;
             sketchViews.keySet().removeIf(id -> id.startsWith("draft:"));
-            int visibleSegments = firstPendingSketch(SketchProtocol.segments(visible), drafted);
-            if (visibleSegments >= 0) { reveal.put(serial, visibleSegments); paceTimeout(serial, visibleSegments); }
         }
         messages.add((fromSalve ? "Salve" : "Tú") + "\n" + visible);
         serials.add(serial);
@@ -567,7 +559,7 @@ final class SalveStageController {
             String body = heading > 0 ? message.substring(heading + 1) : "";
             long serial = isDraft ? -1 : serials.get(m);
             Integer limit = isDraft ? null : reveal.get(serial);
-            java.util.List<String[]> segments = SketchProtocol.segments(body);
+            java.util.List<String[]> segments = java.util.Collections.singletonList(new String[]{"text", body});
             int ordinal = 0;
             for (int i = 0; i < segments.size(); i++) {
                 if (limit != null && i >= limit) break;
@@ -587,7 +579,7 @@ final class SalveStageController {
                     view = new SketchView(activity);
                     sketchViews.put(id, view);
                     view.bind(scene, restoring, finished -> onSketchFinished(id));
-                    if (!restoring && staged.add(id)) Sketches.show(scene);
+                    // Rendering a message must not invoke the sketch tool.
                 } else view.bind(scene, false, finished -> onSketchFinished(id));
                 desired.add(view);
             }
@@ -624,7 +616,8 @@ final class SalveStageController {
         try {
             java.io.File root = new java.io.File(activity.getFilesDir(), "voicelab").getCanonicalFile();
             java.io.File pdf = new java.io.File(path).getCanonicalFile();
-            return pdf.isFile() && root.equals(pdf.getParentFile()) ? pdf : null;
+            return pdf.isFile() && root.equals(pdf.getParentFile()) && pdf.getName().endsWith(".pdf")
+                    && pdf.length() > 0 && pdf.length() <= 16L * 1024 * 1024 ? pdf : null;
         } catch (java.io.IOException invalidPath) {
             return null;
         }
@@ -632,7 +625,7 @@ final class SalveStageController {
 
     /** Private PDF attachment, shown in chat without writing to Downloads. */
     void showPdfAttachment(java.io.File pdf) {
-        if (pdf == null || !pdf.isFile() || !OwnerSettingsGate.owner(activity)) return;
+        if (pdf == null || privateVoiceLabPdf(pdf.getAbsolutePath()) == null || !OwnerSettingsGate.owner(activity)) return;
         appendMessage(true, "Informe VoiceLab listo. Puedes previsualizarlo y decidir si quieres guardarlo.");
         pdfAttachments.put(serialCounter, pdf);
         renderMessages();
@@ -671,18 +664,24 @@ final class SalveStageController {
 
     private void previewPdf(java.io.File pdf) {
         if(!OwnerSettingsGate.owner(activity)||pdf==null||privateVoiceLabPdf(pdf.getAbsolutePath())==null)return;
+        android.os.ParcelFileDescriptor opened = null;
+        android.graphics.pdf.PdfRenderer openedRenderer = null;
         try {
-            android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(
+            android.os.ParcelFileDescriptor fd = opened = android.os.ParcelFileDescriptor.open(
                     pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
-            android.graphics.pdf.PdfRenderer renderer = new android.graphics.pdf.PdfRenderer(fd);
+            android.graphics.pdf.PdfRenderer renderer = openedRenderer = new android.graphics.pdf.PdfRenderer(fd);
+            final long owner = salve.core.identity.IdentityManager.get(activity).session().generation();
+            if (renderer.getPageCount() <= 0) throw new java.io.IOException("Empty PDF");
             final int[] index = {0};
             android.widget.ImageView image = new android.widget.ImageView(activity);
             image.setAdjustViewBounds(true);
             image.setBackgroundColor(0xFFFFFFFF);
             Runnable render = () -> {
+                if (!OwnerSettingsGate.owner(activity) || owner != salve.core.identity.IdentityManager.get(activity).session().generation()) { image.setImageDrawable(null); return; }
                 try (android.graphics.pdf.PdfRenderer.Page page = renderer.openPage(index[0])) {
+                    double scale = Math.min(2.0, 2048.0 / Math.max(page.getWidth(), page.getHeight()));
                     android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
-                            page.getWidth() * 2, page.getHeight() * 2, android.graphics.Bitmap.Config.ARGB_8888);
+                            Math.max(1, (int)(page.getWidth() * scale)), Math.max(1, (int)(page.getHeight() * scale)), android.graphics.Bitmap.Config.ARGB_8888);
                     bitmap.eraseColor(android.graphics.Color.WHITE);
                     page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                     image.setImageBitmap(bitmap);
@@ -705,20 +704,29 @@ final class SalveStageController {
                 try { renderer.close(); } catch (Exception ignored) {}
                 try { fd.close(); } catch (Exception ignored) {}
             });
+            pdfPreviewDialog = dialog;
             dialog.show();
         } catch (Exception e) {
+            try { if (openedRenderer != null) openedRenderer.close(); else if (opened != null) opened.close(); } catch (Exception ignored) { }
             android.widget.Toast.makeText(activity, "No se pudo abrir la vista previa", android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
     private void savePdf(java.io.File pdf) {
         if (android.os.Build.VERSION.SDK_INT < 29 || !OwnerSettingsGate.owner(activity) || pdf==null || privateVoiceLabPdf(pdf.getAbsolutePath())==null) return;
+        final long owner = salve.core.identity.IdentityManager.get(activity).session().generation();
+        new Thread(() -> writePdfDownload(pdf, owner), "salve-pdf-download").start();
+    }
+
+    private void writePdfDownload(java.io.File pdf, long owner) {
         android.net.Uri uri = null;
+        if (!OwnerSettingsGate.owner(activity) || owner != salve.core.identity.IdentityManager.get(activity).session().generation()) return;
         try {
             android.content.ContentValues values = new android.content.ContentValues();
             values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
                     "salve-voice-lab-" + System.currentTimeMillis() + ".pdf");
             values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+            values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
             values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
                     android.os.Environment.DIRECTORY_DOWNLOADS + "/Salve");
             uri = activity.getContentResolver().insert(
@@ -727,13 +735,16 @@ final class SalveStageController {
             try (java.io.InputStream in = new java.io.FileInputStream(pdf);
                  java.io.OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
                 if (out == null) throw new java.io.IOException("No output");
-                byte[] buffer = new byte[8192]; int n;
-                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                PrivateUiInput.copy(in, out, 16L * 1024 * 1024, () -> !activity.isDestroyed() && OwnerSettingsGate.owner(activity) && owner == salve.core.identity.IdentityManager.get(activity).session().generation());
             }
-            android.widget.Toast.makeText(activity, "Guardado en Descargas/Salve", android.widget.Toast.LENGTH_LONG).show();
+            if (!OwnerSettingsGate.owner(activity) || owner != salve.core.identity.IdentityManager.get(activity).session().generation()) throw new java.io.IOException("Acceso revocado");
+            android.content.ContentValues complete = new android.content.ContentValues();
+            complete.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            if (activity.getContentResolver().update(uri, complete, null, null) != 1) throw new java.io.IOException("No publicado");
+            activity.runOnUiThread(() -> { if (!activity.isDestroyed() && OwnerSettingsGate.owner(activity) && owner == salve.core.identity.IdentityManager.get(activity).session().generation()) android.widget.Toast.makeText(activity, "Guardado en Descargas/Salve", android.widget.Toast.LENGTH_LONG).show(); });
         } catch (Exception e) {
             if (uri != null) activity.getContentResolver().delete(uri, null, null);
-            android.widget.Toast.makeText(activity, "No se pudo guardar el PDF", android.widget.Toast.LENGTH_LONG).show();
+            activity.runOnUiThread(() -> { if (!activity.isDestroyed() && OwnerSettingsGate.owner(activity) && owner == salve.core.identity.IdentityManager.get(activity).session().generation()) android.widget.Toast.makeText(activity, "No se pudo guardar el PDF", android.widget.Toast.LENGTH_LONG).show(); });
         }
     }
 
@@ -907,6 +918,7 @@ final class SalveStageController {
 
     /** Revoke only presentation state; files and owner conversation history are not deleted. */
     void clearPrivatePresentation() {
+        if (pdfPreviewDialog != null) { pdfPreviewDialog.dismiss(); pdfPreviewDialog = null; }
         messages.clear(); serials.clear(); times.clear(); reveal.clear(); pdfAttachments.clear(); pdfCards.clear();
         sketchViews.clear(); scenes.clear(); staged.clear(); draft=null; voicePresence=null;
         for(TextView block:textBlocks) block.setText("");

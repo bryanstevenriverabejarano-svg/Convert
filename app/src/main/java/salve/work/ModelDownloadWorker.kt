@@ -164,6 +164,10 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         private const val KEY_INTENT = "selection_intent"
         /** También va en el progreso y el resultado: la pantalla sabe qué modelo reintentar. */
         const val KEY_OPTIONAL_ID = "optional_model_id"
+        const val MODEL_TAG = "salve.model:"
+        const val ORDER_TAG = "salve.order:"
+        private val requestOrder = java.util.concurrent.atomic.AtomicLong(0)
+        private fun nextOrder(): Long = requestOrder.updateAndGet { maxOf(it + 1, System.currentTimeMillis()) }
 
         /**
          * Como [enqueueOptional], pero detrás de la descarga en curso si la hay (con KEEP se
@@ -171,6 +175,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
          */
         @JvmStatic fun enqueueOptionalAfterCurrent(context: Context, id: String) {
             val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .addTag(MODEL_TAG + id).addTag(ORDER_TAG + nextOrder())
                 .setInputData(workDataOf(KEY_OPTIONAL_ID to id,
                     KEY_INTENT to salve.core.ModelSelectionIntent.current(context)))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
@@ -183,6 +188,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             val intent = if (salve.core.LocalModelPolicy.isUncensored(id))
                 salve.core.ModelSelectionIntent.reserve(context) else salve.core.ModelSelectionIntent.current(context)
             val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .addTag(MODEL_TAG + id).addTag(ORDER_TAG + nextOrder())
                 .setInputData(workDataOf(KEY_OPTIONAL_ID to id, KEY_INTENT to intent))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED)
                     .setRequiresStorageNotLow(true).build()).build()
@@ -236,6 +242,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         @JvmStatic @JvmOverloads
         fun enqueue(context: Context, allowMetered: Boolean = false) {
             val builder = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .addTag(MODEL_TAG + salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD).addTag(ORDER_TAG + nextOrder())
                 .setInputData(workDataOf(KEY_INTENT to salve.core.ModelSelectionIntent.current(context))).setConstraints(
                 Constraints.Builder().setRequiredNetworkType(if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED)
                     .setRequiresStorageNotLow(true).build())

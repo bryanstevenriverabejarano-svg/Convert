@@ -362,6 +362,28 @@ public final class MindRuntime {
      * principal. Devuelve la página guardada en el almacenamiento privado de la app.
      */
     public File exportMindMap() throws java.io.IOException {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
+        long expected = identity.session().generation();
+        String page = privateMindMapHtml();
+        if (!identity.privateAccess() || identity.session().generation()!=expected || identity.session().state() != salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR)
+            throw new java.io.IOException("Sesión no autorizada");
+        File file = File.createTempFile("mapa-mente-", ".html", app.getCacheDir());
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(file), java.nio.charset.StandardCharsets.UTF_8)) { w.write(page); }
+        catch (java.io.IOException e) { file.delete(); throw e; }
+        if (!identity.privateAccess() || identity.session().generation()!=expected) {
+            file.delete(); throw new java.io.IOException("Sesión revocada");
+        }
+        return file;
+    }
+
+    /** In-memory private map for the local Activity; no shared export artifact. */
+    public String privateMindMapHtml() throws java.io.IOException {
+        salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(app);
+        long generation = id.session().generation();
+        java.util.function.BooleanSupplier permitted = () -> id.privateAccess()
+            && id.session().state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
+            && id.session().generation() == generation;
+        if (!permitted.getAsBoolean()) throw new java.io.IOException("Sesión no autorizada");
         List<RecuerdoEntity> rows = new ArrayList<>(memories.recientes(400));
         java.util.Set<Integer> have = new HashSet<>();
         for (RecuerdoEntity r : rows) have.add(r.id);
@@ -369,7 +391,7 @@ public final class MindRuntime {
         for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
             if (b.sources != null) for (String src : b.sources) {
                 java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(src == null ? "" : src.trim());
-                if (m.matches()) { int id = Integer.parseInt(m.group(1)); if (have.add(id)) wanted.add(id); }
+                if (m.matches()) { int sourceMemoryId = Integer.parseInt(m.group(1)); if (have.add(sourceMemoryId)) wanted.add(sourceMemoryId); }
             }
         if (!wanted.isEmpty()) rows.addAll(memories.porIds(wanted));
         List<salve.core.mind.MindMap.Memory> mems = new ArrayList<>();
@@ -394,12 +416,12 @@ public final class MindRuntime {
                 journal.thoughts(), people, mems, lessons.all(), graph.creator().name);
         attachPhotos(data, rows);
         salve.core.mind.MindMap.attachConcepts(data, concepts.all());
-        File dir = new File(app.getFilesDir(), "grafo_offline");
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("No pude crear la carpeta del mapa");
-        File html = new File(dir, "mapa_mente.html");
-        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(html), java.nio.charset.StandardCharsets.UTF_8)) {
-            w.write(salve.core.mind.MindMap.html(data));
-        }
+        if (!permitted.getAsBoolean()) throw new java.io.IOException("Sesión revocada");
+        String html = salve.core.mind.MindMap.html(data);
+        if (html.length() > 8 * 1024 * 1024 ||
+            html.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 8 * 1024 * 1024)
+            throw new java.io.IOException("Mapa demasiado grande");
+        if (!permitted.getAsBoolean()) throw new java.io.IOException("Sesión revocada");
         return html;
     }
 
