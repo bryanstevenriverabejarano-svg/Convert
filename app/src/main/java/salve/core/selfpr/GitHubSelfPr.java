@@ -20,8 +20,7 @@ import java.util.regex.Pattern;
 /**
  * Lo único que Salve hace en GitHub desde el teléfono: leer su propio código público y abrir una issue
  * con su propuesta. El token solo tiene permiso de issues. El flujo de GitHub Actions prueba el parche,
- * abre el PR y lo fusiona solo si la compilación completa de Android pasa (Bryan puede apagarlo con
- * SALVE_AUTOMERGE=false).
+ * abre el PR para revisión humana. La compilación correcta no autoriza la fusión.
  */
 public final class GitHubSelfPr {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).

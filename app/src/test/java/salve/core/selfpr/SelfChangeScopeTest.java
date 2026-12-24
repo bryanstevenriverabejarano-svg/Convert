@@ -30,7 +30,9 @@ public class SelfChangeScopeTest {
         String root = SelfChangeScope.ROOT + "core/";
         assertTrue(SelfChangeScope.allowed(root + "sensors/DeviceSenses.java"));
         assertTrue(SelfChangeScope.allowed(root + "conversation/TurnChecks.java"));
-        assertTrue(SelfChangeScope.allowed(root + "MotorConversacional.java"));
+        assertFalse(SelfChangeScope.allowed(root + "MotorConversacional.java"));
+        assertFalse(SelfChangeScope.allowed(root + "CortexSeguridad.java"));
+        assertFalse(SelfChangeScope.allowed(root + "SelfExam.java"));
         for (String inside : new String[]{"evaluation/ConversationExam.java", "selfpr/SelfPatch.java", "selfpr/SelfChangeScope.java",
                 "identity/IdentityManager.java", "privatefamily/X.java", "finance/Y.java", "SelfPrDesk.java", "ObjectiveGovernance.java"})
             assertFalse(inside, SelfChangeScope.allowed(root + inside));

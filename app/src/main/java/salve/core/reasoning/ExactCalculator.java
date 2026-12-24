@@ -39,17 +39,22 @@ public final class ExactCalculator {
     private static final java.util.regex.Pattern REGEX_18 = java.util.regex.Pattern.compile("\\bcierra parentesis\\b");
 
     private static final MathContext MC = MathContext.DECIMAL64;
-    private static final int MAX_INPUT = 160, MAX_TOKENS = 64, MAX_POW = 400;
+    private static final int MAX_INPUT = 160, MAX_TOKENS = 64, MAX_POW = 400, MAX_SCALE = 4096;
 
     private ExactCalculator() { }
 
-    /** Resultado de una expresión ya extraída; {@link #expression} es la forma canónica («17/100*2340»). */
+    /** Resultado de una expresión ya extraída; {@link #expression} es la forma canónica española («17%*2340»). */
     public static final class Result {
         public final String expression;
         public final BigDecimal value;
-        Result(String expression, BigDecimal value) { this.expression = expression; this.value = value; }
+        public final boolean approximate;
+        Result(String expression, BigDecimal value, boolean approximate) {
+            this.expression = expression;
+            this.value = value;
+            this.approximate = approximate || displayedValue(value).compareTo(value) != 0;
+        }
 
-        /** Formato español: coma decimal, hasta 10 decimales, sin ceros de sobra. */
+        /** Formato español: coma decimal, hasta 10 decimales en formato ordinario; notación científica para valores extremos. */
         public String spanish() { return format(value); }
     }
 
@@ -58,19 +63,21 @@ public final class ExactCalculator {
         if (text == null) return null;
         String t = text.trim();
         if (t.isEmpty() || t.length() > MAX_INPUT) return null;
-        List<String> tokens = tokenize(words(t));
-        if (tokens == null || tokens.isEmpty() || tokens.size() > MAX_TOKENS) return null;
-        int numbers = 0, ops = 0;
-        for (String k : tokens) {
-            if (Character.isDigit(k.charAt(0))) numbers++;
-            else if ("+-*/^".contains(k) || k.equals("sqrt")) ops++;
-        }
-        if (numbers == 0 || ops == 0) return null; // «7» solo no es una cuenta
-        Parser p = new Parser(tokens);
         try {
-            BigDecimal v = p.expression();
+            List<String> tokens = tokenize(words(t));
+            if (tokens == null || tokens.isEmpty() || tokens.size() > MAX_TOKENS) return null;
+            int numbers = 0, ops = 0;
+            for (String k : tokens) {
+                if (Character.isDigit(k.charAt(0))) numbers++;
+                else if ("+-*/^%".contains(k) || k.equals("sqrt")) ops++;
+            }
+            if (numbers == 0 || ops == 0) return null; // «7» solo no es una cuenta
+            Parser p = new Parser(tokens);
+            BigDecimal v = checked(p.expression());
             if (p.pos != tokens.size()) return null;
-            return new Result(String.join("", tokens), v.round(MC));
+            BigDecimal rounded = v.round(MC);
+            return new Result(String.join("", tokens).replace('.', ','), rounded,
+                    p.approximate || rounded.compareTo(v) != 0);
         } catch (ArithmeticException | IllegalStateException | NumberFormatException invalid) {
             return null;
         }
@@ -86,11 +93,30 @@ public final class ExactCalculator {
         return new BigDecimal(s);
     }
 
+    /** Bound every intermediate to prevent pathological scale growth from nested powers. */
+    private static BigDecimal checked(BigDecimal value) {
+        if (Math.abs((long) value.scale()) > MAX_SCALE
+                || Math.abs((long) value.precision() - value.scale()) > MAX_SCALE)
+            throw new ArithmeticException("número fuera de rango");
+        return value;
+    }
+
+    private static boolean scientific(BigDecimal value) {
+        if (value.signum() == 0) return false;
+        long adjustedExponent = (long) value.precision() - value.scale() - 1;
+        return adjustedExponent < -10 || adjustedExponent >= 21;
+    }
+
+    private static BigDecimal displayedValue(BigDecimal value) {
+        if (scientific(value)) return value.round(MC).stripTrailingZeros();
+        return value.setScale(Math.min(10, Math.max(0, value.scale())), RoundingMode.HALF_EVEN).stripTrailingZeros();
+    }
+
     public static String format(BigDecimal value) {
-        BigDecimal v = value.setScale(Math.min(10, Math.max(0, value.scale())), RoundingMode.HALF_EVEN).stripTrailingZeros();
-        if (v.compareTo(BigDecimal.ZERO) == 0) return "0";
-        String plain = v.abs().compareTo(new BigDecimal("1e21")) >= 0 ? v.round(new MathContext(12)).toString() : v.toPlainString();
-        return plain.replace('.', ',');
+        if (value.signum() == 0) return "0";
+        BigDecimal v = displayedValue(value);
+        String rendered = scientific(value) ? v.toString() : v.toPlainString();
+        return rendered.replace('.', ',');
     }
 
     // ── Palabras → símbolos ─────────────────────────────────────────────
@@ -128,15 +154,14 @@ public final class ExactCalculator {
                 continue;
             }
             if ("+-*/^()%".indexOf(c) >= 0) {
-                if (c == '%') { out.add("/"); out.add("100"); }
-                else out.add(String.valueOf(c));
+                out.add(String.valueOf(c));
                 i++;
                 continue;
             }
             if (t.startsWith("sqrt", i)) { out.add("sqrt"); i += 4; continue; }
             return null; // palabra desconocida: no se adivina
         }
-        // «10%*50» queda «10/100*50»: correcto por asociatividad izquierda.
+        // El porcentaje es un operador posfijo; no se expande como una división de nivel término.
         return out;
     }
 
@@ -145,6 +170,12 @@ public final class ExactCalculator {
     private static final class Parser {
         final List<String> k;
         int pos;
+        boolean approximate;
+        BigDecimal round(BigDecimal exact) {
+            BigDecimal rounded = checked(exact.round(MC));
+            if (rounded.compareTo(exact) != 0) approximate = true;
+            return rounded;
+        }
         Parser(List<String> tokens) { this.k = tokens; }
 
         String peek() { return pos < k.size() ? k.get(pos) : null; }
@@ -153,8 +184,8 @@ public final class ExactCalculator {
         BigDecimal expression() {
             BigDecimal v = term();
             while (true) {
-                if (eat("+")) v = v.add(term(), MC);
-                else if (eat("-")) v = v.subtract(term(), MC);
+                if (eat("+")) v = round(v.add(term()));
+                else if (eat("-")) v = round(v.subtract(term()));
                 else return v;
             }
         }
@@ -162,11 +193,13 @@ public final class ExactCalculator {
         BigDecimal term() {
             BigDecimal v = unary();
             while (true) {
-                if (eat("*")) v = v.multiply(unary(), MC);
+                if (eat("*")) v = round(v.multiply(unary()));
                 else if (eat("/")) {
                     BigDecimal d = unary();
                     if (d.signum() == 0) throw new ArithmeticException("división por cero");
-                    v = v.divide(d, MC);
+                    BigDecimal divided = checked(v.divide(d, MC));
+                    if (divided.multiply(d).compareTo(v) != 0) approximate = true;
+                    v = divided;
                 } else return v;
             }
         }
@@ -179,9 +212,13 @@ public final class ExactCalculator {
 
         BigDecimal power() {
             BigDecimal base = primary();
+            if (eat("%")) base = checked(base.movePointLeft(2));
             if (eat("^")) {
                 BigDecimal exp = unary(); // derecha: 2^3^2 = 2^9
-                return pow(base, exp);
+                if (exp.stripTrailingZeros().scale() > 0 || exp.signum() < 0
+                        || exp.abs().multiply(BigDecimal.valueOf(base.precision())).compareTo(BigDecimal.valueOf(MC.getPrecision())) > 0)
+                    approximate = true;
+                return checked(pow(base, exp));
             }
             return base;
         }
@@ -197,7 +234,9 @@ public final class ExactCalculator {
             if (eat("sqrt")) {
                 BigDecimal v = power();
                 if (v.signum() < 0) throw new ArithmeticException("raíz de negativo");
-                return sqrt(v);
+                BigDecimal root = checked(sqrt(v));
+                if (root.multiply(root).compareTo(v) != 0) approximate = true;
+                return root;
             }
             if (Character.isDigit(t.charAt(0))) { pos++; return new BigDecimal(t); }
             throw new IllegalStateException("símbolo inesperado " + t);
@@ -205,21 +244,28 @@ public final class ExactCalculator {
     }
 
     static BigDecimal pow(BigDecimal base, BigDecimal exp) {
-        if (exp.stripTrailingZeros().scale() <= 0 && exp.abs().compareTo(BigDecimal.valueOf(MAX_POW)) <= 0) {
+        if (exp.abs().compareTo(BigDecimal.valueOf(MAX_POW)) > 0)
+            throw new ArithmeticException("potencia fuera de rango");
+        if (exp.stripTrailingZeros().scale() <= 0) {
             int n = exp.intValueExact();
             if (n >= 0) return base.pow(n, MC);
             if (base.signum() == 0) throw new ArithmeticException("cero a potencia negativa");
             return BigDecimal.ONE.divide(base.pow(-n, MC), MC);
         }
         double r = Math.pow(base.doubleValue(), exp.doubleValue());
-        if (Double.isNaN(r) || Double.isInfinite(r)) throw new ArithmeticException("potencia fuera de rango");
+        if (Double.isNaN(r) || Double.isInfinite(r)
+                || (r == 0.0 && base.signum() != 0)) throw new ArithmeticException("potencia fuera de rango");
         return new BigDecimal(r, MC);
     }
 
     /** Newton con BigDecimal (BigDecimal.sqrt solo existe desde Android 13). */
     static BigDecimal sqrt(BigDecimal v) {
         if (v.signum() == 0) return BigDecimal.ZERO;
-        BigDecimal x = new BigDecimal(Math.sqrt(v.doubleValue()), MC);
+        // Scale the seed to [1,100) so a nonzero value cannot underflow in double.
+        int exponent = v.precision() - v.scale() - 1;
+        int evenExponent = Math.floorDiv(exponent, 2) * 2;
+        BigDecimal mantissa = v.scaleByPowerOfTen(-evenExponent);
+        BigDecimal x = new BigDecimal(Math.sqrt(mantissa.doubleValue()), MC).scaleByPowerOfTen(evenExponent / 2);
         BigDecimal two = BigDecimal.valueOf(2);
         for (int i = 0; i < 6; i++) x = x.add(v.divide(x, MC), MC).divide(two, MC);
         return x;

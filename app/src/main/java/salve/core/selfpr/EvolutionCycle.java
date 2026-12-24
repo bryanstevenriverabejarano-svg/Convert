@@ -306,7 +306,7 @@ public final class EvolutionCycle {
 
     private static final String PREFS = "salve_evolution", AUTONOMOUS = "autonomous";
 
-    /** ¿Puede proponer (y revertir) sola mientras duerme? Encendido salvo que Bryan lo apague. */
+    /** ¿Puede evaluar propuestas locales mientras duerme? Nunca publica ni revierte. */
     public static boolean autonomous(android.content.Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
                 .getBoolean(AUTONOMOUS, true);
@@ -317,7 +317,7 @@ public final class EvolutionCycle {
                 .edit().putBoolean(AUTONOMOUS, on).apply();
     }
 
-    /** ¿Debe revertir sola el último cambio? Solo si empeoró con margen y aún no se ha revertido. */
+    /** ¿Conviene recomendar una reversión a Bryan? Solo si empeoró con margen y aún no se ha revertido. */
     public static JsonObject revertTarget(List<JsonObject> lineage, List<JsonObject> verdicts) {
         if (lineage == null || lineage.isEmpty()) return null;
         JsonObject last = lineage.get(lineage.size() - 1);

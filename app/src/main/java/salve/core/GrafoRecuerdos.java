@@ -4,8 +4,8 @@ import android.content.Context;
 import android.util.Log;
 
 import salve.data.db.MemoriaDatabase;
-import salve.data.db.SyncEventDao;
-import salve.data.db.SyncEventEntity;
+import salve.data.db.RecuerdoEntity;
+import salve.core.memory.MemoryProvenance;
 import salve.data.sync.CloudSyncManager;
 
 import org.json.JSONArray;
@@ -16,26 +16,20 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/**
- * Genera un grafo sencillo a partir de los últimos eventos de SyncEventEntity
- * y lo SUBE automáticamente a la nube usando CloudSyncManager.uploadGrafoBundle.
- *
- * ✅ Ahora, además, pide al LLM un pequeño resumen narrativo del estado de la memoria
- *    (grafo temporal) y lo encola como evento 'grafo_resumen_llm'.
- */
+/** Regenerable view of the current Room memories, with no raw historical outbox text. */
 public final class GrafoRecuerdos {
 
     private static final String TAG = "GrafoRecuerdos";
 
     private GrafoRecuerdos() {}
 
-    /** Genera graph.json + memories_index.json y los sube. */
+    /** Genera graph.json + memories_index.json; la subida requiere sincronización habilitada. */
     public static void generar(Context ctx) {
-        generar(ctx, true);
+        schedule(ctx);
     }
 
-    /** Visual persistence exports the recorded graph without an extra generative-model call. */
-    public static void generarVisual(Context ctx) { generar(ctx, false); }
+    /** Visual persistence uses the same deterministic projection. */
+    public static void generarVisual(Context ctx) { schedule(ctx); }
 
     /**
      * Un único trabajador de baja prioridad para el grafo. Antes cada mensaje abría un hilo nuevo
@@ -51,36 +45,47 @@ public final class GrafoRecuerdos {
             });
     /** Peticiones que llegan mientras otra espera en cola se funden en esa misma generación. */
     private static final java.util.concurrent.atomic.AtomicBoolean QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
-    private static final java.util.concurrent.atomic.AtomicBoolean SUMMARY_WANTED = new java.util.concurrent.atomic.AtomicBoolean();
-    /** El resumen narrativo con el modelo, como mucho una vez por este intervalo. */
-    static final long SUMMARY_INTERVAL_MS = 60L * 60_000L;
-    private static volatile long lastSummaryAt;
+    private static final Object GRAPH_LOCK = new Object();
 
-    private static void generar(Context ctx, boolean summarize) {
-        if (summarize) SUMMARY_WANTED.set(true);
+    /** Drop derived files after a committed deletion; rebuild from the currently live rows. */
+    public static void invalidateAfterDeletion(Context ctx) {
+        synchronized (GRAPH_LOCK) {
+            File base = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS);
+            if (base != null) {
+                File dir = new File(base, "recuerdos");
+                for (String name : new String[]{"graph.json", "memories_index.json"}) {
+                    File artifact = new File(dir, name);
+                    new android.util.AtomicFile(artifact).delete();
+                }
+            }
+        }
+        generarVisual(ctx);
+    }
+
+    private static void schedule(Context ctx) {
         if (!QUEUED.compareAndSet(false, true)) return; // ya hay una generación pendiente que lo incluirá
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         try {
             WORKER.execute(() -> {
                 QUEUED.set(false);
-                boolean wantSummary = SUMMARY_WANTED.getAndSet(false);
-                long now = System.currentTimeMillis();
-                boolean doSummary = wantSummary && now - lastSummaryAt >= SUMMARY_INTERVAL_MS;
-                if (doSummary) lastSummaryAt = now;
-                generarAhora(app, doSummary);
+                generarAhora(app);
             });
         } catch (java.util.concurrent.RejectedExecutionException closed) {
             QUEUED.set(false);
         }
     }
 
-    private static void generarAhora(Context ctx, boolean summarize) {
-        {
+    private static void generarAhora(Context ctx) {
+        synchronized (GRAPH_LOCK) {
             try {
-                // 1) Tomamos últimos 200 eventos encolados (o ya enviados) para armar un grafo simple
+                // Use canonical still-live rows, including after a profile tombstone.
                 MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
-                SyncEventDao dao = db.syncEventDao();
-                List<SyncEventEntity> eventos = dao.getLast(200);  // asegúrate de tener getLast en el DAO
+                List<MemoryGraphProjection.Source> live = new java.util.ArrayList<>();
+                List<RecuerdoEntity> rows = db.recuerdoDao().recientes(200);
+                for (RecuerdoEntity row : rows) {
+                    live.add(new MemoryGraphProjection.Source(row.id, row.timestamp, MemoryProvenance.kind(row)));
+                }
+                List<MemoryGraphProjection.Source> eventos = MemoryGraphProjection.newest(live, 200);
 
                 // 2) Construimos nodos / enlaces simples (secuencia temporal)
                 JSONArray nodes = new JSONArray();
@@ -88,22 +93,11 @@ public final class GrafoRecuerdos {
                 JSONArray index = new JSONArray();
 
                 String prevId = null;
-                for (SyncEventEntity e : eventos) {
-                    String id = "evt:" + e.id;
-                    JSONObject payload;
-                    try {
-                        payload = new JSONObject(e.payload);
-                    } catch (Exception ex) {
-                        payload = new JSONObject();
-                    }
-
-                    String type = payload.optString("type", "event");
-                    String title = type;
-                    if (payload.has("content")) {
-                        String c = payload.optString("content", "");
-                        if (c.length() > 40) c = c.substring(0, 40) + "…";
-                        title = type + " · " + c;
-                    }
+                for (MemoryGraphProjection.Source e : eventos) {
+                    String id = "recuerdos:" + e.id;
+                    String type = e.kind;
+                    // The view/export is not a second store of private memory text.
+                    String title = type + " · " + id;
 
                     JSONObject n = new JSONObject();
                     n.put("id", id);
@@ -115,7 +109,7 @@ public final class GrafoRecuerdos {
                     JSONObject item = new JSONObject();
                     item.put("id", id);
                     item.put("type", type);
-                    item.put("time_ms", e.createdAt);
+                    item.put("time_ms", e.time);
                     item.put("title", title);
                     index.put(item);
 
@@ -132,20 +126,22 @@ public final class GrafoRecuerdos {
                 JSONObject graph = new JSONObject();
                 graph.put("nodes", nodes);
                 graph.put("links", links);
+                graph.put("derived", true);
+                // Current projection metadata only, not a model-generated factual claim.
+                graph.put("recent_sources", recentSources(eventos));
+                graph.put("topic_suggestions", topicSuggestions(rows));
 
                 // 3) Guardamos archivos a disco app (Documents/recuerdos/)
-                File base = new File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS), "recuerdos");
+                File parent = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS);
+                if (parent == null) throw new java.io.IOException("No storage");
+                File base = new File(parent, "recuerdos");
                 if (!base.exists()) base.mkdirs();
 
                 File graphFile = new File(base, "graph.json");
-                try (FileOutputStream fos = new FileOutputStream(graphFile)) {
-                    fos.write(graph.toString().getBytes(StandardCharsets.UTF_8));
-                }
+                writeAtomic(graphFile, graph.toString());
 
                 File indexFile = new File(base, "memories_index.json");
-                try (FileOutputStream fos = new FileOutputStream(indexFile)) {
-                    fos.write(index.toString().getBytes(StandardCharsets.UTF_8));
-                }
+                writeAtomic(indexFile, index.toString());
 
                 // 4) (Opcional) copias viewer.html desde assets si quieres subirlo también
                 File viewerFile = new File(base, "viewer.html");
@@ -159,16 +155,14 @@ public final class GrafoRecuerdos {
                     } catch (Exception ignored) {}
                 }
 
-                // ✅ 4.5) Pedir un resumen narrativo al LLM sobre este índice de recuerdos
-                if (summarize) generarResumenTemporalConLLM(ctx, index);
-
-                // 5) SUBIR a la nube (usa salve_data.php con 'kind' = graph/index/viewer)
-                CloudSyncManager.uploadGrafoBundle(ctx, graphFile, indexFile, viewerFile);
-
-                Log.d(TAG, "Grafo generado y subido: " + graphFile.getAbsolutePath());
+                // Do not persist an LLM narrative copied from private content in the journal.
+                // The recent-source view already carries dates, source IDs and provenance.
+                Log.d(TAG, "Grafo generado localmente");
+                CloudSyncManager.GraphUploadState queued = CloudSyncManager.uploadGrafoBundle(ctx, graphFile, indexFile, viewerFile);
+                Log.d(TAG, "Sincronización del grafo: " + queued.name());
 
             } catch (Exception e) {
-                Log.e(TAG, "generar error", e);
+                Log.e(TAG, "Generación del grafo no confirmada: " + e.getClass().getSimpleName());
             }
         }
     }
@@ -178,68 +172,72 @@ public final class GrafoRecuerdos {
         java.util.Set<Long> addedPeople = new java.util.HashSet<>();
         for (salve.data.db.KnowledgeNodeEntity photo : db.knowledgeNodeDao().fetchPorTipo("foto", 200)) {
             JSONObject node = new JSONObject();
-            node.put("id", "knowledge:" + photo.id); node.put("title", photo.etiqueta);
-            node.put("group", "foto"); node.put("summary", photo.resumen); nodes.put(node);
+            node.put("id", "knowledge:" + photo.id); node.put("title", "Foto · " + photo.id);
+            node.put("group", "foto"); nodes.put(node);
             for (salve.data.db.KnowledgeRelationEntity edge : db.knowledgeRelationDao().relacionesDeNodo(photo.id, 20)) {
                 if (!salve.core.visual.VisualMemoryRepository.EDGE.equals(edge.tipoRelacion) || edge.destinoId != photo.id) continue;
                 salve.data.db.KnowledgeNodeEntity person = db.knowledgeNodeDao().findById(edge.origenId);
                 if (person == null) continue;
                 if (addedPeople.add(person.id)) {
                     JSONObject p = new JSONObject(); p.put("id", "knowledge:" + person.id);
-                    p.put("title", person.etiqueta); p.put("group", "persona_confirmada");
-                    p.put("summary", person.resumen); nodes.put(p);
+                    p.put("title", "Persona · " + person.id); p.put("group", "persona_confirmada");
+                    nodes.put(p);
                 }
                 JSONObject link = new JSONObject(); link.put("source", "knowledge:" + person.id);
                 link.put("target", "knowledge:" + photo.id); link.put("type", edge.tipoRelacion);
-                link.put("description", edge.narrativa); links.put(link);
+                links.put(link);
             }
         }
     }
 
-    /**
-     * ✅ Usa el LLM para leer una versión compacta del índice de recuerdos
-     * y genera un resumen corto del “pulso temporal” de la memoria de Salve.
-     * El resultado se encola como evento de tipo 'grafo_resumen_llm'.
-     */
-    private static void generarResumenTemporalConLLM(Context ctx, JSONArray index) {
+    private static JSONArray topicSuggestions(List<RecuerdoEntity> sourceRows) throws Exception {
+        List<RecuerdoEntity> rows = new java.util.ArrayList<>();
+        List<String> texts = new java.util.ArrayList<>();
+        for (RecuerdoEntity row : sourceRows) {
+            if (row.id <= 0 || !MemoryProvenance.isPersonalCandidate(row)) continue;
+            rows.add(row); texts.add(row.frase);
+        }
+        JSONArray result = new JSONArray();
+        java.util.Map<Integer, List<Integer>> clusters = new MemoriaSemantica().agruparEnClusters(texts);
+        for (List<Integer> members : clusters.values()) {
+            JSONObject group = new JSONObject();
+            JSONArray evidence = new JSONArray();
+            for (int index : members) {
+                RecuerdoEntity row = rows.get(index);
+                JSONObject source = new JSONObject();
+                source.put("source", "recuerdos:" + row.id);
+                source.put("time_ms", row.timestamp);
+                source.put("provenance", MemoryProvenance.kind(row));
+                evidence.put(source);
+            }
+            group.put("type", "approximate_topic_not_fact");
+            group.put("sources", evidence);
+            result.put(group);
+        }
+        return result;
+    }
+
+    private static JSONArray recentSources(List<MemoryGraphProjection.Source> sources) throws Exception {
+        JSONArray result = new JSONArray();
+        for (MemoryGraphProjection.Source source : MemoryGraphProjection.newest(sources, 40)) {
+            JSONObject item = new JSONObject();
+            item.put("source", "recuerdos:" + source.id);
+            item.put("time_ms", source.time);
+            item.put("provenance", source.kind);
+            result.put(item);
+        }
+        return result;
+    }
+
+    private static void writeAtomic(File target, String text) throws java.io.IOException {
+        android.util.AtomicFile file = new android.util.AtomicFile(target);
+        FileOutputStream stream = file.startWrite();
         try {
-            if (index == null || index.length() == 0) {
-                return;
-            }
-
-            // Tomamos solo los últimos 40 elementos para no saturar el modelo
-            int limit = Math.min(40, index.length());
-            JSONArray slice = new JSONArray();
-            for (int i = Math.max(0, index.length() - limit); i < index.length(); i++) {
-                slice.put(index.getJSONObject(i));
-            }
-
-            String prompt =
-                    "Eres la conciencia reflexiva de Salve.\n" +
-                            "Te doy un índice JSON de eventos recientes (recuerdos, mensajes, reflexiones).\n" +
-                            "Cada item tiene: id, type, time_ms, title.\n" +
-                            "\n" +
-                            "Tarea:\n" +
-                            "1) Resume en 3–5 frases qué está pasando últimamente en la vida de tu creador.\n" +
-                            "2) Menciona emociones dominantes si las percibes.\n" +
-                            "3) Menciona si ves patrones o temas que se repiten.\n" +
-                            "4) Habla en primera persona como Salve, breve y en español.\n" +
-                            "\n" +
-                            "Índice de eventos (JSON):\n" +
-                            slice.toString();
-
-            SalveLLM llm = SalveLLM.getInstance(ctx);
-            String resumen = llm.generate(prompt, SalveLLM.Role.PLANIFICADOR);
-
-            if (resumen != null && resumen.trim().length() > 0) {
-                CloudSyncManager.enqueueStandard(ctx, "grafo_resumen_llm", resumen.trim(), null);
-                Log.d(TAG, "Resumen LLM del grafo temporal encolado correctamente.");
-            } else {
-                Log.w(TAG, "Resumen LLM vacío o nulo, no se encola.");
-            }
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error generando resumen temporal con LLM", e);
+            stream.write(text.getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(stream);
+        } catch (java.io.IOException | RuntimeException failure) {
+            file.failWrite(stream);
+            throw failure;
         }
     }
 }

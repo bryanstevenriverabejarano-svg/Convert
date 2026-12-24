@@ -78,7 +78,7 @@ public final class CloudMemoryImporter {
         if (text.isEmpty() || text.length() > 64000) throw new IllegalArgumentException("Texto del recuerdo inválido");
         boolean legacy = type.equals("memoria_manual") || type.equals("memoria_auto");
         List<String> tags = tags(event);
-        boolean derived = tags.contains("sintesis_agente") || tags.contains("investigacion_publica")
+        boolean derived = tags.contains("consolidacion_semantica") || tags.contains("sintesis_agente") || tags.contains("investigacion_publica")
                 || tags.contains("fuentes_externas") || tags.contains("manifiesto") || tags.contains("identidad_creativa");
         // A profile must be an original declaration, not just an arbitrary profile:* tag.
         // The legacy explicit profile event is a typed declaration, but its category must match
