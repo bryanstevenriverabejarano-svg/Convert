@@ -38,17 +38,9 @@ Consulta [instalación y alcance del cómputo distribuido](docs/COMPUTO_DISTRIBU
 
 ## Modelos de conversación y visión
 
-La política de selección automática en `LocalModelPolicy.kt` es **Dolphin 3.0
-Llama 3.1 8B Q4_K_M → Dolphin 3.0 Llama 3.2 3B Q4_K_M → Gemma 4 E2B**. Dolphin
-es texto local mediante llama.cpp; Gemma E2B conserva la ruta de visión cuando está
-activo. **Gemma 4 E4B es opcional**, fuera de esa escalera. Disponer de 12 GB de
-RAM comercial no garantiza poder cargar el 8B: se mide la memoria libre real y se
-requiere una prueba de generación antes de presentar un motor como activo.
+La configuración vigente indicada por el propietario utiliza exclusivamente Gemma 4 E4B y Gemma 4 E2B, ambos en variantes sin censura. El modo rápido prioriza la aceleración NPU Qualcomm Hexagon (HTP V75, Snapdragon 8 Gen 3) en el Samsung Galaxy S24 Ultra; LiteRT es un runtime de Google, no la NPU, y la ruta concreta de integración debe verificarse. El propietario informa que funcionaba correctamente antes de las regresiones recientes; la ejecución NPU actual debe verificarse en el dispositivo. GPU y CPU son backends distintos; no presentar un fallback como NPU activa.
 
-El archivo `app/src/main/assets/config/models.json` contiene el artefacto fijado
-de Gemma E2B; no representa por sí solo todos los modelos admitidos. Para cifras,
-recuperación, cambios automáticos y validaciones:
-[Modelos Dolphin y respaldo](docs/dolphin-android.md).
+No se debe descargar Dolphin automáticamente. La selección real y los artefactos deben comprobarse en el código y en el dispositivo.
 
 ## Memoria semántica en español
 
@@ -209,7 +201,7 @@ Los apartados históricos de MLC/Qwen y los ejemplos de Live2D no describen el
 modelo local predeterminado ni el renderizador principal de Salve. Las clases
 de compatibilidad pueden seguir presentes para pruebas e importaciones, pero no
 deben confundirse con una activación demostrada. La ruta principal actual está
-descrita en [Modelos Dolphin](docs/dolphin-android.md) y
+descrita en la sección Modelos de conversación y visión y
 [Avatar realista 2D](docs/SALVE_AVATAR_2D.md).
 
 ## Mapa de documentación
