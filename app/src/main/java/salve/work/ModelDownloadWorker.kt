@@ -29,6 +29,10 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            if (!isStopped && salve.core.ModelPreparationPolicy.retryForegroundDenial(error, runAttemptCount)) {
+                android.util.Log.w("ModelDownloadWorker", "Android aplazó la preparación en segundo plano; reintento acotado")
+                return Result.retry()
+            }
             android.util.Log.e("ModelDownloadWorker", "Preparación fallida", error)
             return Result.failure(workDataOf(KEY_STATUS to "error", KEY_MESSAGE to (error.message ?: "No se pudo iniciar la descarga")))
         }
@@ -73,9 +77,17 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             }
             if (salve.core.LocalModelPolicy.isVisionCompanion(id))
                 return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to "$id lista: ya puedo ver fotos con este modelo."))
+            val llm = salve.core.SalveLLM.getInstance(applicationContext)
+            val alreadyVerified = withContext(Dispatchers.IO) {
+                llm.canReuseVerifiedDownload(file.file.absolutePath, file.supportsVision) { isStopped }
+            }
+            if (alreadyVerified && !isStopped) {
+                requestVisionIfMissing(id)
+                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready",
+                    KEY_MESSAGE to "$id ya estaba activo y verificado en esta sesión; conservo el motor cargado."))
+            }
             updateProgress(99, "Cargando $id y comprobando una respuesta…")
             val result = withContext(Dispatchers.IO) {
-                val llm = salve.core.SalveLLM.getInstance(applicationContext)
                 // El modelo sin censura se carga «sí o sí»: si falta memoria, espera a que Android la libere y reintenta.
                 if (salve.core.LocalModelPolicy.isUncensored(id))
                     salve.core.ModelActivationRetry.run(
@@ -85,10 +97,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             }
             if (result.isSuccess) {
                 // Activo: ahora sus ojos (~1 GB, también solo con Wi-Fi), si aún no están.
-                salve.core.LocalModelPolicy.visionFor(id)?.let { vision ->
-                    val visionFile = java.io.File(salve.core.ModelStore.dir(applicationContext), salve.core.LocalModelPolicy.visionFileFor(id)!!)
-                    if (!visionFile.isFile) enqueueOptionalAfterCurrent(applicationContext, vision)
-                }
+                requestVisionIfMissing(id)
                 Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready",
                     KEY_MESSAGE to "$id activo. " + salve.core.SalveLLM.getInstance(applicationContext).statusDescription))
             }
@@ -99,6 +108,13 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         } catch (error: Exception) {
             android.util.Log.e("ModelDownloadWorker", "Modelo opcional fallido", error)
             Result.failure(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "error", KEY_MESSAGE to (error.message ?: "No se pudo preparar $id")))
+        }
+    }
+
+    private fun requestVisionIfMissing(id: String) {
+        salve.core.LocalModelPolicy.visionFor(id)?.let { vision ->
+            val visionFile = java.io.File(salve.core.ModelStore.dir(applicationContext), salve.core.LocalModelPolicy.visionFileFor(id)!!)
+            if (!visionFile.isFile && !isStopped) enqueueOptionalAfterCurrent(applicationContext, vision)
         }
     }
 
@@ -142,26 +158,39 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         /** También va en el progreso y el resultado: la pantalla sabe qué modelo reintentar. */
         const val KEY_OPTIONAL_ID = "optional_model_id"
 
-        /**
-         * Como [enqueueOptional], pero detrás de la descarga en curso si la hay (con KEEP se
-         * descartaría en silencio mientras se prepara el modelo por defecto).
-         */
-        @JvmStatic fun enqueueOptionalAfterCurrent(context: Context, id: String) {
-            val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                .setInputData(workDataOf(KEY_OPTIONAL_ID to id))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
-                    .setRequiresStorageNotLow(true).build()).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
-        }
+        // Serializes query + enqueue completion off the UI thread, so rapid requests
+        // cannot all observe the same stale pending-job snapshot.
+        private val optionalQueue = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-        /** Descarga y activa un modelo de config/models_optional.json (solo Wi-Fi). */
-        @JvmStatic fun enqueueOptional(context: Context, id: String) {
-            val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                .setInputData(workDataOf(KEY_OPTIONAL_ID to id))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
-                    .setRequiresStorageNotLow(true).build()).build()
-            // Detrás de lo que esté descargando (antes, KEEP descartaba en silencio el modelo pedido).
-            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+        @JvmStatic fun enqueueOptionalAfterCurrent(context: Context, id: String) = enqueueOptionalOnce(context, id)
+
+        /** Download or activate a distinct target, respecting the existing serial Wi-Fi chain. */
+        @JvmStatic fun enqueueOptional(context: Context, id: String) = enqueueOptionalOnce(context, id)
+
+        private fun enqueueOptionalOnce(context: Context, id: String) {
+            val app = context.applicationContext
+            optionalQueue.execute {
+                try {
+                    val manager = WorkManager.getInstance(app)
+                    val infos = manager.getWorkInfosForUniqueWork(UNIQUE_WORK_NAME)
+                        .get(5, java.util.concurrent.TimeUnit.SECONDS)
+                    if (infos.any { salve.core.ModelPreparationPolicy.pendingFor(id, it.tags, it.state.isFinished) })
+                        return@execute
+                    val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                        .setInputData(workDataOf(KEY_OPTIONAL_ID to id))
+                        .addTag(salve.core.ModelPreparationPolicy.tag(id))
+                        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
+                            .setRequiresStorageNotLow(true).build()).build()
+                    // APPEND keeps distinct targets sequential; wait for insertion to finish
+                    // before checking the next request, not for download completion.
+                    manager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+                        .result.get(10, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                } catch (error: Exception) {
+                    android.util.Log.e("ModelDownloadWorker", "No se pudo comprobar o poner en cola el modelo", error)
+                }
+            }
         }
         private const val CHANNEL_ID = "model_download_channel"
         private const val NOTIFICATION_ID = 2001
@@ -176,6 +205,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             // A corrupt cache may require a new transfer, so background work still requires Wi-Fi.
             val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                 .setInputData(workDataOf(KEY_FALLBACK to true))
+                .addTag(salve.core.ModelPreparationPolicy.tag(salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                     .setRequiresStorageNotLow(true).build()).build()
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, work)
@@ -204,7 +234,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
 
         @JvmStatic @JvmOverloads
         fun enqueue(context: Context, allowMetered: Boolean = false) {
-            val builder = OneTimeWorkRequestBuilder<ModelDownloadWorker>().setConstraints(
+            val builder = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+                .addTag(salve.core.ModelPreparationPolicy.tag(salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD)).setConstraints(
                 Constraints.Builder().setRequiredNetworkType(if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED)
                     .setRequiresStorageNotLow(true).build())
             val manager = WorkManager.getInstance(context)

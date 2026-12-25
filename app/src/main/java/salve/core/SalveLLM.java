@@ -92,6 +92,7 @@ public class SalveLLM {
     private volatile String lastErrorMessage   = null;
     private volatile ModelCatalog.RuntimeSnapshot modelSnapshot = new ModelCatalog.RuntimeSnapshot(
             null, java.util.Collections.emptySet());
+    private volatile ModelPreparationPolicy.Artifact loadedGgufArtifact;
 
     /** Fuera del hilo principal: si hay una respuesta en curso, espera a que termine. */
     private static final java.util.concurrent.Executor trimExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -408,6 +409,7 @@ public class SalveLLM {
         }
 
         if (!engineInitialized) throw new IllegalStateException("El runtime no confirmó la carga del modelo");
+        loadedGgufArtifact = isGguf ? ModelPreparationPolicy.Artifact.capture(modelPath) : null;
         publishStatus("cargado, pendiente de comprobar respuesta");
         Log.d(TAG, "initEngineIfNeeded OK");
     }
@@ -793,6 +795,25 @@ public class SalveLLM {
 
     private void clearModelSnapshot() {
         modelSnapshot = new ModelCatalog.RuntimeSnapshot(null, java.util.Collections.emptySet());
+        loadedGgufArtifact = null;
+    }
+
+    /**
+     * True only for a duplicate preparation of the same already verified local GGUF.
+     * The worker calls this AFTER checksum validation. Explicit model activation
+     * retains its original behavior (including retrying a failed backend).
+     */
+    public synchronized boolean canReuseVerifiedDownload(String path, boolean supportsVision,
+            java.util.function.BooleanSupplier cancelled) {
+        if (!isGguf || !engineInitialized || !modelAvailable || activationInProgress
+                || !isLocalOnly() || !GgufLlm.isInitialized() || cancelled.getAsBoolean()) return false;
+        SharedPreferences prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        ModelCatalog.RuntimeSnapshot verified = modelSnapshot;
+        return ModelPreparationPolicy.canReuse(path, prefs.getString(KEY_MODEL_PATH, null), modelPath,
+                verified.path, verified.verifiedCapabilities.contains(ModelCatalog.Capability.TEXT),
+                engineInitialized && GgufLlm.isInitialized(), isLocalOnly(), isLoading(),
+                cancelled.getAsBoolean(), prefs.getString(KEY_VISION_PATH, null), supportsVision,
+                loadedGgufArtifact, ModelPreparationPolicy.Artifact.capture(path));
     }
 
     /** Recheck under the same monitor as reload/generation, even if a fallback download began earlier. */
