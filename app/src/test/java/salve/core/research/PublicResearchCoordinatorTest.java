@@ -24,6 +24,47 @@ public class PublicResearchCoordinatorTest {
     }
     private static ModelResult success(String text) { return ModelResult.success(text, 0); }
 
+    @Test public void extendedGgufContextWorksInBothResearchPathsWithoutExceedingProtocolCap() {
+        int extended = salve.core.GgufContextPolicy.promptBudget(salve.core.GgufContextPolicy.EXTENDED);
+        assertEquals(12000, extended);
+        // Long quotes make the prompt budget checks meaningful; use ordinary sources.
+        PublicResearchCoordinator direct = new PublicResearchCoordinator((query, stop) -> batch(page("a")),
+                (phase, prompt) -> {
+                    assertTrue(prompt.length() <= ResearchPromptBudget.MAX);
+                    return success(phase == PublicResearchCoordinator.Phase.PLAN ? FINISH : "Resultado [1].");
+                }, extended);
+        assertEquals(PublicResearchCoordinator.Status.ANSWERED, direct.run("tema", () -> false).status);
+
+        PublicResearchCoordinator conversational = new PublicResearchCoordinator((query, stop) -> batch(page("salve")),
+                (phase, prompt) -> {
+                    assertTrue(prompt.length() <= ResearchPromptBudget.MAX);
+                    return success(phase == PublicResearchCoordinator.Phase.QUERY
+                            ? "{\"objective\":\"Significado de Salve\",\"subject\":\"Salve\",\"person\":false,\"goals\":[\"significado\"],\"queries\":[\"Salve\"]}"
+                            : phase == PublicResearchCoordinator.Phase.ANALYZE
+                            ? "{\"relevant\":true,\"identity\":\"not_applicable\",\"identity_quote\":\"\",\"quotes\":[\"Texto de la fuente salve\"]}"
+                            : "Salve es un saludo [1].");
+                }, extended);
+        assertEquals(PublicResearchCoordinator.Status.ANSWERED,
+                conversational.runConversation("significado de Salve", () -> false).status);
+    }
+
+    @Test public void insufficientContextIsReportedWithoutNetworkOrInference() {
+        PublicResearchCoordinator coordinator = new PublicResearchCoordinator(
+                (query, stop) -> { fail("Unexpected network request"); return null; },
+                (phase, prompt) -> { fail("Unexpected inference"); return null; }, 1999);
+        PublicResearchCoordinator.Result normal = coordinator.run("tema", () -> false);
+        PublicResearchCoordinator.Result chat = coordinator.runConversation("tema", () -> false);
+        for (PublicResearchCoordinator.Result result : Arrays.asList(normal, chat)) {
+            assertEquals(PublicResearchCoordinator.Status.BUDGET_EXHAUSTED, result.status);
+            assertEquals(0, result.searches);
+            assertEquals(0, result.modelCalls);
+            assertTrue(result.sources.isEmpty());
+            assertTrue(result.diagnostic.contains("contexto disponible"));
+        }
+        assertEquals(PublicResearchCoordinator.Status.CANCELLED,
+                coordinator.runConversation("tema", () -> true).status);
+    }
+
     @Test public void noModelReturnsSourcesWithoutPretendingToSynthesize() {
         PublicResearchCoordinator.Result result = new PublicResearchCoordinator((query, stop) -> batch(page("a")), null, 3200)
                 .run("tema", () -> false);

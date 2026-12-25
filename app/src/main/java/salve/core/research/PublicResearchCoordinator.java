@@ -141,8 +141,11 @@ public final class PublicResearchCoordinator {
         this(sources, model, promptBudget, new Observer() { });
     }
     public PublicResearchCoordinator(SourceProvider sources, ModelProvider model, int promptBudget, Observer observer) {
-        if (sources == null || promptBudget < 2000 || promptBudget > 10500) throw new IllegalArgumentException();
-        this.sources = sources; this.model = model; this.promptBudget = promptBudget;
+        if (sources == null) throw new IllegalArgumentException("Falta el proveedor de fuentes");
+        // A larger local context is not a malformed request. Keep the protocol
+        // inside its tested limit without inflating a small model's budget.
+        this.sources = sources; this.model = model;
+        this.promptBudget = ResearchPromptBudget.cap(promptBudget);
         this.observer = observer == null ? new Observer() { } : observer;
     }
 
@@ -152,10 +155,20 @@ public final class PublicResearchCoordinator {
 
     /** The user request authorizes this public read; no conversational permission loop. */
     public Result runConversation(String question, BooleanSupplier stopped) {
+        if (!ResearchPromptBudget.usable(promptBudget)) return insufficientBudget(stopped);
         return new GuidedPublicResearch(sources, model, promptBudget, observer).run(question, stopped);
     }
 
+    private static Result insufficientBudget(BooleanSupplier stopped) {
+        Run run = new Run();
+        if (stopped != null && stopped.getAsBoolean()) return new Result(Status.CANCELLED, "", run);
+        run.diagnostic = "El contexto disponible no alcanza el mínimo del protocolo de investigación. "
+                + "No se realizó ninguna búsqueda ni llamada al modelo.";
+        return new Result(Status.BUDGET_EXHAUSTED, "", run);
+    }
+
     private Result run(String question, BooleanSupplier stopped, boolean conversational) {
+        if (!ResearchPromptBudget.usable(promptBudget)) return insufficientBudget(stopped);
         Run run = new Run();
         if (question == null || question.trim().isEmpty() || question.length() > 2048)
             return new Result(Status.FETCH_FAILED, "", run);
