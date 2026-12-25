@@ -370,13 +370,15 @@ public final class MindRuntime {
         List<RecuerdoEntity> rows = new ArrayList<>(memories.recientes(400));
         java.util.Set<Integer> have = new HashSet<>();
         for (RecuerdoEntity r : rows) have.add(r.id);
+        List<salve.core.mind.SelfModel.Belief> beliefs = journal.beliefs();
+        List<salve.core.mind.SelfModel.Question> questions = journal.questions();
+        List<salve.core.mind.SelfModel.Thought> thoughts = journal.thoughts();
         List<Integer> wanted = new ArrayList<>();
-        for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
-            if (b.sources != null) for (String src : b.sources) {
-                java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(src == null ? "" : src.trim());
-                if (m.matches()) { int id = Integer.parseInt(m.group(1)); if (have.add(id)) wanted.add(id); }
-            }
-        if (!wanted.isEmpty()) rows.addAll(memories.porIds(wanted));
+        for (Integer id : salve.core.mind.MindMap.referencedMemories(beliefs, questions, thoughts))
+            if (have.add(id)) wanted.add(id);
+        // Keep SQLite bind counts bounded when many memories underpin the map.
+        for (int from = 0; from < wanted.size(); from += 200)
+            rows.addAll(memories.porIds(wanted.subList(from, Math.min(from + 200, wanted.size()))));
         List<salve.core.mind.MindMap.Memory> mems = new ArrayList<>();
         for (RecuerdoEntity r : rows) {
             if (r == null || r.frase == null) continue;
@@ -395,8 +397,7 @@ public final class MindRuntime {
             if (p != null) people.add(new salve.core.mind.MindMap.Person(p.name, salve.core.identity.PeopleGraph.display(rel.type)));
         }
         com.google.gson.JsonObject data = salve.core.mind.MindMap.build(journal.narrative(), biographySentence(), MISSION,
-                journal.beliefs(), journal.questions(),
-                journal.thoughts(), people, mems, lessons.all(), graph.creator().name);
+                beliefs, questions, thoughts, people, mems, lessons.all(), graph.creator().name);
         attachPhotos(data, rows);
         salve.core.mind.MindMap.attachConcepts(data, concepts.all());
         File dir = new File(app.getFilesDir(), "grafo_offline");
@@ -1036,6 +1037,13 @@ public final class MindRuntime {
     }
 
     // ── Sueño y reflexión (WorkManager) ─────────────────────────────────────────
+
+    /** Read-only pending check used by an explicitly requested dream after a deferred/invalid result. */
+    public boolean hasPendingDreamEpisodes() {
+        long cursor = Math.max(0, journal.metrics().lastDreamMemoryId);
+        List<RecuerdoEntity> next = memories.pageForCloud(cursor, 1);
+        return next != null && !next.isEmpty();
+    }
 
     public String dream(BooleanSupplier stopped) {
         BooleanSupplier stop = combined(stopped);

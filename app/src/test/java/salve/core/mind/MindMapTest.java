@@ -50,6 +50,52 @@ public class MindMapTest {
         }
     }
 
+    static long countEdges(JsonObject map, String from, String to, String kind) {
+        long count = 0;
+        for (JsonElement el : map.getAsJsonArray("edges")) {
+            JsonObject e = el.getAsJsonObject();
+            if (from.equals(e.get("from").getAsString()) && to.equals(e.get("to").getAsString())
+                    && kind.equals(e.get("kind").getAsString())) count++;
+        }
+        return count;
+    }
+
+    @Test public void exactEvidenceRetainsDistinctRolesAndMissingRecordsStayMissing() {
+        SelfModel.Belief b = belief("x", "yo", "Hipótesis de prueba", 0.4,
+                "recuerdos:1", "recuerdo:1", "recuerdos:999999999999999999999", "external:2");
+        b.contradictions.add("recuerdos:2");
+        b.contradictions.add("recuerdos:3"); // deleted / unavailable in the supplied database
+        b.revisionSources.add("recuerdos:4");
+        SelfModel.Question q = new SelfModel.Question(); q.id = "q"; q.text = "¿Por qué?";
+        q.sources.add("recuerdos:5");
+        SelfModel.Thought th = new SelfModel.Thought(); th.id = "t"; th.text = "Considerar la alternativa";
+        th.sources.add("recuerdos:6");
+        List<MindMap.Memory> memories = new ArrayList<>();
+        for (int id : Arrays.asList(1, 2, 4, 5, 6, 8))
+            memories.add(new MindMap.Memory(id, "registro sintético " + id, new ArrayList<>(), 10, 0));
+        JsonObject map = MindMap.build(null, Arrays.asList(b), Arrays.asList(q), Arrays.asList(th),
+                null, memories, null, null);
+        assertEquals(1L, countEdges(map, "b:x", "m:1", "se basa en"));
+        assertEquals(1L, countEdges(map, "b:x", "m:2", "evidencia en contra"));
+        assertEquals(1L, countEdges(map, "b:x", "m:4", "motivó una revisión"));
+        assertEquals(1L, countEdges(map, "q:q", "m:5", "origina la pregunta"));
+        assertEquals(1L, countEdges(map, "t:t", "m:6", "origina el pensamiento"));
+        assertFalse(node(map, "m:3"));
+        assertFalse(node(map, "m:8"));
+        assertEquals(Arrays.asList(1, 2, 3, 4, 5, 6),
+                MindMap.referencedMemories(Arrays.asList(b), Arrays.asList(q), Arrays.asList(th)));
+    }
+
+    @Test public void referencesSkipUnshownOldThoughtsAndBlankRecords() {
+        List<SelfModel.Thought> thoughts = new ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            SelfModel.Thought th = new SelfModel.Thought();
+            th.text = i == 8 ? " " : "pensamiento";
+            th.sources.add("recuerdos:" + i); thoughts.add(th);
+        }
+        assertEquals(Arrays.asList(3, 4, 5, 6, 7), MindMap.referencedMemories(null, null, thoughts));
+    }
+
     @Test public void emptyMindStillRendersAPage() {
         JsonObject map = MindMap.build(null, null, null, null, null, null, null, null);
         assertTrue(node(map, "yo"));

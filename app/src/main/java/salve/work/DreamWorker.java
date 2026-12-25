@@ -6,6 +6,8 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.work.Constraints;
+import androidx.work.BackoffPolicy;
+import androidx.work.Data;
 import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.OneTimeWorkRequest;
@@ -38,31 +40,60 @@ public class DreamWorker extends Worker {
     @Override
     public Result doWork() {
         if (isStopped()) return Result.success();
-        // Focused sleep already performs dream/reflect/play. Keep explicit user work available.
-        if (!SleepFocusPolicy.allowStandalone(SleepFocusWorker.active(getApplicationContext()),
-                getInputData().getBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, false))) return Result.success();
+        final Context app = getApplicationContext();
+        final boolean explicit = getInputData().getBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, false);
+        // Focused sleep performs the same cycle automatically, but explicit work must not disappear.
+        if (!SleepFocusPolicy.allowStandalone(SleepFocusWorker.active(app), explicit)) return Result.success();
+        final MindRuntime mind = MindRuntime.get(app);
+        final salve.core.GoalAutonomyRuntime goals = salve.core.GoalAutonomyRuntime.get(app);
         salve.core.mind.BackgroundMindGate.Lease lease = salve.core.mind.BackgroundMindGate.get().acquire(
-                salve.core.mind.BackgroundMindGate.Task.DREAM,
-                salve.core.GoalAutonomyRuntime.get(getApplicationContext()).hasActiveConversation(),
-                salve.core.MindRuntime.get(getApplicationContext()).journal().isPaused(),
-                salve.core.SalveLLM.getInstance(getApplicationContext()).isLoading());
-        if (lease == null) return Result.success();
+                salve.core.mind.BackgroundMindGate.Task.DREAM, goals.hasActiveConversation(),
+                mind.journal().isPaused(), salve.core.SalveLLM.getInstance(app).isLoading());
+        if (lease == null) return deferred(explicit, mind.journal().isPaused());
         try {
-            salve.core.synergy.SynergyRuntime synergy=salve.core.synergy.SynergyRuntime.get(getApplicationContext());
+            salve.core.synergy.SynergyRuntime synergy = salve.core.synergy.SynergyRuntime.get(app);
             synergy.record(salve.core.synergy.SynergyCore.Event.NONE);
-            if (!synergy.allowReflection(salve.core.MindRuntime.get(getApplicationContext()).journal().isPaused(),
-                    salve.core.GoalAutonomyRuntime.get(getApplicationContext()).hasActiveConversation()))
-                return Result.success();
+            if (!synergy.allowReflection(mind.journal().isPaused(), goals.hasActiveConversation()))
+                return deferred(explicit, mind.journal().isPaused());
 
-            String outcome = MindRuntime.get(getApplicationContext()).dream(this::isStopped);
-            Log.i(TAG, "Sueño finalizado: " + (outcome == null ? "" : outcome.length() > 160 ? outcome.substring(0, 160) : outcome));
-            lease.complete();
-            return Result.success();
+            long before = mind.journal().metrics().lastDreamMemoryId;
+            long dreamsBefore = mind.journal().metrics().dreams;
+            mind.dream(() -> isStopped() || goals.hasActiveConversation() || mind.journal().isPaused());
+            if (isStopped()) return Result.success();
+            boolean progressed = mind.journal().metrics().lastDreamMemoryId > before
+                    || mind.journal().metrics().dreams > dreamsBefore;
+            if (progressed) {
+                Log.i(TAG, "Sueño: se confirmó avance del diario.");
+                lease.complete();
+                return Result.success(status("CONSOLIDATED_OR_ADVANCED"));
+            }
+            if (!mind.hasPendingDreamEpisodes()) {
+                Log.i(TAG, "Sueño: no hay episodios pendientes.");
+                return Result.success(status("NO_PENDING_EPISODES"));
+            }
+            // The journal still has unprocessed episodes; a skipped or invalid model result is not success.
+            return deferred(explicit, mind.journal().isPaused());
         } catch (Exception failure) {
             if (isStopped()) return Result.success();
             Log.e(TAG, "Fallo del sueño: " + failure.getClass().getSimpleName());
-            return Result.retry();
+            return explicit ? deferred(true, mind.journal().isPaused()) : Result.retry();
         } finally { lease.close(); }
+    }
+
+    private Result deferred(boolean explicit, boolean paused) {
+        DreamAdmissionPolicy.Decision decision = DreamAdmissionPolicy.onDeferred(
+                explicit, paused, getRunAttemptCount());
+        Log.i(TAG, "Sueño aplazado: " + decision.name());
+        switch (decision) {
+            case RETRY: return Result.retry();
+            case PAUSED: return Result.failure(status("PAUSED"));
+            case EXHAUSTED: return Result.failure(status("DEFERRED_EXHAUSTED"));
+            default: return Result.success(status("DEFERRED_PERIODIC"));
+        }
+    }
+
+    private static Data status(String code) {
+        return new Data.Builder().putString("dream_status", code).build();
     }
 
     public static void schedule(Context context) {
@@ -79,6 +110,7 @@ public class DreamWorker extends Worker {
                 .setInputData(new androidx.work.Data.Builder()
                         .putBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, true).build())
                 .setConstraints(constraints(false))
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
                 .build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
                 ONE_TIME_NAME, ExistingWorkPolicy.KEEP, request);
