@@ -20,7 +20,9 @@ import javax.crypto.spec.SecretKeySpec;
  * entera va como dato autenticado: cambiar un solo byte hace fallar la apertura.
  */
 public final class SealedBox {
-    public static final byte[] MAGIC = "SLVB1".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] FORMAT_MAGIC = "SLVB1".getBytes(StandardCharsets.US_ASCII);
+    // Keep the historical public field for callers, but never trust its mutable contents.
+    public static final byte[] MAGIC = FORMAT_MAGIC.clone();
     public static final int ITERATIONS = 210_000, MIN_ITERATIONS = 100_000, MAX_ITERATIONS = 2_000_000, MIN_PASSPHRASE = 12;
     private static final int SALT = 16, IV = 12, HEADER = 5 + 4 + SALT;
 
@@ -37,9 +39,11 @@ public final class SealedBox {
 
     static byte[] seal(byte[] plain, char[] passphrase, SecureRandom random, int iterations) throws Exception {
         checkPassphrase(passphrase);
+        if (iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS)
+            throw new IllegalArgumentException("Copia con parámetros no admitidos.");
         byte[] salt = new byte[SALT], iv = new byte[IV];
         random.nextBytes(salt); random.nextBytes(iv);
-        byte[] header = ByteBuffer.allocate(HEADER).put(MAGIC).putInt(iterations).put(salt).array();
+        byte[] header = ByteBuffer.allocate(HEADER).put(FORMAT_MAGIC).putInt(iterations).put(salt).array();
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, derive(passphrase, salt, iterations), new GCMParameterSpec(128, iv));
         cipher.updateAAD(header);
@@ -49,7 +53,7 @@ public final class SealedBox {
 
     /** Abre el sobre; con una frase equivocada o datos alterados lanza IllegalArgumentException. */
     public static byte[] open(byte[] sealed, char[] passphrase) {
-        if (sealed == null || sealed.length < HEADER + IV + 16 || !Arrays.equals(Arrays.copyOf(sealed, 5), MAGIC))
+        if (sealed == null || sealed.length < HEADER + IV + 16 || !Arrays.equals(Arrays.copyOf(sealed, 5), FORMAT_MAGIC))
             throw new IllegalArgumentException("No es una copia sellada de Salve.");
         ByteBuffer in = ByteBuffer.wrap(sealed);
         in.position(5);
