@@ -1,24 +1,25 @@
 # Salve en la NPU Hexagon del Galaxy S24 Ultra (SM8650 / V75)
 
-Estado: **integración experimental implementada en el código, pendiente de compilar la
-variante Hexagon y probarla en el teléfono real**. No se debe anunciar NPU activa a
-partir del nombre del procesador, de una descarga completada o de un código fusionado.
+Estado: **la release normal compila y empaqueta las bibliotecas Hexagon; falta validar
+la ejecución en el teléfono real**. No se debe anunciar NPU activa a partir del
+nombre del procesador, una descarga, una compilación correcta o un código fusionado.
 
 ## Qué usa Salve y qué cambia
 
 - Salve ya usaba llama.cpp con OpenCL (Adreno) o CPU. La NPU no estaba conectada.
 - El submódulo llama.cpp del proyecto incluye un backend `ggml-hexagon` que puede
   compilarse con el Hexagon SDK (necesita herramientas propietarias de Qualcomm).
-- En **una APK compilada con Hexagon**, un modelo GGUF `*-Q4_0.gguf` cargado en
-  un dispositivo que declara `Build.SOC_MODEL=SM8650*` intenta:
-  **Hexagon HTP → Adreno OpenCL → CPU**. El backend realmente usado aparece en
-  estado/diagnóstico y en estadísticas de generación.
-- Los modelos que Salve utiliza hoy (`Q4_K_M`, `Q4_K_P`, `.litertlm`) conservan
-  su ruta anterior. La rama **no** convierte los pesos existentes a Q4_0 ni
-  convierte automáticamente modelos arbitrarios a la NPU.
+- En **una APK compilada con Hexagon**, un GGUF que pasa la política existente de
+  formato y SoC puede intentar:
+  **Hexagon HTP → Adreno OpenCL → CPU**. El backend seleccionado por el motor
+  aparece en estado/diagnóstico; las estadísticas no certifican cada capa.
+- Los GGUF usan llama.cpp. Los archivos `.litertlm` usan Google LiteRT-LM (GPU/CPU);
+  MTP no es la NPU. La política de admisión por nombre de GGUF no certifica
+  ejecución HTP, y no convierte pesos automáticamente.
 - El modo local sigue siendo **100 % en el teléfono**, sin subir mensajes a servidores.
-- Si el SDK o el kernel DSP no están disponibles, la compilación normal sigue sin
-  Hexagon. No se incorporan binarios de fabricante ni pesos grandes al repositorio.
+- Las compilaciones ordinarias de pruebas pueden no incluir las bibliotecas
+  Hexagon. La publicación normal tiene un paso específico para construirlas;
+  su éxito no es una prueba física.
 
 ## Cómo generar la variante experimental
 
@@ -86,15 +87,15 @@ prueba en un S24 Ultra real.
 ## Validación física obligatoria (S24 Ultra)
 
 1. Instalar la variante `preview` sin sustituir la versión principal.
-2. Seleccionar/importar un GGUF **Q4_0** legítimo y validado, lo bastante
-   pequeño para la RAM libre. Los `Q4_K_M` existentes sirven para comparar
-   Adreno/CPU pero **no** para certificar NPU.
+2. Usar un modelo local ya instalado, validado y autorizado, sin descargar otro
+   sólo para certificar el hardware. La cuantización o el nombre no demuestran NPU.
 3. Ejecutar un mensaje corto y luego uno largo; revisar
-   **Diagnóstico del modelo → Motor GGUF real: NPU Hexagon**.
+   **Diagnóstico del modelo → Motor GGUF** y la sección NPU Hexagon. La etiqueta
+   HTP informa de lo declarado por el motor, no prueba todas las capas.
    También revisar Logcat para `ggml-hex: Hexagon Arch version v75`,
    sesiones `HTP0` y capas descargadas a HTP.
-4. Repetir en la misma APK con un modelo Q4_K_M y observar la GPU o CPU.
-   Comparar latencia, tokens/s aproximados, memoria y temperatura.
+4. No atribuir una mejora de velocidad a la NPU sin mediciones comparables
+   del backend, modelo, contexto, latencia, RAM y temperatura.
 5. Probar el respaldo ante un fallo normal y un cierre del proceso controlado:
    el guard independiente impide volver a entrar en un backend fallido hasta
    la siguiente instalación. Durante carga mixta un cierre nativo puede
@@ -105,8 +106,9 @@ prueba en un S24 Ultra real.
 ## Límites y rollback
 
 - No se ha probado en el Galaxy S24 Ultra ni se ha medido velocidad real.
-- Las variantes ordinarias de CI **no** llevan el binario Hexagon; solo
-  `Salve Hexagon V75 experimental APK` intenta empaquetarlo.
+- Las variantes ordinarias de pruebas pueden no llevar el binario Hexagon;
+  la release normal usa el paso específico del workflow `salve-release.yml`.
+  La variante experimental sigue siendo independiente.
 - Los drivers FastRPC, permisos del firmware Samsung y el acceso al DSP
   pueden impedir el arranque incluso con SDK, bibliotecas y modelos correctos.
 - Esta rama no cambia almacenamiento de recuerdos, interfaz, herramientas

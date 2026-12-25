@@ -24,12 +24,14 @@ class DownloadOverlayFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         binding.overlayCloseButton.setOnClickListener {
-            viewModel.hiddenId = viewModel.uiState.value?.id
+            val current = viewModel.uiState.value
+            if (current is DownloadUiState.Error) viewModel.hiddenErrorId = current.id
+            else viewModel.hiddenId = current?.id
             binding.overlayRoot.visibility = View.GONE
         }
         viewModel.uiState.observe(viewLifecycleOwner) { state ->
             binding.overlayRoot.removeCallbacks(hideBanner)
-            if (state is DownloadUiState.Idle || state.id != null && state.id == viewModel.hiddenId) {
+            if (state is DownloadUiState.Idle || viewModel.isHidden(state)) {
                 binding.overlayRoot.visibility = View.GONE
                 return@observe
             }
@@ -42,11 +44,11 @@ class DownloadOverlayFragment : Fragment() {
                 is DownloadUiState.Error -> state.model
                 else -> null
             }
-            binding.overlayStatus.text = (model ?: "Modelo no identificado") + " · descarga externa"
+            binding.overlayStatus.text = (model ?: "Modelo no identificado") + " · preparación local"
             when (state) {
                 is DownloadUiState.Idle -> Unit
                 is DownloadUiState.Running -> {
-                    binding.overlayTitle.text = "Preparando el modelo local"
+                    binding.overlayTitle.text = state.title
                     binding.overlayProgress.progress = state.percent
                     binding.overlayProgress.isIndeterminate = state.percent == 0 || state.percent == 99
                     binding.overlayMessage.text = state.message ?: ""
@@ -69,7 +71,7 @@ class DownloadOverlayFragment : Fragment() {
                     binding.overlayActionButton.visibility = if (state.model != null) View.VISIBLE else View.GONE
                     // Si falló por RAM no hay nada que reanudar: el modelo ya está descargado, solo hay que volver a cargarlo.
                     binding.overlayActionButton.text = if (state.message.contains("RAM")) "Intentar de nuevo" else "Reanudar por Wi-Fi"
-                    binding.overlayActionButton.setOnClickListener { viewModel.hiddenId = null; viewModel.retry(state.id, state.model) }
+                    binding.overlayActionButton.setOnClickListener { viewModel.hiddenId = null; viewModel.hiddenErrorId = null; viewModel.retry(state.id, state.model) }
                 }
             }
         }

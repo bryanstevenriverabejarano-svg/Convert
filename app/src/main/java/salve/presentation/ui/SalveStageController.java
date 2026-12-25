@@ -243,6 +243,7 @@ final class SalveStageController {
                         if (chatFullScreen && keyboardWanted) focusComposer();
                     }
                 }
+                refreshManualCapture();
             }
             @Override public void onSlide(View view, float offset) { }
         });
@@ -250,6 +251,20 @@ final class SalveStageController {
     }
 
     boolean hasOpenPanel() { return !active.isEmpty(); }
+
+    boolean manualCaptureSurface() {
+        return (active.isEmpty() || "chat".equals(active))
+                && optionsBehavior.getState() == BottomSheetBehavior.STATE_HIDDEN
+                && reflections.getVisibility() != View.VISIBLE
+                && (pdfPreviewDialog == null || !pdfPreviewDialog.isShowing());
+    }
+    private void refreshManualCapture() {
+        if (activity instanceof MainActivity) ((MainActivity) activity).updateManualCaptureProtection();
+    }
+    private void protectManualCapture() {
+        if (activity instanceof MainActivity) ((MainActivity) activity).protectManualCapture();
+    }
+
 
     void showVoiceDetails() {
         showChat(false); // en modo voz no se abre el teclado
@@ -326,12 +341,14 @@ final class SalveStageController {
 
     private void showOptions() {
         closePanels(); active = "options";
+        protectManualCapture();
         optionsBehavior.setState(BottomSheetBehavior.STATE_EXPANDED);
         updateChrome();
     }
 
     void showReflections() {
         closePanels(); active = "reflections";
+        protectManualCapture();
         reflections.setVisibility(View.VISIBLE);
         updateChrome();
     }
@@ -361,6 +378,7 @@ final class SalveStageController {
         options.setImportantForAccessibility("options".equals(active) ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         updateChatExtras();
         updatePresence();
+        refreshManualCapture();
     }
 
     /**
@@ -705,6 +723,8 @@ final class SalveStageController {
                 try { fd.close(); } catch (Exception ignored) {}
             });
             pdfPreviewDialog = dialog;
+            OwnerSettingsGate.protect(dialog);
+            protectManualCapture();
             dialog.show();
         } catch (Exception e) {
             try { if (openedRenderer != null) openedRenderer.close(); else if (opened != null) opened.close(); } catch (Exception ignored) { }

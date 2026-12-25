@@ -67,10 +67,11 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             var completed: salve.core.ModelDownloader.DownloadEvent.Completed? = null
             salve.core.ModelDownloader().downloadSelected(applicationContext, jsonBytes.inputStream(), id).collect { event ->
                 when (event) {
+                    is salve.core.ModelDownloader.DownloadEvent.Started -> updateProgress(0, "Iniciando transferencia; aún no hay bytes confirmados.", PHASE_CONNECTING)
                     is salve.core.ModelDownloader.DownloadEvent.Progress -> updateProgress(
                         ((event.bytes * 100) / event.totalBytes).toInt().coerceIn(0, 98),
-                        "${event.id}: ${event.bytes / 1_000_000} / ${event.totalBytes / 1_000_000} MB")
-                    is salve.core.ModelDownloader.DownloadEvent.Verifying -> updateProgress(99, "Verificando ${event.id}…")
+                        "${event.id}: ${event.bytes / 1_000_000} / ${event.totalBytes / 1_000_000} MB", PHASE_TRANSFER)
+                    is salve.core.ModelDownloader.DownloadEvent.Verifying -> updateProgress(99, "Verificando el archivo completo; todavía no está activado.", PHASE_VERIFYING)
                     is salve.core.ModelDownloader.DownloadEvent.Completed -> completed = event
                     is salve.core.ModelDownloader.DownloadEvent.Error -> throw event.error
                     else -> Unit
@@ -92,7 +93,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                 return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "downloaded",
                     KEY_MESSAGE to "$id verificado; no se activó porque elegiste otro modelo."))
             }
-            updateProgress(99, "Cargando $id y comprobando una respuesta…")
+            updateProgress(99, "Archivo verificado; comprobando activación local. No está descargando de Internet.", PHASE_ACTIVATING)
             val result = withContext(Dispatchers.IO) {
                 val llm = salve.core.SalveLLM.getInstance(applicationContext)
                 // El modelo sin censura se carga «sí o sí»: si falta memoria, espera a que Android la libere y reintenta.
@@ -129,8 +130,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         }
     }
 
-    private suspend fun updateProgress(percent: Int, message: String) {
-        setProgress(workDataOf(KEY_PROGRESS to percent, KEY_MESSAGE to message, KEY_STATUS to "running",
+    private suspend fun updateProgress(percent: Int, message: String, phase: String) {
+        setProgress(workDataOf(KEY_PROGRESS to percent, KEY_MESSAGE to message, KEY_STATUS to "running", KEY_PHASE to phase,
             KEY_OPTIONAL_ID to inputData.getString(KEY_OPTIONAL_ID)))
         try {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -165,6 +166,11 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         const val KEY_PROGRESS = "progress"
         const val KEY_MESSAGE = "message"
         const val KEY_STATUS = "status"
+        const val KEY_PHASE = "phase"
+        const val PHASE_CONNECTING = "connecting"
+        const val PHASE_TRANSFER = "transfer"
+        const val PHASE_VERIFYING = "verifying"
+        const val PHASE_ACTIVATING = "activating"
         private const val KEY_FALLBACK = "fallback_only"
         private const val FALLBACK_WORK = "model_fallback_work"
         private const val KEY_INTENT = "selection_intent"
@@ -231,9 +237,9 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             } catch (error: Exception) { return "No pude consultar las descargas." }
             if (infos.isEmpty()) return "No hay ninguna descarga de modelos en marcha ni pendiente."
             val lines = infos.map { info ->
-                val message = info.progress.getString(KEY_MESSAGE) ?: info.outputData.getString(KEY_MESSAGE)
+                val message = if (info.state.isFinished) info.outputData.getString(KEY_MESSAGE) else info.progress.getString(KEY_MESSAGE)
                 when (info.state) {
-                    androidx.work.WorkInfo.State.RUNNING -> "Descargando: " + (message ?: "empezando…") +
+                    androidx.work.WorkInfo.State.RUNNING -> "Preparando: " + (message ?: "empezando…") +
                         (info.progress.getInt(KEY_PROGRESS, -1).takeIf { it >= 0 }?.let { " ($it %)" } ?: "")
                     androidx.work.WorkInfo.State.ENQUEUED, androidx.work.WorkInfo.State.BLOCKED ->
                         "En cola: espera Wi-Fi, espacio libre o a que termine la descarga anterior."

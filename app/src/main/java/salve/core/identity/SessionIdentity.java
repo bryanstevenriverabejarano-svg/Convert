@@ -24,6 +24,11 @@ public final class SessionIdentity {
     /** Una verificación biométrica vale este tiempo; después se vuelve a la presunción. */
     public static final long VERIFICATION_TTL = 6L * 60 * 60 * 1000;
 
+    private final Runnable generationChanged;
+    public SessionIdentity() { this(() -> {}); }
+    SessionIdentity(Runnable generationChanged) { this.generationChanged = generationChanged; }
+    private void advanceGeneration() { generation++; generationChanged.run(); }
+
     private State state = State.PRESUMED_CREATOR;
     private Method method = Method.DISPOSITIVO;
     private String name;
@@ -45,6 +50,7 @@ public final class SessionIdentity {
             this.verifiedAt = verifiedAt;
             state = State.VERIFIED_CREATOR;
             method = Method.BIOMETRIA;
+            generationChanged.run();
         }
     }
 
@@ -55,7 +61,7 @@ public final class SessionIdentity {
         return true;
     }
     public synchronized void onBiometricSuccess(long now) {
-        generation++;
+        advanceGeneration();
         state = State.VERIFIED_CREATOR;
         method = Method.BIOMETRIA;
         verifiedAt = now;
@@ -67,7 +73,7 @@ public final class SessionIdentity {
     /** Cancelación o fallo: si no hay verificación vigente, la identidad queda en duda. */
     public synchronized void onBiometricRejected(long now) {
         // A cancelled or rejected request must invalidate its queued success callback.
-        generation++;
+        advanceGeneration();
         if (!verifiedRecently(now)) {
             verifiedAt = 0;
             state = State.UNCERTAIN;
@@ -78,7 +84,7 @@ public final class SessionIdentity {
     /** La voz puede venir de cualquiera en la habitación: sin verificación reciente, hay duda. */
     public synchronized void onVoiceSession(long now) {
         // Each live voice turn may be a different speaker; a prior phone unlock is not speaker verification.
-        generation++;
+        advanceGeneration();
         if (state == State.PRESUMED_CREATOR || state == State.VERIFIED_CREATOR) {
             verifiedAt = 0;
             state = State.UNCERTAIN;
@@ -106,7 +112,7 @@ public final class SessionIdentity {
             relation = null;
             return;
         }
-        generation++;
+        advanceGeneration();
         verifiedAt = 0;
         if (family != null) for (String[] member : family) {
             if (member.length >= 2 && matches(declared, member[1])) {
@@ -125,7 +131,7 @@ public final class SessionIdentity {
 
     /** «No soy Bryan», «te está hablando otra persona». */
     public synchronized void onNotCreator() {
-        generation++;
+        advanceGeneration();
         verifiedAt = 0;
         state = State.GUEST;
         method = Method.DECLARACION;
@@ -135,7 +141,7 @@ public final class SessionIdentity {
 
     public synchronized void expire(long now) {
         if (state == State.VERIFIED_CREATOR && !verifiedRecently(now)) {
-            generation++;
+            advanceGeneration();
             verifiedAt = 0;
             state = State.PRESUMED_CREATOR;
             method = Method.DISPOSITIVO;

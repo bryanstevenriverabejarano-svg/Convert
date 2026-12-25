@@ -110,6 +110,35 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean presentationOwner;
     private long pendingModelGeneration=-1,pendingDocumentGeneration=-1,pendingPhotoGeneration=-1,pendingPdfGeneration=-1;
     private final java.util.Set<android.app.Dialog> privateDialogs=new java.util.HashSet<>();
+    private boolean captureLockReceiverRegistered;
+    private final android.content.BroadcastReceiver captureLockReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                protectManualCapture();
+                salve.core.identity.IdentityManager.get(MainActivity.this).revokeManualCapture();
+            }
+        }
+    };
+    void protectManualCapture() {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    }
+    void updateManualCaptureProtection() {
+        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        boolean unlocked = keyguard != null && !keyguard.isKeyguardLocked() && !keyguard.isDeviceLocked();
+        boolean ordinary = stageController != null && stageController.manualCaptureSurface()
+                && photoInChat == null && (photoContextPanel == null || !photoContextPanel.isShown())
+                && privateDialogs.stream().noneMatch(android.app.Dialog::isShowing);
+        boolean authorized = salve.core.identity.IdentityManager.get(this).manualCaptureAuthorized(this);
+        boolean allow = salve.core.identity.ManualCaptureSession.allowsMainWindow(authorized,
+                activityResumed && !isFinishing() && !isDestroyed(), hasWindowFocus(), unlocked, ordinary, captureLockReceiverRegistered);
+        if (allow) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        else protectManualCapture();
+    }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) updateManualCaptureProtection(); else protectManualCapture();
+    }
+
     private boolean wasOwner(){
         salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(this);
         return id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&id.privateAccess();
@@ -119,7 +148,18 @@ public class MainActivity extends AppCompatActivity {
     private boolean sameOwner(long expected){return expected>=0&&ownerGeneration()==expected;}
     private boolean liveOwner(long expected){return activityResumed&&sameOwner(expected);}
     private void ensureOwner(String purpose,Runnable action){OwnerSettingsGate.ensure(this,purpose,action);}
+    private AlertDialog showProtectedDialog(AlertDialog.Builder builder, long expected) {
+        protectManualCapture();
+        AlertDialog dialog = builder.create();
+        OwnerSettingsGate.protect(dialog);
+        if (liveOwner(expected)) {
+            dialog.show();
+            trackPrivate(dialog, expected);
+        }
+        return dialog;
+    }
     private void trackPrivate(android.app.Dialog dialog,long expected){
+        protectManualCapture();
         if(!liveOwner(expected)){dialog.dismiss();return;}
         privateDialogs.add(dialog);OwnerSettingsGate.protect(dialog);
     }
@@ -136,11 +176,10 @@ public class MainActivity extends AppCompatActivity {
     }
     private void refreshPresentationScope(){
         boolean owner=wasOwner();long g=generation();
-        if(presentationGeneration!=-1&&(presentationGeneration!=g||presentationOwner!=owner))revokePresentation();
+        if(presentationGeneration!=-1&&(presentationGeneration!=g||presentationOwner!=owner)){protectManualCapture();revokePresentation();}
         presentationGeneration=g;presentationOwner=owner;
         privateDialogs.removeIf(d->!d.isShowing());
-        if(owner)getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        updateManualCaptureProtection();
     }
     private final Runnable watchPresentation=new Runnable(){public void run(){
         if(!activityResumed||isFinishing()||isDestroyed())return;refreshPresentationScope();modelStatusHandler.postDelayed(this,250);
@@ -690,6 +729,12 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        protectManualCapture();
+        try {
+            ContextCompat.registerReceiver(this, captureLockReceiver,
+                    new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
+            captureLockReceiverRegistered = true;
+        } catch (RuntimeException unavailable) { captureLockReceiverRegistered = false; }
         setContentView(R.layout.activity_main);
         
         // Migrate the old always-on loop to a single bounded WorkManager cycle.
@@ -757,6 +802,7 @@ public class MainActivity extends AppCompatActivity {
         motorConversacional.setAvatarSession(salve.avatar.AvatarMotionController.get().openSession(this));
         motorConversacional.setPhotoListener(record -> postCurrentPresentation(() -> {
             if(record!=null&&!wasOwner())return;
+            if (record != null) protectManualCapture();
             photoInChat = record;
             photoContextPanel.setVisibility(record == null ? View.GONE : View.VISIBLE);
             photoContextPreview.setImageDrawable(null);
@@ -966,7 +1012,7 @@ public class MainActivity extends AppCompatActivity {
         identity.attach(this);
         runPendingShared();
         identity.verifyOnStartIfIdle(() -> salve.core.GoalAutonomyRuntime.get(getApplicationContext()).hasActiveConversation()
-                || salve.core.SalveLLM.getInstance(getApplicationContext()).isLoading());
+                || salve.core.SalveLLM.getInstance(getApplicationContext()).isLoading(), true);
         modelStatusHandler.removeCallbacks(refreshModelStatus);
         modelStatusHandler.post(refreshModelStatus);
         if (motorConversacional != null) motorConversacional.setConversationForeground(true);
@@ -1465,6 +1511,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        protectManualCapture();
         activityResumed = false;
         modelStatusHandler.removeCallbacks(watchPresentation);
         for(android.app.Dialog d:new java.util.ArrayList<>(privateDialogs))if(d.isShowing())d.dismiss();
@@ -1493,6 +1540,12 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        protectManualCapture();
+        salve.core.identity.IdentityManager.get(this).revokeManualCapture();
+        if (captureLockReceiverRegistered) {
+            captureLockReceiverRegistered = false;
+            try { unregisterReceiver(captureLockReceiver); } catch (RuntimeException ignored) { }
+        }
         if (pCloudOAuth != null) pCloudOAuth.cancel();
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         inferenceChecks.shutdownNow();
@@ -1556,10 +1609,12 @@ public class MainActivity extends AppCompatActivity {
                         default: break;
                     }
                 })
-                .setNeutralButton("Estado", (dialog, which) -> new AlertDialog.Builder(this)
+                .setNeutralButton("Estado", (dialog, which) -> {
+                    if (liveOwner(g)) showProtectedDialog(new AlertDialog.Builder(this)
                         .setTitle("Estado de los motores")
                         .setMessage(motorConversacional.getModelStatusDescription() + "\n" + motorConversacional.getVoiceStatus())
-                        .setPositiveButton("Cerrar", null).show())
+                        .setPositiveButton("Cerrar", null),g);
+                })
                 .setNegativeButton("Cerrar", null).show();
         trackPrivate(settings,g);
     }
@@ -1588,32 +1643,42 @@ public class MainActivity extends AppCompatActivity {
 
 
 
+    // One UI-only connection notice, scoped to the verified owner generation.
+    // The browser may have foreground when OAuth finishes; never authorize from this callback.
+    private String pendingPCloudNotice;
+    private long pendingPCloudNoticeGeneration = -1;
+
     private void mostrarPCloud() {
         final long g=ownerGeneration();if(!liveOwner(g))return;
-        boolean connected = CloudSyncManager.isPCloudConfigured(this);
-        AlertDialog cloudDialog=new AlertDialog.Builder(this).setTitle("Memoria en pCloud")
-                .setMessage(connected ? "Cuenta conectada. Sincronización: "
-                        + (CloudSyncManager.isEnabled(this) ? "activa" : "pausada") + "\n\nAutorizar permite enviar nuevos recuerdos personales explícitos y Vida. Registros antiguos no se reenvían; fotos, chat, estado interno y telemetría no se copian. La recuperación de recuerdos es manual. La copia automática de Android y la transferencia entre móviles están desactivadas por privacidad. " + CloudSyncManager.memoryStatus(this)
-                        : "Cuenta sin conectar. Primero registra en pCloud esta Redirect URI:\n"
-                        + PCloudOAuth.REDIRECT_URI + "\nDespués pulsa Conectar y autoriza Salve en el navegador.")
-                .setPositiveButton(connected ? "Autorizar / sincronizar" : "Conectar", (d, w) -> {
+        boolean configured = CloudSyncManager.isPCloudConfigured(this);
+        String notice = pendingPCloudNoticeGeneration == g && pendingPCloudNotice != null
+                ? pendingPCloudNotice + "\n\n" : "";
+        pendingPCloudNotice = null;
+        pendingPCloudNoticeGeneration = -1;
+        AlertDialog.Builder cloudDialog = new AlertDialog.Builder(this).setTitle("Memoria en pCloud")
+                .setMessage(notice + (configured ? "Autorización guardada en el móvil; la conexión real aún debe comprobarse. Permiso local de sincronización: "
+                        + (CloudSyncManager.isEnabled(this) ? "vigente" : "en pausa") + "\n\nAutorizar permite enviar nuevos recuerdos personales explícitos y Vida. Registros antiguos no se reenvían; fotos, chat, estado interno y telemetría no se copian. La recuperación de recuerdos es manual. La copia automática de Android y la transferencia entre móviles están desactivadas por privacidad. " + CloudSyncManager.memoryStatus(this)
+                        : "Cuenta sin autorización legible. Primero registra en pCloud esta Redirect URI:\n"
+                        + PCloudOAuth.REDIRECT_URI + "\nDespués pulsa Conectar y autoriza Salve en el navegador."))
+                .setPositiveButton(configured ? "Comprobar conexión" : "Conectar", (d, w) -> {
                     if(!liveOwner(g))return;
-                    if (connected) {
-                        autorizarPCloud();
-                    } else conectarPCloud();
+                    if (configured) comprobarPCloud();
+                    else conectarPCloud();
                 })
-                .setNeutralButton(connected ? "Pausar" : "Cerrar", (d, w) -> {
-                    if (liveOwner(g)&&connected) CloudSyncManager.setEnabled(this, false);
-                }).setNegativeButton(connected ? "Comprobar conexión" : "Cancelar",
-                        (d, w) -> { if (liveOwner(g)&&connected) comprobarPCloud(); }).show();trackPrivate(cloudDialog,g);
+                .setNegativeButton("Cerrar", null);
+        if (configured) cloudDialog.setNeutralButton("Pausar", (d, w) -> {
+            if (liveOwner(g)) CloudSyncManager.setEnabled(this, false);
+        });
+        showProtectedDialog(cloudDialog,g);
     }
 
     private void comprobarPCloud() {
         final long g=ownerGeneration();if(!liveOwner(g))return;
-        AlertDialog status = new AlertDialog.Builder(this).setTitle("Comprobar pCloud")
-                .setMessage("Comprobando el acceso real a la cuenta…").setPositiveButton("Sincronizar", null)
-                .setNegativeButton("Cerrar", null).show();
-        trackPrivate(status,g);status.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        AlertDialog status = showProtectedDialog(new AlertDialog.Builder(this).setTitle("Comprobar pCloud")
+                .setMessage("Comprobando el acceso real a la cuenta…").setPositiveButton("Comprobar conexión", null)
+                .setNegativeButton("Cerrar", null),g);
+        if (!status.isShowing()) return;
+        status.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         new Thread(() -> {
             String result;
             boolean success;
@@ -1623,11 +1688,14 @@ public class MainActivity extends AppCompatActivity {
             boolean verified = success;
             runOnUiThread(() -> {
                 if (!liveOwner(g) || !status.isShowing()) return;
-                status.setMessage(report);
-                status.getButton(AlertDialog.BUTTON_POSITIVE).setText(verified ? "Autorizar nuevos recuerdos" : "Volver a conectar");
+                boolean alreadyAuthorized = verified && CloudSyncManager.isEnabled(this);
+                status.setMessage(verified ? report : "Conexión no comprobada. " + report);
+                status.getButton(AlertDialog.BUTTON_POSITIVE).setText(
+                        alreadyAuthorized ? "Listo" : verified ? "Autorizar nuevos recuerdos" : "Volver a conectar");
                 status.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                 status.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     status.dismiss();
+                    if (!liveOwner(g) || alreadyAuthorized) return;
                     if (verified) autorizarPCloud(); else conectarPCloud();
                 });
             });
@@ -1654,17 +1722,27 @@ public class MainActivity extends AppCompatActivity {
         final long g=ownerGeneration();if(!liveOwner(g))return;
         try {
             if (pCloudOAuth != null) pCloudOAuth.cancel();
-            pCloudOAuth = new PCloudOAuth();
-            pCloudOAuth.start(this, PCloudOAuth.CLIENT_ID, error -> runOnUiThread(() -> {
+            pendingPCloudNotice = null;
+            pendingPCloudNoticeGeneration = -1;
+            final PCloudOAuth attempt = new PCloudOAuth();
+            pCloudOAuth = attempt;
+            attempt.start(this, PCloudOAuth.CLIENT_ID, error -> runOnUiThread(() -> {
+                if (pCloudOAuth != attempt || !sameOwner(g)) return;
+                String notice = error == null
+                        ? "Autorización guardada. Comprueba la conexión al regresar. La sincronización sigue en pausa hasta que autorices nuevos recuerdos."
+                        : error;
                 if (liveOwner(g)) {
-                    new AlertDialog.Builder(this).setTitle("pCloud")
-                            .setMessage(error == null ? "Cuenta conectada. La sincronización sigue pausada hasta que autorices nuevos recuerdos." : error)
-                            .setPositiveButton("Cerrar", null).show();
+                    showProtectedDialog(new AlertDialog.Builder(this).setTitle("pCloud")
+                            .setMessage(notice).setPositiveButton("Cerrar", null),g);
+                } else {
+                    pendingPCloudNotice = notice;
+                    pendingPCloudNoticeGeneration = g;
                 }
             }));
         } catch (Exception e) {
-            new AlertDialog.Builder(this).setTitle("No se pudo iniciar pCloud")
-                    .setMessage(e.getMessage()).setPositiveButton("Cerrar", null).show();
+            showProtectedDialog(new AlertDialog.Builder(this).setTitle("No se pudo iniciar pCloud")
+                    .setMessage("No se pudo iniciar la autorización de pCloud. Inténtalo manualmente desde Nube pCloud.")
+                    .setPositiveButton("Cerrar", null),g);
         }
     }
 
@@ -1831,8 +1909,8 @@ public class MainActivity extends AppCompatActivity {
             description.append("Los modelos importados y Gemini conservan su configuración separada; la voz y mmproj son archivos auxiliares.");
             report = description.toString();
         } catch (Exception error) { report = "No se pudo validar el catálogo de modelos."; }
-        new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
-                .setPositiveButton("Cerrar", null).show();
+        showProtectedDialog(new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
+                .setPositiveButton("Cerrar", null),ownerGeneration());
     }
 
     private void importarModeloLocal(Uri uri) {
