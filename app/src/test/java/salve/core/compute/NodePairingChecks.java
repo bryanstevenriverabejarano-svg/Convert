@@ -6,15 +6,15 @@ import java.util.Map;
 
 /** Comprobaciones sin Android: java NodePairingChecks (ver scripts/test-compute-router.sh). */
 public final class NodePairingChecks {
-    private static final String TOKEN = "tbEKWczN_fKsN-6_2Rk3hnwsgcM-b67_SvJ6TzKgDnQ";
+    private static final String TOKEN = "t".repeat(40); // synthetic fixture, never a real credential
 
     public static void main(String[] args) {
-        NodePairing ok = NodePairing.fromQr("salve://nodo?v=1&n=Mi%20PC%20%26%20co&u=https%3A%2F%2Fpc.tail1.ts.net&t=" + TOKEN);
+        NodePairing ok = NodePairing.fromQr("salve://nodo?v=1&n=Mi%20PC%20%26%20co&u=https%3A%2F%2Fpc.example&t=" + TOKEN);
         check("Mi PC & co".equals(ok.name), "nombre decodificado");
-        check("https://pc.tail1.ts.net".equals(ok.endpoint), "url decodificada");
+        check("https://pc.example".equals(ok.endpoint), "url decodificada");
         check(TOKEN.equals(ok.token) && !ok.fromNetwork, "token del QR");
 
-        rejects("https://pc.tail1.ts.net");
+        rejects("https://pc.example");
         rejects("salve://otro?v=1&n=PC&u=https%3A%2F%2Fpc&t=" + TOKEN);
         rejects("salve://nodo?v=2&n=PC&u=https%3A%2F%2Fpc&t=" + TOKEN);
         rejects("salve://nodo?v=1&n=PC&u=http%3A%2F%2Fpc&t=" + TOKEN);            // sin TLS
@@ -25,10 +25,10 @@ public final class NodePairingChecks {
         rejects(null);
 
         Map<String, byte[]> txt = new HashMap<>();
-        txt.put("v", b("1")); txt.put("u", b("https://pc.tail1.ts.net")); txt.put("n", b("Torre"));
+        txt.put("v", b("1")); txt.put("u", b("https://pc.example")); txt.put("n", b("Torre"));
         NodePairing advert = NodePairing.fromAdvert("servicio", txt);
         check("Torre".equals(advert.name) && advert.token.isEmpty() && advert.fromNetwork, "anuncio sin token");
-        check(advert.matches(new ComputeNode("pc", "Otro", "https://pc.tail1.ts.net/", TOKEN)), "misma URL");
+        check(advert.matches(new ComputeNode("pc", "Otro", "https://pc.example/", TOKEN)), "misma URL");
         check(!advert.matches(new ComputeNode("pc", "Torre", "https://otro", TOKEN)), "nombre clonado");
         txt.put("t", b(TOKEN));
         check(NodePairing.fromAdvert("x", txt).token.isEmpty(), "ignora secretos en la red");

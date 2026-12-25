@@ -11,24 +11,37 @@ public final class ConstellationModel {
 
     /** Posiciones {x, y} de {@code count} nodos; el primero arriba y en sentido horario. */
     public static float[][] positions(int count, float centerX, float centerY, float radius) {
-        float[][] points = new float[Math.max(0, count)][2];
+        if (count <= 0 || count > ComputeRouter.MAX_NODES || !Float.isFinite(centerX)
+                || !Float.isFinite(centerY) || !Float.isFinite(radius) || radius <= 0)
+            return new float[0][2];
+        float[][] points = new float[count][2];
         for (int i = 0; i < points.length; i++) {
             double angle = -Math.PI / 2 + 2 * Math.PI * i / points.length;
             points[i][0] = (float) (centerX + radius * Math.cos(angle));
             points[i][1] = (float) (centerY + radius * Math.sin(angle));
+            if (!Float.isFinite(points[i][0]) || !Float.isFinite(points[i][1])) return new float[0][2];
         }
         return points;
     }
 
     /** Índice del nodo más cercano dentro de {@code touchRadius}, o -1. */
     public static int hit(float[][] points, float x, float y, float touchRadius) {
+        if (points == null || points.length > ComputeRouter.MAX_NODES || !Float.isFinite(x)
+                || !Float.isFinite(y) || !Float.isFinite(touchRadius) || touchRadius <= 0) return -1;
         int best = -1;
+        boolean ambiguous = false;
         double bestDistance = touchRadius;
         for (int i = 0; i < points.length; i++) {
-            double distance = Math.hypot(points[i][0] - x, points[i][1] - y);
-            if (distance <= bestDistance) { best = i; bestDistance = distance; }
+            if (points[i] == null || points[i].length != 2 || !Float.isFinite(points[i][0])
+                    || !Float.isFinite(points[i][1])) return -1;
+            double distance = Math.hypot((double) points[i][0] - x, (double) points[i][1] - y);
+            if (distance < bestDistance || (best == -1 && distance == bestDistance)) {
+                best = i; bestDistance = distance; ambiguous = false;
+            } else if (distance == bestDistance) {
+                ambiguous = true;
+            }
         }
-        return best;
+        return ambiguous ? -1 : best;
     }
 
     /** Estado visible: desactivado manda; sin resultado aún, comprobando. */
