@@ -43,11 +43,7 @@ object LocalModelPolicy {
     const val GEMMA_FAILURE_KEY = "gemma_e4b_failure"
     const val PENDING_KEY = "local_fallback_from"
     const val REASON_KEY = "local_model_selection_reason"
-    /** Historical initial request marker only; it is never evidence of a complete download. */
     const val DOWNLOAD_VERSION_KEY = "dolphin_8b_download_requested"
-    /** Startup must not replace a prior explicit selection or repeat a historical request. */
-    @JvmStatic fun shouldRequestInitialPreparation(requested: Boolean, selectedPath: String?): Boolean =
-        !requested && selectedPath == null
     class SupersededFallbackException : IllegalStateException("El respaldo pendiente ya no es necesario.")
 
     @JvmStatic fun idForPath(path: String?): String? {
