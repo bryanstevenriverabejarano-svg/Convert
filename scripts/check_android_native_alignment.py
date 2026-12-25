@@ -14,15 +14,17 @@ def elf_errors(data):
         return ['not a little-endian ELF64 library']
     offset = struct.unpack_from('<Q', data, 32)[0]
     size, count = struct.unpack_from('<HH', data, 54)
-    if size < 56 or count == 0 or offset + size * count > len(data):
+    if offset < 64 or size < 56 or count == 0 or offset + size * count > len(data):
         return ['invalid ELF program headers']
     errors, loads, writable, relro = [], 0, [], []
     for i in range(count):
         kind, flags, off, addr, _, file_size, mem_size, align = struct.unpack_from('<IIQQQQQQ', data, offset + size * i)
         if kind == 1:
             loads += 1
-            if align < PAGE or align & (align - 1) or (off - addr) % PAGE:
+            if align < PAGE or align & (align - 1) or (off - addr) % align:
                 errors.append(f'LOAD {i}: align={align}, offset={off}, address={addr}')
+            if file_size > mem_size or (file_size and off + file_size > len(data)):
+                errors.append(f'LOAD {i}: invalid file or memory size')
             if flags & 2:
                 writable.append((addr, addr + mem_size))
         if kind == 0x6474E552:
@@ -47,11 +49,15 @@ def elf_errors(data):
 
 def check_apk(path):
     report = []
+    seen = set()
     with zipfile.ZipFile(path) as apk, open(path, 'rb') as raw:
         for info in apk.infolist():
             if not info.filename.startswith(('lib/arm64-v8a/', 'lib/x86_64/')) or not info.filename.endswith('.so'):
                 continue
             errors = elf_errors(apk.read(info))
+            if info.filename in seen:
+                errors.append('duplicate native APK entry')
+            seen.add(info.filename)
             raw.seek(info.header_offset + 26)
             name_size, extra_size = struct.unpack('<HH', raw.read(4))
             data_offset = info.header_offset + 30 + name_size + extra_size

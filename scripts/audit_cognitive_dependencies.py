@@ -34,21 +34,30 @@ def subsystem(package):
 
 def java_kotlin_files(root):
     for directory in CODE_DIRS:
-        base = root / directory
+        base = root
+        # Reject linked path components before enumeration, not after reading their targets.
+        for part in Path(directory).parts:
+            base = base / part
+            if base.is_symlink():
+                raise ValueError(f"linked source directory: {base.relative_to(root)}")
         if base.is_dir():
-            yield from sorted(p for p in base.rglob("*")
-                              if p.is_file() and p.suffix in (".java", ".kt")
-                              and not p.name.startswith("package-info"))
+            for path in sorted(base.rglob("*")):
+                if path.is_symlink():
+                    raise ValueError(f"linked source entry: {path.relative_to(root)}")
+                if path.is_file() and path.suffix in (".java", ".kt") and not path.name.startswith("package-info"):
+                    yield path
 
 
 def sources(root):
     units = {}
     for path in java_kotlin_files(root):
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8")
         match = PACKAGE.search(text)
         if match is None:
             continue
         name = match.group(1) + "." + path.stem
+        if name in units:
+            raise ValueError(f"duplicate source identity: {name}")
         units[name] = {"path": path.relative_to(root).as_posix(),
                        "module": subsystem(match.group(1)),
                        "text": text,

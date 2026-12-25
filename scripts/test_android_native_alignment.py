@@ -7,7 +7,8 @@ from check_android_native_alignment import elf_errors, check_apk, PAGE
 
 
 def elf(align=16384, off=0, addr=0, relro_end=16384, rw_size=0, relro_start=0):
-    data = bytearray(64 + 2 * 56)
+    # LOAD declares 4096 on-disk bytes; fixtures must contain the declared data.
+    data = bytearray(max(64 + 2 * 56, off + 4096))
     data[:6] = b'\x7fELF\x02\x01'
     struct.pack_into('<Q', data, 32, 64)
     struct.pack_into('<HH', data, 54, 56, 2)
