@@ -139,6 +139,11 @@ public final class ChessLearning {
             if (i < 6 && (counts[i] < 0 || counts[i] > MAX_COUNT))
                 throw new IllegalArgumentException("Contador no válido.");
         }
+        // Each recorded observation accounts for at most one capture, loss and terminal outcome.
+        // At saturation the independently capped outcome counters need not sum to observations.
+        if (counts[1] > counts[0] || counts[2] > counts[0]
+                || (counts[0] < MAX_COUNT && (long)counts[3] + counts[4] + counts[5] > counts[0]))
+            throw new IllegalArgumentException("Contadores de partidas incoherentes.");
         if (Math.abs((long)counts[6]) > 5 || counts[7] < 0 || counts[7] > 1)
             throw new IllegalArgumentException("Recompensa no válida.");
         p.observations=counts[0]; p.captures=counts[1]; p.losses=counts[2]; p.wins=counts[3];
