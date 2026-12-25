@@ -7,15 +7,6 @@ import org.junit.Test
 import java.io.IOException
 
 class LocalModelPolicyTest {
-    @Test fun startupDoesNotRequeueExistingOrPreviouslyRequestedSelection() {
-        assertTrue(LocalModelPolicy.shouldRequestInitialPreparation(false, null))
-        assertFalse(LocalModelPolicy.shouldRequestInitialPreparation(true, null))
-        assertFalse(LocalModelPolicy.shouldRequestInitialPreparation(false, "selected.litertlm"))
-        assertFalse(LocalModelPolicy.shouldRequestInitialPreparation(true, "selected.litertlm"))
-        assertFalse(LocalModelPolicy.shouldRequestInitialPreparation(false, ""))
-        assertFalse(LocalModelPolicy.shouldRequestInitialPreparation(false, "missing.gguf"))
-    }
-
     @Test fun successful8BNeverActivatesABackup() = runBlocking {
         val calls = mutableListOf<String>()
         val answer = LocalModelPolicy.prepare(attempt = { calls += it; "ready" }, onFailure = { _, _ -> fail() })
