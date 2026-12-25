@@ -24,6 +24,41 @@ public final class ModelPreparationPolicy {
         return false;
     }
 
+    /**
+     * WorkManager APPEND can merge output of the parent into the child's input. The
+     * scheduling tag belongs to this work request, so it is authoritative even when
+     * the previous model's output used the legacy optional_model_id key.
+     */
+    public static String targetForWork(Iterable<String> tags, String requestId,
+                                       String legacyId, String defaultId) {
+        String tagged = null;
+        if (tags != null) for (String value : tags) {
+            if (value == null || !value.startsWith(TAG_PREFIX)) continue;
+            String id = value.substring(TAG_PREFIX.length());
+            if (id.trim().isEmpty() || (tagged != null && !tagged.equals(id)))
+                throw new IllegalArgumentException("Invalid or conflicting model preparation tags");
+            tagged = id;
+        }
+        if (tagged != null) {
+            if (requestId != null && !requestId.isEmpty() && !tagged.equals(requestId))
+                throw new IllegalArgumentException("Model request does not match scheduling tag");
+            return tagged;
+        }
+        if (requestId != null && !requestId.trim().isEmpty()) return requestId;
+        if (legacyId != null && !legacyId.trim().isEmpty()) return legacyId;
+        if (defaultId == null || defaultId.trim().isEmpty()) throw new IllegalArgumentException("Empty default model");
+        return defaultId;
+    }
+
+    /** The transfer already checked SHA-256; only its exact pinned target can report ready. */
+    public static boolean matchesCompletedArtifact(String requestedId, String completedId,
+                                                   String expectedFilename, long expectedBytes, File file) {
+        return requestedId != null && requestedId.equals(completedId)
+                && file != null && file.isFile() && expectedFilename != null
+                && expectedFilename.equals(file.getName()) && expectedBytes > 0
+                && file.length() == expectedBytes;
+    }
+
     /** A stable, per-process witness of the artifact that was actually loaded. */
     public static final class Artifact {
         public final String path;
