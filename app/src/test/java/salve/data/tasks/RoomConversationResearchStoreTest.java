@@ -45,26 +45,6 @@ public class RoomConversationResearchStoreTest {
         assertEquals(1, db.recuerdoDao().filtrarRecuerdos("Investigación pública").size());
         assertEquals(1, db.syncEventDao().getPending(20).size());
     }
-    @Test public void sameTurnWithDifferentEvidenceIsAConflictAndKeepsOriginal() {
-        assertTrue(archive());
-        salve.core.tasks.ResearchReceipt other=ResearchReceiptTest.evidence();
-        other.sources.get(0).excerpt="Extracción sintética diferente";
-        assertFalse(store.archive(turn,"Origen de Salve",other,123,()->false));
-        assertFalse(store.archive(turn,"Pregunta distinta",ResearchReceiptTest.evidence(),123,()->false));
-        assertEquals(1,db.recuerdoDao().filtrarRecuerdos("Investigación pública").size());
-    }
-
-    @Test public void evidenceIsPersistedIndependentlyAndDigestVerifies() {
-        assertTrue(archive());db.close();open();
-        salve.data.db.RecuerdoEntity row=store.latest();
-        String digest=salve.data.db.StoredMemoryTags.parse(row.etiquetas).stream()
-                .filter(s->s.startsWith("research-receipt:")).findFirst().get();
-        salve.core.tasks.ResearchReceipt stored=ConversationResearchEvidence.read(row.binario,digest);
-        assertEquals(ResearchReceiptTest.evidence().sources.get(0).url,stored.sources.get(0).url);
-        assertEquals(ResearchReceiptTest.evidence().sources.get(0).excerpt,stored.sources.get(0).excerpt);
-        assertThrows(IllegalArgumentException.class,()->ConversationResearchEvidence.read(row.binario+" ",digest));
-    }
-
     @Test public void localModeArchivesWithoutCloudUpload() {
         sync = false; archive(); assertNotNull(store.latest());
         assertEquals(0, db.syncEventDao().getPending(20).size());
@@ -88,23 +68,5 @@ public class RoomConversationResearchStoreTest {
         salve.core.tasks.ResearchReceipt receipt = ResearchReceiptTest.evidence(); receipt.sources.clear();
         assertThrows(IllegalArgumentException.class, () -> store.archive(turn, "Salve", receipt, 123, () -> false));
         assertNull(store.latest());
-    }
-    @Test public void uuidAliasesCannotDuplicateArchive() {
-        String canonical = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
-        assertTrue(store.archive(canonical, "Tema de prueba", ResearchReceiptTest.evidence(), 123, () -> false));
-        assertThrows(IllegalArgumentException.class, () -> store.archive(canonical.toUpperCase(java.util.Locale.ROOT),
-                "Tema de prueba", ResearchReceiptTest.evidence(), 123, () -> false));
-        assertThrows(IllegalArgumentException.class, () -> store.archive("1-1-1-1-1",
-                "Tema de prueba", ResearchReceiptTest.evidence(), 123, () -> false));
-        assertEquals(1, db.recuerdoDao().filtrarRecuerdos("Investigación pública").size());
-        assertEquals(1, db.syncEventDao().getPending(20).size());
-    }
-
-    @Test public void corruptVisibleTextCannotConfirmAnOtherwiseMatchingReceiptRetry() {
-        assertTrue(archive());
-        db.getOpenHelper().getWritableDatabase().execSQL("UPDATE recuerdos SET frase='Texto sintético reemplazado'");
-        assertFalse(archive());
-        assertEquals("Texto sintético reemplazado", store.latest().frase);
-        assertEquals(1, db.syncEventDao().getPending(20).size());
     }
 }

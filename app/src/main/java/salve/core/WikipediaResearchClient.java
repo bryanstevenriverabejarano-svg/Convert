@@ -36,7 +36,7 @@ public class WikipediaResearchClient {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[.,;:!?]+$");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("https://\\S+");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?is)<(script|style|noscript)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)");
-    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?s)<!--.*?(?:-->|\\z)");
+    private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?s)<!--.*?-->");
     private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("(?s)<[^>]+>");
 
     // Expresiones fijas compiladas una sola vez (antes se recompilaban en cada llamada).
@@ -113,14 +113,11 @@ public class WikipediaResearchClient {
     }
 
     protected static ResearchBatch deliverPages(ResearchBatch batch, BooleanSupplier stopped, java.util.function.Consumer<Page> consumer) {
-        try {
-            if (consumer != null && batch.status != Status.CANCELLED) for (Page page : batch.pages) {
-                if (Thread.currentThread().isInterrupted() || stopped != null && stopped.getAsBoolean()) throw new CancellationException();
-                consumer.accept(page);
-            }
+        if (consumer != null && batch.status != Status.CANCELLED) for (Page page : batch.pages) {
             if (Thread.currentThread().isInterrupted() || stopped != null && stopped.getAsBoolean()) throw new CancellationException();
-            return batch;
-        } catch(CancellationException revoked) {return new ResearchBatch(Status.CANCELLED,batch.pages,batch.failures);}
+            consumer.accept(page);
+        }
+        return batch;
     }
 
     public ResearchBatch researchResult(String question, BooleanSupplier stopped) {
@@ -202,13 +199,11 @@ public class WikipediaResearchClient {
             List<Page> result = new ArrayList<>();
             for (JsonObject p : entries) {
                 if (p.has("missing") || !p.has("extract") || !p.has("fullurl")) continue;
-                if(!p.get("fullurl").isJsonPrimitive()||!p.get("fullurl").getAsJsonPrimitive().isString()
-                        ||!p.get("extract").isJsonPrimitive()||!p.get("extract").getAsJsonPrimitive().isString())continue;
                 String url = p.get("fullurl").getAsString(), excerpt = p.get("extract").getAsString().trim();
-                if (excerpt.codePoints().noneMatch(c->!Character.isWhitespace(c)&&!Character.isISOControl(c)&&Character.getType(c)!=Character.FORMAT) || !NetworkResourcePolicy.validateKnowledgeUrl(url).allowed
+                if (excerpt.isEmpty() || !NetworkResourcePolicy.validateKnowledgeUrl(url).allowed
                         || !"es.wikipedia.org".equalsIgnoreCase(URI.create(url).getHost())) continue;
                 result.add(new Page(url, excerpt.substring(0, Math.min(MAX_EXTRACT_CHARS, excerpt.length())),
-                        status, bytes, p.has("title")&&p.get("title").isJsonPrimitive()&&p.get("title").getAsJsonPrimitive().isString() ? p.get("title").getAsString() : ""));
+                        status, bytes, p.has("title") ? p.get("title").getAsString() : ""));
                 if (result.size() == MAX_PAGES) break;
             }
             return result;
@@ -284,9 +279,7 @@ public class WikipediaResearchClient {
                 String raw = new String(bodyBytes, body.contentType() == null ? StandardCharsets.UTF_8
                         : body.contentType().charset(StandardCharsets.UTF_8));
                 check(stopped, deadline);
-                if(documentType==0&&type.startsWith("text/html")&&salve.core.web.SearchEngine.interactionRequired(validation.normalizedUrl,raw))
-                    throw new ReadFailure("La fuente requiere intervención en el navegador.");
-                Matcher title = TITLE_PATTERN.matcher(REGEX_4.matcher(REGEX_3.matcher(raw).replaceAll(" ")).replaceAll(" "));
+                Matcher title = TITLE_PATTERN.matcher(raw);
                 String pageTitle = type.startsWith("text/html") && title.find()
                         ? extractText(title.group(1), "text/html") : "";
                 if (pageTitle.length() > 200) pageTitle = pageTitle.substring(0, 200);
@@ -323,7 +316,6 @@ public class WikipediaResearchClient {
     static String extractText(String raw, String contentType) {
         String text = raw;
         if (!contentType.toLowerCase(Locale.ROOT).startsWith("application/json")) {
-            text=REGEX_4.matcher(REGEX_3.matcher(text).replaceAll(" ")).replaceAll(" ");
             Matcher main = MAIN_PATTERN.matcher(text);
             if (main.find()) text = main.group(1);
             text = REGEX_5.matcher(REGEX_4.matcher(REGEX_3.matcher(text).replaceAll(" ")).replaceAll(" ")).replaceAll(" ");
@@ -350,8 +342,6 @@ public class WikipediaResearchClient {
     /** Bounded public hyperlinks; callers still validate each destination when it is fetched. */
     public static List<String> extractLinks(String html, String base) {
         List<String> links = new ArrayList<>();
-        if(html==null||html.length()>2_000_000||base==null)return links;
-        html=REGEX_4.matcher(REGEX_3.matcher(html).replaceAll(" ")).replaceAll(" ");
         Matcher anchors = ANCHORS_PATTERN.matcher(html);
         Pattern href = HREF_PATTERN;
         int cursor = 0, inspected = 0;

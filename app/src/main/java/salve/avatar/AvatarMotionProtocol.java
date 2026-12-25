@@ -79,7 +79,7 @@ public final class AvatarMotionProtocol {
         AvatarMotion.Expression expression = AvatarMotion.Expression.NEUTRAL;
         AvatarBodyCue body = AvatarBodyCue.KEEP;
         boolean valid = false;
-        if (count == 1 && validSuffixBoundary(raw, first)) {
+        if (count == 1) {
             String tail = raw.substring(first).trim();
             if (tail.length() <= 96) {
                 Matcher directive = DIRECTIVE.matcher(tail);
@@ -108,37 +108,8 @@ public final class AvatarMotionProtocol {
         return new Result(clean.toString().trim(), gesture, expression, valid, body);
     }
 
-    private static boolean validSuffixBoundary(String raw,int first) {
-        if(first<=0||!Character.isWhitespace(raw.charAt(first-1)))return false;
-        String prefix=raw.substring(0,first);
-        if(prefix.trim().isEmpty())return false;
-        boolean literal=false,straightQuote=false;int guillemets=0,curly=0;
-        for(int i=0;i<prefix.length();i++){
-            char c=prefix.charAt(i);
-            if(c=='`'){while(i+1<prefix.length()&&prefix.charAt(i+1)=='`')i++;literal=!literal;continue;}
-            if(literal)continue;
-            if(c=='"'&&(i==0||prefix.charAt(i-1)!='\\'))straightQuote=!straightQuote;
-            else if(c=='«')guillemets++;
-            else if(c=='»')guillemets--;
-            else if(c=='“')curly++;
-            else if(c=='”')curly--;
-            if(guillemets<0||curly<0)return false;
-        }
-        return !literal&&!straightQuote&&guillemets==0&&curly==0;
-    }
-    private static boolean plainCommand(String value) {
-        if(value==null||value.length()>2000)return false;
-        for(int i=0;i<value.length();i++){
-            char c=value.charAt(i);
-            if(Character.isISOControl(c)||Character.getType(c)==Character.FORMAT||c=='\u034F'
-                    ||c=='`'||c=='"'||c=='«'||c=='»'||c=='“'||c=='”'||c=='‘'||c=='’')return false;
-        }
-        return true;
-    }
-
     /** Exact visual commands only: questions, negations and quoted discussion remain conversation. */
     public static Result parseCommand(String input) {
-        if(!plainCommand(input))return null;
         String value = normalize(input);
         switch (value) {
             case "saluda con la mano": case "saludame con la mano":
@@ -153,7 +124,7 @@ public final class AvatarMotionProtocol {
                 return directive("¡Vamos!", AvatarMotion.Gesture.CELEBRATE, AvatarMotion.Expression.WARM);
             case "cierra los ojos": case "medita": case "relajate": case "descansa un momento":
                 return directive("Cierro los ojos un momento.", AvatarMotion.Gesture.REST, AvatarMotion.Expression.NEUTRAL);
-            case "bosteza":
+            case "bosteza": case "tienes sueno": case "que sueno":
                 return directive("Uaaah… perdona.", AvatarMotion.Gesture.YAWN, AvatarMotion.Expression.NEUTRAL);
             case "estirate": case "desperezate":
                 return directive("Mmm, qué bien sienta.", AvatarMotion.Gesture.STRETCH, AvatarMotion.Expression.WARM);
@@ -187,7 +158,6 @@ public final class AvatarMotionProtocol {
 
     /** A fallback describes the conversational act; it does not diagnose anybody's emotions. */
     static Result fallback(String input) {
-        if(!plainCommand(input))return empty("");
         Result command = parseCommand(input);
         if (command != null) return command;
         String value = normalize(input);

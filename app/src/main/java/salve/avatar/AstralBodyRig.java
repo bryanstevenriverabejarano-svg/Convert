@@ -2,6 +2,7 @@ package salve.avatar;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Malla del cuerpo astral generada por scripts/build_astral_body.py a partir de base.png.
@@ -27,38 +28,33 @@ public final class AstralBodyRig {
 
     private AstralBodyRig(JsonObject spec) {
         JsonArray size = spec.getAsJsonArray("size");
-        if(size==null||size.size()!=2)throw new IllegalArgumentException("Tamaño inválido");
-        width=integer(size.get(0));height=integer(size.get(1));
-        if(width<=0||height<=0||width>4096||height>4096||(long)width*height>16_777_216L)throw new IllegalArgumentException("Tamaño inválido");
+        width = size.get(0).getAsInt(); height = size.get(1).getAsInt();
         JsonArray eye = spec.getAsJsonArray("eyeBox");
-        if(eye==null||eye.size()!=4)throw new IllegalArgumentException("Ojos inválidos");
-        eyeLeft=integer(eye.get(0));eyeTop=integer(eye.get(1));eyeRight=integer(eye.get(2));eyeBottom=integer(eye.get(3));
-        if(!box(eyeLeft,eyeTop,eyeRight,eyeBottom,width,height))throw new IllegalArgumentException("Ojos fuera de imagen");
+        eyeLeft = eye.get(0).getAsInt(); eyeTop = eye.get(1).getAsInt();
+        eyeRight = eye.get(2).getAsInt(); eyeBottom = eye.get(3).getAsInt();
         JsonArray neck = spec.getAsJsonArray("neck"), heart = spec.getAsJsonArray("heart"), feet = spec.getAsJsonArray("feet");
-        neckX=coordinate(neck,0,width);neckY=coordinate(neck,1,height);heartX=coordinate(heart,0,width);heartY=coordinate(heart,1,height);feetX=coordinate(feet,0,width);feetY=coordinate(feet,1,height);
+        neckX = neck.get(0).getAsFloat(); neckY = neck.get(1).getAsFloat();
+        heartX = heart.get(0).getAsFloat(); heartY = heart.get(1).getAsFloat();
+        feetX = feet.get(0).getAsFloat(); feetY = feet.get(1).getAsFloat();
         // La v1 no los traía: sus valores eran fijos en el código.
-        hairTop = spec.has("hairTop") ? number(spec.get("hairTop")) : 300f;
-        hairSpan = spec.has("hairSpan") ? number(spec.get("hairSpan")) : 700f;
-        if(!Float.isFinite(hairTop)||hairTop<0||hairTop>height||!Float.isFinite(hairSpan)||hairSpan<1||hairSpan>height*2f)throw new IllegalArgumentException("Caída del pelo inválida");
-        if(spec.has("mouthBox")!=spec.has("mouthFrames"))throw new IllegalArgumentException("Boca incompleta");
-        if (spec.has("mouthBox")) {
+        hairTop = spec.has("hairTop") ? spec.get("hairTop").getAsFloat() : 300f;
+        hairSpan = spec.has("hairSpan") ? spec.get("hairSpan").getAsFloat() : 700f;
+        if (!(hairSpan > 0)) throw new IllegalArgumentException("Caída del pelo inválida");
+        if (spec.has("mouthBox") && spec.has("mouthFrames")) {
             JsonArray mouth = spec.getAsJsonArray("mouthBox");
-            if(mouth==null||mouth.size()!=4)throw new IllegalArgumentException("Boca inválida");
-            mouthLeft=integer(mouth.get(0));mouthTop=integer(mouth.get(1));mouthRight=integer(mouth.get(2));mouthBottom=integer(mouth.get(3));
+            mouthLeft = mouth.get(0).getAsInt(); mouthTop = mouth.get(1).getAsInt();
+            mouthRight = mouth.get(2).getAsInt(); mouthBottom = mouth.get(3).getAsInt();
             mouthFrames = spec.getAsJsonArray("mouthFrames").size();
-            if (!box(mouthLeft,mouthTop,mouthRight,mouthBottom,width,height)||mouthFrames<1||mouthFrames>16)
+            if (mouthRight <= mouthLeft || mouthBottom <= mouthTop || mouthFrames < 1)
                 throw new IllegalArgumentException("Boca inválida");
         } else { mouthLeft = mouthTop = mouthRight = mouthBottom = mouthFrames = 0; }
         JsonObject mesh = spec.getAsJsonObject("mesh");
-        if(mesh==null)throw new IllegalArgumentException("Malla ausente");
-        cols=integer(mesh.get("cols"));rows=integer(mesh.get("rows"));
-        if(cols<2||rows<2||cols>128||rows>128||(long)(cols+1)*(rows+1)>16641)throw new IllegalArgumentException("Malla fuera de rango");
-        int count=(cols+1)*(rows+1);
+        cols = mesh.get("cols").getAsInt(); rows = mesh.get("rows").getAsInt();
+        int count = (cols + 1) * (rows + 1);
         hair = floats(mesh.getAsJsonArray("hair"), count);
         head = floats(mesh.getAsJsonArray("head"), count);
-        if(mesh.has("depth")!=mesh.has("depthRange"))throw new IllegalArgumentException("Relieve incompleto");
-        if (mesh.has("depth")) {
-            float range = number(mesh.get("depthRange"));
+        if (mesh.has("depth") && mesh.has("depthRange")) {
+            float range = mesh.get("depthRange").getAsFloat();
             if (!Float.isFinite(range) || range <= 0 || range > 1000) throw new IllegalArgumentException("Relieve inválido");
             depth = floats(mesh.getAsJsonArray("depth"), count);
             for (int i = 0; i < count; i++) depth[i] = (depth[i] - .5f) * 2f * range;
@@ -78,32 +74,8 @@ public final class AstralBodyRig {
     }
 
     public static AstralBodyRig parse(String json) {
-        if(json==null||json.length()>1_000_000)throw new IllegalArgumentException("Rig demasiado grande");
-        try(com.google.gson.stream.JsonReader r=new com.google.gson.stream.JsonReader(new java.io.StringReader(json))){r.setStrictness(com.google.gson.Strictness.STRICT);AstralBodyRig value=new AstralBodyRig(readStrict(r,0).getAsJsonObject());if(r.peek()!=com.google.gson.stream.JsonToken.END_DOCUMENT)throw new IllegalArgumentException("Rig incompleto");return value;}catch(java.io.IOException|RuntimeException invalid){throw new IllegalArgumentException("Rig inválido",invalid);}
+        return new AstralBodyRig(JsonParser.parseString(json).getAsJsonObject());
     }
-    private static float number(com.google.gson.JsonElement e){
-        if(e==null||!e.isJsonPrimitive()||!e.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Número inválido");
-        float n=e.getAsFloat();if(!Float.isFinite(n))throw new IllegalArgumentException("Número inválido");return n;
-    }
-    private static com.google.gson.JsonElement readStrict(com.google.gson.stream.JsonReader r,int depth)throws java.io.IOException{
-        if(depth>32)throw new IllegalArgumentException("Rig demasiado profundo");
-        switch(r.peek()){
-            case BEGIN_OBJECT:
-                JsonObject obj=new JsonObject();r.beginObject();
-                while(r.hasNext()){String name=r.nextName();if(obj.has(name))throw new IllegalArgumentException("Clave duplicada");obj.add(name,readStrict(r,depth+1));}
-                r.endObject();return obj;
-            case BEGIN_ARRAY:
-                JsonArray arr=new JsonArray();r.beginArray();while(r.hasNext())arr.add(readStrict(r,depth+1));r.endArray();return arr;
-            case STRING:return new com.google.gson.JsonPrimitive(r.nextString());
-            case NUMBER:return new com.google.gson.JsonPrimitive(new java.math.BigDecimal(r.nextString()));
-            case BOOLEAN:return new com.google.gson.JsonPrimitive(r.nextBoolean());
-            case NULL:r.nextNull();return com.google.gson.JsonNull.INSTANCE;
-            default:throw new IllegalArgumentException("Rig incompleto");
-        }
-    }
-    private static int integer(com.google.gson.JsonElement e){if(e==null||!e.isJsonPrimitive()||!e.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Entero inválido");double n=e.getAsDouble();if(!Double.isFinite(n)||n!=Math.rint(n)||n<Integer.MIN_VALUE||n>Integer.MAX_VALUE)throw new IllegalArgumentException("Entero inválido");return (int)n;}
-    private static float coordinate(JsonArray a,int i,int max){if(a==null||a.size()!=2)throw new IllegalArgumentException("Punto inválido");float n=number(a.get(i));if(!Float.isFinite(n)||n<0||n>max)throw new IllegalArgumentException("Punto inválido");return n;}
-    private static boolean box(int l,int t,int r,int b,int w,int h){return l>=0&&t>=0&&r>l&&b>t&&r<=w&&b<=h;}
 
     public int vertexCount() { return (cols + 1) * (rows + 1); }
 
@@ -153,7 +125,7 @@ public final class AstralBodyRig {
 
     /** Profundidad (px, + hacia quien mira) en un punto de la ilustración; 0 si no hay relieve. */
     public float depthAt(float x, float y) {
-        if (depth == null||!Float.isFinite(x)||!Float.isFinite(y)) return 0;
+        if (depth == null) return 0;
         float fc = Math.max(0, Math.min(cols, x / width * cols)), fr = Math.max(0, Math.min(rows, y / height * rows));
         int c = Math.min(cols - 1, (int) fc), r = Math.min(rows - 1, (int) fr);
         float u = fc - c, v = fr - r;
@@ -170,7 +142,7 @@ public final class AstralBodyRig {
     public float[] parallax(float x, float y, AstralBody.Snapshot body, float[] out) {
         if (out == null || out.length < 2) out = new float[2];
         out[0] = out[1] = 0;
-        if (depth == null || body == null || !Float.isFinite(x)||!Float.isFinite(y)||(body.viewYaw == 0 && body.viewPitch == 0)) return out;
+        if (depth == null || body == null || (body.viewYaw == 0 && body.viewPitch == 0)) return out;
         double yaw = Math.toRadians(body.viewYaw), pitch = Math.toRadians(body.viewPitch);
         float z = depthAt(x, y), midY = height * .5f;
         out[0] = (float) ((x - neckX) * (Math.cos(yaw) - 1) + z * Math.sin(yaw));
@@ -186,7 +158,7 @@ public final class AstralBodyRig {
         if (values == null || values.size() != count) throw new IllegalArgumentException("Pesos de malla incompletos");
         float[] out = new float[count];
         for (int i = 0; i < count; i++) {
-            float v = number(values.get(i));
+            float v = values.get(i).getAsFloat();
             if (!Float.isFinite(v) || v < 0 || v > 1) throw new IllegalArgumentException("Peso fuera de rango");
             out[i] = v;
         }

@@ -16,25 +16,6 @@ public interface SyncEventDao {
     @Query("SELECT * FROM sync_events WHERE tries >= 0 ORDER BY tries ASC, createdAt ASC LIMIT :limit")
     List<SyncEventEntity> getPending(int limit);
 
-    /** Network delivery requires a local consent receipt; historical unbound entries are never uploaded. */
-    @Query("SELECT e.* FROM sync_events e JOIN memory_sync_state s ON s.`key` = :prefix || CAST(e.id AS TEXT) AND s.deleted = 0 WHERE e.tries >= 0 AND e.tries < :maxTries ORDER BY e.id ASC LIMIT :limit")
-    List<SyncEventEntity> getAuthorizedPending(String prefix, int maxTries, int limit);
-
-    @Query("SELECT COUNT(*) FROM sync_events e JOIN memory_sync_state s ON s.`key` = :prefix || CAST(e.id AS TEXT) AND s.deleted = 0 WHERE e.tries >= 0 AND e.tries < :maxTries")
-    int authorizedPendingCount(String prefix, int maxTries);
-
-    @Query("SELECT COUNT(*) FROM sync_events WHERE tries >= 0")
-    int unconfirmedCount();
-
-    @Query("SELECT COUNT(*) FROM sync_events WHERE tries = -1")
-    int acknowledgedCount();
-
-    @Query("UPDATE sync_events SET tries = -1 WHERE id = :id AND tries = :expected AND EXISTS (SELECT 1 FROM memory_sync_state WHERE `key` = :receipt AND deleted = 0)")
-    int markAuthorizedSynced(long id, int expected, String receipt);
-
-    @Query("UPDATE sync_events SET tries = tries + 1 WHERE id = :id AND tries = :expected AND EXISTS (SELECT 1 FROM memory_sync_state WHERE `key` = :receipt AND deleted = 0)")
-    int incAuthorizedTries(long id, int expected, String receipt);
-
     @Query("SELECT * FROM sync_events ORDER BY createdAt DESC LIMIT :n")
     List<SyncEventEntity> getLast(int n);
 

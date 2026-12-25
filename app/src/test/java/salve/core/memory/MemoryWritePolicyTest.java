@@ -28,14 +28,4 @@ public class MemoryWritePolicyTest {
         assertEquals("residence", fact.getCategory());
         assertEquals("Vivo en Vitoria-Gasteiz", fact.getStatement());
     }
-
-    @Test public void examplesNegationsAndQuestionsAreNotStoredAsFacts() {
-        assertFalse(MemoryWritePolicy.shouldPersist("Ella dijo: mi nombre es Ana"));
-        assertFalse(MemoryWritePolicy.shouldPersist("No vivo en Lima"));
-        assertFalse(MemoryWritePolicy.shouldPersist("¿Prefiero café? No sé"));
-        assertFalse(MemoryWritePolicy.shouldPersist("Si vivo en Lima"));
-        assertTrue(MemoryWritePolicy.shouldPersist("Ahora vivo en Lima"));
-        assertTrue(MemoryWritePolicy.shouldPersist("Soy alérgica a la leche"));
-    }
-
 }

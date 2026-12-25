@@ -35,8 +35,8 @@ public final class AgentExperimentOpportunity {
     public static AgentExperimentOpportunity afterRepeat(AgentRun run, AgentRun.Pending repeated) {
         if (run == null || repeated == null || run.goal == null || run.observations == null
                 || run.codeAllowed || !"web.search".equals(repeated.tool)
-                || run.stageObservations() >= AgentEngine.MAX_STEPS
-                || run.stageModelCalls() >= AgentEngine.MAX_MODEL_CALLS) return null;
+                || run.observations.size() >= AgentEngine.MAX_STEPS
+                || run.modelCalls >= AgentEngine.MAX_MODEL_CALLS) return null;
 
         String fingerprint = AgentExperience.fingerprint(repeated.tool, repeated.input);
         int errors = 0;

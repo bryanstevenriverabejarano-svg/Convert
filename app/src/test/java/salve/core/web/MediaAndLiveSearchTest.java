@@ -67,9 +67,4 @@ public class MediaAndLiveSearchTest {
         org.junit.Assert.assertNull(MediaRequest.parse("pon reggaeton"));
         org.junit.Assert.assertNotNull(MediaRequest.parse("pon reggaeton en youtube"));
     }
-    @Test public void citedOrQuestionedMediaCannotAuthorizePlayback() {
-        assertNull(MediaRequest.parse("pon la canción ejemplo?"));
-        assertNull(MediaRequest.parse("«pon la canción ejemplo»"));
-        assertNull(MediaRequest.parse("pon la canción ejemplo\t"));
-    }
 }

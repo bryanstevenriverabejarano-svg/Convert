@@ -58,8 +58,6 @@ public final class GoogleImages {
 
     /** Búsqueda de imágenes con SafeSearch: «gorila» → «gorila dibujo». */
     public static String url(String subject) {
-        if(subject==null||subject.length()>80||subject.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))
-            throw new IllegalArgumentException("Consulta no válida");
         String clean = subject == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(subject).replaceAll(" ")).trim();
         if (clean.isEmpty()) throw new IllegalArgumentException("¿Qué imágenes busco?");
         if (clean.length() > 80) clean = clean.substring(0, 80).trim();
@@ -71,23 +69,11 @@ public final class GoogleImages {
     /** ¿Es una página de Google Imágenes (y no la verificación o el consentimiento)? */
     public static Blocker blocker(String url) {
         if (url == null) return Blocker.OTHER;
-        try {
-            java.net.URI u = java.net.URI.create(url);
-            if (!salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) return Blocker.OTHER;
-            String host = u.getHost().toLowerCase(Locale.ROOT), path = u.getPath();
-            // The collector is only used on explicitly supported Google origins.
-            if (host.equals("consent.google.com") || host.equals("consent.google.es")) return Blocker.CONSENT;
-            if (!host.equals("www.google.com") && !host.equals("www.google.es") && !host.equals("google.com") && !host.equals("google.es")) return Blocker.OTHER;
-            if (path.startsWith("/sorry/") || path.equals("/sorry")) return Blocker.VERIFICATION;
-            if(!path.equals("/search")||u.getRawQuery()==null)return Blocker.OTHER;
-            int mode=0;
-            for(String part:u.getRawQuery().split("&")) {
-                if(part.startsWith("udm=")) {
-                    if(!part.equals("udm=2")||++mode!=1)return Blocker.OTHER;
-                } else if(part.startsWith("tbm="))return Blocker.OTHER;
-            }
-            return mode==1?Blocker.NONE:Blocker.OTHER;
-        } catch (RuntimeException invalid) { return Blocker.OTHER; }
+        String u = url.toLowerCase(Locale.ROOT);
+        if (u.contains("google.") && u.contains("/sorry/")) return Blocker.VERIFICATION;
+        if (u.startsWith("https://consent.google.") || u.contains("consent.google.")) return Blocker.CONSENT;
+        if (u.contains("google.") && u.contains("/search")) return Blocker.NONE;
+        return Blocker.OTHER;
     }
 
     public enum Blocker { NONE, VERIFICATION, CONSENT, OTHER }
@@ -100,7 +86,7 @@ public final class GoogleImages {
             + "var out=[],seen={},imgs=document.images,vw=window.innerWidth,vh=window.innerHeight;"
             + "for(var i=0;i<imgs.length&&out.length<12;i++){"
             + "var im=imgs[i],r=im.getBoundingClientRect();"
-            + "if(r.width<48||r.height<48||r.left<0||r.top<0||r.right>vw||r.bottom>vh)continue;"
+            + "if(r.width<48||r.height<48||r.bottom<0||r.top>vh*3)continue;"
             + "var src=im.currentSrc||im.src||'';"
             + "if(!src||/googlelogo|\\/logos\\/|favicon|\\/images\\/branding\\//.test(src))continue;"
             + "if(im.closest&&im.closest('[aria-label*=\"atrocinad\"],[aria-label*=\"ponsored\"],[data-text-ad],[data-pla]'))continue;"
@@ -115,14 +101,13 @@ public final class GoogleImages {
 
     /** Marca en la ventana la miniatura que está mirando (un borde), para que se vea qué elige. */
     public static String markJs(int index, boolean chosen) {
-        if(index<0||index>=12)return "(function(){return '';})()";
-        int i=index;
+        int i = Math.max(0, Math.min(99, index));
         String color = chosen ? "#3ddc97" : "#58c4dc";
         return "(function(){var all=document.querySelectorAll('img[data-salve-idx]');"
                 + "for(var k=0;k<all.length;k++){all[k].style.outline='';}"
                 + "var im=document.querySelector('img[data-salve-idx=\"" + i + "\"]');"
                 + "if(!im)return '';im.style.outline='4px solid " + color + "';im.style.outlineOffset='-4px';"
-                + "return 'ok';})()";
+                + "im.scrollIntoView({block:'center',behavior:'smooth'});return 'ok';})()";
     }
 
     /**
@@ -132,55 +117,44 @@ public final class GoogleImages {
     public static Page parse(String evaluated) {
         List<Spot> spots = new ArrayList<>();
         try {
-            if (evaluated == null || evaluated.length() > 6_000_000) return new Page(0, 0, spots);
-            JsonElement outer = JsonParser.parseString(evaluated);
-            String inner = outer.isJsonPrimitive() && outer.getAsJsonPrimitive().isString() ? outer.getAsString() : outer.isJsonObject()?outer.toString():"";
+            JsonElement outer = JsonParser.parseString(evaluated == null ? "" : evaluated);
+            String inner = outer.isJsonPrimitive() ? outer.getAsString() : outer.toString();
             JsonObject page = JsonParser.parseString(inner).getAsJsonObject();
             float vw = number(page, "vw"), vh = number(page, "vh");
-            if (!(vw > 0 && vh > 0 && vw <= 20000 && vh <= 20000)) return new Page(0, 0, spots);
             JsonElement items = page.get("items");
             if (items != null && items.isJsonArray()) {
                 JsonArray list = items.getAsJsonArray();
-                for (int i = 0; i < Math.min(list.size(),12) && spots.size() < 12; i++) {
+                for (int i = 0; i < list.size() && spots.size() < 12; i++) {
                     if (!list.get(i).isJsonObject()) continue;
                     JsonObject o = list.get(i).getAsJsonObject();
                     String href = text(o, "href");
-                    if (href.length() > 400 || !salve.core.NetworkResourcePolicy.validateKnowledgeUrl(href).allowed) href = "";
-                    String alt = FastText.collapseSpaces(text(o, "alt").replaceAll("[\\p{Cc}\\p{Cf}]", " ")).trim();
-                    if (alt.length() > 140) alt = alt.substring(0, 140);
-                    float x = number(o, "x"), y = number(o, "y"), w = number(o, "w"), h = number(o, "h");
-                    if (!Float.isFinite(x) || !Float.isFinite(y) || !(w >= 40 && h >= 40) || w > 20000 || h > 20000) continue;
-                    Spot region=new Spot(i,alt,href,null,x,y,w,h);
-                    // No embedded bytes from images outside the viewport.
-                    byte[] data=region.visible(vw,vh)?decode(text(o,"data")):null;
-                    spots.add(new Spot(i,alt,href,data,x,y,w,h));
+                    if (!href.isEmpty() && !href.startsWith("https://")) href = "";
+                    spots.add(new Spot(i, FastText.collapseSpaces(text(o, "alt")).trim(), href, decode(text(o, "data")),
+                            number(o, "x"), number(o, "y"), number(o, "w"), number(o, "h")));
                 }
             }
             return new Page(vw, vh, spots);
         } catch (RuntimeException odd) {
-            return new Page(0, 0, new ArrayList<>());
+            return new Page(0, 0, spots);
         }
     }
 
     /** data:image/jpeg;base64,… → bytes (o null si no es una imagen incrustada válida). */
     static byte[] decode(String dataUri) {
-        if (dataUri == null || dataUri.length() > 400_064 || !REGEX_3.matcher(dataUri).matches()) return null;
+        if (dataUri == null || !REGEX_3.matcher(dataUri).matches()) return null;
         try {
-            byte[] bytes = Base64.getDecoder().decode(dataUri.substring(dataUri.indexOf(',') + 1).getBytes(StandardCharsets.US_ASCII));
+            byte[] bytes = Base64.getMimeDecoder().decode(dataUri.substring(dataUri.indexOf(',') + 1).getBytes(StandardCharsets.US_ASCII));
             return bytes.length < 200 || bytes.length > MAX_THUMB_BYTES ? null : bytes; // < 200 B: marcador vacío
         } catch (IllegalArgumentException broken) { return null; }
     }
 
     private static float number(JsonObject o, String key) {
         JsonElement e = o.get(key);
-        try {
-            float value = e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber() ? e.getAsFloat() : Float.NaN;
-            return Float.isFinite(value) ? value : Float.NaN;
-        } catch (RuntimeException odd) { return Float.NaN; }
+        try { return e != null && e.isJsonPrimitive() ? e.getAsFloat() : 0; } catch (RuntimeException odd) { return 0; }
     }
 
     private static String text(JsonObject o, String key) {
         JsonElement e = o.get(key);
-        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : "";
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : "";
     }
 }

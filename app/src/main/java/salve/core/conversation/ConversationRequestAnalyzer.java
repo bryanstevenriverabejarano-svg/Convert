@@ -40,8 +40,7 @@ public final class ConversationRequestAnalyzer {
             act = ConversationAct.EXPLANATION_REQUEST;
         } else if (OPINION.matcher(normalized).matches()) {
             act = ConversationAct.OPINION;
-        } else if (COMMAND.matcher(normalized).matches()
-                && (input == null || !input.contains("¿") && !input.contains("?"))) {
+        } else if (COMMAND.matcher(normalized).matches()) {
             act = ConversationAct.COMMAND;
         } else if (CASUAL.matcher(normalized).matches()) {
             act = ConversationAct.CASUAL;

@@ -19,20 +19,18 @@ import java.util.function.Consumer;
 /** Shared wardrobe; file IO runs on one worker and immutable selections publish on main. */
 public final class AvatarWardrobeStore {
     private static AvatarWardrobeStore instance;
-    private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final List<Runnable> listeners = new ArrayList<>();
     private volatile List<AvatarDesignSpec> designs = java.util.Arrays.asList(AvatarDesignSpec.core(), AvatarDesignSpec.kuro(), AvatarDesignSpec.shiro(), AvatarDesignSpec.original());
     private volatile List<AvatarDesignCatalog.Template> templates = Collections.singletonList(AvatarDesignCatalog.template("original_dress"));
     private volatile AvatarDesignSpec selected = AvatarDesignSpec.core();
-    private volatile AvatarDesignSpec savedSelection=AvatarDesignSpec.core();
     private volatile String lastError = "";
     private volatile boolean ready;
     private AvatarWardrobeRepository repository;
 
     private AvatarWardrobeStore(Context context) {
-        app = context.getApplicationContext();
+        Context app = context.getApplicationContext();
         io.execute(() -> {
             List<AvatarDesignCatalog.Template> available = new ArrayList<>();
             for (AvatarDesignCatalog.Template template : AvatarDesignCatalog.templates()) {
@@ -52,20 +50,15 @@ public final class AvatarWardrobeStore {
         return instance;
     }
     public AvatarDesignSpec selected() { return selected; }
-    public AvatarDesignSpec savedSelection(){return savedSelection;}
-    private BooleanSupplier authorized(BooleanSupplier wanted){
-        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(app);long generation=id.session().generation();
-        return ()-> wanted!=null&&wanted.getAsBoolean()&&id.privateAccess()&&id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&id.session().generation()==generation;
-    }
     public List<AvatarDesignSpec> list() { return designs; }
     public List<AvatarDesignCatalog.Template> availableTemplates() { return templates; }
     public boolean isReady() { return ready; }
     public String lastError() { return lastError; }
     public void addListener(Runnable listener) { requireMain(); if (!listeners.contains(listener)) listeners.add(listener); }
     public void removeListener(Runnable listener) { requireMain(); listeners.remove(listener); }
-    public void execute(AvatarDesignRequest request, Consumer<String> completed) { if(completed!=null)main.post(()->completed.accept("Confirma el cambio desde la habitación local.")); }
+    public void execute(AvatarDesignRequest request, Consumer<String> completed) { execute(request, () -> true, completed); }
     public void execute(AvatarDesignRequest request, BooleanSupplier wanted, Consumer<String> completed) {
-        BooleanSupplier permitted=authorized(wanted);io.execute(()->executeOnIo(request,permitted,completed));
+        io.execute(() -> executeOnIo(request, wanted, completed));
     }
     private void executeOnIo(AvatarDesignRequest request, BooleanSupplier wanted, Consumer<String> completed) {
             if (!wanted.getAsBoolean()) return;
@@ -78,22 +71,22 @@ public final class AvatarWardrobeStore {
                         for (AvatarDesignSpec design : repository.list()) {
                             if (names.length() > 20) names.append("; ");
                             names.append(design.name);
-                            if (design.id.equals(repository.selected().id)) names.append(" (seleccionado en disco)");
+                            if (design.id.equals(repository.selected().id)) names.append(" (puesto)");
                         }
-                        result = names.append(". Presentación efectiva: ").append(effective(repository.selected()).name).append(".").toString();
+                        result = names.append(". Puedes pedirme que me ponga o elimine un diseño por su nombre.").toString();
                         break;
                     case CREATE:
                         ensureAvailable(request.template);
-                        AvatarDesignSpec created = repository.create(request,wanted);
+                        AvatarDesignSpec created = repository.create(request);
                         result = "Guardé el diseño ‘" + created.name + "’ sobre la plantilla "
                                 + AvatarDesignCatalog.template(created.template).name + "."
                                 + (request.wear ? " Lo seleccioné para mi vestuario." : " Está disponible en mi armario.");
                         break;
                     case WEAR:
                         AvatarDesignSpec target = resolve(request); ensureAvailable(target.template);
-                        repository.select(target.id,wanted); result = "Selección guardada: ‘" + target.name + "’. No verifica el dibujo en pantalla."; break;
+                        repository.select(target.id); result = "Seleccioné el diseño ‘" + target.name + "’."; break;
                     case DELETE:
-                        AvatarDesignSpec removed = resolve(request); repository.delete(removed.id,wanted);
+                        AvatarDesignSpec removed = resolve(request); repository.delete(removed.id);
                         result = "Eliminé el diseño ‘" + removed.name + "’ del armario."; break;
                     default: throw new IllegalArgumentException("Acción de armario no disponible.");
                 }
@@ -105,31 +98,30 @@ public final class AvatarWardrobeStore {
     }
     /** A bundled template can be worn directly; repeated requests reuse its unchanged design. */
     public void wearTemplate(String templateId, Consumer<String> completed) {
-        if(completed!=null)main.post(()->completed.accept("Confirma el cambio desde la habitación local."));
+        wearTemplate(templateId, () -> true, completed);
     }
     public void wearTemplate(String templateId, BooleanSupplier wanted, Consumer<String> completed) {
-        final BooleanSupplier permitted=authorized(wanted);
         io.execute(() -> {
-            if (!permitted.getAsBoolean()) return;
+            if (!wanted.getAsBoolean()) return;
             if (repository == null) {
-                main.post(() -> { if (permitted.getAsBoolean()&&completed!=null) completed.accept("El armario no está disponible."); }); return;
+                main.post(() -> { if (wanted.getAsBoolean()) completed.accept("El armario no está disponible."); }); return;
             }
             try {
                 ensureAvailable(templateId);
                 if (templateId.equals("original_dress")) {
-                    executeOnIo(AvatarDesignRequest.select(AvatarDesignSpec.ORIGINAL_ID), permitted, completed); return;
+                    executeOnIo(AvatarDesignRequest.select(AvatarDesignSpec.ORIGINAL_ID), wanted, completed); return;
                 }
                 for (AvatarDesignSpec design : repository.list()) {
                     if (design.template.equals(templateId) && design.palette == AvatarDesignSpec.Palette.ORIGINAL
                             && design.pattern == AvatarDesignSpec.Pattern.NONE) {
-                        executeOnIo(AvatarDesignRequest.select(design.id), permitted, completed); return;
+                        executeOnIo(AvatarDesignRequest.select(design.id), wanted, completed); return;
                     }
                 }
                 String base = AvatarDesignCatalog.template(templateId).name, name = base;
                 for (int suffix = 2; containsName(name); suffix++) name = base + " " + suffix;
-                executeOnIo(AvatarDesignRequest.create(name, templateId, AvatarDesignSpec.Palette.ORIGINAL, AvatarDesignSpec.Pattern.NONE, true), permitted, completed);
+                executeOnIo(AvatarDesignRequest.create(name, templateId, AvatarDesignSpec.Palette.ORIGINAL, AvatarDesignSpec.Pattern.NONE, true), wanted, completed);
             } catch (IllegalArgumentException invalid) {
-                main.post(() -> { if (permitted.getAsBoolean()&&completed!=null) completed.accept(invalid.getMessage()); });
+                main.post(() -> { if (wanted.getAsBoolean()) completed.accept(invalid.getMessage()); });
             }
         });
     }
@@ -148,23 +140,16 @@ public final class AvatarWardrobeStore {
         for (AvatarDesignCatalog.Template template : templates) if (template.id.equals(id)) return;
         throw new IllegalArgumentException("Esa plantilla ilustrada no está disponible en esta instalación.");
     }
-    private AvatarDesignSpec effective(AvatarDesignSpec choice){
-        try{ensureAvailable(choice.template);}catch(IllegalArgumentException missing){return AvatarDesignSpec.core();}
-        return choice;
-    }
     private void publish(String error) {
         List<AvatarDesignSpec> saved = repository == null ? designs : repository.list();
         AvatarDesignSpec choice = repository == null ? AvatarDesignSpec.core() : repository.selected();
         String issue = error;
         try { ensureAvailable(choice.template); }
         catch (IllegalArgumentException missing) { choice = AvatarDesignSpec.core(); issue = "La plantilla seleccionada no está disponible; muestro el núcleo."; }
-        AvatarDesignSpec persisted=repository==null?AvatarDesignSpec.core():repository.selected();
-        if(choice.palette!=AvatarDesignSpec.Palette.ORIGINAL||choice.pattern!=AvatarDesignSpec.Pattern.NONE)
-            issue="Diseño histórico conservado; se muestra la ilustración original sin color ni patrón añadido.";
         AvatarDesignSpec current = choice; String message = issue;
         main.post(() -> {
-            designs=saved;savedSelection=persisted;selected=current;lastError=message;
-            for (Runnable listener : new ArrayList<>(listeners))try{listener.run();}catch(RuntimeException ignored){}
+            designs = saved; selected = current; lastError = message;
+            for (Runnable listener : new ArrayList<>(listeners)) listener.run();
         });
     }
     private static boolean validArtwork(Context context, String path) {

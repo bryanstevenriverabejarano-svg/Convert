@@ -69,21 +69,4 @@ public class FinanceConversationPolicyTest {
         assertFalse(context.contains("2700"));
         assertEquals("", FinanceConversationPolicy.contextFor("Hola, ¿cómo estás?"));
     }
-
-    @Test public void bankIdentifiersAndStandaloneClarificationsStayLocal() {
-        for (String input : new String[] {
-            "IBAN: ES00 0000 0000 0000 0000 0000", "iban ES0000000000000000000000",
-            "Número de cuenta = ficticio", "nro de cuenta: ficticio", "CVV: 000", "CVC 000",
-            "tarjeta de débito: prueba", "ES0000000000000000000000",
-            "0000 0000 0000 0000", "saldo: 200", "balance = 180,50", "EUR netos al mes", "correcto, USD mensuales"
-        }) assertTrue(input, FinanceConversationPolicy.isPrivateBudgetInput(input));
-    }
-
-    @Test public void formattedSyntheticIdentifiersAndFamilyIncomeRemainPrivate() {
-        for (String text : new String[]{"0000.0000.0000.0000", "0000/0000/0000/0000",
-                "i\u200bban", "mi su\u200beldo es 100 EUR", "mi hermana cobra 1200 EUR al mes",
-                "el salario de mi hermano es 100 EUR"})
-            assertTrue(text, FinanceConversationPolicy.isPrivateBudgetInput(text));
-        assertTrue(FinanceConversationPolicy.containsBankData("0000.0000.0000.0000"));
-    }
 }

@@ -75,6 +75,6 @@ public class VectorDrawingTest {
         assertTrue(ImageReferenceSearch.allowedImage("https://api.openverse.org/v1/images/abc/thumb/"));
         assertTrue(ImageReferenceSearch.allowedImage("https://other.example/x.jpg"));
         assertFalse(ImageReferenceSearch.allowedImage("https://192.168.1.1/x.jpg"));
-        assertEquals(" (límite de solicitudes)", ImageReferenceSearch.snippet("<html>Too many requests</html>"));
+        assertEquals(" (<html>Too many requests</html>)", ImageReferenceSearch.snippet("<html>Too many requests</html>"));
     }
 }

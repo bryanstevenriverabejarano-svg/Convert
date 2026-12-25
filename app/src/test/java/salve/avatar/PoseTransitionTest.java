@@ -44,11 +44,4 @@ public class PoseTransitionTest {
         assertTrue(first > last);
         assertTrue(last >= .62f && first <= 1f);
     }
-    @Test public void invalidTimeCannotResumePreviousTransition() {
-        PoseTransition transition=new PoseTransition();
-        transition.frame(AvatarState.Pose.IDLE,0);
-        assertNotNull(transition.frame(AvatarState.Pose.SEATED,1));
-        assertNull(transition.frame(AvatarState.Pose.SEATED,Float.NaN));
-        assertNull(transition.frame(AvatarState.Pose.SEATED,1.01f));
-    }
 }

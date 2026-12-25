@@ -165,7 +165,15 @@ public final class ModelStore {
      */
     public static File unzipModelIfNeeded(Context ctx, File zipFile, String prefixLower) throws Exception {
         if (zipFile == null || !zipFile.exists()) return null;
-        // The extractor validates the manifest before reusing a target.
+        File modelsDir = dir(ctx);
+        String baseName = prefixLower;
+        File targetDir = new File(modelsDir, baseName);
+        if (targetDir.exists() && targetDir.isDirectory() && targetDir.listFiles() != null &&
+                targetDir.listFiles().length > 0) {
+            Log.d(TAG, "Modelo ya descomprimido en: " + targetDir.getAbsolutePath());
+            ModelConsoleOverlay.log("✅ Modelo listo: " + baseName);
+            return targetDir;
+        }
         return ModelZipExtractor.extractSync(ctx, zipFile, prefixLower);
     }
 

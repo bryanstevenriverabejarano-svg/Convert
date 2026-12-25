@@ -30,18 +30,9 @@ public final class VoiceEngineCommand {
     private VoiceEngineCommand() { }
 
     public static Target parse(String input) {
-        if (input == null || input.indexOf('"') >= 0 || input.contains("«") || input.contains("»")
-                || input.contains("“") || input.contains("”") || input.contains("‘") || input.contains("’")
-                || input.indexOf(39) >= 0
-                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT
-                    || Character.getType(c) == Character.LINE_SEPARATOR
-                    || Character.getType(c) == Character.PARAGRAPH_SEPARATOR)
-                || input.contains("?") || input.contains("¿")) return null;
         String text = normalize(input);
         if (text.isEmpty() || text.split(" ").length > 14 || !VERB.matcher(text).matches()) return null;
         boolean neural = NEURAL.matcher(text).find(), android = ANDROID.matcher(text).find();
-        if (neural && android) return null;
         // «quita la voz nueva» = volver a la de Android.
         if (neural && (REMOVE.matcher(text).find() || text.startsWith("apaga ") || text.startsWith("deshabilita "))) return Target.ANDROID;
         if (neural == android) return null;

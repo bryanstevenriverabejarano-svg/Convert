@@ -53,23 +53,11 @@ public class VisualMemoryGraphTest {
                         case "update": {
                             KnowledgeNodeEntity n = (KnowledgeNodeEntity) args[0]; nodes.put(n.etiqueta, n); return null;
                         }
-                        case "deleteOrphanVisualPerson": {
-                            long id=(Long)args[0];
-                            if(edges.stream().anyMatch(e->e.origenId==id||e.destinoId==id))return 0;
-                            int before=nodes.size();
-                            nodes.values().removeIf(n->n.id==id&&"persona_confirmada".equals(n.tipo)&&n.etiqueta.startsWith("persona_confirmada:"));
-                            return before-nodes.size();
-                        }
                         default: throw new AssertionError(method.getName());
                     }
                 });
         final KnowledgeRelationDao relationDao = (KnowledgeRelationDao) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class[]{KnowledgeRelationDao.class}, (proxy, method, args) -> {
-                    if(method.getName().equals("visualIdentityOwners")) {
-                        List<Long> ids=new ArrayList<>();
-                        for(KnowledgeRelationEntity e:edges)if(e.destinoId==(Long)args[0]&&e.tipoRelacion.equals(args[1]))ids.add(e.origenId);
-                        return ids;
-                    }
                     if (method.getName().equals("deleteVisualIdentity")) {
                         edges.removeIf(e -> e.destinoId == (Long) args[0] && e.tipoRelacion.equals(args[1])); return null;
                     }
@@ -82,17 +70,5 @@ public class VisualMemoryGraphTest {
                     throw new AssertionError(method.getName());
                 });
         void save(VisualMemoryRecord record) { VisualMemoryGraph.index(memoryDao, nodeDao, relationDao, record); }
-    }
-    @Test public void revokingIdentityRemovesOnlyOrphanedLabel() {
-        Graph graph = new Graph();
-        VisualMemoryRecord one = VisualMemoryRecord.create("Objeto", "Fixture A", "persona", "centro", true);
-        VisualMemoryRecord two = VisualMemoryRecord.create("Otro objeto", "Fixture A", "persona", "centro", true);
-        graph.save(one); graph.save(two);
-        graph.save(one.identify("", "", ""));
-        assertTrue(graph.nodes.containsKey(VisualMemoryRecord.personKey("Fixture A")));
-        graph.save(two.identify("", "", ""));
-        assertFalse(graph.nodes.containsKey(VisualMemoryRecord.personKey("Fixture A")));
-        assertTrue(graph.nodes.containsKey("foto:"+one.id));
-        assertTrue(graph.nodes.containsKey("foto:"+two.id));
     }
 }

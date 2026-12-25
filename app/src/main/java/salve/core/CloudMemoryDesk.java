@@ -16,23 +16,25 @@ final class CloudMemoryDesk {
      * La nube trabaja sola: despierta la sincronización (como mucho cada 10 min) y, si mientras tanto
      * trajo recuerdos, se lo cuenta a Bryan una vez.
      */
-    String nubeContexto() { return ""; }
+    String nubeContexto() {
+        try {
+            salve.data.sync.CloudAutoSync.kick(m.context, "conversación");
+            int restored = salve.data.sync.CloudAutoSync.takeUnannounced(m.context);
+            if (restored <= 0) return "";
+            return " | NUBE: por tu cuenta, sin que nadie pulsara nada, has recuperado " + restored + " recuerdos de pCloud desde "
+                    + "la última conversación. " + salve.data.sync.CloudSyncManager.memoryStatus(m.context)
+                    + " Si viene al caso, menciónalo en una frase.";
+        } catch (RuntimeException ignored) { return ""; }
+    }
     /**
      * «Recupera tus recuerdos»: descarga ya, en un hilo propio (no bloquea la conversación) y
      * cuenta el progreso en el chat. Si no hay red, lo dice en lugar de prometer que «continuará».
      */
     String recuperarNubeAhora() {
-        if (!salve.data.sync.CloudSyncManager.verifiedOwner(m.context) || !salve.data.sync.CloudSyncManager.isEnabled(m.context))
-            return "Confirma tu identidad y autoriza la cuenta desde Nube pCloud.";
-        final long gen = salve.core.identity.IdentityManager.get(m.context).session().generation();
-        final String grant = salve.data.sync.CloudSyncManager.currentGrantId(m.context);
-        java.util.function.BooleanSupplier active = () -> !m.closed && salve.data.sync.CloudSyncManager.verifiedOwner(m.context)
-                && gen == salve.core.identity.IdentityManager.get(m.context).session().generation()
-                && grant.equals(salve.data.sync.CloudSyncManager.currentGrantId(m.context));
         if (!m.hayInternet()) {
             salve.data.sync.CloudSyncManager.requestRestore(m.context);
             return "Ahora mismo el teléfono no tiene una conexión a internet que funcione, así que no puedo llegar a pCloud. "
-                    + "Vuelve a solicitarlo cuando haya red.";
+                    + "Lo intentaré en cuanto vuelva la red.";
         }
         if (!m.cloudRestoreRunning.compareAndSet(false, true))
             return "Ya estoy recuperando mis recuerdos de pCloud. " + salve.data.sync.CloudSyncManager.memoryStatus(m.context);
@@ -40,13 +42,12 @@ final class CloudMemoryDesk {
             m.cloudExecutor.execute(() -> {
                 String summary;
                 try {
-                    summary = salve.data.sync.CloudSyncManager.restoreNow(m.context, () -> !active.getAsBoolean(),
-                            progress -> { if (active.getAsBoolean()) m.deliverResponse(progress, AvatarMotionProtocol.parse(""), false, true, false); });
-                    if (active.getAsBoolean()) m.mind().indexNewMemoriesAsync();
+                    summary = salve.data.sync.CloudSyncManager.restoreNow(m.context, () -> m.closed,
+                            progress -> m.deliverResponse(progress, AvatarMotionProtocol.parse(""), false, true, false));
+                    m.mind().indexNewMemoriesAsync();
                 } catch (RuntimeException failure) {
                     summary = "No pude recuperar pCloud: " + failure.getClass().getSimpleName() + ". Mis recuerdos de este móvil siguen intactos.";
                 } finally { m.cloudRestoreRunning.set(false); }
-                if (!active.getAsBoolean()) return;
                 String first = primerRecuerdoLegible();
                 m.hablar(summary + (first.isEmpty() ? "" : " Mi recuerdo más antiguo ahora es del " + first + "."));
             });
@@ -54,7 +55,7 @@ final class CloudMemoryDesk {
             m.cloudRestoreRunning.set(false);
             return "No pude empezar la recuperación porque la conversación se está cerrando.";
         }
-        return "Me conecto a pCloud y empiezo a traer mis recuerdos, de las revisiones más recientes a las anteriores. Te voy contando.";
+        return "Me conecto a pCloud y empiezo a traer mis recuerdos, de los más antiguos a los más recientes. Te voy contando.";
     }
 
     String primerRecuerdoLegible() {
@@ -79,9 +80,9 @@ final class CloudMemoryDesk {
             return "pCloud está conectada pero la sincronización está en pausa; solo consulto lo guardado aquí" + since
                     + ". Reactívala en IA y cámara → Nube pCloud y di «recupera tus recuerdos».";
         if (!salve.data.sync.CloudSyncManager.memoryRestoreComplete(m.context)) {
-
+            salve.data.sync.CloudAutoSync.kick(m.context, "pregunta por la nube");
             return "Todavía no he terminado de recuperar tus recuerdos de pCloud, así que mi recuerdo más antiguo aquí puede no ser el real. "
-                    + "Solicita recuperar tus recuerdos cuando quieras. " + salve.data.sync.CloudSyncManager.memoryStatus(m.context);
+                    + "Ya los estoy trayendo yo sola. " + salve.data.sync.CloudSyncManager.memoryStatus(m.context);
         }
         return null;
     }

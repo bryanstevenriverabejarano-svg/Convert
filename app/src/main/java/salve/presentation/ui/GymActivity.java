@@ -53,7 +53,7 @@ import salve.core.vida.VidaService;
  * columna «anterior», tipos de serie, temporizador de descanso automático, récords en vivo y
  * resumen al terminar. Los datos son los del módulo Vida (mismo archivo, misma copia en pCloud).
  */
-public final class GymActivity extends androidx.fragment.app.FragmentActivity {
+public final class GymActivity extends Activity {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("0+$");
 
@@ -61,21 +61,6 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
             BLUE = Color.rgb(33, 150, 243), MUTED = Color.rgb(143, 163, 199), DONE = Color.rgb(27, 94, 32);
     private static final int[] RESTS = {0, 60, 90, 120, 150, 180, 240};
     private static final int PICK_CSV = 41;
-    private long csvGeneration=-1;
-    private Uri pendingCsv;
-    private final java.util.List<android.app.Dialog> privateDialogs=new java.util.ArrayList<>();
-    private final class ProtectedDialogBuilder extends AlertDialog.Builder {
-        ProtectedDialogBuilder(android.content.Context context){super(context);}
-        @Override public AlertDialog show(){AlertDialog dialog=super.show();OwnerSettingsGate.protect(dialog);privateDialogs.add(dialog);return dialog;}
-    }
-    private void closePrivateDialogs(){for(android.app.Dialog d:new java.util.ArrayList<>(privateDialogs))if(d.isShowing())d.dismiss();privateDialogs.clear();}
-    private volatile long screenRevision, ownerGeneration=-1;
-    private volatile boolean foreground, saving;
-    private boolean current(long rev){return foreground&&rev==screenRevision&&OwnerSettingsGate.sameOwner(this,ownerGeneration);}
-    private final Runnable monitor=new Runnable(){@Override public void run(){if(!foreground)return;if(ownerGeneration>=0&&!current(screenRevision)){clearPrivate();finish();return;}ui.postDelayed(this,250);}};
-    private void clearPrivate(){closePrivateDialogs();workout=null;editingItems=null;editingTitle=null;log=new VidaLog();ui.removeCallbacks(tick);getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);loading();}
-    private long csvOwner(){return current(screenRevision)?ownerGeneration:-1;}
-    private boolean csvCurrent(long g){return g>=0&&csvOwner()==g&&!isFinishing()&&!isDestroyed();}
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -93,9 +78,9 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (workout == null || !current(screenRevision) || saving) return;
+            if (workout == null) return;
             long now = System.currentTimeMillis();
-            if (clock != null) clock.setText(duration(Math.max(0,(now - startMillis) / 1000)));
+            if (clock != null) clock.setText(duration((now - startMillis) / 1000));
             if (restPanel != null) {
                 if (restEndsAt > 0) {
                     long left = (restEndsAt - now + 999) / 1000;
@@ -110,57 +95,38 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setTitle("Gym");
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         vida = VidaRuntime.get(this);
         draftFile = new File(getNoBackupFilesDir(), "vida/entreno_en_curso.tsv");
         loading();
-    }
-    @Override protected void onPostResume(){ super.onPostResume(); foreground=true; final long rev=++screenRevision;
-        ui.post(()->{if(!foreground||rev!=screenRevision)return;OwnerSettingsGate.ensure(this,"Abrir Gym privado",()->{if(!foreground||rev!=screenRevision)return;ownerGeneration=OwnerSettingsGate.generation(this);loadPrivate(rev);});});ui.removeCallbacks(monitor);ui.post(monitor);
-    }
-    private void loadPrivate(long rev){
-        if(!current(rev)||io.isShutdown())return;
         io.execute(() -> {
-            if(!current(rev))return;
             VidaLog loaded;
             String error = null;
-            try { loaded = vida.read(()->current(rev)); } catch (Exception e) { loaded = null; error = "No pude leer tu registro; no se ha cambiado nada."; }
-            GymTracker.Draft draft=null;
-            try{if(current(rev)) draft=readDraft();}catch(Exception invalid){error="No pude leer el borrador; no lo he sustituido.";}
-            if(draft!=null&&loaded!=null&&current(rev)){
-                String date=Instant.ofEpochMilli(draft.startMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString();
-                List<VidaLog.GymSet> finished=GymTracker.toSets(date,String.valueOf(draft.startMillis),draft.title,draft.exercises);
-                java.util.Set<String> recorded=new java.util.HashSet<>();for(VidaLog.GymSet set:loaded.sets)recorded.add(set.key);
-                if(!finished.isEmpty()&&finished.stream().allMatch(set->recorded.contains(set.key))){
-                    if(!current(rev)||!deleteDraftFile())error="Entreno ya registrado; queda un borrador antiguo sin retirar.";else draft=null;
-                }
-            }
-            final GymTracker.Draft recovered=draft;
+            try { loaded = vida.read(); } catch (Exception e) { loaded = new VidaLog(); error = "No pude leer tu registro; no se ha cambiado nada."; }
+            GymTracker.Draft draft = readDraft();
             final VidaLog l = loaded; final String err = error;
             ui.post(() -> {
-                if (!current(rev)) return;
-                if (err != null) {Toast.makeText(this,err,Toast.LENGTH_LONG).show();return;}
+                if (isFinishing() || isDestroyed()) return;
                 log = l;
-                if (recovered != null && !recovered.exercises.isEmpty()) {
-                    title = recovered.title; startMillis = recovered.startMillis; workout = recovered.exercises;
+                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                if (draft != null && !draft.exercises.isEmpty()) {
+                    title = draft.title; startMillis = draft.startMillis; workout = draft.exercises;
                     showWorkout();
                     Toast.makeText(this, "He recuperado tu entreno en curso.", Toast.LENGTH_SHORT).show();
                 } else showHome();
-                if(pendingCsv!=null){Uri picked=pendingCsv;pendingCsv=null;long g=csvGeneration;csvGeneration=-1;if(csvCurrent(g))reviewCsv(picked,g);}
             });
         });
     }
 
-    @Override protected void onPause() { if(current(screenRevision)&&!saving)saveDraft(); foreground=false;screenRevision++;ownerGeneration=-1;ui.removeCallbacks(monitor);clearPrivate();super.onPause(); }
-    @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); io.shutdown();salve.core.identity.IdentityManager.get(this).detach(this); super.onDestroy(); }
+    @Override protected void onPause() { super.onPause(); saveDraft(); }
+    @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); io.shutdown(); super.onDestroy(); }
 
     private boolean onHome = true;
 
     @Override public void onBackPressed() {
         if (workout == null && !onHome) { showHome(); return; } // de la ficha o el editor, vuelve al inicio
         if (workout != null) {
-            if(!saving)saveDraft();
-            Toast.makeText(this, saving?"Guardado en curso.":"Tu entreno sigue en curso; vuelve cuando quieras.", Toast.LENGTH_SHORT).show();
+            saveDraft();
+            Toast.makeText(this, "Tu entreno sigue en curso; vuelve cuando quieras.", Toast.LENGTH_SHORT).show();
         }
         super.onBackPressed();
     }
@@ -182,7 +148,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         for (GymTracker.Session s : sessions) {
             LocalDate d = LocalDate.parse(s.date);
             if (d.getYear() == today.getYear() && d.getMonth() == today.getMonth()) month++;
-            if (!d.isBefore(today.minusDays(6))&&!d.isAfter(today)) week++;
+            if (!d.isBefore(today.minusDays(6))) week++;
         }
         text(root, sessions.size() + " entrenos · " + month + " este mes · " + week + " en 7 días", 15, MUTED, false);
 
@@ -233,7 +199,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
             }
             if (tracked.size() > 8) {
                 TextView all = text(root, "Ver todos los ejercicios (" + tracked.size() + ")", 15, BLUE, false);
-                all.setOnClickListener(v -> new ProtectedDialogBuilder(this).setTitle("Ejercicios")
+                all.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Ejercicios")
                         .setItems(tracked.toArray(new String[0]), (d, w) -> showExercise(tracked.get(w))).show());
             }
         }
@@ -251,7 +217,6 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
 
         Button importer = button("Importar CSV de Hevy", CARD);
         importer.setOnClickListener(v -> {
-            csvGeneration=csvOwner();if(csvGeneration<0){Toast.makeText(this,"Verifica al propietario en Salve.",Toast.LENGTH_LONG).show();return;}
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values", "application/csv", "text/plain"});
             try { startActivityForResult(pick, PICK_CSV); }
@@ -329,11 +294,11 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         TextView more = text(null, "•••", 20, Color.WHITE, true);
         more.setPadding(dp(12), 0, 0, 0);
-        more.setOnClickListener(v -> new ProtectedDialogBuilder(this).setTitle(r.title)
+        more.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(r.title)
                 .setItems(new String[]{"Editar rutina", "Duplicar", "Borrar"}, (d, which) -> {
                     if (which == 0) editRoutine(r);
                     else if (which == 1) changeRoutines(l -> VidaPlanner.duplicateRoutine(l, r.id));
-                    else new ProtectedDialogBuilder(this).setTitle("¿Borrar «" + r.title + "»?")
+                    else new AlertDialog.Builder(this).setTitle("¿Borrar «" + r.title + "»?")
                             .setMessage("Tu historial de entrenos no cambia.")
                             .setPositiveButton("Borrar", (dd, ww) -> changeRoutines(l -> VidaPlanner.removeRoutine(l, r.id)))
                             .setNegativeButton("Cancelar", null).show();
@@ -349,16 +314,14 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         card.addView(start, wide(12));
     }
 
-    private void changeRoutines(java.util.function.UnaryOperator<VidaLog> change){changeRoutines(change,null);}
-    private void changeRoutines(java.util.function.UnaryOperator<VidaLog> change,String success) {
-        final long rev=screenRevision;if(!current(rev)||saving)return;
+    private void changeRoutines(java.util.function.UnaryOperator<VidaLog> change) {
         io.execute(() -> {
             String error = null;
-            try { VidaLog saved=vida.update(change,()->current(rev));if(!current(rev))return;log=saved; } catch (Exception e) { error = "No pude guardar la rutina; lo anterior se conserva."; }
+            try { log = vida.update(change); } catch (Exception e) { error = "No pude guardar la rutina; lo anterior se conserva."; }
             final String err = error;
             ui.post(() -> {
-                if (!current(rev)) return;
-                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();else if(success!=null)Toast.makeText(this,success,Toast.LENGTH_SHORT).show();
+                if (isFinishing() || isDestroyed()) return;
+                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
                 if (workout == null) showHome();
             });
         });
@@ -386,7 +349,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         if (derived.isEmpty()) { Toast.makeText(this, "Importa primero tu CSV de Hevy o haz algún entreno.", Toast.LENGTH_LONG).show(); return; }
         String[] names = new String[derived.size()];
         for (int i = 0; i < names.length; i++) names[i] = derived.get(i).title + "  ·  " + pretty(derived.get(i).lastDate);
-        new ProtectedDialogBuilder(this).setTitle("Crear rutina a partir de…")
+        new AlertDialog.Builder(this).setTitle("Crear rutina a partir de…")
                 .setItems(names, (d, which) -> editRoutine(VidaPlanner.fromHistory(log, derived.get(which)))).show();
     }
 
@@ -459,7 +422,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
             AutoCompleteTextView input = new AutoCompleteTextView(this);
             input.setHint("Busca o escribe un ejercicio"); input.setThreshold(1);
             input.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, GymTracker.exercises(log)));
-            new ProtectedDialogBuilder(this).setTitle("Añadir ejercicio").setView(input)
+            new AlertDialog.Builder(this).setTitle("Añadir ejercicio").setView(input)
                     .setPositiveButton("Añadir", (d, w) -> {
                         String name = input.getText().toString().trim();
                         if (name.isEmpty()) return;
@@ -477,34 +440,41 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         if (t.isEmpty()) { Toast.makeText(this, "Ponle un título a la rutina.", Toast.LENGTH_SHORT).show(); return; }
         if (editingItems.isEmpty()) { Toast.makeText(this, "Añade al menos un ejercicio.", Toast.LENGTH_SHORT).show(); return; }
         VidaLog.Routine r = new VidaLog.Routine(editingId, t, editingItems);
-        changeRoutines(l -> VidaPlanner.saveRoutine(l, r), "Rutina «" + t + "» guardada.");
+        changeRoutines(l -> VidaPlanner.saveRoutine(l, r));
+        Toast.makeText(this, "Rutina «" + t + "» guardada.", Toast.LENGTH_SHORT).show();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request != PICK_CSV || result != RESULT_OK || data == null || data.getData() == null) return;
-        pendingCsv=data.getData();if(current(screenRevision)){Uri uri=pendingCsv;pendingCsv=null;long g=csvGeneration;csvGeneration=-1;if(csvCurrent(g))reviewCsv(uri,g);}
-    }
-    private void reviewCsv(Uri uri,long g){
-        io.execute(()->{try{String csv=PrivateUiInput.utf8(getContentResolver().openInputStream(uri),PrivateUiInput.MAX_CSV,()->csvCurrent(g));salve.core.vida.HevyCsvImporter.Result parsed=salve.core.vida.HevyCsvImporter.parse(csv);
-            ui.post(()->{if(!csvCurrent(g))return;PrivateUiReview review=new PrivateUiReview(g,android.os.SystemClock.elapsedRealtime());
-                AlertDialog dialog=new ProtectedDialogBuilder(this).setTitle("Importar CSV Hevy").setMessage(parsed.sets.size()+" series válidas; "+parsed.skipped+" filas omitidas. Se fusionarán con tu registro.")
-                    .setPositiveButton("Importar",(d,w)->{if(!csvCurrent(g)||!review.consume(csvOwner(),android.os.SystemClock.elapsedRealtime()))return;io.execute(()->{String message=vida.importHevy(csv,()->csvCurrent(g));try{log=vida.readLocal();}catch(Exception ignored){}ui.post(()->{if(csvCurrent(g)){Toast.makeText(this,message,Toast.LENGTH_LONG).show();if(workout==null)showHome();}});});})
-                    .setNegativeButton("Cancelar",null).show();OwnerSettingsGate.protect(dialog);dialog.setOnDismissListener(d->review.cancel());});
-        }catch(Exception invalid){ui.post(()->{if(csvCurrent(g))Toast.makeText(this,"CSV inválido; no se importó nada.",Toast.LENGTH_LONG).show();});}});
+        Uri uri = data.getData();
+        Toast.makeText(this, "Importando…", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            String message;
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri), StandardCharsets.UTF_8))) {
+                StringBuilder sb = new StringBuilder(); String line;
+                while ((line = r.readLine()) != null) sb.append(line).append('\n');
+                message = vida.importHevy(sb.toString());
+                log = vida.read();
+            } catch (Exception e) { message = "No pude leer el CSV; tu registro anterior se conserva."; }
+            final String m = message;
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                if (workout == null) showHome();
+            });
+        });
     }
 
     // ================================================================ entreno en curso
 
     private void startWorkout(String name, List<GymTracker.LiveExercise> exercises) {
-        if(!current(screenRevision)||saving)return;
         title = name; startMillis = System.currentTimeMillis(); workout = exercises;
         saveDraft();
         showWorkout();
     }
 
     private void showWorkout() {
-        if(!current(screenRevision)||workout==null||saving)return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout frame = new FrameLayout(this); frame.setBackgroundColor(BG);
         LinearLayout column = new LinearLayout(this); column.setOrientation(LinearLayout.VERTICAL);
@@ -535,9 +505,9 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         add.setOnClickListener(v -> askExercise(list, add));
         list.addView(add, wide(12));
         Button discard = button("Descartar entreno", Color.rgb(120, 30, 30));
-        discard.setOnClickListener(v -> new ProtectedDialogBuilder(this).setTitle("¿Descartar el entreno?")
+        discard.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("¿Descartar el entreno?")
                 .setMessage("Se perderán las series de esta sesión. Tu historial no cambia.")
-                .setPositiveButton("Descartar", (d, w) -> { deleteDraft(); })
+                .setPositiveButton("Descartar", (d, w) -> { deleteDraft(); showHome(); })
                 .setNegativeButton("Seguir", null).show());
         list.addView(discard, wide(8));
 
@@ -561,7 +531,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         LinearLayout card = card(list);
         TextView name = text(card, ex.name, 18, BLUE, true);
         name.setOnLongClickListener(v -> {
-            new ProtectedDialogBuilder(this).setTitle(ex.name).setItems(new String[]{"Quitar del entreno"}, (d, w) -> {
+            new AlertDialog.Builder(this).setTitle(ex.name).setItems(new String[]{"Quitar del entreno"}, (d, w) -> {
                 workout.remove(ex); list.removeView(card); saveDraft();
             }).show();
             return true;
@@ -623,13 +593,11 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
             if (prev.kg != null) kgField.setText(kg(prev.kg));
             if (prev.reps != null) repsField.setText(String.valueOf(prev.reps));
         });
+        kgField.addTextChangedListener(after(t -> { s.kg = parseKg(t); saveDraft(); }));
+        repsField.addTextChangedListener(after(t -> { s.reps = parseReps(t); saveDraft(); }));
         TextView check = cell(s.done ? "✔" : "○", 0.7f, Color.WHITE);
         check.setTextSize(20);
-        Runnable edited=()->{ if(s.done){s.done=false;check.setText("○");row.setBackgroundColor(ex.sets.indexOf(s)%2==0?CARD:ROW_ALT);}saveDraft(); };
-        kgField.addTextChangedListener(after(t -> { if(saving||!current(screenRevision))return;s.kg=parseKg(t);edited.run(); }));
-        repsField.addTextChangedListener(after(t -> { if(saving||!current(screenRevision))return;s.reps=parseReps(t);edited.run(); }));
         check.setOnClickListener(v -> {
-            if (!current(screenRevision)||saving)return;
             if (!s.done && !s.hasData()) {
                 Toast.makeText(this, "Pon el peso o las repeticiones.", Toast.LENGTH_SHORT).show(); return;
             }
@@ -652,7 +620,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
         input.setHint("Busca o escribe un ejercicio");
         input.setThreshold(1);
         input.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, GymTracker.exercises(log)));
-        new ProtectedDialogBuilder(this).setTitle("Añadir ejercicio").setView(input)
+        new AlertDialog.Builder(this).setTitle("Añadir ejercicio").setView(input)
                 .setPositiveButton("Añadir", (d, w) -> {
                     String name = input.getText().toString().trim();
                     if (name.isEmpty()) return;
@@ -669,28 +637,25 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
     }
 
     private void askFinish() {
-        if(!current(screenRevision)||saving||workout==null)return;
         int done = 0;
-        for (GymTracker.LiveExercise ex : workout) for (GymTracker.LiveSet s : ex.sets) if (s.done&&s.hasData()) done++;
+        for (GymTracker.LiveExercise ex : workout) for (GymTracker.LiveSet s : ex.sets) if (s.done) done++;
         if (done == 0) {
-            new ProtectedDialogBuilder(this).setTitle("No has marcado ninguna serie")
+            new AlertDialog.Builder(this).setTitle("No has marcado ninguna serie")
                     .setMessage("Marca ✓ en las series que hiciste, o descarta el entreno.")
                     .setPositiveButton("Seguir entrenando", null)
-                    .setNegativeButton("Descartar", (d, w) -> { deleteDraft(); }).show();
+                    .setNegativeButton("Descartar", (d, w) -> { deleteDraft(); showHome(); }).show();
             return;
         }
-        new ProtectedDialogBuilder(this).setTitle("¿Terminar " + title + "?")
+        new AlertDialog.Builder(this).setTitle("¿Terminar " + title + "?")
                 .setMessage(done + " series completadas. Las que no tienen ✓ no se guardan.")
                 .setPositiveButton("Terminar y guardar", (d, w) -> finishWorkout())
                 .setNegativeButton("Seguir", null).show();
     }
 
     private void finishWorkout() {
-        final long rev=screenRevision;if(!current(rev)||saving||workout==null)return;
-        long seconds = Math.max(0,(System.currentTimeMillis() - startMillis) / 1000);
+        long seconds = (System.currentTimeMillis() - startMillis) / 1000;
         String date = Instant.ofEpochMilli(startMillis).atZone(ZoneId.systemDefault()).toLocalDate().toString();
         List<VidaLog.GymSet> sets = GymTracker.toSets(date, String.valueOf(startMillis), title, workout);
-        if(sets.isEmpty()){Toast.makeText(this,"No hay series válidas para guardar.",Toast.LENGTH_SHORT).show();return;}
         String name = title;
         // Si el entreno no venía de una rutina guardada con ese título, ofrecer guardarlo como rutina.
         boolean known = false;
@@ -701,17 +666,14 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
             if (n > 0) asRoutine.add(new VidaLog.Routine.Item(ex.name, n, ex.restSeconds));
         }
         boolean offerRoutine = !known && !asRoutine.isEmpty();
-        saving=true;ui.removeCallbacks(tick);loading();
         io.execute(() -> {
             GymTracker.Summary summary = null; String error = null;
-            try { summary = vida.saveWorkout(sets,()->current(rev)); if(!deleteDraftFile())error="Entreno guardado; no pude retirar el borrador antiguo."; try{if(current(rev))log=vida.readLocal();}catch(Exception ignored){} }
-            catch (Exception e) { error = "No pude confirmar el guardado; revisa el borrador."; }
+            try { summary = vida.saveWorkout(sets); log = vida.read(); deleteDraftFile(); }
+            catch (Exception e) { Log.e("Salve/Gym", "No se pudo guardar el entreno", e); error = "No pude guardar el entreno. Sigue abierto para que no pierdas nada."; }
             final GymTracker.Summary s = summary; final String err = error;
             ui.post(() -> {
-                saving=false;
-                if (!current(rev)) return;
-                if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
-                if(s==null){if(workout!=null)showWorkout();else loadPrivate(rev);return;}
+                if (isFinishing() || isDestroyed()) return;
+                if (err != null) { Toast.makeText(this, err, Toast.LENGTH_LONG).show(); return; }
                 StringBuilder msg = new StringBuilder()
                         .append("Duración: ").append(duration(seconds)).append('\n')
                         .append("Ejercicios: ").append(s.exercises).append('\n')
@@ -722,7 +684,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
                     for (String r : s.records) msg.append("\n• ").append(r);
                 }
                 showHome();
-                AlertDialog.Builder done = new ProtectedDialogBuilder(this).setTitle("¡" + name + " terminado!").setMessage(msg.toString())
+                AlertDialog.Builder done = new AlertDialog.Builder(this).setTitle("¡" + name + " terminado!").setMessage(msg.toString())
                         .setPositiveButton("Hecho", null);
                 if (offerRoutine) done.setNeutralButton("Guardar como rutina", (d, w) ->
                         changeRoutines(l -> VidaPlanner.saveRoutine(l, new VidaLog.Routine(VidaPlanner.newId(), name, asRoutine))));
@@ -734,31 +696,28 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
     // ================================================================ borrador
 
     private void saveDraft() {
-        final long rev=screenRevision, owner=ownerGeneration;
-        if (workout == null||saving||!current(rev)) return;
+        if (workout == null) return;
         String text = GymTracker.draftToText(title, startMillis, workout);
         io.execute(() -> {
             try {
-                if(!sameDraftOwner(owner)||text.getBytes(StandardCharsets.UTF_8).length>2_000_000)return;
                 File parent = draftFile.getParentFile();
                 if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
                 File tmp = new File(parent, draftFile.getName() + ".pending");
                 Files.write(tmp.toPath(), text.getBytes(StandardCharsets.UTF_8));
-                if(!sameDraftOwner(owner)){Files.deleteIfExists(tmp.toPath());return;}
                 Files.move(tmp.toPath(), draftFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             } catch (Exception e) { Log.w("Salve/Gym", "Borrador no guardado", e); }
         });
     }
 
-    private boolean sameDraftOwner(long owner){salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(this);return id.privateAccess()&&owner==id.session().generation();}
-    private GymTracker.Draft readDraft() throws java.io.IOException {
-        if (!draftFile.isFile()) return null;
-        String data=PrivateUiInput.utf8(new java.io.FileInputStream(draftFile),2_000_000,()->current(screenRevision));
-        GymTracker.Draft value=GymTracker.draftFromText(data);if(value==null)throw new java.io.IOException("Borrador no válido");return value;
+    private GymTracker.Draft readDraft() {
+        try {
+            if (!draftFile.isFile()) return null;
+            return GymTracker.draftFromText(new String(Files.readAllBytes(draftFile.toPath()), StandardCharsets.UTF_8));
+        } catch (Exception e) { return null; }
     }
 
-    private void deleteDraft(){final long rev=screenRevision;if(saving||!current(rev))return;saving=true;io.execute(()->{boolean ok=current(rev)&&deleteDraftFile();ui.post(()->{saving=false;if(!current(rev))return;if(ok)showHome();else{Toast.makeText(this,"No pude descartar el borrador.",Toast.LENGTH_LONG).show();if(workout!=null)showWorkout();}});});}
-    private boolean deleteDraftFile() { try { Files.deleteIfExists(draftFile.toPath()); return !draftFile.exists(); } catch (Exception ignored) { return false; } }
+    private void deleteDraft() { workout = null; io.execute(this::deleteDraftFile); }
+    private void deleteDraftFile() { try { Files.deleteIfExists(draftFile.toPath()); } catch (Exception ignored) { } }
 
     // ================================================================ utilidades de vista
 
@@ -867,7 +826,7 @@ public final class GymActivity extends androidx.fragment.app.FragmentActivity {
     private static Double parseKg(String t) {
         String s = t.trim().replace(',', '.');
         if (s.isEmpty()) return null;
-        try { double v = Double.parseDouble(s); return !Double.isFinite(v) || v < 0 || v > 1000 ? null : v; } catch (NumberFormatException e) { return null; }
+        try { double v = Double.parseDouble(s); return v < 0 || v > 1000 ? null : v; } catch (NumberFormatException e) { return null; }
     }
     private static Integer parseReps(String t) {
         String s = t.trim();

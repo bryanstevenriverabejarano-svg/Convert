@@ -50,11 +50,6 @@ public final class TurnChecks {
      * @param creator si quien habla es Bryan (solo entonces se le pide decir «Bryan»)
      */
     public static String problem(String input, String draft, boolean creator) {
-        return problem(input, draft, creator, false);
-    }
-
-    /** A controller receipt may attest a memory write; model prose alone cannot. */
-    public static String problem(String input, String draft, boolean creator, boolean saveReceipt) {
         if (draft == null || draft.trim().isEmpty() || input == null) return null;
         String in = normalize(input), d = normalize(draft);
         List<String> out = new ArrayList<>();
@@ -73,7 +68,7 @@ public final class TurnChecks {
             out.add("te pregunta por ti: contesta hablando de ti en primera persona, con algo concreto tuyo (qué haces, qué te gusta, cómo estás y por qué)");
         String focusProblem = TurnFocus.problem(input, draft);
         if (focusProblem != null) out.add(focusProblem);
-        if (!saveReceipt && claimsSaving(draft))
+        if (claimsSaving(draft))
             out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si Bryan quiere guardar un cuento, "
                     + "dile que te diga «guarda ese cuento»");
         if (announcesOnly(draft))
@@ -98,17 +93,7 @@ public final class TurnChecks {
      * contesta el propio programa, nunca el modelo: si lo dice el modelo, se lo ha inventado.
      */
     public static boolean claimsSaving(String draft) {
-        if (draft == null) return false;
-        String plain = draft.replaceAll("(?s)```.*?```|«[^»]*»|\"[^\"]*\"|`[^`]*`", " ");
-        for (String sentence : plain.split("[.!?;\n]")) {
-            String normalized = normalize(sentence);
-            Matcher found = CLAIMS_SAVE.matcher(normalized);
-            while (found.find()) {
-                String prefix = normalized.substring(0, found.start());
-                if (!prefix.matches("(?s).*\\b(no|nunca|jamas|tampoco|sin)\\b.{0,48}")) return true;
-            }
-        }
-        return false;
+        return draft != null && CLAIMS_SAVE.matcher(normalize(draft)).find();
     }
 
     /** «Analizaré cada uno por separado para ofrecerte una perspectiva clara.» y nada más. */

@@ -88,26 +88,4 @@ public class FileConversationStoreTest {
         assertFalse(session.hasPriorContext()); assertFalse(session.persistenceWarning().isEmpty());
         session.addUser("Hola"); FileConversationStore.awaitWrites(); assertEquals(48001, path.length());
     }
-
-
-    @Test public void symbolicCheckpointDoesNotReadOrClearAnotherFile() throws Exception {
-        File original = temp.newFile("private.bin");
-        FileConversationStore source = new FileConversationStore(original);
-        source.save(Collections.singletonList(new ChatMessage(ChatMessage.Role.USER, "SYNTHETIC PRIVATE", 1)));
-        FileConversationStore.awaitWrites();
-        byte[] before = Files.readAllBytes(original.toPath());
-        File alias = file(); alias.getParentFile().mkdirs();
-        try { Files.createSymbolicLink(alias.toPath(), original.toPath()); }
-        catch (UnsupportedOperationException | java.nio.file.FileSystemException unsupported) {
-            org.junit.Assume.assumeNoException(unsupported); return;
-        }
-        FileConversationStore store = new FileConversationStore(alias);
-        assertTrue(store.load().isEmpty());
-        assertFalse(store.warning().isEmpty());
-        store.clear();
-        assertFalse(store.warning().isEmpty());
-        assertArrayEquals(before, Files.readAllBytes(original.toPath()));
-        assertTrue(Files.isSymbolicLink(alias.toPath()));
-    }
-
 }

@@ -36,7 +36,12 @@ public final class SleepImprovementRuntime {
 
     /** Existing exam: no model re-execution, fabricated grades or network traffic. */
     public static JsonObject lastExam(Context context) {
-        return ExamReceiptStore.read(context.getApplicationContext().getFilesDir());
+        File path = new File(new File(context.getApplicationContext().getFilesDir(), "exam"), "ultimo.json");
+        if (!path.isFile() || path.length() > MAX_BYTES) return null;
+        try {
+            return JsonParser.parseString(new String(Files.readAllBytes(path.toPath()),
+                    StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (Exception invalid) { return null; }
     }
 
     /** Called only inside the existing sleep gate, after a bounded verified local challenge. */
@@ -88,7 +93,7 @@ public final class SleepImprovementRuntime {
         }
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences("salve_sleep_focus", Context.MODE_PRIVATE);
-        if (!salve.work.SleepFocusWorker.requestActive(app))
+        if (!prefs.getBoolean("enabled", false))
             return "Todavía no tengo un informe de mejora nocturna guardado. Para crear uno debo entrar en modo sueño y completar un ciclo; la animación por sí sola no demuestra aprendizaje.";
         AvatarState avatar = AvatarState.decode(app.getSharedPreferences("salve_avatar", Context.MODE_PRIVATE)
                 .getString("state", null));

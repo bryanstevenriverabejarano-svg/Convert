@@ -12,13 +12,4 @@ public class PrivateNetworkTest {
         assertThrows(IllegalArgumentException.class, () -> new PrivateLocation(0, 0, "", "", "ip", 1000, 0, 1000));
         assertThrows(IllegalArgumentException.class, () -> new PrivateLocation(0, 0, "", "", "gps", 1061, 0, 1000));
     }
-
-    @Test public void futureFixAndControlLabelAreNotCurrentEvidence() {
-        PrivateLocation future = new PrivateLocation(0,0,"","","gps",1010,0,1000);
-        assertFalse(future.fresh(1000));
-        assertThrows(IllegalArgumentException.class, () -> new PrivateLocation(0,0,"fixture\u202e","","gps",1000,0,1000));
-        PrivateLocation named = new PrivateLocation(0,0,"","","static",1000,0,1000);
-        assertEquals("Ubicación compartida",LocationSync.place(named));
-    }
-
 }

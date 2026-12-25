@@ -219,11 +219,11 @@ public final class MindMap {
             String id = n.get("id").getAsString(), type = n.get("type").getAsString();
             String img = null;
             if ("yo".equals(id)) img = selfImage;
-            // First-name matching does not establish image identity; no person photo is attached here.
+            else if ("persona".equals(type) && personByFirstName != null) img = personByFirstName.get(norm(n.get("label").getAsString()));
             else if ("recuerdo".equals(type) && memoryById != null && id.startsWith("m:")) {
                 try { img = memoryById.get(Integer.parseInt(id.substring(2))); } catch (NumberFormatException ignored) { }
             }
-            if (img != null && img.length()<=262144 && img.matches("data:image/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}")) n.addProperty("img", img);
+            if (img != null && img.startsWith("data:image/")) n.addProperty("img", img);
         }
     }
 
@@ -308,7 +308,7 @@ public final class MindMap {
         java.util.regex.Matcher m = PHOTO.matcher(memoryText == null ? "" : memoryText);
         return m.find() ? m.group(1) : null;
     }
-    private static final Pattern PHOTO = Pattern.compile("(?i)\\bFoto[ :]+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\b");
+    private static final Pattern PHOTO = Pattern.compile("\\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\b");
 
     private void node(String id, String label, String type, String detail, double weight) {
         if (!ids.add(id)) return;

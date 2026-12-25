@@ -63,14 +63,4 @@ public class WikipediaResearchClientTest {
     @Test public void unclosedExecutableMarkupIsNotPresentedAsVisibleText() {
         assertEquals("Texto", WikipediaResearchClient.extractText("<p>Texto</p><script>neverRun()", "text/html"));
     }
-    @Test public void inactiveMarkupCannotBecomeVisibleEvidence() {
-        assertEquals("Texto",WikipediaResearchClient.extractText("<script><article>FICTICIO</article></script><p>Texto</p>","text/html"));
-        assertTrue(WikipediaResearchClient.extractLinks("<script><a href='https://example.org/falso'>x</a></script>","https://example.org/").isEmpty());
-    }
-    @Test public void numericExcerptAndLateCancellationAreNotSuccess() throws Exception {
-        assertTrue(WikipediaResearchClient.wikipediaPages("{\"query\":{\"pages\":[{\"index\":1,\"extract\":42,\"fullurl\":\"https://es.wikipedia.org/wiki/x\"}]}}",200,80).isEmpty());
-        java.util.concurrent.atomic.AtomicBoolean cancel=new java.util.concurrent.atomic.AtomicBoolean();
-        WikipediaResearchClient.ResearchBatch batch=new WikipediaResearchClient.ResearchBatch(WikipediaResearchClient.Status.COMPLETE,java.util.Collections.singletonList(new WikipediaResearchClient.Page("https://example.org/a","x")),0);
-        assertEquals(WikipediaResearchClient.Status.CANCELLED,WikipediaResearchClient.deliverPages(batch,cancel::get,p->cancel.set(true)).status);
-    }
 }

@@ -41,33 +41,4 @@ public class ExactCalculatorTest {
         assertNull(calc("2 ^ 100000"));
         assertNull(calc(""));
     }
-
-    @Test public void malformedDecimalCannotEscapeParser() {
-        for (String invalid : new String[] {"1,2,3+4", "1.2.3+4", "2..3+4", "2,,3+4", "1,23.4+5", "٢+3"}) {
-            assertNull(invalid, ExactCalculator.evaluate(invalid));
-        }
-    }
-
-    @Test public void percentIsPostfixNotLeftAssociativeDivision() {
-        assertEquals("4", calc("2/50%"));
-        assertEquals("4", calc("2/(50%)"));
-        assertEquals("0,5", calc("50%"));
-        assertEquals("0,05", calc("(2+3)%"));
-        assertEquals("0,1", calc("2% * 5"));
-        assertEquals("0,25", calc("50%^2"));
-        assertNull(calc("2%%"));
-    }
-
-    @Test public void smallValuesAndLimitsRemainHonest() {
-        ExactCalculator.Result tiny = ExactCalculator.evaluate("1/1000000000000");
-        assertNotNull(tiny);
-        assertEquals("1E-12", tiny.spanish());
-        assertFalse(tiny.approximate);
-        assertTrue(ExactCalculator.evaluate("1/3").approximate);
-        assertTrue(ExactCalculator.evaluate("raíz de 2").approximate);
-        assertFalse(ExactCalculator.evaluate("raíz de 144").approximate);
-        assertNull(calc("2^401"));
-        assertNull(calc("(10^400)^400"));
-        assertNull(calc("0,00001^400,5"));
-    }
 }

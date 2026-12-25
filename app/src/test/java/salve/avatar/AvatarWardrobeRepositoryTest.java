@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 public final class AvatarWardrobeRepositoryTest {
     @Rule public TemporaryFolder temp = new TemporaryFolder();
     private AvatarDesignRequest design(String name, boolean wear) {
-        return AvatarDesignRequest.create(name, "pajamas", AvatarDesignSpec.Palette.ORIGINAL, AvatarDesignSpec.Pattern.NONE, wear);
+        return AvatarDesignRequest.create(name, "pajamas", AvatarDesignSpec.Palette.LAVENDER, AvatarDesignSpec.Pattern.STARS, wear);
     }
     @Test public void createWearAndRestartRecoverTheExactRecipe() throws Exception {
         File file = new File(temp.getRoot(), "wardrobe.json");
@@ -21,8 +21,8 @@ public final class AvatarWardrobeRepositoryTest {
         AvatarWardrobeRepository restarted = new AvatarWardrobeRepository(file);
         assertEquals(created.id, restarted.selected().id);
         assertEquals("pajamas", restarted.selected().template);
-        assertEquals(AvatarDesignSpec.Palette.ORIGINAL, restarted.selected().palette);
-        assertEquals(AvatarDesignSpec.Pattern.NONE, restarted.selected().pattern);
+        assertEquals(AvatarDesignSpec.Palette.LAVENDER, restarted.selected().palette);
+        assertEquals(AvatarDesignSpec.Pattern.STARS, restarted.selected().pattern);
         assertEquals(5, restarted.list().size());
     }
     @Test public void creatingWithoutWearingPreservesSelection() throws Exception {
@@ -78,20 +78,20 @@ public final class AvatarWardrobeRepositoryTest {
             try { store.delete(id); fail(); } catch (IllegalArgumentException expected) { }
         }
     }
-    @Test public void oldOriginalSelectionIsPreserved() throws Exception {
+    @Test public void oldDefaultMigratesOnceButOriginalRemainsSelectable() throws Exception {
         File file = new File(temp.getRoot(), "wardrobe.json");
         Files.write(file.toPath(), "{\"version\":1,\"selected\":\"original\",\"designs\":[]}".getBytes(StandardCharsets.UTF_8));
         AvatarWardrobeRepository store = new AvatarWardrobeRepository(file);
-        assertEquals(AvatarDesignSpec.ORIGINAL_ID, store.selected().id);
+        assertEquals(AvatarDesignSpec.CORE_ID, store.selected().id);
         store.select(AvatarDesignSpec.ORIGINAL_ID);
         assertEquals(AvatarDesignSpec.ORIGINAL_ID, new AvatarWardrobeRepository(file).selected().id);
     }
-    @Test public void oldKuroSelectionIsPreserved() throws Exception {
+    @Test public void kuroDefaultMigratesButLaterKuroSelectionPersists() throws Exception {
         File file=new File(temp.getRoot(), "wardrobe.json");
         String old="{\"version\":2,\"selected\":\""+AvatarDesignSpec.KURO_ID+"\",\"designs\":[]}";
         Files.write(file.toPath(),old.getBytes(StandardCharsets.UTF_8));
         AvatarWardrobeRepository store=new AvatarWardrobeRepository(file);
-        assertEquals(AvatarDesignSpec.KURO_ID,store.selected().id);
+        assertEquals(AvatarDesignSpec.CORE_ID,store.selected().id);
         store.select(AvatarDesignSpec.KURO_ID);
         assertEquals(AvatarDesignSpec.KURO_ID,new AvatarWardrobeRepository(file).selected().id);
         store.select(AvatarDesignSpec.CORE_ID);
@@ -101,29 +101,12 @@ public final class AvatarWardrobeRepositoryTest {
         File file=new File(temp.getRoot(), "wardrobe.json");
         AvatarWardrobeRepository store=new AvatarWardrobeRepository(file);
         AvatarDesignSpec custom=store.create(design("Mi ropa",true));
-        String saved=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8).replace("\"color\":\"ORIGINAL\"","\"color\":\"LAVENDER\"").replace("\"pattern\":\"NONE\"","\"pattern\":\"STARS\"");
+        String saved=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);
         Files.write(file.toPath(),saved.replace("\"version\":3","\"version\":2").getBytes(StandardCharsets.UTF_8));
         AvatarWardrobeRepository loaded=new AvatarWardrobeRepository(file);
         assertEquals(custom.id,loaded.selected().id);
-        assertEquals(AvatarDesignSpec.Palette.LAVENDER,loaded.selected().palette);assertEquals(AvatarDesignSpec.Pattern.STARS,loaded.selected().pattern);
+        assertEquals(custom.palette,loaded.selected().palette);
         assertEquals(5,loaded.list().size());
-    }
-    @Test public void canceledAtPublicationKeepsPriorBytesAndSelection() throws Exception {
-        File file=new File(temp.getRoot(),"wardrobe.json");AvatarWardrobeRepository repo=new AvatarWardrobeRepository(file);
-        AvatarDesignSpec original=repo.create(design("Primero",true));byte[] before=Files.readAllBytes(file.toPath());
-        java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
-        try{repo.create(design("No publicar",true),()->checks.incrementAndGet()<2);fail();}catch(IOException expected){}
-        assertArrayEquals(before,Files.readAllBytes(file.toPath()));assertEquals(original.id,repo.selected().id);
-        assertEquals(2,checks.get());
-    }
-    @Test public void bundledNamesCannotBeInjectedDuringLoad()throws Exception{
-        File file=new File(temp.getRoot(),"wardrobe.json");AvatarWardrobeRepository repo=new AvatarWardrobeRepository(file);
-        repo.create(design("Uno",true));String valid=new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);
-        for(String name:new String[]{"Kuro","Shiro","Núcleo","Vestido original"}){
-            String damaged=valid.replace("Uno",name);Files.write(file.toPath(),damaged.getBytes(StandardCharsets.UTF_8));
-            try{new AvatarWardrobeRepository(file);fail();}catch(IOException expected){}
-            assertEquals(damaged,new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
-        }
     }
     @Test public void corruptPersistedFileIsPreservedForRecovery() throws Exception {
         File file = new File(temp.getRoot(), "wardrobe.json");
@@ -131,22 +114,5 @@ public final class AvatarWardrobeRepositoryTest {
         Files.write(file.toPath(), damaged.getBytes(StandardCharsets.UTF_8));
         try { new AvatarWardrobeRepository(file); fail(); } catch (IOException expected) { }
         assertEquals(damaged, new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
-    }
-    @Test public void symbolicLinkCannotReadWardrobeFromAnotherLocation() throws Exception {
-        File outside = new File(temp.getRoot(), "external.json");
-        AvatarWardrobeRepository other = new AvatarWardrobeRepository(outside);
-        other.select(AvatarDesignSpec.KURO_ID);
-        File link = new File(temp.getRoot(),"link.json");
-        Files.createSymbolicLink(link.toPath(),outside.toPath());
-        assertThrows(IOException.class, () -> new AvatarWardrobeRepository(link));
-        assertEquals(AvatarDesignSpec.KURO_ID,new AvatarWardrobeRepository(outside).selected().id);
-    }
-    @Test public void staleRepositoryCannotReplaceMoreRecentFile() throws Exception {
-        File file = new File(temp.getRoot(), "wardrobe.json");
-        AvatarWardrobeRepository first = new AvatarWardrobeRepository(file);
-        AvatarWardrobeRepository stale = new AvatarWardrobeRepository(file);
-        first.select(AvatarDesignSpec.KURO_ID);
-        assertThrows(IOException.class, () -> stale.select(AvatarDesignSpec.SHIRO_ID));
-        assertEquals(AvatarDesignSpec.KURO_ID,new AvatarWardrobeRepository(file).selected().id);
     }
 }

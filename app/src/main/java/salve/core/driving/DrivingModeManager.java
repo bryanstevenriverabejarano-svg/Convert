@@ -34,18 +34,22 @@ public final class DrivingModeManager {
     private final Context app;
     private final SharedPreferences preferences;
     private CarConnection connection;
-    private Observer<Integer> observer;
+    private final Observer<Integer> observer;
     private volatile int type = -1;
-    public enum State { IDLE, OBSERVING, READY, ERROR, CLOSED }
-    private volatile State state = State.IDLE;
-    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean retried;
-    private int generation;
-    private final Runnable retry = this::start;
+    private boolean started;
 
     private DrivingModeManager(Context context) {
         app = context.getApplicationContext();
         preferences = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        observer = value -> {
+            int next = value == null ? -1 : value;
+            int previous = type;
+            type = next;
+            if (previous != next) {
+                Log.i(TAG, "Conexión Android for Cars: " + next);
+                updateNotification();
+            }
+        };
     }
 
     public static synchronized DrivingModeManager get(Context context) {
@@ -53,56 +57,18 @@ public final class DrivingModeManager {
         return instance;
     }
 
-    /** Main-thread lifecycle only. No microphone/service is started. */
+    /** Called on the main thread from Application.onCreate. No background service is started. */
     public synchronized void start() {
-        if (state == State.OBSERVING || state == State.READY || state == State.CLOSED) return;
-        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
-            handler.post(this::start);
-            return;
-        }
-        final int expected = ++generation;
-        state = State.OBSERVING;
+        if (started) return;
+        started = true;
         try {
             connection = new CarConnection(app);
-            observer = value -> {
-                synchronized (DrivingModeManager.this) {
-                    if (expected != generation || state == State.CLOSED || state == State.ERROR) return;
-                    type = value == null ? -1 : value;
-                    state = State.READY;
-                }
-                updateNotification();
-            };
             connection.getType().observeForever(observer);
         } catch (RuntimeException unsupported) {
             type = -1;
-            state = State.ERROR;
-            releaseObservation();
-            updateNotification();
-            if (!retried) {
-                retried = true;
-                handler.postDelayed(retry, 1500);
-            }
+            Log.w(TAG, "No se pudo observar Android Auto", unsupported);
         }
     }
-
-    public synchronized void stop() {
-        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { handler.post(this::stop); return; }
-        state = State.CLOSED;
-        generation++;
-        handler.removeCallbacks(retry);
-        type = -1;
-        releaseObservation();
-        updateNotification();
-    }
-
-    private void releaseObservation() {
-        if (connection != null && observer != null) {
-            try { connection.getType().removeObserver(observer); } catch (RuntimeException ignored) { }
-        }
-        connection = null; observer = null;
-    }
-
-    public State state() { return state; }
 
     public boolean isEnabled() {
         return preferences.getBoolean(ENABLED, true);
@@ -118,27 +84,24 @@ public final class DrivingModeManager {
     }
 
     public boolean isActive() {
-        return state == State.READY && DrivingModePolicy.active(isEnabled(), type);
+        return DrivingModePolicy.active(isEnabled(), type);
     }
 
     public String description() {
-        return state == State.ERROR ? "Android Auto no disponible; no se activó el modo."
-                : DrivingModePolicy.status(isEnabled(), type);
+        return DrivingModePolicy.status(isEnabled(), type);
     }
 
     private void updateNotification() {
         NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         if (!isActive()) {
-            try { manager.cancel(NOTIFICATION); } catch (RuntimeException ignored) { }
+            manager.cancel(NOTIFICATION);
             return;
         }
         if (Build.VERSION.SDK_INT >= 33
                 && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            try { manager.cancel(NOTIFICATION); } catch (RuntimeException ignored) { }
             return;
         }
-        try {
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL, "Salve · Modo conducción", NotificationManager.IMPORTANCE_LOW);
@@ -159,7 +122,7 @@ public final class DrivingModeManager {
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_STATUS)
                 .build();
-        manager.notify(NOTIFICATION, notification);
-        } catch (RuntimeException rejected) { Log.w(TAG, "Android rechazó la notificación de conducción"); }
+        try { manager.notify(NOTIFICATION, notification); }
+        catch (RuntimeException rejected) { Log.w(TAG, "Android rechazó la notificación de conducción"); }
     }
 }

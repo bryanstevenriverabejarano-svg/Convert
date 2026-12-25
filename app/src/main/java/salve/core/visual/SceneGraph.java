@@ -114,7 +114,7 @@ public final class SceneGraph {
      * esquinas al revés). Devuelve null si no hay ni un objeto utilizable.
      */
     public static SceneGraph parse(String modelText) {
-        if (modelText == null || modelText.length() > 32000) return null;
+        if (modelText == null) return null;
         int open = modelText.indexOf('{'), close = modelText.lastIndexOf('}');
         int ao = modelText.indexOf('['), ac = modelText.lastIndexOf(']');
         JsonArray list = null;
@@ -133,7 +133,7 @@ public final class SceneGraph {
                 }
             } catch (RuntimeException unreadable) { /* se prueba la otra forma */ }
         }
-        if (list == null || list.size() > MAX_OBJECTS) return null;
+        if (list == null) return null;
         List<Item> items = new ArrayList<>();
         Map<String, Integer> seen = new HashMap<>();
         for (JsonElement e : list) {
@@ -151,24 +151,14 @@ public final class SceneGraph {
 
     /** Para leer una escena guardada. */
     public static SceneGraph fromJson(String json) {
-        if (json == null || json.length() > 32000) return null;
         try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
-            if (!o.has("schema") || !numeric(o.get("schema")) || !"1".equals(o.get("schema").getAsString())) return null;
-            JsonArray objects = o.getAsJsonArray("objetos");
-            if (objects == null || objects.size() > MAX_OBJECTS) return null;
             List<Item> items = new ArrayList<>();
-            java.util.Set<String> names = new java.util.HashSet<>();
-            for (JsonElement element : objects) {
-                JsonObject item = element.getAsJsonObject();
-                String name = cleanName(first(item, "nombre"));
-                if (name.isEmpty() || !names.add(name)) return null;
-                JsonArray c = item.getAsJsonArray("caja");
-                if (c == null || c.size() != 4) return null;
-                double[] v = new double[4];
-                for (int i=0;i<4;i++) { if (!numeric(c.get(i))) return null; v[i] = c.get(i).getAsDouble(); if (!Double.isFinite(v[i]) || v[i]<0 || v[i]>100) return null; }
-                if (v[2]-v[0]<1 || v[3]-v[1]<1) return null;
-                items.add(new Item(name, cleanName(first(item,"color")), v[0], v[1], v[2], v[3]));
+            for (JsonElement e : o.getAsJsonArray("objetos")) {
+                JsonObject i = e.getAsJsonObject();
+                JsonArray c = i.getAsJsonArray("caja");
+                items.add(new Item(i.get("nombre").getAsString(), i.has("color") ? i.get("color").getAsString() : "",
+                        c.get(0).getAsDouble(), c.get(1).getAsDouble(), c.get(2).getAsDouble(), c.get(3).getAsDouble()));
             }
             return items.isEmpty() ? null : new SceneGraph(items);
         } catch (RuntimeException damaged) { return null; }
@@ -216,7 +206,7 @@ public final class SceneGraph {
         }
         b.append('.');
         if (!relations.isEmpty()) {
-            b.append(" Relaciones estimadas de cajas 2D:");
+            b.append(" Dónde está cada cosa:");
             for (Relation r : relations) b.append(' ').append(r.a.name).append(": ").append(r.kind).append(' ').append(r.b.name).append('.');
         }
         return b.toString();
@@ -224,7 +214,7 @@ public final class SceneGraph {
 
     /** Para contárselo a Bryan: qué hay y cómo está colocado. */
     public String spoken() {
-        StringBuilder b = new StringBuilder("El registro de la escena indica ");
+        StringBuilder b = new StringBuilder("En la foto veo ");
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
             b.append(i == 0 ? "" : i == items.size() - 1 ? " y " : ", ").append(it.name).append(it.color.isEmpty() ? "" : " " + it.color)
@@ -232,7 +222,7 @@ public final class SceneGraph {
         }
         b.append('.');
         if (!relations.isEmpty()) {
-            b.append(" Relaciones estimadas a partir de las cajas 2D (no verifican profundidad):");
+            b.append(" Cómo está colocado:");
             for (int i = 0; i < relations.size(); i++) {
                 Relation r = relations.get(i);
                 b.append(i == 0 ? " " : "; ").append(r.a.name).append(' ').append(r.kind).append(' ').append(r.b.name);
@@ -244,7 +234,7 @@ public final class SceneGraph {
 
     /** «¿Qué objetos hay?», «analiza la escena», «¿dónde está cada cosa?», «mira la foto con calma»… */
     public static boolean isCommand(String input) {
-        if (!unquotedAffirmative(input) || isDrawRequest(input)) return false; // «dibuja la escena de la foto» es dibujar, no describir
+        if (isDrawRequest(input)) return false; // «dibuja la escena de la foto» es dibujar, no describir
         String t = REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("");
         return t.matches(".*\\b(que objetos hay|que cosas hay|analiza la escena|analiza los objetos|donde esta cada cosa|"
                 + "como esta colocad[oa]|mira la foto con calma|que hay en la foto y donde|separa los objetos|"
@@ -260,19 +250,8 @@ public final class SceneGraph {
      * dibujo con plano (cada cosa en su sitio), no calcar la foto.
      */
     public static boolean isDrawRequest(String input) {
-        if (!unquotedAffirmative(input)) return false;
         String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         return t.length() < 140 && DRAW_SCENE.matcher(t).find();
-    }
-
-    private static boolean unquotedAffirmative(String input) {
-        if (input == null || input.length() > 512) return false;
-        for (int i=0;i<input.length();i++) {
-            char c=input.charAt(i);
-            if (c=='"' || c=='\'' || c=='«' || c=='»' || c=='“' || c=='”' || c=='‘' || c=='’' || c=='`'
-                    || Character.isISOControl(c) || Character.getType(c)==Character.FORMAT) return false;
-        }
-        return !FastText.foldWords(input).matches(".*\\b(no|nunca|jamas|tampoco)\\b.*");
     }
 
     /** Palabras de la petición que pueden nombrar el sitio o las cosas («escritorio», «salón»), sin las de pedir. */
@@ -298,7 +277,7 @@ public final class SceneGraph {
     public List<Item> prominent(int max) {
         List<Item> out = new ArrayList<>(items);
         out.sort((a, b) -> Double.compare(b.area(), a.area()));
-        return out.subList(0, Math.max(0, Math.min(max, out.size())));
+        return out.subList(0, Math.min(max, out.size()));
     }
 
     /** Nombres de los objetos (sin el número de repetición), para etiquetar el recuerdo. */
@@ -372,13 +351,8 @@ public final class SceneGraph {
     // ── Lectura tolerante ───────────────────────────────────────────────────────
 
     private static String first(JsonObject o, String... keys) {
-        for (String k : keys) if (o.has(k) && o.get(k).isJsonPrimitive()
-                && o.getAsJsonPrimitive(k).isString()) return o.get(k).getAsString();
+        for (String k : keys) if (o.has(k) && o.get(k).isJsonPrimitive()) return o.get(k).getAsString();
         return "";
-    }
-
-    private static boolean numeric(JsonElement element) {
-        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber();
     }
 
     private static double[] box(JsonObject o) {
@@ -387,13 +361,10 @@ public final class SceneGraph {
             if (o.has(k) && o.get(k).isJsonArray()) { a = o.getAsJsonArray(k); break; }
         if (a == null || a.size() != 4) return null;
         double[] v = new double[4];
-        try { for (int i = 0; i < 4; i++) { if (!numeric(a.get(i))) return null; v[i] = a.get(i).getAsDouble(); } } catch (RuntimeException bad) { return null; }
-        for (double value : v) if (!Double.isFinite(value) || value < 0 || value > 1000) return null;
-        // The prompt defines percentage coordinates. Other scales require an explicit tag.
-        String units = first(o, "escala", "scale");
-        double scale = units.isEmpty() || units.equals("100") ? 1 : units.equals("1") ? 100 : units.equals("1000") ? 0.1 : Double.NaN;
-        if (!Double.isFinite(scale)) return null;
-        for (int i = 0; i < 4; i++) { v[i] *= scale; if (v[i] > 100) return null; }
+        try { for (int i = 0; i < 4; i++) v[i] = a.get(i).getAsDouble(); } catch (RuntimeException bad) { return null; }
+        double max = Math.max(Math.max(v[0], v[1]), Math.max(v[2], v[3]));
+        double scale = max <= 1.0 ? 100 : max > 100 && max <= 1000 ? 0.1 : 1;
+        for (int i = 0; i < 4; i++) v[i] = Math.max(0, Math.min(100, v[i] * scale));
         if (v[2] < v[0]) { double t = v[0]; v[0] = v[2]; v[2] = t; }
         if (v[3] < v[1]) { double t = v[1]; v[1] = v[3]; v[3] = t; }
         if (v[2] - v[0] < 1 || v[3] - v[1] < 1) return null;

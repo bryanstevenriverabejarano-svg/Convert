@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No Android-managed backup: data, accounts and grants are device-private. -->
 <full-backup-content>
-    <exclude domain="root" path="." />
-    <exclude domain="file" path="." />
-    <exclude domain="database" path="." />
-    <exclude domain="sharedpref" path="." />
-    <exclude domain="external" path="." />
-    <exclude domain="device_root" path="." />
-    <exclude domain="device_file" path="." />
-    <exclude domain="device_database" path="." />
-    <exclude domain="device_sharedpref" path="." />
+    <exclude domain="sharedpref" path="salve_tool_bridge.xml" />
+        <exclude domain="sharedpref" path="salve_compute_nodes.xml" />
+        <exclude domain="sharedpref" path="salve_satellite.xml" />
+        <exclude domain="sharedpref" path="salve_web_search_keys.xml" />
+        <exclude domain="sharedpref" path="salve_self_pr.xml" />
+    <exclude domain="sharedpref" path="gemini_prefs.xml" />
+    <exclude domain="sharedpref" path="salve_habilidades.xml" />
+    <exclude domain="sharedpref" path="salve_device_control.xml" />
+    <!-- Salventes: sus claves de Keystore no se restauran; sin ellas la copia sería ilegible -->
+    <exclude domain="database" path="salventes.db" />
+    <exclude domain="database" path="salventes.db-wal" />
+    <exclude domain="database" path="salventes.db-shm" />
 </full-backup-content>

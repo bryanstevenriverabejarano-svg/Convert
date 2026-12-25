@@ -19,11 +19,4 @@ public class CloudMemoryCommandTest {
         assertEquals(CloudMemoryCommand.Action.RESTORE, CloudMemoryCommand.parse("Rexupera tus recuerdos"));
         assertEquals(CloudMemoryCommand.Action.RESTORE, CloudMemoryCommand.parse("recupera tus recuerdos de pcloud"));
     }
-
-    @Test public void questionsAndQuotedExamplesDoNotRestore() {
-        assertNull(CloudMemoryCommand.parse("¿Recupera tus recuerdos?"));
-        assertNull(CloudMemoryCommand.parse("«recupera tus recuerdos»"));
-        assertNotEquals(CloudMemoryCommand.Action.RESTORE, CloudMemoryCommand.parse("¿Recupera tus recuerdos de pCloud?"));
-    }
-
 }

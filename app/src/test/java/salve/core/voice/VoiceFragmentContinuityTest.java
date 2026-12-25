@@ -113,14 +113,4 @@ public class VoiceFragmentContinuityTest {
         assertFalse(VoiceConversationLoop.looksIncomplete("Buenas tardes."));
         assertFalse(VoiceConversationLoop.looksIncomplete("Gracias"));
     }
-
-    @Test public void invalidClockDiscardsUnsubmittedFragmentWithoutRestart() {
-        VoiceConversationLoop loop = new VoiceConversationLoop(true);
-        long token = loop.start(100L).token;
-        assertEquals(Action.CONTINUE, loop.recognized(token, "Me pregunto cómo", 200L).action);
-        assertTrue(loop.hasHeldSpeech());
-        assertEquals(Action.STOP, loop.tick(199L).action);
-        assertFalse(loop.hasHeldSpeech());
-        assertEquals(Action.NONE, loop.tick(550L).action);
-    }
 }

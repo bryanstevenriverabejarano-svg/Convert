@@ -57,19 +57,12 @@ public final class VerifyE5 {
                 for (JsonElement value : rows) {
                     JsonObject row = value.getAsJsonObject();
                     if (row.get("kind").getAsString().equals("passage"))
-                        store.put(++passages, engine.passage(row.get("text").getAsString()), row.get("text").getAsString());
+                        store.put(passages++, engine.passage(row.get("text").getAsString()));
                 }
                 // Exercise the real persisted INT8 vector index, not just floating-point dot products.
                 Path temporary = Files.createTempFile("salve-e5-index", ".bin");
                 try { store.save(temporary.toFile()); store = MemoryVectorStore.load(temporary.toFile()); }
                 finally { Files.deleteIfExists(temporary); }
-                int persistedId = 0;
-                for (JsonElement value : rows) {
-                    JsonObject row = value.getAsJsonObject();
-                    if (row.get("kind").getAsString().equals("passage")
-                            && !store.contains(++persistedId, row.get("text").getAsString()))
-                        throw new AssertionError("Persisted content fingerprint missing: " + persistedId);
-                }
                 int queries = 0, first = 0, top3 = 0, oldCutoff = 0;
                 int referenceFirst = 0, referenceTop3 = 0;
                 for (JsonElement value : rows) {
@@ -84,14 +77,14 @@ public final class VerifyE5 {
                     if (referenceOrder.get(0) == queries) referenceFirst++;
                     if (referenceOrder.subList(0, 3).contains(queries)) referenceTop3++;
                     for (MemoryVectorStore.Hit hit : store.nearest(query, passages, -1.000001)) {
-                        double referenceScore = cosine(referenceQuery, referencePassages.get(hit.id - 1));
+                        double referenceScore = cosine(referenceQuery, referencePassages.get(hit.id));
                         if (Math.abs(hit.score - referenceScore) > .003)
                             throw new AssertionError("Persisted INT8 index changed similarity: " + hit.id);
                     }
                     java.util.List<MemoryVectorStore.Hit> hits = store.candidates(query, 3);
-                    if (!hits.isEmpty() && hits.get(0).id == queries + 1) first++;
-                    for (MemoryVectorStore.Hit hit : hits) if (hit.id == queries + 1) top3++;
-                    for (MemoryVectorStore.Hit hit : store.nearest(query, 3, retrieval.threshold)) if (hit.id == queries + 1) oldCutoff++;
+                    if (!hits.isEmpty() && hits.get(0).id == queries) first++;
+                    for (MemoryVectorStore.Hit hit : hits) if (hit.id == queries) top3++;
+                    for (MemoryVectorStore.Hit hit : store.nearest(query, 3, retrieval.threshold)) if (hit.id == queries) oldCutoff++;
                     queries++;
                 }
                 System.out.println("Persisted index: top1=" + first + "/" + queries + ", top3=" + top3

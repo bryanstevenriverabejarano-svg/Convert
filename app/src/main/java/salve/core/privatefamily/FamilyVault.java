@@ -16,8 +16,6 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class FamilyVault {
     private static final Object LOCK = new Object();
     private static final String ALIAS = "salve.private.family.v1";
-    private static final int NONCE_BYTES = 12, TAG_BYTES = 16;
-    static final int MAX_FILE_BYTES = 2 * 1024 * 1024;
     private final AtomicFile file;
     /** Identidad mTLS del móvil para un nodo (DER en base64) y su dirección remota opcional. */
     public static final class Credential {
@@ -34,23 +32,12 @@ public final class FamilyVault {
     public FamilyVault(Context context) { file = new AtomicFile(new File(context.getNoBackupFilesDir(), "private-family.enc")); }
     public Data read() {
         synchronized (LOCK) {
+            if (!file.getBaseFile().exists()) return new Data();
             try {
-                byte[] bytes;
-                // openRead honors AtomicFile's recovery protocol. Bound even if the file grows
-                // between checking its size and opening it.
-                try (FileInputStream input = file.openRead()) {
-                    bytes = FamilyVaultBytes.readBounded(input, MAX_FILE_BYTES);
-                } catch (FileNotFoundException missing) {
-                    File base = file.getBaseFile();
-                    if (!base.exists() && !new File(base.getPath() + ".bak").exists()
-                            && !new File(base.getPath() + ".new").exists()) return new Data();
-                    throw missing;
-                }
-                if (bytes.length < NONCE_BYTES + TAG_BYTES) throw new IOException("Configuración privada incompleta");
+                byte[] bytes = file.readFully();
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Arrays.copyOf(bytes, NONCE_BYTES)));
-                Data data = new Gson().fromJson(new String(cipher.doFinal(bytes, NONCE_BYTES, bytes.length - NONCE_BYTES), StandardCharsets.UTF_8), Data.class);
-                if (data == null) throw new IOException("Configuración privada incompleta");
+                cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Arrays.copyOf(bytes, 12)));
+                Data data = new Gson().fromJson(new String(cipher.doFinal(bytes, 12, bytes.length - 12), StandardCharsets.UTF_8), Data.class);
                 if (data.credentials == null) data.credentials = new HashMap<>();
                 if (data.locations == null) data.locations = new HashMap<>();
                 if (data.versions == null) data.versions = new HashMap<>();
@@ -60,26 +47,13 @@ public final class FamilyVault {
         }
     }
     public void edit(java.util.function.Consumer<Data> change) {
-        editIf(data -> { change.accept(data); return true; });
-    }
-    /** A validated unchanged response never writes or replaces the encrypted file. */
-    public boolean editIf(java.util.function.Predicate<Data> change) {
         synchronized (LOCK) {
-            Data data = read(); if (!change.test(data)) return false;
-            if (data.revision < 0 || data.revision == Long.MAX_VALUE)
-                throw new IllegalStateException("Revisión de configuración privada inválida");
-            data.revision++;
+            Data data = read(); change.accept(data);
             FileOutputStream output = null;
             try {
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key());
-                byte[] plain = new Gson().toJson(data).getBytes(StandardCharsets.UTF_8);
-                if (plain.length > MAX_FILE_BYTES - NONCE_BYTES - TAG_BYTES)
-                    throw new IOException("Configuración privada demasiado grande");
-                byte[] encrypted = cipher.doFinal(plain);
-                if (cipher.getIV().length != NONCE_BYTES || encrypted.length > MAX_FILE_BYTES - NONCE_BYTES)
-                    throw new IOException("Configuración privada fuera de límites");
+                byte[] encrypted = cipher.doFinal(new Gson().toJson(data).getBytes(StandardCharsets.UTF_8));
                 output = file.startWrite(); output.write(cipher.getIV()); output.write(encrypted); file.finishWrite(output);
-                return true;
             } catch (Exception failure) { if (output != null) file.failWrite(output); throw new IllegalStateException("No se pudo guardar la configuración privada"); }
         }
     }

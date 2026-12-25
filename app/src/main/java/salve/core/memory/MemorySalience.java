@@ -46,8 +46,7 @@ public final class MemorySalience {
         if (people != null && !people.isEmpty() && text != null) {
             String t = " " + REGEX_1.matcher(normalize(text)).replaceAll(" ") + " ";
             for (Map.Entry<String, Double> p : people.entrySet()) {
-                if (p.getKey() == null || p.getKey().length() < 3 || p.getValue() == null
-                        || !Double.isFinite(p.getValue()) || p.getValue() < 0 || p.getValue() > 1) continue;
+                if (p.getKey().length() < 3 || p.getValue() == null) continue;
                 if (t.contains(" " + p.getKey() + " ")) person = Math.max(person, p.getValue());
             }
         }
@@ -58,7 +57,7 @@ public final class MemorySalience {
     public static String ago(long timestamp, long now) {
         if (timestamp <= 0 || now <= 0) return "";
         long days = Math.max(0, (now - timestamp) / 86_400_000L);
-        if (now < timestamp) return "";
+        if (now < timestamp) return "hoy";
         if (days == 0) return "hoy";
         if (days == 1) return "ayer";
         if (days < 14) return "hace " + days + " días";

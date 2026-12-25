@@ -31,9 +31,8 @@ import static org.junit.Assert.*;
 public class AgentPlansActivityTest {
     static final ArrayDeque<Runnable> work = new ArrayDeque<>();
     static final Map<String, AgentRun> rows = new LinkedHashMap<>();
-    static int submissions; static boolean paused; static boolean owner;
+    static int submissions; static boolean paused;
     public static class Screen extends AgentPlansActivity {
-        @Override protected boolean ownerAccess() { return owner; }
         @Override protected Executor workExecutor() { return work::add; }
         @Override protected Backend createBackend() {
             return new Backend() {
@@ -52,7 +51,7 @@ public class AgentPlansActivityTest {
             };
         }
     }
-    @Before public void reset() { work.clear(); rows.clear(); submissions = 0; paused = false; owner = true; }
+    @Before public void reset() { work.clear(); rows.clear(); submissions = 0; paused = false; }
     void drain() {
         for (int i = 0; i < 20; i++) {
             while (!work.isEmpty()) work.remove().run();
@@ -148,12 +147,5 @@ public class AgentPlansActivityTest {
         ActivityController<Screen> controller = Robolectric.buildActivity(Screen.class).setup(); drain();
         draft(controller.get(), "   "); button(controller.get(), "Crear plan").performClick(); drain();
         assertEquals(0, submissions); assertTrue(rows.isEmpty()); controller.pause().stop().destroy();
-    }
-    @Test public void privateScreenDoesNotRenderPlansForUnverifiedSpeaker() {
-        AgentRun privatePlan = new AgentRun(); privatePlan.id = "private-plan"; privatePlan.goal = "Dato privado ficticio";
-        rows.put(privatePlan.id, privatePlan); owner = false;
-        Screen screen = Robolectric.buildActivity(Screen.class).setup().get(); drain();
-        assertTrue(text(screen, "Planes privados")); assertFalse(text(screen, privatePlan.goal));
-        assertEquals(0, submissions);
     }
 }

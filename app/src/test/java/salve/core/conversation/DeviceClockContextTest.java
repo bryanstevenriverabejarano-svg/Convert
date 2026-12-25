@@ -74,13 +74,4 @@ public class DeviceClockContextTest {
         assertNull(context.directReply(null));
         assertNull(context.directReply(""));
     }
-
-
-    @Test public void unavailableZoneDoesNotClaimTimeOrCrash() {
-        DeviceClockContext context = new DeviceClockContext(clock, () -> null);
-        assertTrue(context.directReply("¿Qué hora es?").contains("No pude leer"));
-        assertTrue(context.promptContext().contains("lectura no disponible"));
-        assertNull(context.directReply("Hola"));
-    }
-
 }

@@ -16,7 +16,7 @@ public final class LocalModelImportName {
     private LocalModelImportName() { }
 
     public static String forDisplayName(String displayName, UUID id) {
-        if (displayName == null || id == null || displayName.length()>512 || displayName.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT||Character.getType(c)==Character.SURROGATE)) throw new IllegalArgumentException("Nombre del modelo ausente");
+        if (displayName == null || id == null) throw new IllegalArgumentException("Nombre del modelo ausente");
         String safe = REGEX_1.matcher(displayName).replaceAll("_");
         if (safe.length() > 120) safe = safe.substring(safe.length() - 120);
         String lower = safe.toLowerCase(Locale.ROOT);

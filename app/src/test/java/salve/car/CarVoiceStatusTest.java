@@ -1,46 +1,82 @@
 package salve.car;
+
 import static org.junit.Assert.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Test;
-import java.util.concurrent.atomic.AtomicInteger;
+
+/** La pantalla del coche sigue el estado de la voz y solo se redibuja cuando cambia. */
 public class CarVoiceStatusTest {
-    @After public void reset() { CarVoiceStatus.set(null); }
-    @Test public void privateReplyNeverBecomesMetadata() {
-        CarVoiceStatus.set("a","Te escucho…");
-        CarVoiceStatus.reply("PRIVATE_MARKER");
+    @After public void reset() { CarVoiceStatus.set(null); CarVoiceStatus.reply(null); }
+
+    @Test public void lastReplyIsShortAndCleanForTheCarScreen() {
+        CarVoiceStatus.reply("  Hola,\n  Bryan.  ");
+        assertEquals("Hola, Bryan.", CarVoiceStatus.lastReply());
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < 60; i++) longText.append("palabra ");
+        CarVoiceStatus.reply(longText.toString());
+        String shown = CarVoiceStatus.lastReply();
+        assertTrue("no pasa del máximo", shown.length() <= CarVoiceStatus.REPLY_MAX + 1);
+        assertTrue("se nota que sigue", shown.endsWith("…"));
+        assertFalse("corta entre palabras", shown.contains("palab…"));
+        CarVoiceStatus.reply("   ");
         assertNull(CarVoiceStatus.lastReply());
-        assertFalse(CarVoiceStatus.line().contains("PRIVATE_MARKER"));
-        CarVoiceStatus.clear("a");
-        CarVoiceStatus.set("b","PRIVATE_STATE");
-        assertEquals("Conversación por voz activa", CarVoiceStatus.line());
-        assertNull(CarVoiceStatus.lastReply());
     }
-    @Test public void unicodeNeverSplitsSurrogates() {
-        String source = "a".repeat(118) + "😀" + "b".repeat(5);
-        String shown = CarVoiceStatus.shorten(source);
-        assertEquals(120, shown.codePointCount(0, shown.length()));
-        assertTrue(shown.endsWith("😀…"));
-    }
-    @Test public void staleCloseCannotResetCurrentSession() {
-        CarVoiceStatus.set("a","Te escucho…");
-        CarVoiceStatus.set("b","Pensando…");
-        CarVoiceStatus.clear("a");
-        assertTrue(CarVoiceStatus.active());
-        assertEquals("Procesando", CarVoiceStatus.line());
-        CarVoiceStatus.clear("b");
-        assertFalse(CarVoiceStatus.active());
-        assertNull(CarVoiceStatus.sessionId());
-    }
-    @Test public void repeatedStatesDoNotNotifyAndReplyNotRetained() {
+
+    @Test public void aNewReplyRefreshesTheScreen() {
         AtomicInteger calls = new AtomicInteger();
         CarVoiceStatus.Listener l = calls::incrementAndGet;
         CarVoiceStatus.addListener(l);
         try {
-            CarVoiceStatus.set("same","Pensando…");
-            CarVoiceStatus.set("same","Pensando…");
-            CarVoiceStatus.reply("PRIVATE");
-            CarVoiceStatus.set("same","Hablando…");
-            assertEquals(2,calls.get());
+            CarVoiceStatus.reply("Vale.");
+            CarVoiceStatus.reply("Vale.");
+            CarVoiceStatus.reply("Hecho.");
+            assertEquals(2, calls.get());
         } finally { CarVoiceStatus.removeListener(l); }
+    }
+
+    @Test public void withoutConversationOffersToTalk() {
+        CarVoiceStatus.set(null);
+        assertFalse(CarVoiceStatus.active());
+        assertEquals("Lista para hablar contigo", CarVoiceStatus.line());
+        assertTrue(CarVoiceStatus.hint().contains("Hablar con Salve"));
+    }
+
+    @Test public void showsTheVoiceStateAndHowToEnd() {
+        CarVoiceStatus.set("  Te escucho…  ");
+        assertTrue(CarVoiceStatus.active());
+        assertEquals("Te escucho…", CarVoiceStatus.line());
+        assertTrue(CarVoiceStatus.hint().contains("adiós, Salve"));
+        CarVoiceStatus.set("   ");
+        assertFalse("texto vacío = sin conversación", CarVoiceStatus.active());
+    }
+
+    @Test public void notifiesOnlyRealChangesAndStopsAfterRemoval() {
+        AtomicInteger calls = new AtomicInteger();
+        CarVoiceStatus.Listener l = calls::incrementAndGet;
+        CarVoiceStatus.addListener(l);
+        CarVoiceStatus.addListener(l); // sin duplicados
+        CarVoiceStatus.set("Pensando…");
+        CarVoiceStatus.set("Pensando…"); // igual: no redibuja
+        CarVoiceStatus.set("Hablando…");
+        assertEquals(2, calls.get());
+        CarVoiceStatus.removeListener(l);
+        CarVoiceStatus.set(null);
+        assertEquals(2, calls.get());
+    }
+
+    @Test public void aBrokenScreenDoesNotBlockTheOthers() {
+        AtomicInteger calls = new AtomicInteger();
+        CarVoiceStatus.Listener broken = () -> { throw new IllegalStateException("pantalla cerrada"); };
+        CarVoiceStatus.Listener ok = calls::incrementAndGet;
+        CarVoiceStatus.addListener(broken);
+        CarVoiceStatus.addListener(ok);
+        try {
+            CarVoiceStatus.set("Te escucho…");
+            assertEquals(1, calls.get());
+        } finally {
+            CarVoiceStatus.removeListener(broken);
+            CarVoiceStatus.removeListener(ok);
+        }
     }
 }

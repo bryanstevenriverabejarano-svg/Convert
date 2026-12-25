@@ -27,31 +27,10 @@ public class GaleriaVisualActivity extends AppCompatActivity {
     
     private List<HipocampoSemantico.RecuerdoMultimodal> recuerdos;
     private int indiceActual = 0;
-    private long ownerGeneration=-1;
-    private final java.util.concurrent.ExecutorService read=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final java.util.concurrent.atomic.AtomicLong operation=new java.util.concurrent.atomic.AtomicLong();
-    private boolean authorized(){return !isDestroyed()&&!isFinishing()&&ownerGeneration>=0
-            && salve.core.identity.IdentityManager.get(this).session().generation()==ownerGeneration
-            && salve.core.identity.IdentityManager.get(this).session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
-            && salve.core.identity.IdentityManager.get(this).privateAccess();}
-    private final Runnable watch=new Runnable(){public void run(){
-        if(!authorized()){operation.incrementAndGet();recuerdos=null;
-            if(imageView!=null)imageView.setImageDrawable(null);
-            if(textTeoria!=null)textTeoria.setText("");if(textConcepto!=null)textConcepto.setText("");
-            finish();return;}main.postDelayed(this,250);
-    }};
-    @Override protected void onResume(){super.onResume();main.removeCallbacks(watch);main.post(watch);}
-    @Override protected void onPause(){main.removeCallbacks(watch);super.onPause();}
-    @Override protected void onDestroy(){operation.incrementAndGet();read.shutdownNow();main.removeCallbacks(watch);super.onDestroy();}
-
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ownerGeneration=salve.core.identity.IdentityManager.get(this).session().generation();
-        if(!authorized()){finish();return;}
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
 
         // UI Creada Programáticamente para evitar usar XML
         LinearLayout mainLayout = new LinearLayout(this);
@@ -71,7 +50,7 @@ public class GaleriaVisualActivity extends AppCompatActivity {
         imageView = new ImageView(this);
         LinearLayout.LayoutParams imgParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (int)(240*getResources().getDisplayMetrics().density)
+                800
         );
         imageView.setLayoutParams(imgParams);
         imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -130,55 +109,44 @@ public class GaleriaVisualActivity extends AppCompatActivity {
     }
 
     private void cargarRecuerdos() {
-        if(!authorized())return;
-        read.execute(()->{
-            List<HipocampoSemantico.RecuerdoMultimodal> result=null;
-            try {
-                if(!authorized())return;
-                EmbeddingsIndex index=EmbeddingsIndex.get(this);
-                result=new HipocampoSemantico(this,index).obtenerTodosLosRecuerdos();
-            }catch(RuntimeException unavailable){}
-            final List<HipocampoSemantico.RecuerdoMultimodal> data=result;
-            runOnUiThread(()->{
-                if(!authorized())return;
-                recuerdos=data;
-                if(data==null||data.isEmpty()){textConcepto.setText("Sin recuerdos visibles");textTeoria.setText("");textContador.setText("0 / 0");return;}
-                indiceActual=0;mostrarRecuerdoActual();
-            });
-        });
+        try {
+            // Inicializar/Recuperar el Hipocampo
+            EmbeddingsIndex index = EmbeddingsIndex.get(this);
+            HipocampoSemantico hipocampo = new HipocampoSemantico(this, index);
+            recuerdos = hipocampo.obtenerTodosLosRecuerdos();
+            
+            if (recuerdos.isEmpty()) {
+                textConcepto.setText("Mente en blanco");
+                textTeoria.setText("Salve aún no ha anclado visualmente ningún concepto.");
+                textContador.setText("0 / 0");
+            } else {
+                indiceActual = 0;
+                mostrarRecuerdoActual();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Error al acceder a la memoria visual.", Toast.LENGTH_LONG).show();
+            finish();
+        }
     }
 
     private void mostrarRecuerdoActual() {
-        if(!authorized()||recuerdos==null||recuerdos.isEmpty())return;
-        HipocampoSemantico.RecuerdoMultimodal rm=recuerdos.get(indiceActual);
-        textConcepto.setText(rm.concepto==null?"":rm.concepto);
+        if (recuerdos == null || recuerdos.isEmpty()) return;
+        
+        HipocampoSemantico.RecuerdoMultimodal rm = recuerdos.get(indiceActual);
+        textConcepto.setText(rm.concepto.toUpperCase());
         textTeoria.setText(rm.teoria);
-        textContador.setText((indiceActual+1)+" / "+recuerdos.size());
-        imageView.setImageDrawable(null);
-        long id=operation.incrementAndGet();
-        read.execute(()->{
-            android.graphics.Bitmap decoded=null;
-            try {
-                if(!authorized()||operation.get()!=id)return;
-                java.io.File file=new java.io.File(rm.rutaImagenFisica).getCanonicalFile();
-                java.io.File files=new java.io.File(getFilesDir(),"recuerdos_visuales").getCanonicalFile();
-                if(file.toPath().startsWith(files.toPath()) && file.isFile()&&file.length()<=PrivateUiInput.MAX_IMAGE){
-                    BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-                    BitmapFactory.decodeFile(file.getPath(),bounds);
-                    int largest=Math.max(bounds.outWidth,bounds.outHeight),sample=1;
-                    if(bounds.outWidth>0&&bounds.outHeight>0){
-                        while(largest/sample>1600)sample*=2;
-                        BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=sample;
-                        decoded=BitmapFactory.decodeFile(file.getPath(),options);
-                    }
-                }
-            }catch(Exception invalid){}
-            final android.graphics.Bitmap bitmap=decoded;
-            runOnUiThread(()->{
-                if(!authorized()||operation.get()!=id){if(bitmap!=null)bitmap.recycle();return;}
+        textContador.setText((indiceActual + 1) + " / " + recuerdos.size());
+        
+        try {
+            android.graphics.Bitmap bitmap = BitmapFactory.decodeFile(rm.rutaImagenFisica);
+            if (bitmap != null) {
                 imageView.setImageBitmap(bitmap);
-            });
-        });
+            } else {
+                imageView.setImageDrawable(null); // Fallback
+            }
+        } catch (Exception e) {
+            imageView.setImageDrawable(null);
+        }
     }
 
     private void mostrarSiguiente() {

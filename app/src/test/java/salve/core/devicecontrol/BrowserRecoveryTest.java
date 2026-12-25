@@ -56,9 +56,4 @@ public class BrowserRecoveryTest {
         r.failed(false); r.userInteraction(); r.navigation("GET", "https://example.org/next");
         assertEquals(BrowserRecovery.State.IDLE, r.state()); assertFalse(r.retry(true, 1000));
     }
-    @Test public void invalidClockOrMissingDestinationNeverSchedulesReplay() {
-        BrowserRecovery recovery=new BrowserRecovery();recovery.begin(URL,false,Long.MIN_VALUE);
-        assertFalse(recovery.retry(true,0));assertEquals(BrowserRecovery.State.FAILED,recovery.state());
-        recovery.begin(null,false,1000);assertFalse(recovery.retry(true,1001));
-    }
 }

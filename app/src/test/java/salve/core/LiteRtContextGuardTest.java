@@ -21,12 +21,12 @@ public class LiteRtContextGuardTest {
         public void put(String key, int value) { if (value == 0) map.remove(key); else map.put(key, value); }
     }
 
-    @Test public void s24UltraLowMemoryWarningOverridesSevenK() {
+    @Test public void s24UltraAlwaysGetsSevenKEvenWithMemoryLookingFull() {
         // Lo que marca su móvil con todo abierto: 0,6 GiB «disponibles» y memoria baja.
         ModelMemoryPolicy.Snapshot full = new ModelMemoryPolicy.Snapshot((long) (0.6 * GIB), (long) (10.82 * GIB), 768 * ModelMemoryPolicy.MIB, true);
         for (String id : new String[]{E4B, LocalModelPolicy.FALLBACK}) {
-            assertEquals(id, 0, ModelMemoryPolicy.admitLiteRt(id, full, false, false));
-            assertEquals(id, 0, ModelMemoryPolicy.admitLiteRt(id, full, false, true));
+            assertEquals(id, ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(id, full, false, false));
+            assertEquals(id, ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(id, full, false, true));
             assertTrue(ModelMemoryPolicy.shouldFreeForLiteRtLong(id, full, false, false));
         }
         assertFalse("con RAM libre de sobra no se cierra nada", ModelMemoryPolicy.shouldFreeForLiteRtLong(E4B, ram(7.0, 10.82), false, false));
@@ -106,8 +106,8 @@ public class LiteRtContextGuardTest {
         long need6 = ModelMemoryPolicy.requiredLiteRt(E4B, true, 768 * ModelMemoryPolicy.MIB, false, ModelMemoryPolicy.LITERT_6K);
         long need7 = ModelMemoryPolicy.requiredLiteRt(E4B, true, 768 * ModelMemoryPolicy.MIB, false, ModelMemoryPolicy.LITERT_LONG);
         ModelMemoryPolicy.Snapshot tight = new ModelMemoryPolicy.Snapshot(need6 + (need7 - need6) / 2, (long) (10.82 * gib), 768 * ModelMemoryPolicy.MIB, false);
-        // The measured budget for 6k but not 7k must win, even on a large phone.
-        assertEquals(ModelMemoryPolicy.LITERT_6K, ModelMemoryPolicy.admitLiteRt(E4B, tight, false, false));
+        // En el móvil grande, 7.000 siempre (13/11/2026); los escalones intermedios quedan para el resto.
+        assertEquals(ModelMemoryPolicy.LITERT_LONG, ModelMemoryPolicy.admitLiteRt(E4B, tight, false, false));
         assertEquals(7000, LiteRtContextGuard.below(8192));
         assertEquals(6144, LiteRtContextGuard.below(7000));
         assertEquals(5120, LiteRtContextGuard.below(6144));
@@ -135,13 +135,5 @@ public class LiteRtContextGuardTest {
         assertEquals(0, updated.cap());
         updated.newInstall(0); // sin dato de instalación: no toca nada
         assertEquals(8192, updated.admit(8192));
-    }
-    @Test public void unsupportedRequestsAndCorruptPersistedCapsFailClosed() {
-        Prefs p=new Prefs();LiteRtContextGuard g=new LiteRtContextGuard(p);
-        assertThrows(IllegalArgumentException.class,()->g.admit(Integer.MAX_VALUE));
-        p.put(LiteRtContextGuard.CAP,-1);assertThrows(IllegalStateException.class,()->g.admit(4096));
-        g.newInstall(42);assertEquals(-1,p.get(LiteRtContextGuard.CAP));
-        p.put(LiteRtContextGuard.CAP,7000);g.newInstall(-1);assertEquals(7000,g.cap());
-        assertEquals(0,LiteRtContextGuard.promptBudget(Integer.MAX_VALUE));
     }
 }

@@ -23,7 +23,7 @@ public class StoryShelfTest {
         assertTrue(shelf.describe().contains("Todavía no he leído ningún cuento"));
         shelf.add(story("El dragón y la luna", "Lía: niña valiente", "Fuego: dragón tímido"), "el-dragon-1.txt");
         shelf.add(story("Caperucita Roja", "Caperucita", "El lobo"), "caperucita-2.txt");
-        assertNull(shelf.add(story("El dragón y la luna", "Lía: niña valiente"), null)); // texto ausente no altera la obra
+        shelf.add(story("El dragón y la luna", "Lía: niña valiente"), null); // releerlo no lo duplica
         StoryShelf again = new StoryShelf(store, () -> 2L);
         assertEquals(2, again.all().size());
         assertEquals("el-dragon-1.txt", again.find("dragon y la luna").file);
@@ -31,27 +31,6 @@ public class StoryShelfTest {
         assertEquals("El dragón y la luna", again.find("el cuento de lia").title);
         assertNull(again.find("piratas"));
         String d = again.describe();
-        assertTrue(d, d.startsWith("Tengo 2 cuentos: «Caperucita Roja» (Caperucita, El lobo); «El dragón y la luna» (Lía, Fuego)"));
+        assertTrue(d, d.startsWith("Tengo 2 cuentos: «Caperucita Roja» (Caperucita, El lobo); «El dragón y la luna» (Lía)"));
     }
-
-
-    @Test public void invalidVersionPathsAndControlNamesAreNotLoadedOrOverwritten() {
-        Mem m = new Mem();
-        m.json = "[{\"id\":\"a\",\"title\":\"Cuento\",\"file\":\"a.txt\",\"earlier\":[\"../private.txt\"]}]";
-        String original = m.json;
-        StoryShelf shelf = new StoryShelf(m, () -> 1L);
-        assertFalse(shelf.available()); assertTrue(shelf.all().isEmpty());
-        assertNull(shelf.addTold("Cuento", "texto", "safe.txt"));
-        assertEquals(original, m.json);
-        assertFalse(StoryShelf.validFile("a\n.txt"));
-    }
-    @Test public void externalResetInvalidatesEarlierShelfInstance() {
-        Mem m = new Mem(); StoryShelf shelf = new StoryShelf(m, () -> 1L);
-        assertNotNull(shelf.addTold("Cuento privado", "sintético", "one.txt"));
-        m.json = "[]";
-        assertTrue(shelf.all().isEmpty()); assertNull(shelf.find("Cuento privado"));
-        assertFalse(shelf.available());
-        assertEquals("[]", m.json);
-    }
-
 }

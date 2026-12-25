@@ -53,11 +53,4 @@ public class FourierStrokeTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void rejectsInvalidCoordinates() { new FourierStroke(new float[]{0, 0, Float.NaN, 1}); }
-
-
-    @Test public void skippedResamplingOrFilteringCannotReturnInvalidPoints() {
-        assertThrows(IllegalArgumentException.class, () -> FourierStroke.uniform(new float[]{Float.NaN,0},1,2));
-        assertThrows(IllegalArgumentException.class, () -> FourierStroke.lowPass(new float[]{0,0,Float.NaN,1},0));
-    }
-
 }

@@ -23,12 +23,6 @@ public final class VisualMemoryRepository {
 
     public VisualMemoryRecord capture(Bitmap photo, String question, String name,
                                       String relationship, String position, boolean localOnly) throws IOException {
-        return capture(photo,question,name,relationship,position,localOnly,"");
-    }
-
-    /** The caller already obtained analysis for this exact image and authorized its retention. */
-    public VisualMemoryRecord capture(Bitmap photo,String question,String name,String relationship,
-                                      String position,boolean localOnly,String analysis) throws IOException {
         int longest = Math.max(photo.getWidth(), photo.getHeight());
         Bitmap scaled = longest <= 1600 ? photo : Bitmap.createScaledBitmap(photo,
                 Math.max(1, photo.getWidth() * 1600 / longest), Math.max(1, photo.getHeight() * 1600 / longest), true);
@@ -37,9 +31,7 @@ public final class VisualMemoryRepository {
             if (!scaled.compress(Bitmap.CompressFormat.JPEG, 88, output)) throw new IOException("No se pudo guardar la foto");
             bytes = output.toByteArray();
         } finally { if (scaled != photo) scaled.recycle(); }
-        VisualMemoryRecord record=VisualMemoryRecord.create(question,name,relationship,position,localOnly);
-        if(analysis!=null&&!analysis.trim().isEmpty())record=record.withAnalysis(analysis);
-        return persist(record,bytes,true);
+        return persist(VisualMemoryRecord.create(question, name, relationship, position, localOnly), bytes, true);
     }
 
     public VisualMemoryRecord update(VisualMemoryRecord record) throws IOException { return persist(record, null, true); }
@@ -57,12 +49,13 @@ public final class VisualMemoryRepository {
     }
 
     public Bitmap loadImage(VisualMemoryRecord record) throws IOException {
-        byte[] image = store.readImage(record.id);
+        File file = store.imageFile(record.id);
+        if (!file.isFile() || file.length() > VisualMemoryStore.MAX_IMAGE_BYTES) throw new IOException("No está disponible la foto original");
         BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(image,0,image.length,bounds);
+        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
         if (bounds.outWidth < 1 || bounds.outHeight < 1 || bounds.outWidth > 1600 || bounds.outHeight > 1600)
             throw new IOException("La foto no se puede abrir");
-        Bitmap result = BitmapFactory.decodeByteArray(image,0,image.length);
+        Bitmap result = BitmapFactory.decodeFile(file.getAbsolutePath());
         if (result == null) throw new IOException("La foto no se puede abrir");
         return result;
     }

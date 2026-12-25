@@ -23,39 +23,35 @@ public class MemoryCloudBackfillTest {
         RecuerdoEntity row=new RecuerdoEntity(); row.frase=text; row.timestamp=time; row.etiquetas=tags;
         db.recuerdoDao().insertRecuerdo(row);
     }
-    @Test public void pausedMemoriesRemainLocalAfterResumeAndRestart() {
-        add("Local",1000,"[]"); add("Otro",2000,"[]");
-        assertFalse(MemoryCloudBackfill.enqueueBatch(db,2,()->false));
-        assertFalse(MemoryCloudBackfill.enqueueBatch(db,2,()->true));
+    @Test public void pausedMemoriesAreQueuedAfterResumeAndCursorSurvivesRestart() {
+        add("Recuerdo local antiguo",1000,"[\"hecho_usuario\"]");
+        add("Recuerdo ya recuperado",1500,"[\"pcloud\"]");
+        add("Otro recuerdo durante la pausa",2000,"[]");
+        assertTrue(MemoryCloudBackfill.enqueueBatch(db,2,()->false));
         assertTrue(db.syncEventDao().getPending(10).isEmpty());
+        assertTrue(MemoryCloudBackfill.enqueueBatch(db,2,()->true));
+        assertEquals(1,db.syncEventDao().getPending(10).size());
         db.close(); open();
         assertFalse(MemoryCloudBackfill.enqueueBatch(db,2,()->true));
-        assertEquals(2,db.recuerdoDao().pageForCloud(0,200).size());
-        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+        assertEquals(2,db.syncEventDao().getPending(10).size());
+        assertFalse(MemoryCloudBackfill.enqueueBatch(db,2,()->true));
+        assertEquals(2,db.syncEventDao().getPending(10).size());
+        assertTrue(db.syncEventDao().getPending(10).get(0).payload.contains("1000"));
     }
-    @Test public void onlyCurrentGrantRowsAreEligible() {
-        CloudOutboxPolicy.Grant a=CloudOutboxPolicy.issue("api.pcloud.com:1",100);
-        CloudOutboxPolicy.Grant b=CloudOutboxPolicy.issue("api.pcloud.com:1",200);
-        SyncEventEntity old=new SyncEventEntity(); old.createdAt=500; old.payload="{}";
-        long first=db.syncEventDao().insert(old);
-        db.memorySyncStateDao().put(MemorySyncStateEntity.of(a.receipt(first),500,false));
-        SyncEventEntity terminal=new SyncEventEntity(); terminal.createdAt=300; terminal.payload="{}"; terminal.tries=5;
-        long exhausted=db.syncEventDao().insert(terminal);
-        db.memorySyncStateDao().put(MemorySyncStateEntity.of(b.receipt(exhausted),300,false));
-        SyncEventEntity unbound=new SyncEventEntity(); unbound.createdAt=600; unbound.payload="{}";
-        db.syncEventDao().insert(unbound);
-        SyncEventEntity current=new SyncEventEntity(); current.createdAt=250; current.payload="{}";
-        long eligible=db.syncEventDao().insert(current);
-        db.memorySyncStateDao().put(MemorySyncStateEntity.of(b.receipt(eligible),250,false));
-        assertEquals(1,db.syncEventDao().getAuthorizedPending(b.prefix(),5,10).size());
-        assertEquals(eligible,db.syncEventDao().getAuthorizedPending(b.prefix(),5,10).get(0).id);
-        assertEquals(0,db.syncEventDao().markAuthorizedSynced(first,0,b.receipt(first)));
-        assertEquals(1,db.syncEventDao().markAuthorizedSynced(eligible,0,b.receipt(eligible)));
-        assertEquals(0,db.syncEventDao().authorizedPendingCount(b.prefix(),5));
+    @Test public void uploadFailureTwentyTimesRemainsPendingAndDoesNotStarveNewItems() {
+        add("primero",1000,"[]"); add("segundo",2000,"[]");
+        MemoryCloudBackfill.enqueueBatch(db,200,()->true);
+        long first=db.syncEventDao().getPending(1).get(0).id;
+        for(int i=0;i<20;i++) db.syncEventDao().incTries(first);
+        assertEquals(2,db.syncEventDao().getPending(10).size());
+        assertNotEquals(first,db.syncEventDao().getPending(1).get(0).id);
+        db.syncEventDao().markSynced(db.syncEventDao().getPending(1).get(0).id);
+        assertEquals(first,db.syncEventDao().getPending(1).get(0).id);
     }
-    @Test public void serializedMemoryFixtureUsesSharedEvidenceStoreWithoutDuplicates() {
+    @Test public void serializedMemoryCanRestoreToSameSharedEvidenceStoreWithoutDuplicates() {
         add("Conocimos el proyecto Orión",1000,"[\"hecho_usuario\"]");
-        String payload=CloudMemoryImporter.serialize(db.recuerdoDao().pageForCloud(0,200).get(0));
+        MemoryCloudBackfill.enqueueBatch(db,200,()->true);
+        String payload=db.syncEventDao().getPending(1).get(0).payload;
         Context app=context;
         MemoriaDatabase recovered=MemoriaDatabase.builder(app,"memory-recovered-test").allowMainThreadQueries().build();
         try {
@@ -64,9 +60,11 @@ public class MemoryCloudBackfillTest {
                 assertTrue(importer.ingest(payload,9999)); assertFalse(importer.ingest(payload,9999));
             });
             assertEquals(1,recovered.recuerdoDao().pageForCloud(0,200).size());
-            ConversationMemoryGrounding memory=new ConversationMemoryGrounding(recovered.recuerdoDao(),null,null);
-            assertTrue(memory.retrieve("¿Recuerdas el proyecto orion?").getContext().contains("Orión"));
-            assertTrue(memory.retrieve("tu primer recuerdo conmigo").getDirectAnswer().contains("Orión"));
+            for(int model=0;model<3;model++) {
+                ConversationMemoryGrounding memory=new ConversationMemoryGrounding(recovered.recuerdoDao(),null,null);
+                assertTrue(memory.retrieve("¿Recuerdas el proyecto orion?").getContext().contains("Orión"));
+                assertTrue(memory.retrieve("tu primer recuerdo conmigo").getDirectAnswer().contains("Orión"));
+            }
         } finally { recovered.close(); context.deleteDatabase("memory-recovered-test"); }
     }
 }

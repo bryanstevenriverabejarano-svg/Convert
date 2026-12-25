@@ -24,32 +24,26 @@ public final class ModelActivationRetry {
     /** ¿Falló por falta de memoria (lo único que puede cambiar si Android libera caché)? */
     static boolean memoryProblem(ModelResult result) {
         String error = result == null ? null : result.getError();
-        return result!=null&&result.getStatus()==ModelResult.Status.ERROR&&error!=null&&MEMORY.matcher(error).find();
+        return error != null && MEMORY.matcher(error).find();
     }
 
     public static ModelResult run(Supplier<ModelResult> attempt, BooleanSupplier cancelled) {
         return run(attempt, ATTEMPTS, PAUSE_MS, cancelled, Thread::sleep);
     }
 
-    private static boolean stopped(BooleanSupplier cancelled) { return Thread.currentThread().isInterrupted() || cancelled.getAsBoolean(); }
-    private static ModelResult cancelled() { return ModelResult.failure(ModelResult.Status.CANCELLED, "Activación cancelada", 0); }
-
     public static ModelResult run(Supplier<ModelResult> attempt, int attempts, long pauseMs,
                                   BooleanSupplier cancelled, Sleeper sleeper) {
-        if(attempt==null||cancelled==null||sleeper==null||attempts<=0||pauseMs<0||pauseMs>PAUSE_MS)throw new IllegalArgumentException("Presupuesto de activación inválido");
         ModelResult last = null;
-        for (int i = 0; i < Math.min(ATTEMPTS, Math.max(1, attempts)); i++) {
-            if (stopped(cancelled)) return cancelled();
+        for (int i = 0; i < Math.max(1, attempts); i++) {
             if (i > 0) {
+                if (cancelled.getAsBoolean()) break;
                 Runtime.getRuntime().gc(); // lo único que Salve puede soltar: su propia memoria
                 try { sleeper.sleep(pauseMs); }
-                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return cancelled(); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
             }
-            if (stopped(cancelled)) return cancelled();
             last = attempt.get();
-            if (stopped(cancelled)) return cancelled();
-            if (last == null) return ModelResult.failure(ModelResult.Status.ERROR,"Resultado de activación no confirmado",0);
-            if (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED) return last;
+            if (last == null) continue;
+            if (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED || cancelled.getAsBoolean()) return last;
             // Solo la falta de memoria se arregla esperando: un modelo que tarda demasiado o que no
             // responde fallaría igual otra vez (antes se reintentaba y Bryan esperaba varios minutos).
             if (!memoryProblem(last)) return last;

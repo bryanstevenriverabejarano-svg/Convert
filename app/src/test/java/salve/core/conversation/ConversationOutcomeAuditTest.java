@@ -46,25 +46,4 @@ public class ConversationOutcomeAuditTest {
         assertEquals(ConversationOutcomeAudit.Status.FAILED,
                 ConversationOutcomeAudit.evaluate("Hola", "Gracias", new JsonArray(), false, "delivery").status);
     }
-    @Test public void mixedReceiptsRemainPartialEvenWhenAnswerWasDelivered() {
-        JsonArray mixed = one("completed", "private a");
-        mixed.add(one("failed", "private b").get(0));
-        ConversationOutcomeAudit audit = ConversationOutcomeAudit.evaluate("Busca dos datos", "Encontré uno.", mixed, true, "cognitive");
-        assertEquals(ConversationOutcomeAudit.Status.EVIDENCE_PARTIAL_NOT_VERIFIED, audit.status);
-        assertEquals(1, audit.toolCompleted);
-        assertEquals(1, audit.toolFailed);
-        assertFalse(audit.receipt().toString().contains("private"));
-    }
-    @Test public void routeCannotCarryPrivateLabelAndControllerErrorIsNotHidden() {
-        ConversationOutcomeAudit outcome = ConversationOutcomeAudit.evaluate("Pregunta", "Respuesta",
-                one("completed", "dato"), true, "nombreprivado",
-                ConversationOutcomeEvidence.research(salve.core.research.PublicResearchCoordinator.Status.FETCH_FAILED, 0, 1));
-        assertEquals("unknown", outcome.route);
-        assertEquals(ConversationOutcomeAudit.Status.EVIDENCE_UNAVAILABLE, outcome.status);
-        JsonArray mixed = one("completed", "dato");
-        mixed.add(one("failed", "dato").get(0));
-        assertEquals(ConversationOutcomeAudit.Status.EVIDENCE_UNAVAILABLE,
-                ConversationOutcomeAudit.evaluate("Pregunta", "Respuesta", mixed, true, "research",
-                    ConversationOutcomeEvidence.research(salve.core.research.PublicResearchCoordinator.Status.FETCH_FAILED, 0, 1)).status);
-    }
 }

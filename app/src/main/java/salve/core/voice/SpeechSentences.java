@@ -73,8 +73,7 @@ public final class SpeechSentences {
             s = trimmed[0]; e = trimmed[1];
             if (e - s <= MAX_CHARS) { out.add(new Piece(text.substring(s, e), s, e)); return; }
             int cut = lastBreak(text, s, s + MAX_CHARS);
-            int[] piece = trim(text, s, cut);
-            if (piece != null) out.add(new Piece(text.substring(piece[0], piece[1]), piece[0], piece[1]));
+            out.add(new Piece(text.substring(s, cut).trim(), s, cut));
             s = cut;
         }
     }
@@ -88,8 +87,7 @@ public final class SpeechSentences {
                     && Character.isWhitespace(text.charAt(i + 1))) return i + 1;
         }
         for (int i = limit - 1; i > minimum; i--) if (Character.isWhitespace(text.charAt(i))) return i;
-        return limit < text.length() && Character.isHighSurrogate(text.charAt(limit - 1))
-                && Character.isLowSurrogate(text.charAt(limit)) ? limit - 1 : limit;
+        return limit;
     }
 
     private static int[] trim(String text, int s, int e) {

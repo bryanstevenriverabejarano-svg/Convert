@@ -82,7 +82,7 @@ public final class DeviceSenses {
             + "|bateria|cargando|enchufad[oa]"
             + "|(?:cuanta|hay|que|poca|mucha) luz|esta oscuro|a oscuras|iluminacion"
             + "|brujula|rumbo|donde esta el norte|hacia donde (?:apunt\\w+|mir\\w+|estoy mirando)"
-            + "|altitud|a que altura|presion|barometro|humedad|proximidad"
+            + "|altitud|a que altura|presion|barometro|humedad"
             + "|temperatura (?:del|de mi|de tu|de la|aqui|ambiente)|se esta calentando|esta caliente el"
             + "|me estoy moviendo|estoy quieto|estoy en movimiento|estoy caminando|cuantos pasos"
             + "|postura|boca arriba|boca abajo|en vertical|en horizontal|apaisado"
@@ -94,100 +94,38 @@ public final class DeviceSenses {
             + "|campo magnetico|giroscopio|acelerometro|magnetometro"
             + ")\\b");
 
-    private static final Pattern OBSERVE_NOW = Pattern.compile("\\b(?:"
-            + "cuant[oa]s?|hay|tengo|tienes|te queda|me queda|queda|disponible|libre"
-            + "|que (?:percibes|detectas|mides|sensores|red)|como esta|estado del"
-            + "|me estoy|estoy|esta oscuro|a oscuras|donde esta|hacia donde|a que"
-            + "|cual es|mide|consulta|lee|comprueba|revisa|dime|detecta"
-            + "|tu entorno|tu alrededor|tus sentidos|tus sensores|lista de sensores"
-            + "|boca arriba|boca abajo|en vertical|en horizontal|apaisado"
-            + ")\\b");
-
     /** ¿El turno pregunta por algo que el teléfono puede medir? Solo decide si se ofrece; no mide nada. */
     public static boolean offered(String input) {
         String s = normalize(input);
-        return !s.isEmpty() && s.length() <= 300 && ASKS.matcher(s).find() && OBSERVE_NOW.matcher(s).find()
-                && !s.matches(".*\\b(?:no|nunca|jamas|excepto|sin (?:leer|consultar|medir|usar|acceder))\\b.*");
+        return !s.isEmpty() && s.length() <= 300 && ASKS.matcher(s).find();
     }
 
     public static String description() {
         // Corta a propósito: cada carácter del catálogo se lee en cada inferencia y quita sitio a otras herramientas.
         return "{grupo:'TODO'|'ENTORNO'|'MOVIMIENTO'|'ORIENTACION'|'ENERGIA'|'SISTEMA'|'INVENTARIO'}: mide AHORA con los sensores "
-                + "y el estado del teléfono (solo lectura). El grupo lo autoriza la pregunta; si es ambiguo pide aclaración. TODO solo si pide todos los grupos.";
+                + "y el estado del teléfono (solo lectura). Cuenta solo lo medido; «no disponible» no se inventa.";
     }
 
-    /** El grupo propuesto por el modelo no confiere autoridad. Un alcance ambiguo se aclara. */
+    /** El modelo propone el grupo; si no es válido se deduce de lo que preguntó el usuario. */
     public static Group resolve(String input, String proposed) {
+        if (proposed != null) {
+            try { return Group.valueOf(normalize(proposed).toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException unknown) { /* se deduce abajo */ }
+        }
         return groupFor(input);
     }
 
     static Group groupFor(String input) {
         String s = normalize(input);
-        if (s.isEmpty() || s.length() > 300 || !offered(input)) return null;
-        // “Todos los sensores” no autoriza leer el sistema (RAM, red...) ni la energía.
-        // TODO abarca esos datos adicionales: solamente una solicitud literal de todos los grupos.
-        if (s.matches(".*\\b(?:todos los grupos de sensores|todos los grupos de percepcion|todos los grupos de sentidos)\\b.*")
-                && !s.matches(".*\\b(?:no|excepto|sin|menos|solo|solamente)\\b.*")) return Group.TODO;
-        boolean inventory = REGEX_1.matcher(s).matches();
+        if (REGEX_1.matcher(s).matches()) return Group.INVENTARIO;
         boolean energy = REGEX_2.matcher(s).matches();
-        boolean system = REGEX_3.matcher(s).matches() || s.matches(".*\\b(?:como esta (?:el|mi|tu) (?:movil|telefono|dispositivo)|estado del (?:movil|telefono|dispositivo))\\b.*");
+        boolean system = REGEX_3.matcher(s).matches();
         boolean motion = REGEX_4.matcher(s).matches();
         boolean pose = REGEX_5.matcher(s).matches();
-        boolean world = REGEX_6.matcher(s).matches() || s.matches(".*\\b(?:tu entorno|a tu alrededor|proximidad)\\b.*");
-        int hits = (inventory ? 1 : 0) + (energy ? 1 : 0) + (system ? 1 : 0) + (motion ? 1 : 0) + (pose ? 1 : 0) + (world ? 1 : 0);
-        if (hits != 1) return null;
-        return inventory ? Group.INVENTARIO : energy ? Group.ENERGIA : system ? Group.SISTEMA : motion ? Group.MOVIMIENTO : pose ? Group.ORIENTACION : Group.ENTORNO;
-    }
-
-    /** Recibo explícito: disponer de un sensor o recibir una denegación no equivale a una lectura. */
-    public static final class Observation {
-        public final boolean measured;
-        public final boolean denied;
-        public final String text;
-        private Observation(boolean measured, boolean denied, String text) {
-            this.measured = measured; this.denied = denied; this.text = text;
-        }
-        public static Observation denied(String reason) { return new Observation(false, true, reason); }
-        public static Observation unavailable(String reason) { return new Observation(false, false, reason); }
-        public String receipt() {
-            return (denied ? "PERCEPCION_DENEGADA" : measured ? "PERCEPCION_REAL (medido ahora, no guardado)" : "PERCEPCION_SIN_LECTURA")
-                    + ":\n" + text;
-        }
-    }
-
-    /** Estados de batería según las constantes de BatteryManager, sin extrapolar desconocidos. */
-    public static String batteryCharge(int status) {
-        switch (status) {
-            case 2: return "cargando";
-            case 3: return "descargándose";
-            case 4: return "sin cargar";
-            case 5: return "llena";
-            default: return "estado de carga desconocido";
-        }
-    }
-
-    /** Ventana de una sola ráfaga; un cierre o pérdida de contexto la invalida irreversiblemente. */
-    public static final class CaptureWindow {
-        private final long startedNanos;
-        private final long durationNanos;
-        private final java.util.function.BooleanSupplier context;
-        private boolean cancelled;
-        public CaptureWindow(long startedNanos, long durationNanos, java.util.function.BooleanSupplier context) {
-            this.startedNanos = startedNanos; this.durationNanos = durationNanos; this.context = context;
-        }
-        public synchronized boolean active(long now) {
-            if (cancelled || context == null || Thread.currentThread().isInterrupted()
-                    || now < startedNanos || now - startedNanos > durationNanos) {
-                cancelled = true; return false;
-            }
-            try { if (!context.getAsBoolean()) cancelled = true; }
-            catch (RuntimeException revoked) { cancelled = true; }
-            return !cancelled;
-        }
-        public synchronized boolean accepts(long sampledAt, long now) {
-            return active(now) && sampledAt >= startedNanos && sampledAt <= now;
-        }
-        public synchronized void cancel() { cancelled = true; }
+        boolean world = REGEX_6.matcher(s).matches();
+        int hits = (energy ? 1 : 0) + (system ? 1 : 0) + (motion ? 1 : 0) + (pose ? 1 : 0) + (world ? 1 : 0);
+        if (hits != 1) return Group.TODO;
+        return energy ? Group.ENERGIA : system ? Group.SISTEMA : motion ? Group.MOVIMIENTO : pose ? Group.ORIENTACION : Group.ENTORNO;
     }
 
     // ------------------------------------------------------------------ una percepción
@@ -200,39 +138,27 @@ public final class DeviceSenses {
         private final List<String> inventory = new ArrayList<>();
         private Float headingDegrees;
         private boolean compassPresent;
-        private final EnumMap<Group, List<String>> notices = new EnumMap<>(Group.class);
 
         /** El teléfono tiene (o no) ese sensor. */
-        public synchronized void present(Kind kind, boolean available) { if (kind != null) { present.put(kind, available); if (!available) samples.remove(kind); } }
+        public synchronized void present(Kind kind, boolean available) { if (kind != null) present.put(kind, available); }
 
         /** Última muestra del sensor; valores no finitos o incompletos se ignoran. */
         public synchronized void sample(Kind kind, float[] values) {
-            if (kind == null || values == null || !Boolean.TRUE.equals(present.get(kind))) return;
+            if (kind == null || values == null) return;
             int needed = kind.shape == Shape.SCALAR ? 1 : 3;
             if (values.length < needed) return;
             float[] copy = new float[needed];
             for (int i = 0; i < needed; i++) {
-                if (!Float.isFinite(values[i])) { samples.remove(kind); return; }
+                if (!Float.isFinite(values[i])) return;
                 copy[i] = values[i];
             }
-            float value = copy[0];
-            if (kind.shape == Shape.SCALAR && ((kind == Kind.HUMIDITY && (value < 0 || value > 100))
-                    || (kind == Kind.PRESSURE && value <= 0) || (kind == Kind.AMBIENT_TEMPERATURE && value < -273.15f)
-                    || (kind != Kind.AMBIENT_TEMPERATURE && value < 0))) { samples.remove(kind); return; }
-            if (kind.shape != Shape.SCALAR && !Float.isFinite(magnitude(copy))) { samples.remove(kind); return; }
             samples.put(kind, copy);
-        }
-
-        /** La disponibilidad no destruye una muestra válida recibida durante el registro. */
-        public synchronized void headingPresent(boolean available) {
-            compassPresent = available;
-            if (!available) headingDegrees = null;
         }
 
         /** Rumbo de la parte superior del teléfono, en grados desde el norte magnético. */
         public synchronized void heading(boolean available, float degrees) {
-            headingPresent(available);
-            if (available && Float.isFinite(degrees)) headingDegrees = ((degrees % 360f) + 360f) % 360f;
+            compassPresent = available;
+            headingDegrees = available && Float.isFinite(degrees) ? ((degrees % 360f) + 360f) % 360f : null;
         }
 
         /** Dato del sistema ya medido (batería, RAM, red...), una línea con su unidad. */
@@ -240,26 +166,7 @@ public final class DeviceSenses {
             if (group == null || line == null || line.trim().isEmpty()) return;
             List<String> lines = facts.get(group);
             if (lines == null) facts.put(group, lines = new ArrayList<>());
-            if (lines.size() < 32 && line.length() <= 400) lines.add(line.trim());
-        }
-
-        public synchronized void notice(Group group, String line) {
-            if (group == null || line == null || line.trim().isEmpty()) return;
-            List<String> lines = notices.get(group);
-            if (lines == null) notices.put(group, lines = new ArrayList<>());
-            if (lines.size() < 32 && line.length() <= 400) lines.add(line.trim());
-        }
-
-        /** La señal de éxito se deriva de datos válidos en el alcance pedido, no de texto arbitrario. */
-        public synchronized Observation observation(Group group) {
-            if (group == null) return Observation.denied("Elige un grupo de sensores concreto.");
-            boolean data = false;
-            for (Kind kind : samples.keySet()) if (group == Group.TODO || kind.group == group) data = true;
-            if ((group == Group.ORIENTACION || group == Group.TODO) && headingDegrees != null) data = true;
-            if ((group == Group.INVENTARIO || group == Group.TODO) && !inventory.isEmpty()) data = true;
-            for (Group g : facts.keySet())
-                if ((group == Group.TODO || g == group) && !facts.get(g).isEmpty()) data = true;
-            return new Observation(data, false, render(group));
+            lines.add(line.trim());
         }
 
         public synchronized void inventory(String sensorName) {
@@ -269,8 +176,7 @@ public final class DeviceSenses {
         public synchronized boolean has(Kind kind) { return samples.containsKey(kind); }
 
         public synchronized String render(Group wanted) {
-            if (wanted == null) return "Sin lecturas: elige un grupo de sensores concreto.";
-            Group group = wanted;
+            Group group = wanted == null ? Group.TODO : wanted;
             StringBuilder out = new StringBuilder();
             for (Group section : new Group[]{Group.ENTORNO, Group.MOVIMIENTO, Group.ORIENTACION, Group.ENERGIA, Group.SISTEMA}) {
                 if (group != Group.TODO && group != section) continue;
@@ -289,8 +195,6 @@ public final class DeviceSenses {
                 }
                 List<String> extra = facts.get(section);
                 if (extra != null) lines.addAll(extra);
-                List<String> failed = notices.get(section);
-                if (failed != null) lines.addAll(failed);
                 if (lines.isEmpty()) continue;
                 out.append(section.name()).append(": ");
                 for (int i = 0; i < lines.size(); i++) out.append(i == 0 ? "" : " ").append(lines.get(i));
@@ -354,7 +258,7 @@ public final class DeviceSenses {
     }
 
     static String movement(float metersPerSecondSquared) {
-        if (metersPerSecondSquared < .3f) return "aceleración propia baja; no prueba inmovilidad";
+        if (metersPerSecondSquared < .3f) return "quieto";
         if (metersPerSecondSquared < 1.5f) return "movimiento suave";
         return "movimiento brusco";
     }

@@ -35,13 +35,10 @@ public final class NodeProfile {
         JsonObject json;
         try { json = JsonParser.parseString(raw.trim()).getAsJsonObject(); }
         catch (RuntimeException bad) { throw new IllegalArgumentException("Perfil de nodo no válido"); }
-        if (!"nodo".equals(text(json, "salve")) || !json.has("v") || !json.get("v").isJsonPrimitive()
-                || !json.get("v").getAsJsonPrimitive().isNumber() || !"2".equals(json.get("v").getAsString()))
+        if (!"nodo".equals(text(json, "salve")) || !json.has("v") || json.get("v").getAsInt() != 2)
             throw new IllegalArgumentException("Perfil de otra versión: vuelve a generarlo con salve_private_network.py");
         String name = text(json, "n").trim();
-        if (!REGEX_1.matcher(name).matches() || name.codePoints().anyMatch(c -> Character.isISOControl(c)
-                || Character.getType(c) == Character.FORMAT
-                || Character.getType(c) == Character.LINE_SEPARATOR || Character.getType(c) == Character.PARAGRAPH_SEPARATOR)) throw new IllegalArgumentException("Nombre de nodo no válido");
+        if (!REGEX_1.matcher(name).matches()) throw new IllegalArgumentException("Nombre de nodo no válido");
         String token = text(json, "t");
         if (!REGEX_2.matcher(token).matches()) throw new IllegalArgumentException("Token del perfil no válido");
         String local = ComputeNode.endpoint(text(json, "u"));
@@ -60,7 +57,7 @@ public final class NodeProfile {
 
     private static String text(JsonObject json, String field) {
         JsonElement value = json.get(field);
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("Falta «" + field + "» en el perfil");
+        if (value == null || !value.isJsonPrimitive()) throw new IllegalArgumentException("Falta «" + field + "» en el perfil");
         return value.getAsString();
     }
 

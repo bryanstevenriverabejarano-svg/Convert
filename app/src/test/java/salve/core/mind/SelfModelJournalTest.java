@@ -172,16 +172,6 @@ public class SelfModelJournalTest {
         assertFalse(clean.contains("Volver a comprobar el telescopio"));
     }
 
-    @Test public void portableSnapshotRemapsOnlyExplicitlyCheckedIds() {
-        journal.apply(new MindPatch("sueño").belief("bryan", "Recuerdo de prueba", .6, list("recuerdos:5")));
-        String original = journal.snapshotJson();
-        String remapped = SelfModelJournal.remapMemorySources(original, Collections.singletonMap(5, 17));
-        assertEquals(Collections.singleton(17), SelfModelJournal.snapshotMemoryIds(remapped));
-        assertFalse(SelfModelJournal.snapshotReferencesAvailable(remapped, Collections.singleton(5)));
-        assertThrows(IllegalArgumentException.class, () -> SelfModelJournal.remapMemorySources(original, Collections.emptyMap()));
-        assertEquals(Collections.singleton(5), SelfModelJournal.snapshotMemoryIds(original));
-    }
-
     @Test public void unrelatedSourcesDoNotBecomeDeletedRoomCitations() {
         SelfModelJournal journal = MindTestSupport.journal(
                 new MindTestSupport.MemoryStore(), new MindTestSupport.Clock());

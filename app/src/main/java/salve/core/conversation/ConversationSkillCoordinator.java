@@ -16,9 +16,7 @@ public final class ConversationSkillCoordinator {
     private final Supplier<SkillLab> laboratory;
     private final Consumer<SkillLab.Decision> journal;
     private final StringBuilder turnNotes = new StringBuilder();
-    private final ThreadLocal<SkillLab.Plan> responsePlan = new ThreadLocal<>();
-    private long turnEpoch;
-    private final ThreadLocal<Long> responseEpoch = new ThreadLocal<>();
+    private SkillLab.Plan responsePlan;
 
     public ConversationSkillCoordinator(Supplier<SkillLab> laboratory,
                                         Consumer<SkillLab.Decision> journal) {
@@ -31,9 +29,6 @@ public final class ConversationSkillCoordinator {
     /** Interpret feedback on the *previous* outcome, never as verified facts about the world. */
     public synchronized SkillLab.Feedback beginTurn(String input) {
         turnNotes.setLength(0);
-        turnEpoch++;
-        responsePlan.remove();
-        responseEpoch.remove();
         try {
             SkillLab lab=laboratory.get();
             SkillLab.Feedback confirmed=lab.hasPendingFeedback(input)
@@ -50,7 +45,7 @@ public final class ConversationSkillCoordinator {
     public synchronized void recordDecision(SkillLab.Decision decision) {
         if (decision == null) return;
         journal.accept(decision);
-        turnNotes.append(" | LABORATORIO (resultados observados y valoraciones de este turno): ")
+        turnNotes.append(" | LABORATORIO (hecho de este turno, de mis resultados verificados): ")
                 .append("experimento".equals(decision.verdict) ? "empiezo un experimento: "
                         : decision.verdict + ": ")
                 .append(decision.why)
@@ -74,14 +69,12 @@ public final class ConversationSkillCoordinator {
 
     /** Prepare a reusable response variant if a task is actually in progress. */
     public synchronized String responseStrategy(DialogueFocus.Reading reading) {
-        responsePlan.remove();
-        responseEpoch.remove();
+        responsePlan = null;
         try {
             if (reading == null || reading.task.isEmpty()
                     && reading.kind == DialogueFocus.Kind.NONE) return "";
             SkillLab.Plan plan = laboratory.get().plan(SkillLab.RESPONDER, "tarea");
-            responsePlan.set(plan);
-            responseEpoch.set(turnEpoch);
+            responsePlan = plan;
             String instruction;
             switch (plan.variant("enfoque")) {
                 case "anunciar_y_hacer":
@@ -106,12 +99,9 @@ public final class ConversationSkillCoordinator {
      * or an independent verifier. Silence and topic changes remain UNKNOWN.
      */
     public synchronized void responseFinished(boolean generated, String subject) {
-        SkillLab.Plan plan = responsePlan.get();
-        Long owner = responseEpoch.get();
-        responsePlan.remove();
-        responseEpoch.remove();
-        if (plan == null || owner == null || owner != turnEpoch || !generated
-                || Thread.currentThread().isInterrupted()) return;
+        SkillLab.Plan plan = responsePlan;
+        responsePlan = null;
+        if (plan == null || !generated) return;
         try { laboratory.get().await(plan, null, "pendiente_verificacion", subject); }
         catch (RuntimeException unavailable) { /* No impact on sending the reply. */ }
     }
@@ -123,7 +113,7 @@ public final class ConversationSkillCoordinator {
         try {
             if (!SkillLab.asksAbout(input)) return notes;
             String facts = laboratory.get().render(700);
-            return notes + " | MIS_HABILIDADES (resultados observados, valoraciones, experimentos y decisiones; no prueba de inteligencia general)"
+            return notes + " | MIS_HABILIDADES (hechos de mi laboratorio: resultados verificados, experimentos y decisiones)"
                     + (facts.isEmpty() ? ": aún no tengo suficientes resultados verificados; dilo así, con honestidad."
                     : ":" + facts + "\nCuéntalo con tus palabras y criterio propio; no inventes cifras ni habilidades.");
         } catch (RuntimeException unavailable) { return notes; }

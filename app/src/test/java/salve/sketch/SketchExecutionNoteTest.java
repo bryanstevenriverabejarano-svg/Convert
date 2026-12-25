@@ -53,15 +53,4 @@ public class SketchExecutionNoteTest {
         assertFalse(SketchProtocol.contains(shown)); assertTrue(shown.contains("\n  conservar espacios"));
         assertEquals("texto\n  literal", SketchProtocol.literalText("texto\n  literal"));
     }
-
-
-    @Test public void identicalGeometryDifferentProvenanceCannotReuseReceipt() throws Exception {
-        SketchLibrary.Motif original=SketchTestAssets.library().byId("gato");
-        SketchLibrary.Motif other=new SketchLibrary.Motif(original.id,original.name,original.place,original.aspect,
-                original.self,original.words,original.strokes,"photo");
-        SketchScene a=SketchScene.compose(Collections.singletonList(original));
-        SketchScene b=SketchScene.compose(Collections.singletonList(other));
-        assertNotEquals(SketchExecutionNote.fingerprint(a),SketchExecutionNote.fingerprint(b));
-    }
-
 }

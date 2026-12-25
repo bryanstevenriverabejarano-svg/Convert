@@ -24,7 +24,6 @@ public final class SearchEngine {
             java.util.regex.Pattern.compile("(?is)<link\\b[^>]*>([^<]{1,2048})</link>");
     private static final java.util.regex.Pattern ANCHORS_PATTERN =
             java.util.regex.Pattern.compile("(?is)<a\\b");
-    private static final Pattern INACTIVE=Pattern.compile("(?is)<(script|style|noscript)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)|<!--.*?(?:-->|\\z)");
     private static final java.util.regex.Pattern HREF_PATTERN =
             java.util.regex.Pattern.compile("(?is)\\bhref\\s*=\\s*([\"'])(.*?)\\1");
 
@@ -72,8 +71,7 @@ public final class SearchEngine {
         return REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(question).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
     }
     public static boolean interactionRequired(String url, String html) {
-        String text = html == null ? "" : html.toLowerCase(Locale.ROOT);
-        if(url==null) return true;
+        String text = html.toLowerCase(Locale.ROOT);
         return url.contains("consent.google.") || url.contains("/sorry/")
                 || text.contains("our systems have detected unusual traffic")
                 || text.contains("anomaly-modal") || text.contains("id=\"captcha")
@@ -84,8 +82,6 @@ public final class SearchEngine {
     }
     public static List<String> links(String html, String base, java.util.function.Predicate<String> candidate) {
         LinkedHashSet<String> result = new LinkedHashSet<>();
-        if (html == null || html.length() > 2_000_000 || base == null) return new ArrayList<>();
-        html=INACTIVE.matcher(html).replaceAll(" ");
         Matcher rss = RSS_PATTERN.matcher(html);
         int inspected = 0;
         while (rss.find() && result.size() < 6 && inspected++ < 100) add(result, rss.group(1), base, candidate);
@@ -111,13 +107,10 @@ public final class SearchEngine {
                 Map<String,String> args = new HashMap<>();
                 for (String pair : uri.getRawQuery().split("&")) {
                     String[] parts = pair.split("=", 2);
-                    if (parts.length == 2 && args.putIfAbsent(parts[0], decode(parts[1])) != null) return;
+                    if (parts.length == 2) args.put(parts[0], decode(parts[1]));
                 }
                 String target = args.get("uddg");
-                if (target == null && uri.getPath().equals("/url")) {
-                    if(args.containsKey("q")&&args.containsKey("url"))return;
-                    target = args.containsKey("q") ? args.get("q") : args.get("url");
-                }
+                if (target == null && uri.getPath().equals("/url")) target = args.containsKey("q") ? args.get("q") : args.get("url");
                 if (target == null && uri.getPath().startsWith("/ck/a") && args.containsKey("u") && args.get("u").startsWith("a1"))
                     target = new String(Base64.getUrlDecoder().decode(args.get("u").substring(2)), StandardCharsets.UTF_8);
                 if (target != null) uri = URI.create(target);

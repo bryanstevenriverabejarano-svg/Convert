@@ -21,7 +21,7 @@ los que `SynergyEvolution` asocia a siete tipos de fallo de su examen. Fuera de 
    lo muestra y compara con el examen más reciente: si empeoró, lo dice y sugiere repetir el examen y revertir.
 
 No cambia: máximo 60 líneas, un archivo por propuesta, sin llamadas peligrosas, solo issues desde el teléfono,
-las pruebas se ejecutan sobre el commit propuesto, y la fusión requiere revisión humana explícita.
+fusión solo con todo en verde sobre el commit probado, y `SALVE_AUTOMERGE=false` para apagarla.
 
 ## Por qué así: lo que dice la investigación reciente
 

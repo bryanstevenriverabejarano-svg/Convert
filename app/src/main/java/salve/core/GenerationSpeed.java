@@ -24,7 +24,6 @@ public final class GenerationSpeed {
         public final String engine;
         /** Tokens que ocupó la conversación (lo leído + lo escrito); -1 si el motor no lo dice. */
         public final int tokens;
-        private boolean measured() { return words > 0 && firstWordMs >= 0 && writingMs >= 0; }
         Sample(long firstWordMs, long writingMs, int words, String engine) { this(firstWordMs, writingMs, words, engine, -1); }
         Sample(long firstWordMs, long writingMs, int words, String engine, int tokens) {
             this.firstWordMs = firstWordMs; this.writingMs = writingMs; this.words = words; this.engine = engine; this.tokens = tokens;
@@ -32,16 +31,14 @@ public final class GenerationSpeed {
         /** La misma medida con el tamaño de la conversación en tokens. */
         public Sample withTokens(int count) { return new Sample(firstWordMs, writingMs, words, engine, count); }
         /** Palabras por segundo al escribir; 0 si fue demasiado corta para medirla bien. */
-        public double wordsPerSecond() { return !measured() || words < 3 || writingMs < 200 ? 0 : words * 1000.0 / writingMs; }
+        public double wordsPerSecond() { return words < 3 || writingMs < 200 ? 0 : words * 1000.0 / writingMs; }
         /** Para la cabecera del chat: «1ª palabra 1,4 s · 21 pal/s». */
         public String compact() {
-            if (!measured()) return "Sin medida válida";
             String out = String.format(Locale.ROOT, "1ª palabra %.1f s", firstWordMs / 1000.0);
             if (wordsPerSecond() > 0) out += String.format(Locale.ROOT, " · %.0f pal/s", wordsPerSecond());
             return out.replace('.', ',');
         }
         public String describe() {
-            if (!measured()) return "Sin medida válida";
             String speed = wordsPerSecond() > 0 ? String.format(Locale.ROOT, " · %.1f palabras/s", wordsPerSecond()).replace('.', ',') : "";
             return String.format(Locale.ROOT, "primera palabra en %.1f s", firstWordMs / 1000.0).replace('.', ',') + speed
                     + " · " + words + " palabras" + (tokens > 0 ? " · " + tokens + " tokens en total" : "") + " · " + engine;
@@ -55,17 +52,13 @@ public final class GenerationSpeed {
 
     /** Mide una respuesta. {@code firstChunkAt} ≤ 0 si no llegó ningún fragmento. */
     public static Sample measure(long startedAt, long firstChunkAt, long endedAt, String text, String engine) {
-        if (startedAt < 0 || endedAt < startedAt || firstChunkAt < 0
-                || firstChunkAt > endedAt || (firstChunkAt > 0 && firstChunkAt < startedAt))
-            return new Sample(-1, -1, 0, "?");
         long first = firstChunkAt > 0 ? Math.max(0, firstChunkAt - startedAt) : Math.max(0, endedAt - startedAt);
         long writing = firstChunkAt > 0 ? Math.max(0, endedAt - firstChunkAt) : 0;
-        return new Sample(first, writing, firstChunkAt > 0 ? countWords(text) : 0,
-                engine == null || engine.length()>160 || engine.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT) ? "?" : engine);
+        return new Sample(first, writing, countWords(text), engine == null ? "?" : engine);
     }
 
     public static synchronized void record(Sample sample) {
-        if (sample == null || !sample.measured()) return;
+        if (sample == null) return;
         recent.addLast(sample);
         while (recent.size() > WINDOW) recent.removeFirst();
     }
@@ -75,18 +68,15 @@ public final class GenerationSpeed {
     /** «Velocidad (media de 5): primera palabra 1,4 s · 21,3 palabras/s»; vacío si aún no hay medidas. */
     public static synchronized String summary() {
         if (recent.isEmpty()) return "";
-        String engine = recent.peekLast().engine;
-        double first = 0; double speed = 0; int speedSamples = 0, sameEngine = 0;
+        long first = 0; double speed = 0; int speedSamples = 0;
         for (Sample s : recent) {
-            if (!engine.equals(s.engine)) continue;
-            sameEngine++;
             first += s.firstWordMs;
             if (s.wordsPerSecond() > 0) { speed += s.wordsPerSecond(); speedSamples++; }
         }
         long tokens = 0; int tokenSamples = 0;
-        for (Sample s : recent) if (engine.equals(s.engine) && s.tokens > 0) { tokens += s.tokens; tokenSamples++; }
-        String out = String.format(Locale.ROOT, "Velocidad (media de %d): primera palabra %.1f s", sameEngine,
-                first / 1000.0 / sameEngine);
+        for (Sample s : recent) if (s.tokens > 0) { tokens += s.tokens; tokenSamples++; }
+        String out = String.format(Locale.ROOT, "Velocidad (media de %d): primera palabra %.1f s", recent.size(),
+                first / 1000.0 / recent.size());
         if (speedSamples > 0) out += String.format(Locale.ROOT, " · %.1f palabras/s", speed / speedSamples);
         if (tokenSamples > 0) out += " · " + (tokens / tokenSamples) + " tokens por mensaje";
         return out.replace('.', ',');

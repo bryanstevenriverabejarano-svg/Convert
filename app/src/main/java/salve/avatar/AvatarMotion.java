@@ -39,11 +39,8 @@ public final class AvatarMotion {
 
     private long owner, turn;
     private boolean ownerOpen;
-    private boolean acceptsTurn, enabled = true, listening, thinking, speaking, responseCue, responseAccepted;
+    private boolean acceptsTurn, enabled = true, listening, thinking, speaking, responseCue;
     private String utterance;
-    // Bounded opaque IDs, only for preventing duplicate visual speech callbacks.
-    private final java.util.Set<String> usedAudioIds = new java.util.HashSet<>();
-    private static final int MAX_AUDIO_IDS = 1024;
     private float age, gestureAge, gesturePhase, expressionAge, audioAge, rangePulse;
     private MotionPreferenceProfile preferences = MotionPreferenceProfile.defaults();
     private Gesture gesture = Gesture.NONE;
@@ -56,14 +53,14 @@ public final class AvatarMotion {
 
     public void activate(long session) {
         if (session <= 0 || session <= owner) return;
-        reset(); usedAudioIds.clear(); owner = session; ownerOpen = true; turn = 0; enabled = true;
+        reset(); owner = session; ownerOpen = true; turn = 0; enabled = true;
     }
-    public void close(long session) { if (owns(session)) { reset(); usedAudioIds.clear(); enabled = false; ownerOpen = false; } }
+    public void close(long session) { if (owns(session)) { reset(); enabled = false; ownerOpen = false; } }
     public void pause(long session) { if (owns(session)) { reset(); enabled = false; } }
     public void beginTurn(long session, long id, String userInput) {
         if (!owns(session) || id <= turn || id <= 0) return;
         stopAudio(); enabled = true; turn = id; acceptsTurn = true;
-        listening = false; thinking = true; responseCue = false; responseAccepted = false;
+        listening = false; thinking = true; responseCue = false;
         fallback = AvatarMotionProtocol.fallback(userInput);
         setGesture(Gesture.THINK, Expression.CURIOUS);
     }
@@ -76,8 +73,7 @@ public final class AvatarMotion {
         }
     }
     public void response(long session, long id, AvatarMotionProtocol.Result result) {
-        if (!validTurn(session, id) || result == null || responseAccepted) return;
-        responseAccepted = true;
+        if (!validTurn(session, id) || result == null) return;
         thinking = false; listening = false;
         if (responseCue && !result.hasDirective) { responseCue = false; return; }
         responseCue = false;
@@ -85,15 +81,14 @@ public final class AvatarMotion {
         if (chosen == null) setGesture(Gesture.NONE, Expression.NEUTRAL);
         else {
             setGesture(chosen.gesture, chosen.expression);
-            // Only the explicit local command in this turn may change the durable body pose.
-            if(fallback != null && fallback.body != AvatarBodyCue.KEEP) previewBody(fallback.body);
+            previewBody(chosen.body);
         }
     }
     public void clarification(long session, long id) {
         if (validTurn(session, id)) { thinking = false; responseCue = true; setGesture(Gesture.NONE, Expression.CURIOUS); }
     }
     public void error(long session, long id) {
-        if (validTurn(session, id)) { thinking = false; responseCue = true; responseAccepted = true; acceptsTurn = false; fallback = null; stopAudio(); setGesture(Gesture.NONE, Expression.CONCERNED); }
+        if (validTurn(session, id)) { thinking = false; responseCue = true; stopAudio(); setGesture(Gesture.NONE, Expression.CONCERNED); }
     }
     /** Finishing generation must not erase a gesture or stop speech that has already started. */
     public void endTurn(long session, long id) { if (validTurn(session, id)) thinking = false; }
@@ -112,13 +107,11 @@ public final class AvatarMotion {
         preferences = profile;
     }
     public void speechPending(long session, long id, String audioId) {
-        if (!validTurn(session, id) || audioId == null || audioId.trim().isEmpty() || audioId.length() > 160
-                || usedAudioIds.contains(audioId) || usedAudioIds.size() >= MAX_AUDIO_IDS) return;
-        usedAudioIds.add(audioId);
+        if (!validTurn(session, id) || audioId == null || audioId.isEmpty() || audioId.length() > 160) return;
         stopAudio(); utterance = audioId; audioAge = 0;
     }
     public void speechStart(long session, String audioId) {
-        if (validAudio(session, audioId) && !speaking) { speaking = true; thinking = false; audioAge = 0; }
+        if (validAudio(session, audioId)) { speaking = true; thinking = false; audioAge = 0; }
     }
     public void speechRange(long session, String audioId, int start, int end) {
         if (validAudio(session, audioId) && speaking && start >= 0 && end > start) {
@@ -191,7 +184,7 @@ public final class AvatarMotion {
     }
     private void stopAudio() { speaking = false; utterance = null; mouthOpen = 0; audioAge = 0; rangePulse = 0; }
     private void reset() {
-        acceptsTurn = false; listening = false; thinking = false; responseCue = false; responseAccepted = false; fallback = null; stopAudio();
+        acceptsTurn = false; listening = false; thinking = false; responseCue = false; fallback = null; stopAudio();
         gesture = Gesture.NONE; expression = Expression.NEUTRAL;
         bodyCue = AvatarBodyCue.KEEP;
         headTilt = headYaw = headPitch = bodyTilt = leftArm = rightArm = leftKnee = rightKnee = blink = gazeX = gazeY = 0;

@@ -77,7 +77,7 @@ public final class AppNameMatcher {
         String name = spokenName(spoken);
         if (name.isEmpty() || name.length() > 40) return -1;
         String[] wanted = ALIASES.containsKey(name) ? ALIASES.get(name) : new String[]{name};
-        int best = -1, bestScore = 0;
+        int best = -1, bestScore = 0, bestLength = Integer.MAX_VALUE;
         boolean tie = false;
         List<String> pkgs = packages == null ? Collections.<String>emptyList() : packages;
         for (int i = 0; i < labels.size(); i++) {
@@ -86,11 +86,12 @@ public final class AppNameMatcher {
             int score = 0;
             for (String word : wanted) score = Math.max(score, score(normalize(word), label, pkg));
             if (score == 0) continue;
-            if (score > bestScore) {
-                tie = false;
-                best = i; bestScore = score;
-            } else if (score == bestScore && (best >= pkgs.size() || i >= pkgs.size()
-                    || !java.util.Objects.equals(pkgs.get(best), pkgs.get(i)))) tie = true;
+            if (score > bestScore || (score == bestScore && label.length() < bestLength)) {
+                tie = score == bestScore && label.length() == bestLength;
+                best = i; bestScore = score; bestLength = label.length();
+            } else if (score == bestScore && label.length() == bestLength) {
+                tie = true;
+            }
         }
         return tie ? -1 : best;
     }

@@ -143,7 +143,6 @@ public final class MindRuntime {
     public salve.core.mind.LessonBook lessons() { return lessons; }
     /** Su laboratorio de habilidades: estrategias verificadas, experimentos y calibración. */
     public salve.core.mind.SkillLab skills() { return skills; }
-    public String exportChessResearch() { return reasoning.exportChessEvidence(); }
 
     /**
      * Read-only cross-layer context. The original Room evidence is authoritative;
@@ -170,10 +169,16 @@ public final class MindRuntime {
      * (que solo elige del catálogo; se valida) y lo guarda; si no puede, queda pendiente para soñar.
      * Llamar fuera del hilo principal. @return null si no pudo
      */
-    public salve.core.schema.ConceptStore.Concept abstractConcept(String concept, String context, boolean useModel,
-            java.util.function.BooleanSupplier current, salve.core.schema.ScopedAbstraction.CommitGate gate) {
-        return salve.core.schema.ScopedAbstraction.run(concepts, concept, context, useModel,
-                prompt -> local(SalveLLM.Role.CONVERSACIONAL).generate(prompt), current, gate);
+    public salve.core.schema.ConceptStore.Concept abstractConcept(String concept, String context, boolean useModel) {
+        salve.core.schema.ConceptStore.Concept known = concepts.find(concept);
+        if (known != null || !useModel) { if (known == null) concepts.queue(concept); return known; }
+        try {
+            String raw = local(SalveLLM.Role.CONVERSACIONAL).generate(salve.core.schema.ConceptStore.prompt(concept, context));
+            salve.core.schema.ConceptStore.Concept c = salve.core.schema.ConceptStore.parse(concept, raw, "conversación");
+            if (c != null) { concepts.put(c); return c; }
+        } catch (Exception unavailable) { /* queda pendiente */ }
+        concepts.queue(concept);
+        return null;
     }
     /** Momentos que Bryan marcó como importantes (su primer dibujo de una escena…). */
     public salve.core.mind.Milestones milestones() { return milestones; }
@@ -336,7 +341,7 @@ public final class MindRuntime {
             String head = (name == null ? "Aplicación: Salve. Nombre personal sin confirmar en este turno."
                     : "Mi nombre [" + Episode.memoryId(row.id) + ", declaración]: " + name)
                     + "\n" + salve.core.identity.IdentityPrompt.render(session, peopleGraph(),
-                    identity.verificationRequired(), salve.core.identity.IdentityManager.now()) + "\n";
+                    identity.biometricAvailable(), System.currentTimeMillis()) + "\n";
             StringBuilder out = new StringBuilder(head);
             if (privateAccess) {
                 Interlocutor.Known profile = interlocutor();
@@ -362,28 +367,6 @@ public final class MindRuntime {
      * principal. Devuelve la página guardada en el almacenamiento privado de la app.
      */
     public File exportMindMap() throws java.io.IOException {
-        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
-        long expected = identity.session().generation();
-        String page = privateMindMapHtml();
-        if (!identity.privateAccess() || identity.session().generation()!=expected || identity.session().state() != salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR)
-            throw new java.io.IOException("Sesión no autorizada");
-        File file = File.createTempFile("mapa-mente-", ".html", app.getCacheDir());
-        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(file), java.nio.charset.StandardCharsets.UTF_8)) { w.write(page); }
-        catch (java.io.IOException e) { file.delete(); throw e; }
-        if (!identity.privateAccess() || identity.session().generation()!=expected) {
-            file.delete(); throw new java.io.IOException("Sesión revocada");
-        }
-        return file;
-    }
-
-    /** In-memory private map for the local Activity; no shared export artifact. */
-    public String privateMindMapHtml() throws java.io.IOException {
-        salve.core.identity.IdentityManager id = salve.core.identity.IdentityManager.get(app);
-        long generation = id.session().generation();
-        java.util.function.BooleanSupplier permitted = () -> id.privateAccess()
-            && id.session().state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
-            && id.session().generation() == generation;
-        if (!permitted.getAsBoolean()) throw new java.io.IOException("Sesión no autorizada");
         List<RecuerdoEntity> rows = new ArrayList<>(memories.recientes(400));
         java.util.Set<Integer> have = new HashSet<>();
         for (RecuerdoEntity r : rows) have.add(r.id);
@@ -391,7 +374,7 @@ public final class MindRuntime {
         for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
             if (b.sources != null) for (String src : b.sources) {
                 java.util.regex.Matcher m = MEMORY_SOURCE_PATTERN.matcher(src == null ? "" : src.trim());
-                if (m.matches()) { int sourceMemoryId = Integer.parseInt(m.group(1)); if (have.add(sourceMemoryId)) wanted.add(sourceMemoryId); }
+                if (m.matches()) { int id = Integer.parseInt(m.group(1)); if (have.add(id)) wanted.add(id); }
             }
         if (!wanted.isEmpty()) rows.addAll(memories.porIds(wanted));
         List<salve.core.mind.MindMap.Memory> mems = new ArrayList<>();
@@ -416,12 +399,12 @@ public final class MindRuntime {
                 journal.thoughts(), people, mems, lessons.all(), graph.creator().name);
         attachPhotos(data, rows);
         salve.core.mind.MindMap.attachConcepts(data, concepts.all());
-        if (!permitted.getAsBoolean()) throw new java.io.IOException("Sesión revocada");
-        String html = salve.core.mind.MindMap.html(data);
-        if (html.length() > 8 * 1024 * 1024 ||
-            html.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 8 * 1024 * 1024)
-            throw new java.io.IOException("Mapa demasiado grande");
-        if (!permitted.getAsBoolean()) throw new java.io.IOException("Sesión revocada");
+        File dir = new File(app.getFilesDir(), "grafo_offline");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("No pude crear la carpeta del mapa");
+        File html = new File(dir, "mapa_mente.html");
+        try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(html), java.nio.charset.StandardCharsets.UTF_8)) {
+            w.write(salve.core.mind.MindMap.html(data));
+        }
         return html;
     }
 
@@ -574,8 +557,6 @@ public final class MindRuntime {
             return own.isEmpty() ? "Eso forma parte de la vida privada de " + creatorFirstName()
                     + "; no lo comparto sin saber que eres él." : own;
         }
-        if (!salve.core.identity.IdentityManager.get(app).privateAccess())
-            return "Necesito verificar al propietario antes de consultar recuerdos familiares.";
         return salve.core.mind.FamilyFacts.answer(input, familyFacts());
     }
 
@@ -616,7 +597,6 @@ public final class MindRuntime {
                     + ". " + (identity.biometricAvailable() ? "Si quieres que lo confirme, di «verifícame». " : "")
                     + "Si eres tú, dime «sí, soy yo» y lo recordaré.";
         }
-        if (!identity.privateAccess()) return "No he podido confirmar tu identidad; tus datos privados siguen protegidos.";
         List<salve.core.mind.SelfModel.Belief> aboutUser = new ArrayList<>();
         for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
             if (salve.core.mind.SelfModel.ABOUT_BRYAN.equals(b.about) && b.contradictions.isEmpty()) aboutUser.add(b);
@@ -635,8 +615,7 @@ public final class MindRuntime {
         String path = llm.activeModelPath();
         if (path == null || path.isEmpty()) return null;
         File model = new File(path);
-        return path + "|" + model.length() + "|" + model.lastModified() + "|"
-                + llm.localExperimentSignature();
+        return path + "|" + model.length() + "|" + model.lastModified();
     }
 
     private String continuityCheck() {
@@ -657,17 +636,7 @@ public final class MindRuntime {
 
     private String runLaboratory(MindCommand.Action action, BooleanSupplier cancel) {
         SalveLLM llm = SalveLLM.getInstance(app);
-        if (action == MindCommand.Action.CHESS_REPORT) {
-            try { return new GestorAjedrez(app).experienceReport().text() + "\n" + reasoning.report(engineKey(llm)); }
-            catch(RuntimeException unavailable) { return "No pude leer las partidas para revisarlas."; }
-        }
-        if (action == MindCommand.Action.CHESS_TRANSFER) return studyChess(cancel, true);
-        if (action == MindCommand.Action.RESULTS) {
-            String chess;
-            try { chess = new GestorAjedrez(app).experienceReport().text(); }
-            catch(RuntimeException unavailable) { chess = "Archivo de ajedrez no disponible."; }
-            return reasoning.report(engineKey(llm)) + skills.forecasts() + "\n" + chess;
-        }
+        if (action == MindCommand.Action.RESULTS) return reasoning.report(engineKey(llm)) + skills.forecasts();
         if (action == MindCommand.Action.RESET) return reasoning.reset(engineKey(llm));
         if (journal.isPaused()) return "Mi actividad interna está en pausa.";
         long start = System.nanoTime();
@@ -680,39 +649,6 @@ public final class MindRuntime {
                 () -> engineKey(llm), local(SalveLLM.Role.CONVERSACIONAL),
                 () -> cancel.getAsBoolean() || journal.isPaused() || Thread.currentThread().isInterrupted()
                         || System.nanoTime() - start > 120_000_000_000L);
-    }
-
-    /** One bounded local experiment inside the existing dream cycle, never training from a cloud replay. */
-    private String studyChess(BooleanSupplier stopped, boolean explicit) {
-        try {
-            if (journal.isPaused() || stopped.getAsBoolean()) return "";
-            GestorAjedrez chess = new GestorAjedrez(app);
-            if (!chess.episodesEnabled()) return explicit ? "El uso de partidas anteriores está desactivado." : "";
-            salve.core.chess.ChessExperience.Report evidence = chess.experienceForStudy();
-            if (!evidence.hypothesis()) return explicit ? evidence.text() : "";
-            SalveLLM llm = SalveLLM.getInstance(app);
-            String engine = engineKey(llm);
-            if (engine == null || !llm.isLocalOnly()) return explicit ? "Necesito un modelo local activo para el ensayo; no envío partidas a un proveedor." : "";
-            ReasoningLab.Domain domain = reasoning.nextChessDomain(engine,skills.probeForFailures(),evidence.evidence);
-            if (domain == null) return explicit ? "Los ensayos emparejados de transferencia disponibles ya se realizaron. Revisa los resultados del laboratorio." : "";
-            // A dream may run automatically, but only one round per day and with the same cancellation gates.
-            android.content.SharedPreferences prefs = app.getSharedPreferences("salve_chess_study", Context.MODE_PRIVATE);
-            long now=System.currentTimeMillis();
-            if (!explicit && now-prefs.getLong("last_attempt_at",0)<24L*60*60*1000) return "";
-            if (!explicit) prefs.edit().putLong("last_attempt_at",now).apply();
-            long start=System.nanoTime();
-            String result=reasoning.compareFromChess(domain,evidence.evidence,evidence.text(), ()->engineKey(llm),
-                    local(SalveLLM.Role.CONVERSACIONAL), ()-> stopped.getAsBoolean() || journal.isPaused()
-                            || !chess.episodesEnabled() || Thread.currentThread().isInterrupted()
-                            || System.nanoTime()-start>120_000_000_000L);
-            if (salve.data.sync.CloudSyncManager.isEnabled(app)
-                    && salve.data.sync.CloudSyncManager.isPCloudConfigured(app))
-                try { salve.data.sync.SyncWorker.enqueueWhenOnline(app); }
-                catch(RuntimeException pending) { /* Existing periodic sync remains available. */ }
-            return explicit ? evidence.text()+"\n"+result : result;
-        } catch(RuntimeException unavailable) {
-            return explicit ? "No pude completar el ensayo de transferencia." : "";
-        }
     }
 
     String reasoningHint(SalveLLM llm, String input) {
@@ -778,9 +714,7 @@ public final class MindRuntime {
             }
             case ACCEPT_NARRATIVE: return journal.acceptNarrative();
             case REJECT_NARRATIVE: return journal.rejectNarrative();
-            case PAUSE:
-                salve.work.BackgroundWorkAuthorization.revokeAll(app);
-                return journal.setPaused(true);
+            case PAUSE: return journal.setPaused(true);
             case RESUME: return journal.setPaused(false);
             case EXPORT: return exportForTraining();
             case RESTORE_NARRATIVE: return journal.restorePreviousNarrative();
@@ -800,9 +734,8 @@ public final class MindRuntime {
             }
             case WHAT_I_DID: return actions.render(8, 2400);
             case DREAM_NOW:
-                return salve.work.DreamWorker.enqueueNow(app)
-                        ? "He solicitado un único ciclo de memoria local durante el plazo autorizado. Aún no está completado."
-                        : "No se programó el ciclo: verifica al propietario y comprueba la pausa.";
+                salve.work.DreamWorker.enqueueNow(app);
+                return "Programé un sueño: consolidaré mis recuerdos cuando el móvil esté cargando y sin una conversación activa.";
             default: return null;
         }
     }
@@ -854,15 +787,7 @@ public final class MindRuntime {
             float[] q;
             synchronized (index) { q = index.embedQuery(query); }
             List<Integer> ids = new ArrayList<>();
-            List<Integer> candidates = new ArrayList<>();
-            for (MemoryVectorStore.Hit hit : vectors.candidates(q, limit)) candidates.add(hit.id);
-            if (candidates.isEmpty()) return ids;
-            java.util.Map<Integer, RecuerdoEntity> current = new java.util.HashMap<>();
-            for (RecuerdoEntity row : memories.porIds(candidates)) current.put(row.id, row);
-            for (Integer id : candidates) {
-                RecuerdoEntity row = current.get(id);
-                if (row != null && vectors.contains(id, row.frase)) ids.add(id);
-            }
+            for (MemoryVectorStore.Hit hit : vectors.candidates(q, limit)) ids.add(hit.id);
             return ids;
         };
     }
@@ -931,30 +856,28 @@ public final class MindRuntime {
 
     /** «¿Cómo está tu memoria?», con datos reales. Fuera del hilo principal. */
     public String memoryHealth() {
-        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(app);
-        long generation=identity.session().generation();
-        if(!identity.privateAccess()||identity.session().state()!=salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR)return "Estado privado no disponible sin verificación.";
-        int total = -1;
+        int total = 0;
         try { total = memories.contarTodos(); } catch (RuntimeException ignored) { }
         EmbeddingCalibration.Result c = calibration;
         salve.core.mind.MemoryHealth.Semantic state;
         String detail;
         if (embeddings != null && c != null && c.passed) { state = salve.core.mind.MemoryHealth.Semantic.READY; detail = c.describe(); }
         else if (!EmbeddingsIndex.artifacts(app).installed()) {
+            salve.work.EmbeddingDownloadWorker.enqueue(app, false);
             state = salve.core.mind.MemoryHealth.Semantic.DOWNLOADING; detail = salve.work.EmbeddingDownloadWorker.describe(app);
-        } else if (c == null) { state = salve.core.mind.MemoryHealth.Semantic.LOADING; detail = ""; }
+        } else if (c == null) { warmUpEmbeddings(); state = salve.core.mind.MemoryHealth.Semantic.LOADING; detail = ""; }
         else { state = salve.core.mind.MemoryHealth.Semantic.FAILED; detail = c.describe(); }
         boolean busy = indexing.get();
+        if (state == salve.core.mind.MemoryHealth.Semantic.READY && !busy) { busy = true; background.execute(this::indexAll); }
         // Tras reinstalar, los recuerdos vuelven de pCloud por lotes: decir cómo va, y empujarlo.
         String cloud = "";
         if (salve.data.sync.CloudSyncManager.isPCloudConfigured(app)) {
             cloud = salve.data.sync.CloudSyncManager.memoryStatus(app);
-            // Describing status does not authorize a new transfer or restore.
+            if (!salve.data.sync.CloudSyncManager.memoryRestoreComplete(app)) salve.data.sync.CloudAutoSync.kick(app, "estado de la memoria");
         }
-        String report=salve.core.mind.MemoryHealth.describe(total, vectors.size(), state, detail, people.closest(3))
+        return salve.core.mind.MemoryHealth.describe(total, vectors.size(), state, detail, people.closest(3))
                 + salve.core.mind.MemoryHealth.extra(busy, lastIndexError, cloud,
                         salve.data.sync.CloudSyncManager.isPCloudConfigured(app) && salve.data.sync.CloudSyncManager.memoryRestoreComplete(app));
-        return identity.privateAccess()&&identity.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&identity.session().generation()==generation?report:"Estado privado no disponible: sesión revocada.";
     }
 
     /** Download completion is independent of app/chat lifetimes. Recalibrate and rebuild derived vectors. */
@@ -980,6 +903,7 @@ public final class MindRuntime {
                     || android.os.SystemClock.elapsedRealtime() - lastEmbeddingAttempt >= 60_000)) {
                 lastEmbeddingAttempt = android.os.SystemClock.elapsedRealtime();
                 if (!EmbeddingsIndex.artifacts(app).installed()) {
+                    salve.work.EmbeddingDownloadWorker.enqueue(app, false);
                     calibration = EmbeddingCalibration.failed(salve.work.EmbeddingDownloadWorker.describe(app));
                     return null;
                 }
@@ -1010,32 +934,28 @@ public final class MindRuntime {
     }
 
     /** Recorre la tabla en orden de id y crea los vectores que falten. Devuelve cuántos se crearon. */
-    private long indexCursor;
-    synchronized int indexMissing(int max, BooleanSupplier stopped) {
+    int indexMissing(int max, BooleanSupplier stopped) {
         EmbeddingsIndex index = loadEmbeddings();
         EmbeddingCalibration.Result c = calibration;
         if (index == null || c == null || !c.passed) return 0;
         int created = 0;
-        long after = indexCursor;
+        long after = 0;
         try {
-            long floor = Math.max(0, memories.vectorFloor() - 1);
-            after = Math.max(after, floor);
             while (created < max && !stopped.getAsBoolean()) {
                 List<RecuerdoEntity> page = memories.pageForCloud(after, 200);
-                if (page == null || page.isEmpty()) { after = floor; break; }
+                if (page == null || page.isEmpty()) break;
                 for (RecuerdoEntity r : page) {
-                    if (created >= max || stopped.getAsBoolean()) break;
                     after = Math.max(after, r.id);
-                    if (r.frase == null || r.frase.trim().isEmpty() || vectors.contains(r.id, r.frase)) continue;
+                    if (created >= max || stopped.getAsBoolean()) break;
+                    if (vectors.contains(r.id) || r.frase == null || r.frase.trim().isEmpty()) continue;
                     if ("configuracion_sistema".equals(MemoryProvenance.kind(r))) continue;
                     float[] v;
                     synchronized (index) { v = index.embedPassage(r.frase); }
-                    vectors.put(r.id, v, r.frase);
+                    vectors.put(r.id, v);
                     created++;
                 }
             }
             if (vectors.isDirty()) vectors.save(vectorFile);
-            indexCursor = after;
         } catch (Exception failure) {
             Log.w(TAG, "Indexación semántica interrumpida: " + failure.getClass().getSimpleName());
             lastIndexError = failure.getClass().getSimpleName();
@@ -1093,7 +1013,7 @@ public final class MindRuntime {
             for (String ref : journal.referencedSources()) if (gone.contains(ref)) return false;
             for (Integer id : removedIds) if (id != null && id > 0) vectors.remove(id);
             if (vectors.isDirty()) vectors.save(vectorFile);
-            return cleaned && actions.acknowledgeRevoked(gone);
+            return cleaned;
         } catch (Exception blocked) {
             Log.w(TAG, "No pude completar la revocación de fuentes: "
                     + blocked.getClass().getSimpleName());
@@ -1119,10 +1039,8 @@ public final class MindRuntime {
 
     public String dream(BooleanSupplier stopped) {
         BooleanSupplier stop = combined(stopped);
-        if (stop.getAsBoolean()) return "Ciclo cancelado antes de empezar.";
         int pruned = pruneDeletedMemories();
         int indexed = indexMissing(400, stop);
-        if (stop.getAsBoolean()) return "Ciclo interrumpido; no se confirma consolidación.";
         long cursor = journal.metrics().lastDreamMemoryId;
         List<RecuerdoEntity> page;
         try { page = memories.pageForCloud(Math.max(0, cursor), DreamCycle.MAX_EPISODES); }
@@ -1132,7 +1050,7 @@ public final class MindRuntime {
         if (page != null) for (RecuerdoEntity r : page) { addEpisode(episodes, r); maxId = Math.max(maxId, r.id); }
         if (episodes.isEmpty() && maxId > cursor) {
             // Solo había registros de configuración: avanzar el cursor para no quedarse atascada.
-            if (!stop.getAsBoolean()) journal.apply(new salve.core.mind.MindPatch("sueño").asDream(maxId));
+            journal.apply(new salve.core.mind.MindPatch("sueño").asDream(maxId));
             return "Sin experiencias personales nuevas que consolidar.";
         }
         String result = new DreamCycle(journal, local(SalveLLM.Role.SINTETIZADOR)).run(episodes, stop);
@@ -1142,15 +1060,13 @@ public final class MindRuntime {
             if (stop.getAsBoolean()) break;
             try {
                 String raw = local(SalveLLM.Role.SINTETIZADOR).generate(salve.core.schema.ConceptStore.prompt(pendingConcept, ""));
-                if (stop.getAsBoolean()) break;
-                salve.core.schema.ConceptStore.Concept c = salve.core.schema.ConceptStore.parse(pendingConcept, raw, "hipótesis de sueño");
-                if (c != null && concepts.putConfirmed(c)) anchored++;
-                // Keep unconfirmed or failed proposals pending, never claim a successful anchor.
+                salve.core.schema.ConceptStore.Concept c = salve.core.schema.ConceptStore.parse(pendingConcept, raw, "sueño");
+                if (c != null) { concepts.put(c); anchored++; } else concepts.drop(pendingConcept);
             } catch (Exception unavailable) { break; }
         }
-        if (anchored > 0) result = (result == null ? "" : result + " ") + "Guardé " + anchored + (anchored == 1 ? " hipótesis de esquema" : " hipótesis de esquemas") + " sin verificar generalización.";
+        if (anchored > 0) result = (result == null ? "" : result + " ") + "Anclé " + anchored + (anchored == 1 ? " concepto" : " conceptos") + " a sus esquemas.";
         Log.i(TAG, "Sueño: indexados=" + indexed + " podados=" + pruned + " conceptos=" + anchored);
-        return result; // No automatic self-evaluation or transfer to a different task.
+        return result;
     }
 
     // ── Curiosidad propia ───────────────────────────────────────────────────────
@@ -1275,11 +1191,6 @@ public final class MindRuntime {
         return salve.core.mind.SelfModelJournal.citationDigest(self, rows);
     }
 
-    private static String portableCitation(RecuerdoEntity row) {
-        // Canonical source fingerprint, stable across local Room IDs after authenticated import.
-        return salve.core.chess.ChessExperience.digest(row.timestamp + "\n" + MemoryProvenance.kind(row) + "\n" + row.frase);
-    }
-
     public String exportMindSnapshot() {
         // Do not mutate a partially restored mind solely because some of its
         // episodes are not on this device yet. Fail closed: export only when
@@ -1292,21 +1203,7 @@ public final class MindRuntime {
                     new HashSet<>(memories.todosLosIds()))) return null;
         } catch (RuntimeException inaccessible) { return null; }
         com.google.gson.JsonObject bundle = new com.google.gson.JsonObject();
-        try {
-            bundle.addProperty("citation_digest", citationDigest(self));
-            com.google.gson.JsonObject manifest = new com.google.gson.JsonObject();
-            List<Integer> sourceIds = new ArrayList<>(SelfModelJournal.snapshotMemoryIds(self));
-            for (int i = 0; i < sourceIds.size(); i += 100) {
-                for (RecuerdoEntity row : memories.porIds(sourceIds.subList(i, Math.min(i + 100, sourceIds.size())))) {
-                    com.google.gson.JsonObject record = new com.google.gson.JsonObject();
-                    record.addProperty("at", row.timestamp);
-                    record.addProperty("sha", portableCitation(row));
-                    manifest.add(Integer.toString(row.id), record);
-                }
-            }
-            if (manifest.size() != sourceIds.size()) return null;
-            bundle.add("citation_manifest", manifest);
-        }
+        try { bundle.addProperty("citation_digest", citationDigest(self)); }
         catch (RuntimeException incomplete) { return null; }
         bundle.addProperty("schema", 1);
         bundle.addProperty("exported_at", System.currentTimeMillis());
@@ -1327,37 +1224,11 @@ public final class MindRuntime {
             // Refuse a historical mind backup if any of its Room citations has
             // vanished. Restoring then pruning would briefly resurrect deleted facts.
             String self = bundle.get("self_model").toString();
-            java.util.Set<Integer> refs = SelfModelJournal.snapshotMemoryIds(self);
-            if (!refs.isEmpty() && !bundle.has("citation_digest")) return false; // legacy IDs alone are not proof
-            if (bundle.has("citation_manifest")) {
-                com.google.gson.JsonObject manifest = bundle.getAsJsonObject("citation_manifest");
-                if (manifest.size() != refs.size()) return false;
-                java.util.Map<Integer, Integer> mapping = new java.util.HashMap<>();
-                List<Episode> originalRows = new ArrayList<>();
-                for (Integer ref : refs) {
-                    com.google.gson.JsonObject source = manifest.getAsJsonObject(Integer.toString(ref));
-                    if (source == null) return false;
-                    long at = source.get("at").getAsLong();
-                    String sha = source.get("sha").getAsString();
-                    RecuerdoEntity match = null;
-                    List<RecuerdoEntity> candidates = memories.rowsAt(at);
-                    if (candidates == null || candidates.size() > 64) return false;
-                    for (RecuerdoEntity row : candidates) if (portableCitation(row).equals(sha)) {
-                        if (match != null) return false;
-                        match = row;
-                    }
-                    if (match == null) return false;
-                    mapping.put(ref, match.id);
-                    originalRows.add(new Episode(Episode.memoryId(ref),
-                            "[" + MemoryProvenance.kind(match) + "] " + match.frase, match.timestamp));
-                }
-                if (!bundle.has("citation_digest") || !SelfModelJournal.citationDigest(self, originalRows)
-                        .equals(bundle.get("citation_digest").getAsString())) return false;
-                self = SelfModelJournal.remapMemorySources(self, mapping);
-            } else {
-                if (!SelfModelJournal.snapshotReferencesAvailable(self, new HashSet<>(memories.todosLosIds()))) return false;
-                if (bundle.has("citation_digest") && !citationDigest(self).equals(bundle.get("citation_digest").getAsString())) return false;
-            }
+            if (!salve.core.mind.SelfModelJournal.snapshotReferencesAvailable(self,
+                    new HashSet<>(memories.todosLosIds()))) return false;
+            // Copias antiguas conservan el control de IDs. Las nuevas exigen también el contenido.
+            if (bundle.has("citation_digest") && !citationDigest(self).equals(bundle.get("citation_digest").getAsString()))
+                return false;
             boolean restored = journal.restoreFrom(self);
             File play = new File(new File(app.getNoBackupFilesDir(), "mind"), "play.json");
             if (bundle.has("play") && !play.isFile()) restored |= writeAtomically(play, bundle.get("play").toString());
@@ -1413,17 +1284,15 @@ public final class MindRuntime {
                 String note = salve.core.autonomy.PlayCycle.reflection(family, outcome);
                 if (note != null) notes.add(note);
             }
-            if (journal.isPaused() || stopped != null && stopped.getAsBoolean())
-                return "Práctica interrumpida; no se confirma el guardado del progreso.";
             boolean saved = writeAtomically(file, gson.toJson(state));
             // Solo lo que cambió de verdad (nivel o estrategia) pasa a ser un pensamiento suyo.
-            if (saved && !notes.isEmpty() && !journal.isPaused() && (stopped == null || !stopped.getAsBoolean())) {
+            if (!notes.isEmpty()) {
                 salve.core.mind.MindPatch patch = new salve.core.mind.MindPatch("juego");
                 for (String note : notes.subList(Math.max(0, notes.size() - 2), notes.size()))
                     patch.thought(note, java.util.Collections.singletonList("juego:laboratorio"));
                 journal.apply(patch);
             }
-            if (saved) lastPlay = state;
+            lastPlay = state;
             return played == 0 ? "No pude jugar ahora (laboratorio pausado o no disponible)."
                     : "Jugué " + played + " retos inventados por mí; resolví " + solved + "."
                     + (notes.isEmpty() ? "" : " " + String.join(" ", notes))

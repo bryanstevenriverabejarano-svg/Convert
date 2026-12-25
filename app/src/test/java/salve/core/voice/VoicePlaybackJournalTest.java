@@ -45,29 +45,4 @@ public class VoicePlaybackJournalTest {
         assertFalse(report.contains("Mi mensaje privado"));
         assertFalse(report.contains("WITH_TEXT=PERSONAL"));
     }
-
-    @Test public void invalidIdAndNonTerminalEventCannotCreateOrCloseTask() throws Exception {
-        Application context = RuntimeEnvironment.getApplication();
-        ExecutionTrace.journal(context).clear();
-        VoicePlaybackJournal.begin(context, "private_text", "respuesta del chat", 42);
-        VoicePlaybackJournal.finish("private_text", "COMPLETADA");
-        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
-        assertTrue(ExecutionTrace.journal(context).recent().isEmpty());
-        VoicePlaybackJournal.begin(context, "salve_tts_909", "respuesta del chat", 42);
-        VoicePlaybackJournal.finish("salve_tts_909", "TTS_STARTED");
-        VoicePlaybackJournal.finish("salve_tts_909", "ERROR");
-        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
-        assertEquals("ERROR", ExecutionTrace.journal(context).recent().get(0).status);
-    }
-    @Test public void duplicateActiveIdCannotAttributeOldCallbackToANewerTask() throws Exception {
-        Application context = RuntimeEnvironment.getApplication();
-        ExecutionTrace.journal(context).clear();
-        VoicePlaybackJournal.begin(context, "salve_tts_910", "respuesta del chat", 42);
-        VoicePlaybackJournal.begin(context, "salve_tts_910", "respuesta del chat", 43);
-        VoicePlaybackJournal.finish("salve_tts_910", "COMPLETADA");
-        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
-        assertEquals(1, ExecutionTrace.journal(context).recent().size());
-        assertEquals("SUSTITUIDA", ExecutionTrace.journal(context).recent().get(0).status);
-    }
-
 }

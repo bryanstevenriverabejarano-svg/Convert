@@ -10,11 +10,12 @@ import com.google.gson.JsonObject;
  * No prompt, personal content, model chain-of-thought or tool payload is logged.
  */
 public final class ConversationOutcomeAudit {
-    // Sólo categorías internas; nunca una etiqueta arbitraria procedente del texto.
+    // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z_]{1,24}");
 
     public enum Status {
         FAILED, PENDING_APPROVAL, NEEDS_REVISION,
-        EVIDENCE_UNAVAILABLE, EVIDENCE_PARTIAL_NOT_VERIFIED, EVIDENCE_OBSERVED_NOT_VERIFIED, RESPONSE_UNVERIFIED
+        EVIDENCE_UNAVAILABLE, EVIDENCE_OBSERVED_NOT_VERIFIED, RESPONSE_UNVERIFIED
     }
     public final Status status;
     public final String demandIssue;
@@ -60,17 +61,11 @@ public final class ConversationOutcomeAudit {
                 : handoff ? Status.PENDING_APPROVAL
                 : evidence != null && (evidence.state == ConversationOutcomeEvidence.State.ABSENT
                         || evidence.state == ConversationOutcomeEvidence.State.ERROR) ? Status.EVIDENCE_UNAVAILABLE
-                : (completed > 0 && failed > 0) || (evidence != null && evidence.state == ConversationOutcomeEvidence.State.PARTIAL) ? Status.EVIDENCE_PARTIAL_NOT_VERIFIED
                 : issue != null ? Status.NEEDS_REVISION
                 : failed > 0 && completed == 0 ? Status.EVIDENCE_UNAVAILABLE
                 : evidence != null || completed > 0 ? Status.EVIDENCE_OBSERVED_NOT_VERIFIED
                 : Status.RESPONSE_UNVERIFIED;
-        String safeRoute = "unknown";
-        if (route != null) switch (route) {
-            case "delivery": case "memory": case "research": case "creative": case "cognitive":
-                safeRoute = route; break;
-            default: break;
-        }
+        String safeRoute = route == null || !REGEX_1.matcher(route).matches() ? "unknown" : route;
         return new ConversationOutcomeAudit(status, issue, completed, failed, safeRoute, evidence);
     }
 

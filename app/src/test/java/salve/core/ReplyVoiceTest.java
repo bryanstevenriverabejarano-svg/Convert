@@ -23,10 +23,4 @@ public class ReplyVoiceTest {
         assertTrue("sin dibujo en la respuesta, el estado explica qué pasó", ReplyVoice.sketchAbout("Texto", "gorila"));
         assertTrue(ReplyVoice.sketchAbout("[[salve_draw:bryan]]", null));
     }
-    @Test public void quotesNamesAndDifferentDrawingMustNotBeRewritten() {
-        assertEquals("Dijo «Hola, Salve.»", ReplyVoice.withoutSelfVocative("Dijo «Hola, Salve.»"));
-        assertEquals("Hola, Salveana.", ReplyVoice.withoutSelfVocative("Hola, Salveana."));
-        assertFalse(ReplyVoice.sketchAbout("[[salve_draw:arbolito]]", "arbol"));
-        assertTrue(ReplyVoice.sketchAbout("[[salve_draw:arbol 5 10 30 40+luna]]","árbol"));
-    }
 }

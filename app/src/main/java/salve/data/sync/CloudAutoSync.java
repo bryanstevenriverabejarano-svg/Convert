@@ -9,7 +9,17 @@ import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import java.util.concurrent.TimeUnit;
 
-/** Schedules bounded transfers only for the current explicit grant. No automatic restoration. */
+/**
+ * Salve se sincroniza sola con pCloud: no hace falta pulsar «Sincronizar» ni «Recuperar».
+ *
+ * <ul>
+ * <li>Un trabajo periódico (cada hora, con red) sube lo nuevo y trae lo que falte.</li>
+ * <li>Al abrir la app, al conversar o cuando ella necesita sus recuerdos, «despierta» la sincronización:
+ * si el trabajo anterior quedó aplazado por reintentos (WorkManager los espacia hasta horas), lo
+ * sustituye por uno inmediato. Con un mínimo de 10 minutos entre despertares para no gastar batería.</li>
+ * <li>Si la cuenta está conectada y Bryan no la pausó a propósito, la reactiva.</li>
+ * </ul>
+ */
 public final class CloudAutoSync {
     static final String PREFS = "salve_memory_restore";
     private static final String PERIODIC = "salve_sync_periodic";
@@ -30,13 +40,16 @@ public final class CloudAutoSync {
         Context app = context.getApplicationContext();
         try {
             if (!CloudSyncManager.isPCloudConfigured(app)) return false;
-            if (!CloudSyncManager.isEnabled(app)) return false; // only the visible opt-in can enable sync
-
+            if (!CloudSyncManager.isEnabled(app)) {
+                if (CloudSyncManager.pausedByUser(app)) return false;
+                CloudSyncManager.setEnabled(app, true, false); // conectada pero sin activar: la activa ella
+            }
+            schedulePeriodic(app);
             SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             long now = System.currentTimeMillis();
             if (!shouldKick(now, prefs.getLong("kick_at", 0L), prefs.getLong("worker_run_at", 0L),
-                    true)) return false;
-            prefs.edit().putLong("kick_at", now).putString("kick_reason", "actividad autorizada").apply();
+                    CloudSyncManager.memoryRestoreComplete(app))) return false;
+            prefs.edit().putLong("kick_at", now).putString("kick_reason", reason == null ? "" : reason).apply();
             // Si el trabajador está corriendo ahora mismo, no lo corta: se encola detrás.
             if (now - prefs.getLong("worker_run_at", 0L) < 3 * 60_000L && prefs.getLong("worker_done_at", 0L)
                     < prefs.getLong("worker_run_at", 0L)) SyncWorker.enqueueWhenOnline(app);
@@ -49,15 +62,11 @@ public final class CloudAutoSync {
 
     /** Trabajo de cada hora con red; no duplica si ya existe. */
     public static void schedulePeriodic(Context context) {
-        String grant = CloudSyncManager.currentGrantId(context);
-        if (grant.isEmpty()) return;
         Constraints constraints = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
         WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(PERIODIC,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                new PeriodicWorkRequest.Builder(SyncWorker.class, 1, TimeUnit.HOURS).setConstraints(constraints).setInputData(new androidx.work.Data.Builder().putString("grant_id", grant).build()).build());
+                ExistingPeriodicWorkPolicy.KEEP,
+                new PeriodicWorkRequest.Builder(SyncWorker.class, 1, TimeUnit.HOURS).setConstraints(constraints).build());
     }
-
-    public static void cancelPeriodic(Context context) { WorkManager.getInstance(context).cancelUniqueWork(PERIODIC); }
 
     /** Recuerdos que trajo sola desde la última vez que se lo contó a Bryan (y los marca como contados). */
     public static int takeUnannounced(Context context) {

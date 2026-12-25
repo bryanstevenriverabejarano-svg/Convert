@@ -1,14 +1,18 @@
 package salve.core
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.ensureActive
 import net.lingala.zip4j.ZipFile
+import net.lingala.zip4j.exception.ZipException
+import net.lingala.zip4j.progress.ProgressMonitor
 import java.io.File
+import java.util.Locale
 
 /**
  * Utilidad para descomprimir modelos ZIP usando Zip4j con soporte Zip64.
@@ -27,13 +31,36 @@ class ModelZipExtractor(
             withContext(Dispatchers.IO) {
                 try {
                     validateZip(zipFile)
-                    trySend(ExtractProgress.Progress(0))
-                    val targetDir = extractInternal(context, zipFile, prefixLower)
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    trySend(ExtractProgress.Progress(100))
+                    val targetDir = ensureTargetDir(context, prefixLower)
+                    if (targetHasContent(targetDir)) {
+                        trySend(ExtractProgress.Completed(targetDir))
+                        return@withContext
+                    }
+
+                    ensureFreeSpace(zipFile, targetDir)
+
+                    ModelConsoleOverlay.show()
+                    ModelConsoleOverlay.log("📦 Descomprimiendo…")
+
+                    val zf = ZipFile(zipFile)
+                    zf.setBufferSize(bufferSize)
+                    zf.setRunInThread(true)
+                    val pm = zf.progressMonitor
+                    zf.extractAll(targetDir.absolutePath)
+
+                    while (pm.state == ProgressMonitor.State.BUSY) {
+                        trySend(ExtractProgress.Progress(pm.percentDone))
+                        delay(200)
+                    }
+
+                    if (pm.result == ProgressMonitor.Result.ERROR) {
+                        throw RuntimeException("Error extrayendo ZIP", pm.exception)
+                    }
+
                     trySend(ExtractProgress.Completed(targetDir))
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (e: Exception) {
+                    ModelConsoleOverlay.log("✅ Modelo descomprimido: $prefixLower")
+                    ModelConsoleOverlay.hideDelayed(1200)
+                } catch (e: Exception) {
                     trySend(ExtractProgress.Error(e))
                     ModelConsoleOverlay.log("⚠ Error al descomprimir: ${e.message}")
                     ModelConsoleOverlay.hideDelayed(2500)
@@ -42,38 +69,33 @@ class ModelZipExtractor(
         }.flowOn(Dispatchers.IO)
     }
 
-    private suspend fun extractInternal(context: Context, zipFile: File, prefixLower: String): File {
+    private fun extractInternal(context: Context, zipFile: File, prefixLower: String): File {
         validateZip(zipFile)
 
-        val targetDir = targetDir(context, prefixLower)
-        val zf = ZipFile(zipFile)
-        val headers = zf.fileHeaders
-        val entries = headers.map { ZipPublicationPolicy.Entry(it.fileName, it.uncompressedSize, it.isDirectory, it.crc) }
-        val total = ZipPublicationPolicy.validate(entries)
-        if (targetDir.exists()) {
-            if (ZipPublicationPolicy.complete(targetDir, entries)) return targetDir
-            throw IllegalStateException("Existe una carpeta incompleta; se conserva. Elige otro nombre para importar.")
-        }
-        val parent = targetDir.parentFile!!
-        StorageSpaceUtil.requireImportSpace(total, parent)
-        val stage = java.nio.file.Files.createTempDirectory(parent.toPath(), ".model-stage-").toFile()
-        ModelConsoleOverlay.show()
-        ModelConsoleOverlay.log("Descomprimiendo en carpeta temporal…")
-        try {
-            // Validate every member before extraction. No partially extracted directory is a model.
-            zf.setBufferSize(bufferSize)
-            zf.setRunInThread(false)
-            val unzip = net.lingala.zip4j.model.UnzipParameters()
-            unzip.setExtractSymbolicLinks(false)
-            zf.extractAll(stage.absolutePath, unzip)
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            check(ZipPublicationPolicy.complete(stage, entries)) { "ZIP incompleto; no se publicó el modelo." }
-            java.nio.file.Files.move(stage.toPath(), targetDir.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-            ModelConsoleOverlay.log("Modelo descomprimido: $prefixLower")
-            ModelConsoleOverlay.hideDelayed(1200)
+        val targetDir = ensureTargetDir(context, prefixLower)
+        if (targetHasContent(targetDir)) {
             return targetDir
-        } finally {
-            if (stage.exists()) stage.deleteRecursively()
+        }
+
+        ensureFreeSpace(zipFile, targetDir)
+
+        ModelConsoleOverlay.show()
+        ModelConsoleOverlay.log("📦 Descomprimiendo…")
+
+        val zf = ZipFile(zipFile)
+        zf.setBufferSize(bufferSize)
+        zf.setRunInThread(false)
+        return try {
+            zf.extractAll(targetDir.absolutePath)
+            Log.d(TAG, "Modelo descomprimido en: ${targetDir.absolutePath}")
+            ModelConsoleOverlay.log("✅ Modelo descomprimido: $prefixLower")
+            ModelConsoleOverlay.hideDelayed(1200)
+            targetDir
+        } catch (e: ZipException) {
+            Log.e(TAG, "Error extrayendo ZIP: ${e.message}", e)
+            ModelConsoleOverlay.log("⚠ Error al descomprimir: ${e.message}")
+            ModelConsoleOverlay.hideDelayed(2500)
+            throw e
         }
     }
 
@@ -82,9 +104,36 @@ class ModelZipExtractor(
         check(zipFile.length() >= MIN_ZIP_BYTES) { "Archivo ZIP demasiado pequeño: ${zipFile.length()}" }
     }
 
-    private fun targetDir(context: Context, prefixLower: String): File {
-        require(prefixLower.matches(Regex("[A-Za-z0-9._-]{1,120}")) && prefixLower != "." && prefixLower != "..") { "Nombre de carpeta inválido" }
-        return File(ModelStore.dir(context), prefixLower)
+    private fun ensureTargetDir(context: Context, prefixLower: String): File {
+        val modelsDir = ModelStore.dir(context)
+        val targetDir = File(modelsDir, prefixLower)
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            throw RuntimeException("No se pudo crear carpeta de modelo: ${targetDir.absolutePath}")
+        }
+        return targetDir
+    }
+
+    private fun targetHasContent(targetDir: File): Boolean {
+        if (!targetDir.exists() || !targetDir.isDirectory) {
+            return false
+        }
+        val existing = targetDir.listFiles()
+        return existing != null && existing.isNotEmpty()
+    }
+
+    private fun ensureFreeSpace(zipFile: File, targetDir: File) {
+        val requirement = StorageSpaceUtil.calculateRequirement(zipFile.length(), targetDir)
+        if (requirement.availableBytes < requirement.requiredBytes) {
+            throw RuntimeException(
+                String.format(
+                    Locale.US,
+                    "Espacio insuficiente: libre=%d bytes, requerido=%d bytes (+%d margen)",
+                    requirement.availableBytes,
+                    requirement.estimatedExtractBytes,
+                    requirement.marginBytes
+                )
+            )
+        }
     }
 
     sealed class ExtractProgress {

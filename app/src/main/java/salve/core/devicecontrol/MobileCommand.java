@@ -54,12 +54,12 @@ public final class MobileCommand {
         Matcher tell = Pattern.compile(
                 "(?isu)^(?:(?:abre\\s+)?(?:el\\s+)?(?:en|por)\\s+(?:el\\s+)?" + wa + "[,]?\\s+)?" + say + "\\s+(?:un\\s+(?:mensaje|" + wa + ")\\s+)?a\\s+"
                 + "([^:\\n+0-9][^:\\n]{0,40}?)\\s+(?:(?:por|en)\\s+(?:el\\s+)?" + wa + "\\s+)?(?:diciendo(?:le)?\\s+)?(que\\s+.+|:\\s*.+)$").matcher(text);
-        if (!chat.matches() && tell.matches() && Pattern.compile("(?iu)\\b" + wa + "\\b")
-                .matcher(text.substring(0,tell.start(2))).find()) chat = tell;
+        boolean viaWhatsApp = Pattern.compile("(?iu)\\b" + wa + "\\b").matcher(text).find();
+        if (!chat.matches() && tell.matches() && viaWhatsApp) chat = tell;
         if (chat.matches()) {
             String name = chat.group(1).trim().replaceFirst("(?iu)\\s+(?:por|en)\\s+(?:el\\s+)?" + wa + "$", "");
             String body = REGEX_3.matcher(chat.group(2).trim()).replaceFirst("");
-            if (name.isEmpty() || name.length() > 60 || name.chars().anyMatch(Character::isISOControl) || body.isEmpty() || body.length() > 4_000) return null;
+            if (name.isEmpty() || name.length() > 60 || body.isEmpty() || body.length() > 4_000) return null;
             if (REGEX_4.matcher(name).matches()) return null; // «abre el chat de y escribe hola»: sin destinatario
             // «Escríbele que la quiero mucho» se expresa en segunda persona en el borrador.
             // No se cambia el resto de mensajes: nunca se modifica una orden de envío.

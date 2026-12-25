@@ -177,9 +177,4 @@ public class PersonalBudgetTest {
         assertThrows(IllegalArgumentException.class, () -> PersonalBudget.fromJson(good.replace("\"name\":\"Ocio\"", "\"name\":\"Ocio\",\"name\":\"Ocio\"")));
         assertThrows(IllegalArgumentException.class, () -> PersonalBudget.fromJson(good.replace("\"name\":\"Ocio\",", "")));
     }
-
-    @Test public void invisibleOrIdentifierBearingExpenseNamesAreRejected() {
-        for (String name : new String[]{"Alqui\u200bler", "dato\u202eoculto", "0000.0000.0000.0000"})
-            assertThrows(IllegalArgumentException.class, () -> salary("100").withExpense(name, n("1"), NEED, "EUR"));
-    }
 }

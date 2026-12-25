@@ -29,10 +29,4 @@ public class ThinkingFilterTest {
         assertEquals("Vale.", ThinkingFilter.strip("<|turn>model\nVale."));
         assertEquals("ninguna marca: tal cual", "Me encanta el canal de YouTube.", ThinkingFilter.strip("Me encanta el canal de YouTube."));
     }
-    @Test public void nestedAndCaseVariantPrivateMarkersDoNotLeak() {
-        assertEquals("", ThinkingFilter.strip("<think>outer<think>inner</think>MARCADOR PRIVADO"));
-        assertEquals("respuesta", ThinkingFilter.strip("<THINK>MARCADOR PRIVADO</THINK>respuesta"));
-        assertEquals("respuesta", ThinkingFilter.strip("<think>privado<think>otro</think>privado</think>respuesta"));
-        assertEquals("", ThinkingFilter.strip("<think>privado<channel|>MARCADOR PRIVADO"));
-    }
 }

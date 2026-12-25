@@ -43,34 +43,16 @@ public final class AvatarRoomActivity extends Activity {
     private LinearLayout wardrobeRows;
     private AvatarWardrobeStore wardrobe;
     private boolean returningFromOverlaySettings;
-    private volatile long ownerGeneration=-1,epoch;
-    private volatile boolean active;
-    private final java.util.List<android.app.Dialog> dialogs=new java.util.ArrayList<>();
-    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean owner(){
-        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(getApplicationContext());
-        return ownerGeneration>=0&&id.privateAccess()&&id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&id.session().generation()==ownerGeneration&&!isFinishing()&&!isDestroyed();
-    }
-    private boolean live(){return active&&owner();}
-    private java.util.function.BooleanSupplier permit(){long ticket=epoch;return ()->live()&&ticket==epoch;}
-    private final Runnable monitor=new Runnable(){public void run(){if(!live()){closeDialogs();finish();return;}main.postDelayed(this,250);}};
-    private void closeDialogs(){for(android.app.Dialog d:dialogs)d.dismiss();dialogs.clear();}
-    private void showPrivate(android.app.Dialog d){if(!live()){d.dismiss();return;}dialogs.removeIf(old->!old.isShowing());if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);d.show();if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);dialogs.add(d);}
-    private void executeWardrobe(AvatarDesignRequest request){if(live())wardrobe.execute(request,permit(),this::toast);}
-    private void wear(String template){if(live())wardrobe.wearTemplate(template,permit(),this::toast);}
     private final Runnable changed = this::updateStatus;
     private final Runnable wardrobeChanged = this::updateWardrobe;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        ownerGeneration=salve.core.identity.IdentityManager.get(getApplicationContext()).session().generation();
-        if(!owner()){finish();return;}
         setTitle("La habitación de Salve");
         store = AvatarStore.get(this);
         wardrobe = AvatarWardrobeStore.get(this);
         AvatarMotionController.get().initializePreferences(this);
-        returningFromOverlaySettings=false;
+        returningFromOverlaySettings = savedInstanceState != null && savedInstanceState.getBoolean("overlay_settings");
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
@@ -100,35 +82,27 @@ public final class AvatarRoomActivity extends Activity {
         root.addView(label("Núcleo se muestra en 3D con sus animaciones. Los dos botones de baile usan por ahora el mismo baile suave. Otros trajes y el descanso en la cama conservan sus ilustraciones.", 14, 0xFFB3C5D1));
         row(root, "Caminar", () -> {
                     store.change(s -> s.walkTo(s.getX() > .5f ? .08f : .92f));
+                    salve.work.SleepFocusWorker.stop(this);
                 },
                 "Detenerse", () -> {
                     store.change(AvatarState::wake);
+                    salve.work.SleepFocusWorker.stop(this);
                 });
         row(root, "Crear cama", () -> store.change(AvatarState::createBed), "Acostarse", () -> {
             if (!store.state().hasBed()) toast("Crea primero una cama.");
             else {
                 store.change(AvatarState::sleep);
-                toast("Descanso visual. No inicia ninguna tarea de aprendizaje.");
+                salve.work.SleepFocusWorker.start(this);
+                toast("Sueño activo. La concentración se ejecuta cuando el móvil esté cargando.");
             }
         });
         row(root, "Despertar", () -> {
             store.change(AvatarState::wake);
+            salve.work.SleepFocusWorker.stop(this);
         }, "Guardar cama", () -> {
             store.change(AvatarState::removeBed);
+            salve.work.SleepFocusWorker.stop(this);
         });
-        button(root, "Solicitar un ciclo local de mantenimiento", () -> {
-            salve.work.SleepFocusWorker.start(this);
-            toast(salve.work.SleepFocusWorker.requestActive(this)
-                    ? "Solicitud local activa; requiere carga y autorización vigente."
-                    : "No se inició mantenimiento. Requiere descanso visual, propietario verificado y tareas habilitadas.");
-        });
-        button(root,"Detener la solicitud de mantenimiento",()->{salve.work.SleepFocusWorker.stop(this);toast("Solicitud de detención enviada.");});
-        row(root, "Descanso visual automático", () -> toast(salve.work.AutoSleepWorker.setVisualOnlyEnabled(this,true)
-                        ? "Descanso visual automático activado; no ejecuta tareas cognitivas." : "Verifica tu identidad antes de activar."),
-                "Desactivar descanso automático", () -> {
-                    salve.work.AutoSleepWorker.setVisualOnlyEnabled(this,false);
-                    toast("Descanso visual automático desactivado.");
-                });
         button(root, "Núcleo · vistas y movimiento", () -> startActivity(new Intent(this, AvatarCoreActivity.class)));
         button(root, "Taller de posturas · avatar anterior", () -> startActivity(new Intent(this, AvatarPoseActivity.class)));
         root.addView(label("Cómo me muevo", 19, Color.WHITE));
@@ -142,14 +116,14 @@ public final class AvatarRoomActivity extends Activity {
         bodyRows = new LinearLayout(this); bodyRows.setOrientation(LinearLayout.VERTICAL); root.addView(bodyRows);
         updateBodies();
         root.addView(label("Vestuario", 19, Color.WHITE));
-        root.addView(label("Crea diseños con las prendas ilustradas disponibles. No se aplica color ni patrón sin una máscara validada; los diseños históricos se conservan.", 14, 0xFFB3C5D1));
+        root.addView(label("Crea diseños con las prendas ilustradas disponibles, colores y patrones. Salve conserva su rostro y guarda cada diseño en el armario.", 14, 0xFFB3C5D1));
         button(root, "Diseñar una prenda", this::createDesign);
-        button(root, "Núcleo · modelo 3D", () -> wear("core"));
-        row(root, "Kuro", () -> wear("kuro"),
-                "Shiro", () -> wear("shiro"));
-        row(root, "Vestido original", () -> wear("original_dress"),
-                "Pijama", () -> wear("pajamas"));
-        button(root, "Conjunto exploradora", () -> wear("explorer"));
+        button(root, "Núcleo · modelo 3D", () -> wardrobe.wearTemplate("core", this::toast));
+        row(root, "Kuro", () -> wardrobe.wearTemplate("kuro", this::toast),
+                "Shiro", () -> wardrobe.wearTemplate("shiro", this::toast));
+        row(root, "Vestido original", () -> wardrobe.wearTemplate("original_dress", this::toast),
+                "Pijama", () -> wardrobe.wearTemplate("pajamas", this::toast));
+        button(root, "Conjunto exploradora", () -> wardrobe.wearTemplate("explorer", this::toast));
         wardrobeRows = new LinearLayout(this); wardrobeRows.setOrientation(LinearLayout.VERTICAL); root.addView(wardrobeRows);
         button(root, "Color de la manta", this::chooseColor);
         root.addView(label("Sobre otras apps", 19, Color.WHITE));
@@ -164,47 +138,43 @@ public final class AvatarRoomActivity extends Activity {
     private void preview(AvatarMotion.Gesture gesture, AvatarMotion.Expression expression) {
         if (store.state().getPose() == AvatarState.Pose.SLEEPING) {
             store.change(AvatarState::wake);
+            salve.work.SleepFocusWorker.stop(this);
         }
-        AvatarMotionController.get().previewGesture(this,gesture,expression);
+        AvatarMotionController.get().previewGesture(gesture, expression);
     }
     private void body(AvatarBodyCue cue) {
         if (cue.requiresCoreArtwork() && !"core".equals(wardrobe.selected().template)) {
             toast("Esta postura está disponible con el traje Núcleo."); return;
         }
-        AvatarMotionController.get().previewBody(this,cue);
+        AvatarMotionController.get().previewBody(cue);
     }
     private void movementFeedback(MotionPreferenceProfile.Feedback feedback) {
-        if(!live())return;
-        try{AvatarMotionController.get().recordFeedback(this,feedback,confirmed->{if(!live())return;if(confirmed){updateStatus();toast("Preferencia guardada.");}else toast("No se pudo confirmar la preferencia.");});}
-        catch(RuntimeException failure){toast("No se pudo confirmar la preferencia; conserva el valor anterior.");}
+        AvatarMotionController.get().recordFeedback(this, feedback);
     }
     private void createDesign() {
-        if(!live())return;
         if (!wardrobe.isReady()) { toast("El armario todavía no está disponible."); return; }
         List<AvatarDesignCatalog.Template> templates = wardrobe.availableTemplates();
         LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(22), dp(8), dp(22), 0);
         EditText name = new EditText(this); name.setHint("Nombre del diseño"); name.setSingleLine(true);
-        name.setSaveEnabled(false);name.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);name.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)}); form.addView(name);
         String[] templateNames = new String[templates.size()];
         for (int i = 0; i < templates.size(); i++) templateNames[i] = templates.get(i).name;
         Spinner template = selector(form, "Prenda", templateNames);
-        Spinner palette = selector(form, "Color de la ropa", new String[]{"Colores originales"});
-        Spinner pattern = selector(form, "Patrón de la ropa", new String[]{"Sin patrón"});
+        Spinner palette = selector(form, "Color de la ropa", new String[]{"Colores originales", "Turquesa", "Lavanda", "Rosa", "Azul", "Ámbar"});
+        Spinner pattern = selector(form, "Patrón de la ropa", new String[]{"Sin patrón", "Estrellas", "Rayas"});
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Diseñar y guardar")
                 .setView(form).setPositiveButton("Guardar y vestir", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-            if(!live())return;
             try {
                 AvatarDesignRequest request = AvatarDesignRequest.create(name.getText().toString(),
                         templates.get(template.getSelectedItemPosition()).id,
                         AvatarDesignSpec.Palette.values()[palette.getSelectedItemPosition()],
                         AvatarDesignSpec.Pattern.values()[pattern.getSelectedItemPosition()], true);
-                executeWardrobe(request); dialog.dismiss();
+                wardrobe.execute(request, this::toast); dialog.dismiss();
             } catch (IllegalArgumentException invalid) { name.setError(invalid.getMessage()); }
         }));
-        showPrivate(dialog);
+        dialog.show();
     }
     private Spinner selector(LinearLayout form, String title, String[] values) {
         TextView caption = new TextView(this); caption.setText(title); caption.setPadding(0, dp(12), 0, dp(3)); form.addView(caption);
@@ -217,51 +187,44 @@ public final class AvatarRoomActivity extends Activity {
 
     /** «Evolución de Salve»: la versión actual primero y las anteriores como registro. */
     private void updateBodies() {
-        if (bodyRows == null||!owner()) return;
+        if (bodyRows == null) return;
         bodyRows.removeAllViews();
         String active = salve.avatar.AvatarBodyVersions.selected(this);
         for (salve.avatar.AvatarBodyVersions.Version version : salve.avatar.AvatarBodyVersions.all()) {
             boolean on = version.id.equals(active);
             bodyRows.addView(makeButton((on ? "✓ " : "") + version.name + " · " + version.approved, () -> {
-                try{salve.avatar.AvatarBodyVersions.select(this,version.id);updateBodies();toast("Versión guardada: "+version.name);}
-                catch(RuntimeException failure){toast("No se pudo confirmar la versión guardada.");}
+                salve.avatar.AvatarBodyVersions.select(this, version.id);
+                updateBodies();
+                toast(version.name + " (" + version.approved + ")");
             }));
             bodyRows.addView(label(version.note, 13, on ? 0xFF9FE6F0 : 0xFF8FA6B5));
         }
     }
 
     private void updateWardrobe() {
-        if (wardrobeRows == null||!owner()) return;
+        if (wardrobeRows == null) return;
         wardrobeRows.removeAllViews();
         if (!wardrobe.lastError().isEmpty()) wardrobeRows.addView(label(wardrobe.lastError(), 14, 0xFFE7B59D));
         for (AvatarDesignSpec design : wardrobe.list()) {
-            String title=design.name+(wardrobe.savedSelection().id.equals(design.id)?" · Selección guardada":"")+(wardrobe.selected().id.equals(design.id)?" · Presentación prevista":"");
+            String title = design.name + (wardrobe.selected().id.equals(design.id) ? " · Puesto" : "");
             wardrobeRows.addView(label(title, 15, 0xFFD9E7EB));
             if (AvatarDesignSpec.isBundled(design.id)) {
-                button(wardrobeRows, "Vestir", () -> executeWardrobe(AvatarDesignRequest.select(design.id)));
+                button(wardrobeRows, "Vestir", () -> wardrobe.execute(AvatarDesignRequest.select(design.id), this::toast));
                 continue;
             }
-            row(wardrobeRows, "Vestir", () -> executeWardrobe(AvatarDesignRequest.select(design.id)),
-                    "Eliminar", () -> confirmDelete(design));
+            row(wardrobeRows, "Vestir", () -> wardrobe.execute(AvatarDesignRequest.select(design.id), this::toast),
+                    "Eliminar", () -> wardrobe.execute(AvatarDesignRequest.delete(design.id), this::toast));
         }
         updateStatus();
     }
-    private void confirmDelete(AvatarDesignSpec design){
-        if(!live()||AvatarDesignSpec.isBundled(design.id))return;
-        showPrivate(new AlertDialog.Builder(this).setTitle("Eliminar diseño local")
-            .setMessage("¿Eliminar sólo «"+design.name+"» del armario?")
-            .setPositiveButton("Eliminar",(d,w)->{if(live())executeWardrobe(AvatarDesignRequest.delete(design.id));})
-            .setNegativeButton("Cancelar",null).create());
-    }
     private void chooseColor() {
         int[] colors = {0xFF15CCC8, 0xFF9A86E8, 0xFFE19CAD, 0xFF609EE8, 0xFFE1B36C};
-        showPrivate(new AlertDialog.Builder(this).setTitle("Color de la manta")
+        new AlertDialog.Builder(this).setTitle("Color de la manta")
                 .setItems(new String[]{"Turquesa", "Lavanda", "Rosa", "Azul", "Ámbar"}, (d, i) ->
-                        {if(live())store.change(s -> s.wear(s.getOutfit(), colors[i], s.getPattern()));})
-                .setNegativeButton("Cancelar", null).create());
+                        store.change(s -> s.wear(s.getOutfit(), colors[i], s.getPattern())))
+                .setNegativeButton("Cancelar", null).show();
     }
     private void showOverlay() {
-        if(!live())return;
         if (!Settings.canDrawOverlays(this)) {
             returningFromOverlaySettings = true;
             try {
@@ -270,21 +233,17 @@ public final class AvatarRoomActivity extends Activity {
             } catch (RuntimeException e) { returningFromOverlaySettings = false; toast("No pude abrir el permiso de superposición."); }
             return;
         }
-        showPrivate(new AlertDialog.Builder(this).setTitle("Mostrar sobre otras apps").setMessage("¿Solicitar el inicio del personaje flotante en esta sesión?")
-            .setPositiveButton("Mostrar",(d,w)->{if(live())startOverlay();}).setNegativeButton("Cancelar",null).create());
+        startOverlay();
     }
     private void startOverlay() {
-        if(!live()||!Settings.canDrawOverlays(this))return;
         try {
-            Intent intent = new Intent(this, BurbujaFlotanteService.class).putExtra("salve_owner_generation",ownerGeneration);
+            Intent intent = new Intent(this, BurbujaFlotanteService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent); else startService(intent);
-            toast("Inicio del personaje flotante solicitado. Android aún debe mostrarlo.");
+            toast("Personaje flotante activado.");
         } catch (RuntimeException e) { toast("Android no permitió iniciar el personaje flotante. Revisa el permiso."); }
     }
     @Override protected void onResume() {
         super.onResume();
-        if(!owner()||store==null){finish();return;}
-        active=true;main.post(monitor);
         store.addListener(changed);
         wardrobe.addListener(wardrobeChanged);
         AvatarMotionController.get().addListener(changed);
@@ -293,18 +252,19 @@ public final class AvatarRoomActivity extends Activity {
         updateWardrobe();
         if (returningFromOverlaySettings) {
             returningFromOverlaySettings = false;
-            if (Settings.canDrawOverlays(this)) toast("Permiso concedido. Pulsa Mostrar sobre otras apps para iniciar.");
+            if (Settings.canDrawOverlays(this)) startOverlay();
             else toast("Puedes usar la habitación sin activar la superposición.");
         }
     }
     @Override protected void onPause() {
-        active=false;epoch++;main.removeCallbacks(monitor);closeDialogs();
-        if(avatar!=null)avatar.setAnimationEnabled(false);if(store!=null)store.removeListener(changed);if(wardrobe!=null)wardrobe.removeListener(wardrobeChanged);
-        AvatarMotionController.get().removeListener(changed);super.onPause();
+        avatar.setAnimationEnabled(false); store.removeListener(changed); wardrobe.removeListener(wardrobeChanged);
+        AvatarMotionController.get().removeListener(changed); store.save(); super.onPause();
     }
-    @Override protected void onDestroy(){active=false;epoch++;main.removeCallbacksAndMessages(null);closeDialogs();super.onDestroy();}
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("overlay_settings", returningFromOverlaySettings); super.onSaveInstanceState(state);
+    }
     private void updateStatus() {
-        if (status == null||!owner()) return;
+        if (status == null) return;
         AvatarState s = store.state();
         status.setText((s.isGoingToSleep() ? "Caminando hacia la cama" : AvatarBodyCue.label(s.getPose()))
                 + " · " + wardrobe.selected().name
@@ -324,8 +284,8 @@ public final class AvatarRoomActivity extends Activity {
     private void button(LinearLayout parent, String text, Runnable action) { parent.addView(makeButton(text, action)); }
     private Button makeButton(String text, Runnable action) {
         Button button = new Button(this); button.setText(text); button.setAllCaps(false); button.setMinHeight(dp(48));
-        button.setOnClickListener(v->{if(live())action.run();else finish();}); return button;
+        button.setOnClickListener(v -> action.run()); return button;
     }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private void toast(String text) { if(live())Toast.makeText(this,text,Toast.LENGTH_SHORT).show(); }
+    private void toast(String text) { Toast.makeText(this, text, Toast.LENGTH_SHORT).show(); }
 }

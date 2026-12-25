@@ -48,15 +48,10 @@ public final class VisualConcept {
 
     public VisualConcept(String subject, String english, String kind, String pose, List<Part> parts) {
         this.subject = clip(subject, 60);
-        this.english = clip(english, 40);
+        this.english = english == null ? "" : english;
         this.kind = clip(kind, 80);
         this.pose = clip(pose, 120);
-        List<Part> clean = new ArrayList<>();
-        if (parts != null) for (Part part : parts) {
-            if (part != null && !clip(part.name,30).isEmpty() && !clip(part.shape,110).isEmpty()) clean.add(new Part(clip(part.name,30), clip(part.shape,110), part.box == null ? null : part.box.clone()));
-            if (clean.size() >= 8) break;
-        }
-        this.parts = Collections.unmodifiableList(clean);
+        this.parts = Collections.unmodifiableList(new ArrayList<>(parts == null ? Collections.emptyList() : parts));
     }
 
     /** Hay algo útil: al menos dos partes descritas. */
@@ -91,7 +86,7 @@ public final class VisualConcept {
     public static VisualConcept parse(String text, String subject) {
         String english = "", kind = "", pose = "", name = "";
         List<Part> parts = new ArrayList<>();
-        if (text == null || text.length() > 32_000) return new VisualConcept(subject, "", "", "", parts);
+        if (text == null) return new VisualConcept(subject, "", "", "", parts);
         boolean inParts = false;
         for (String raw : text.split("\\r?\\n")) {
             String line = raw.replace("**", "").trim();

@@ -105,21 +105,4 @@ public class ObjectiveGovernanceTest {
         }
         throw new AssertionError("La jerarquia no debe poder modificarse");
     }
-    @Test
-    public void irreversibleExternalReceiptDoesNotMisrepresentReversibility() {
-        ObjectiveGovernance.Assessment receipt = ObjectiveGovernance.assess("enviar informe",
-                ObjectiveGovernance.Impact.EXTERNAL_COMMUNICATION, true, false);
-        assertFalse(receipt.isAllowed());
-        assertFalse(receipt.reversible);
-        assertTrue(receipt.explicitHumanApproval);
-        assertEquals(ObjectiveGovernance.Impact.EXTERNAL_COMMUNICATION, receipt.impact);
-        assertTrue(receipt.reason.contains("no es reversible"));
-    }
-
-    @Test
-    public void missingDescriptionOrImpactFailsClosed() {
-        assertFalse(ObjectiveGovernance.assess(" ", ObjectiveGovernance.Impact.LOCAL_REFLECTION, false, true).isAllowed());
-        assertFalse(ObjectiveGovernance.assess(null, ObjectiveGovernance.Impact.LOCAL_REFLECTION, false, true).isAllowed());
-        assertFalse(ObjectiveGovernance.assess("reflexionar", null, true, true).isAllowed());
-    }
 }

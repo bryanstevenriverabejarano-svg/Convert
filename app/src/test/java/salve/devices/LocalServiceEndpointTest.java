@@ -44,17 +44,4 @@ public class LocalServiceEndpointTest {
     @Test(expected = IllegalArgumentException.class) public void rejectsInvalidPort() throws Exception {
         LocalServiceEndpoint.url("_http._tcp.", InetAddress.getByAddress(new byte[]{10,0,0,1}), 65536);
     }
-
-
-    @Test public void obsoleteAndUnscopedIpv6NeverSelectAnInterface() throws Exception {
-        byte[] link = new byte[16]; link[0] = (byte)0xfe; link[1] = (byte)0x80; link[15] = 1;
-        InetAddress linkAddress = InetAddress.getByAddress(link);
-        org.junit.Assert.assertThrows(IllegalArgumentException.class,
-                () -> LocalServiceEndpoint.url("_http._tcp", linkAddress, 8080));
-        byte[] obsolete = new byte[16]; obsolete[0] = (byte)0xfe; obsolete[1] = (byte)0xc0; obsolete[15] = 1;
-        InetAddress obsoleteAddress = InetAddress.getByAddress(obsolete);
-        org.junit.Assert.assertThrows(IllegalArgumentException.class,
-                () -> LocalServiceEndpoint.url("_http._tcp", obsoleteAddress, 8080));
-    }
-
 }

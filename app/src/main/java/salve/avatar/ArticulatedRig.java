@@ -22,7 +22,6 @@ public final class ArticulatedRig {
         public final Transform torso,head,leftUpper,leftForearm,rightUpper,rightForearm,leftThigh,leftCalf,rightThigh,rightCalf;
         public final float groundOffset;
         public Frame(ArticulatedPose p) {
-            if(p==null)throw new IllegalArgumentException("Postura ausente");
             torso=Transform.rotate(p.angle(TORSO),480,1000);
             head=torso.then(Transform.rotate(p.angle(HEAD),479,390));
             leftUpper=torso.then(Transform.rotate(p.angle(LEFT_SHOULDER),363,444));
@@ -37,7 +36,6 @@ public final class ArticulatedRig {
             groundOffset=1536-Math.max(leftCalf.y(390,1536),rightCalf.y(610,1536));
         }
         public void point(Part part,float x,float y,float[] out,int i) {
-            verifyPoint(part,x,y,out,i);
             Transform first=torso,second=torso;float blend=0;
             switch(part) {
                 case HAIR: case HEAD: first=head;second=head;break;
@@ -60,7 +58,6 @@ public final class ArticulatedRig {
     }
     /** Initial artwork calibration is explicit, separate from animated joint rotations. */
     public static void bind(Part part,float u,float v,float[] out,int i) {
-        verifyPoint(part,u,v,out,i);
         switch(part) {
             case HAIR: out[i]=130+(u-7)*740/1016;out[i+1]=35+(v-43)*785/1443;break;
             case TORSO:out[i]=232+(u-28)*476/969;out[i+1]=385+(v-164)*650/1178;break;
@@ -77,6 +74,5 @@ public final class ArticulatedRig {
         out[i]=tx+a*(x-sx)-b*(y-sy);out[i+1]=ty+b*(x-sx)+a*(y-sy);
     }
     static float smooth(float a,float b,float value) {float t=Math.max(0,Math.min(1,(value-a)/(b-a)));return t*t*(3-2*t);}
-    private static void verifyPoint(Part part,float x,float y,float[] out,int i){if(part==null||!Float.isFinite(x)||!Float.isFinite(y)||Math.abs(x)>32768f||Math.abs(y)>32768f||out==null||i<0||i>=out.length-1)throw new IllegalArgumentException("Punto no válido");}
     private ArticulatedRig() { }
 }

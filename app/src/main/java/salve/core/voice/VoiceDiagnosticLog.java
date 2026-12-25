@@ -31,12 +31,11 @@ public final class VoiceDiagnosticLog {
     }
 
     private final ExecutionJournal journal;
-    private final ExecutorService io = new java.util.concurrent.ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,
-            new java.util.concurrent.ArrayBlockingQueue<>(512), task -> {
+    private final ExecutorService io = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "salve-voice-diagnostic-io");
         thread.setDaemon(true);
         return thread;
-    }, new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    });
     /** Only the single I/O worker reads and writes the journal task ID. */
     private String taskId;
     private long started;
@@ -70,7 +69,8 @@ public final class VoiceDiagnosticLog {
 
     /** Accepts only the existing fixed-schema, machine-generated VoiceTurnMetrics line. */
     public synchronized void metrics(String line) {
-        if (!recording || closed || !VoiceTurnMetrics.validLogLine(line)) return;
+        if (!recording || closed || line == null || !line.startsWith("voice_turn token=")
+                || !REGEX_1.matcher(line).matches() || line.length() > 600) return;
         io.execute(() -> {
             if (taskId != null) journal.append(taskId, "MÉTRICAS DE VOZ", line);
         });

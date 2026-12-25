@@ -49,8 +49,6 @@ public final class MemoryForgetRequest {
     }
 
     public static MemoryForgetRequest parse(String input) {
-        if (input == null || input.matches("(?s).*[¿?«»“”\"].*")
-                || input.codePoints().anyMatch(Character::isISOControl)) return null;
         String normalized = normalize(input);
         if (!looksLikeForgetCommand(normalized) || REGEX_2.matcher(normalized).matches()) {
             return null;
@@ -58,25 +56,43 @@ public final class MemoryForgetRequest {
 
         if (normalized.matches("(olvida|borra|elimina) (tu nombre|como te llamas|el nombre que te (di|puse))"))
             return new MemoryForgetRequest(salve.core.mind.Interlocutor.SELF_NAME, "el nombre que me diste");
-        String target = normalized.replaceFirst("^(olvida|borra|elimina) +", "");
-        switch (target) {
-            case "mi nombre": case "como me llamo": return new MemoryForgetRequest("name", "tu nombre");
-            case "donde vivo": case "mi residencia": case "mi direccion": return new MemoryForgetRequest("residence", "tu residencia");
-            case "de donde soy": case "mi origen": return new MemoryForgetRequest("origin", "tu lugar de origen");
-            case "donde trabajo": case "mi trabajo": return new MemoryForgetRequest("work", "tu trabajo");
-            case "mi objetivo": return new MemoryForgetRequest("goal", "tu objetivo");
-            case "mi cumpleanos": return new MemoryForgetRequest("birthday", "tu cumpleaños");
-            default: break;
+        if (normalized.contains("tu nombre")) return null;
+        if (REGEX_3.matcher(normalized).matches()) {
+            return new MemoryForgetRequest("name", "tu nombre");
         }
+        if (REGEX_4.matcher(normalized).matches()) {
+            return new MemoryForgetRequest("residence", "tu residencia");
+        }
+        if (REGEX_5.matcher(normalized).matches()) {
+            return new MemoryForgetRequest("origin", "tu lugar de origen");
+        }
+        if (REGEX_6.matcher(normalized).matches()) {
+            return new MemoryForgetRequest("work", "tu trabajo");
+        }
+        if (REGEX_7.matcher(normalized).matches()) {
+            return new MemoryForgetRequest("goal", "tu objetivo");
+        }
+        if (REGEX_8.matcher(normalized).matches()) {
+            return new MemoryForgetRequest("birthday", "tu cumpleaños");
+        }
+
         Matcher preference = PREFERENCE.matcher(normalized);
         if (preference.matches()) {
-            String phrase = preference.group(1).trim();
-            // A conjunction or a second subject is ambiguous; ask for one saved preference at a time.
-            if (phrase.matches(".*\\b(y|o|todas|todos)\\b.*")) return null;
-            String topic = MemoryProfileFact.preferenceTopic(phrase);
-            if (!topic.isEmpty()) return new MemoryForgetRequest("preference_" + topic, "tu preferencia sobre " + phrase);
+            String topic = firstMeaningfulWord(preference.group(1));
+            if (!topic.isEmpty()) {
+                return new MemoryForgetRequest("preference_" + topic, "tu preferencia sobre " + topic);
+            }
         }
         return null;
+    }
+
+    private static String firstMeaningfulWord(String value) {
+        for (String word : value.split("\\s+")) {
+            if (!REGEX_9.matcher(word).matches()) {
+                return REGEX_10.matcher(word).replaceAll("");
+            }
+        }
+        return "";
     }
 
     private static String normalize(String input) {

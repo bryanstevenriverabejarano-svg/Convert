@@ -72,6 +72,7 @@ import salve.core.SalveLLM;
 import salve.core.GeminiService;
 import salve.core.ModelResult;
 import salve.core.PdfGenerator;
+import salve.core.ReconocimientoFacial;
 import salve.core.ThinkWorker;
 import salve.data.sync.CloudSyncManager;
 import salve.data.sync.PCloudOAuth;
@@ -99,98 +100,8 @@ public class MainActivity extends AppCompatActivity {
             java.util.regex.Pattern.compile("(?<!\\p{L})activo");
 
 
-    // Inicializar antes de registrar callbacks de ActivityResult.
-    private final android.os.Handler modelStatusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService inferenceChecks =
-            new java.util.concurrent.ThreadPoolExecutor(1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,
-                    new java.util.concurrent.ArrayBlockingQueue<>(8),(r,executor)->runOnUiThread(()->{
-                        if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Hay otra operación en curso. Inténtalo al terminar.",Toast.LENGTH_SHORT).show();
-                    }));
-    private volatile long presentationGeneration=-1;
-    private volatile boolean presentationOwner;
-    private long pendingModelGeneration=-1,pendingDocumentGeneration=-1,pendingPhotoGeneration=-1,pendingPdfGeneration=-1;
-    private final java.util.Set<android.app.Dialog> privateDialogs=new java.util.HashSet<>();
-    private boolean captureLockReceiverRegistered;
-    private final android.content.BroadcastReceiver captureLockReceiver = new android.content.BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) {
-            if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                protectManualCapture();
-                salve.core.identity.IdentityManager.get(MainActivity.this).revokeManualCapture();
-            }
-        }
-    };
-    void protectManualCapture() {
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-    }
-    void updateManualCaptureProtection() {
-        android.app.KeyguardManager keyguard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        boolean unlocked = keyguard != null && !keyguard.isKeyguardLocked() && !keyguard.isDeviceLocked();
-        boolean ordinary = stageController != null && stageController.manualCaptureSurface()
-                && photoInChat == null && (photoContextPanel == null || !photoContextPanel.isShown())
-                && privateDialogs.stream().noneMatch(android.app.Dialog::isShowing);
-        boolean authorized = salve.core.identity.IdentityManager.get(this).manualCaptureAuthorized(this);
-        boolean allow = salve.core.identity.ManualCaptureSession.allowsMainWindow(authorized,
-                activityResumed && !isFinishing() && !isDestroyed(), hasWindowFocus(), unlocked, ordinary, captureLockReceiverRegistered);
-        if (allow) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        else protectManualCapture();
-    }
-    @Override public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) updateManualCaptureProtection(); else protectManualCapture();
-    }
-
-    private boolean wasOwner(){
-        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(this);
-        return id.session().state()==salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR&&id.privateAccess();
-    }
-    private long generation(){return salve.core.identity.IdentityManager.get(this).session().generation();}
-    private long ownerGeneration(){return wasOwner()&&!isFinishing()&&!isDestroyed()?generation():-1;}
-    private boolean sameOwner(long expected){return expected>=0&&ownerGeneration()==expected;}
-    private boolean liveOwner(long expected){return activityResumed&&sameOwner(expected);}
-    private void ensureOwner(String purpose,Runnable action){OwnerSettingsGate.ensure(this,purpose,action);}
-    private AlertDialog showProtectedDialog(AlertDialog.Builder builder, long expected) {
-        protectManualCapture();
-        AlertDialog dialog = builder.create();
-        OwnerSettingsGate.protect(dialog);
-        if (liveOwner(expected)) {
-            dialog.show();
-            trackPrivate(dialog, expected);
-        }
-        return dialog;
-    }
-    private void trackPrivate(android.app.Dialog dialog,long expected){
-        protectManualCapture();
-        if(!liveOwner(expected)){dialog.dismiss();return;}
-        privateDialogs.add(dialog);OwnerSettingsGate.protect(dialog);
-    }
-    private void revokePresentation(){
-        for(android.app.Dialog d:new java.util.ArrayList<>(privateDialogs))if(d.isShowing())d.dismiss();
-        privateDialogs.clear();
-        if(stageController!=null)stageController.clearPrivatePresentation();
-        photoInChat=null;
-        if(photoContextPanel!=null)photoContextPanel.setVisibility(View.GONE);
-        if(photoContextPreview!=null)photoContextPreview.setImageDrawable(null);
-        if(photoContextLabel!=null)photoContextLabel.setText("");
-        if(textoReflexion!=null)textoReflexion.setText("");
-        if(motorConversacional!=null){motorConversacional.quitarFotoDelChat();motorConversacional.detenerSensores();}
-    }
-    private void refreshPresentationScope(){
-        boolean owner=wasOwner();long g=generation();
-        if(presentationGeneration!=-1&&(presentationGeneration!=g||presentationOwner!=owner)){protectManualCapture();revokePresentation();}
-        presentationGeneration=g;presentationOwner=owner;
-        privateDialogs.removeIf(d->!d.isShowing());
-        updateManualCaptureProtection();
-    }
-    private final Runnable watchPresentation=new Runnable(){public void run(){
-        if(!activityResumed||isFinishing()||isDestroyed())return;refreshPresentationScope();modelStatusHandler.postDelayed(this,250);
-    }};
-    private void postCurrentPresentation(Runnable action){
-        final long g=generation();final boolean owner=wasOwner();
-        runOnUiThread(()->{
-            if(isFinishing()||isDestroyed()||generation()!=g||wasOwner()!=owner)return;
-            refreshPresentationScope();action.run();
-        });
-    }
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private final ActivityResultLauncher<Intent> plansLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() != RESULT_OK || result.getData() == null || this.motorConversacional == null) return;
@@ -208,28 +119,26 @@ public class MainActivity extends AppCompatActivity {
     private View photoContextPanel;
     private final ActivityResultLauncher<String[]> localModelPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
-                long g=pendingModelGeneration;pendingModelGeneration=-1;
-                if(uri!=null&&sameOwner(g)) modelStatusHandler.post(()->{if(liveOwner(g))importarModeloLocal(uri);});
+                if (uri != null) importarModeloLocal(uri);
             });
     /** Un documento (PDF o texto) para que Salve lo lea: después se elige qué hacer con él. */
     private final ActivityResultLauncher<String[]> documentPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
-                long g=pendingDocumentGeneration;pendingDocumentGeneration=-1;
-                if(uri!=null&&sameOwner(g)) modelStatusHandler.post(()->{if(liveOwner(g))prepararLectura(uri,getContentResolver().getType(uri));});
+                if (uri == null) return;
+                prepararLectura(uri, getContentResolver().getType(uri));
             });
 
     private final ActivityResultLauncher<String[]> chatPhotoPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
-                final long g=pendingPhotoGeneration;pendingPhotoGeneration=-1;
-                if(uri==null||!sameOwner(g))return;
+                if (uri == null) return;
                 String question = visualQuestion;
                 boolean localOnly = SalveLLM.getInstance(this).usesOwnedInference();
                 inferenceChecks.execute(() -> {
                     try {
-                        Bitmap photo = cargarBitmapSeguro(uri,()->sameOwner(g));
+                        Bitmap photo = cargarBitmapSeguro(uri);
                         if (photo == null) throw new java.io.IOException("Imagen inválida");
                         runOnUiThread(() -> {
-                            if (!liveOwner(g)) { photo.recycle(); return; }
+                            if (isFinishing() || isDestroyed()) { photo.recycle(); return; }
                             mostrarFotoParaEnviar(photo, question, localOnly);
                         });
                     } catch (Exception failure) {
@@ -239,11 +148,10 @@ public class MainActivity extends AppCompatActivity {
             });
     private final ActivityResultLauncher<Void> photoAnalysisLauncher = registerForActivityResult(
             new ActivityResultContracts.TakePicturePreview(), photo -> {
-                long g=pendingPhotoGeneration;pendingPhotoGeneration=-1;
                 String question = visualQuestion;
                 visualQuestion = null;
-                if (photo != null && this.motorConversacional != null && sameOwner(g)) {
-                    modelStatusHandler.post(()->{if(liveOwner(g))mostrarFotoParaEnviar(photo,question,SalveLLM.getInstance(this).usesOwnedInference());else photo.recycle();});
+                if (photo != null && this.motorConversacional != null) {
+                    mostrarFotoParaEnviar(photo, question, SalveLLM.getInstance(this).usesOwnedInference());
                 } else {
                     if (photo != null) photo.recycle();
                     Toast.makeText(this, "No se capturó ninguna foto.", Toast.LENGTH_SHORT).show();
@@ -251,9 +159,8 @@ public class MainActivity extends AppCompatActivity {
             });
     private final ActivityResultLauncher<String> photoPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
-                long g=pendingPhotoGeneration;pendingPhotoGeneration=-1;
-                if(granted&&sameOwner(g))Toast.makeText(this,"Permiso concedido: vuelve a elegir Tomar foto.",Toast.LENGTH_LONG).show();
-                else Toast.makeText(this,"La consulta visual necesita permiso de cámara.",Toast.LENGTH_LONG).show();
+                if (granted) launchAnalysisCamera();
+                else Toast.makeText(this, "La consulta visual necesita permiso de cámara.", Toast.LENGTH_LONG).show();
             });
 
     // ===== VISTAS UI =====
@@ -271,6 +178,7 @@ public class MainActivity extends AppCompatActivity {
     // ===== INSTANCIAS DE LÓGICA =====
     private MemoriaEmocional memoria;
     private DiarioSecreto diario;
+    private ReconocimientoFacial reconocimientoFacial;
     private MotorConversacional motorConversacional;
 
     
@@ -278,10 +186,10 @@ public class MainActivity extends AppCompatActivity {
     private android.speech.SpeechRecognizer speechRecognizer;
     private LiveVoiceSession liveVoiceSession;
     /** Lo dicho tras «Salve» con la palabra de activación; se envía como primer mensaje del modo voz. */
+    private String pendingWakeRequest;
     private boolean pendingLiveVoicePermission;
-    private long reflectionGeneration=-1;
     private boolean pendingLiveVoiceStart;
-    private volatile boolean activityResumed;
+    private boolean activityResumed;
     
     // ===== CONCIENCIA FUNCIONAL =====
     private TextView tvNivelConciencia;
@@ -293,6 +201,7 @@ public class MainActivity extends AppCompatActivity {
 
     // ===== DESCARGA DE MODELOS =====
     private ModelDownloadViewModel modelDownloadViewModel;
+    private final android.os.Handler modelStatusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable refreshModelStatus = new Runnable() {
         @Override public void run() {
             if (!activityResumed || isFinishing() || isDestroyed()) return;
@@ -309,6 +218,7 @@ public class MainActivity extends AppCompatActivity {
                 chatStatus.setContentDescription(chatLabel);
                 chatStatus.setTextColor(ready ? 0xFFACDDD3 : 0xFFA9BCC8);
             }
+            conectarPCloudSola(status);
             modelStatusHandler.postDelayed(this, 2000);
         }
     };
@@ -524,7 +434,19 @@ public class MainActivity extends AppCompatActivity {
                         if (result.getResultCode() == RESULT_OK && result.getData() != null) {
                             Bitmap foto = (Bitmap) result.getData().getExtras().get("data");
                             if (esperandoConfirmacionVisual) {
-                                motorConversacional.hablar("Una foto no verifica tu identidad. Autoriza el modo sueño mediante la verificación de Android.");
+                                reconocimientoFacial.verificarRostro(foto, esValido -> {
+                                    if (esValido) {
+                                        String resp = "Confirmación visual aceptada. Entrando en modo sueño...";
+                                        motorConversacional.hablar(sanitizeForSpeech(resp));
+                                        guardarEventoNube("sleep_cycle_start", "Confirmación visual aceptada", null);
+                                        memoria.cicloDeSueno();
+                                        GrafoRecuerdos.generar(this);
+                                    } else {
+                                        String resp = "No te reconozco. No puedo dormir aún.";
+                                        motorConversacional.hablar(sanitizeForSpeech(resp));
+                                        guardarEventoNube("sleep_denied", "Rostro no reconocido", null);
+                                    }
+                                });
                                 esperandoConfirmacionVisual = false;
                             }
                         }
@@ -651,6 +573,8 @@ public class MainActivity extends AppCompatActivity {
         finalizarEscucha();
         motorConversacional.cancelarTurnoVoz();
         liveVoiceSession = new LiveVoiceSession(this, motorConversacional, stageController);
+        liveVoiceSession.setInitialRequest(pendingWakeRequest);
+        pendingWakeRequest = null;
         liveVoiceSession.show();
     }
 
@@ -671,15 +595,9 @@ public class MainActivity extends AppCompatActivity {
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
         if (mensaje == null || mensaje.trim().isEmpty()) return;
         String limpio = mensaje.trim();
-        refreshPresentationScope();
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         stageController.appendMessage(false, limpio);
-        if (motorConversacional.isPrivateBudgetInput(limpio)) {
-            motorConversacional.procesarEntradaPresupuesto(limpio, porVoz);
-            inputChat.setText("");
-            return;
-        }
         // «Te enseño a dibujar una lámpara»: abre el lienzo para dibujar con el dedo.
         java.util.regex.Matcher teach = ENSENAR_DIBUJO.matcher(limpio);
         if (teach.find()) {
@@ -705,6 +623,11 @@ public class MainActivity extends AppCompatActivity {
             inputChat.setText("");
             return;
         }
+        if (motorConversacional.isPrivateBudgetInput(limpio)) {
+            motorConversacional.procesarEntradaPresupuesto(limpio, porVoz);
+            inputChat.setText("");
+            return;
+        }
         if (motorConversacional.isVidaInput(limpio)) {
             // Gym, sueño, comidas y horario: sin evento de chat en la nube (Vida sube su propia copia).
             motorConversacional.procesarEntrada(limpio, porVoz);
@@ -712,12 +635,14 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (handleModuloTemporal(limpio)) {
+            guardarEventoNube(porVoz ? "voice_message_modulo_temporal" : "user_message_modulo_temporal",
+                    limpio, null);
             inputChat.setText("");
             return;
         }
 
         motorConversacional.procesarEntrada(limpio, porVoz);
-
+        guardarEventoNube(porVoz ? "voice_message" : "user_message", limpio, null);
         inputChat.setText("");
         // Genera y sube el grafo en su propio trabajador (agrupa peticiones seguidas).
         GrafoRecuerdos.generar(getApplicationContext());
@@ -729,17 +654,15 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        protectManualCapture();
-        try {
-            ContextCompat.registerReceiver(this, captureLockReceiver,
-                    new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
-            captureLockReceiverRegistered = true;
-        } catch (RuntimeException unavailable) { captureLockReceiverRegistered = false; }
         setContentView(R.layout.activity_main);
         
         // Migrate the old always-on loop to a single bounded WorkManager cycle.
         stopService(new Intent(this, salve.core.CicloConcienciaService.class));
 
+        if (savedInstanceState != null) {
+            visualQuestion = savedInstanceState.getString("visual_question");
+            visualLocalOnly = savedInstanceState.getBoolean("visual_local_only", false);
+        }
 
         // **Inicializar PDFBox para Android**
         PDFBoxResourceLoader.init(getApplicationContext());
@@ -798,11 +721,11 @@ public class MainActivity extends AppCompatActivity {
         // ==== INICIALIZAR LÓGICA ORACULAR ====
         memoria              = new MemoriaEmocional(this);
         diario               = new DiarioSecreto(this);
+        reconocimientoFacial = new ReconocimientoFacial(this);
         motorConversacional  = new MotorConversacional(this, memoria, diario);
         motorConversacional.setAvatarSession(salve.avatar.AvatarMotionController.get().openSession(this));
-        motorConversacional.setPhotoListener(record -> postCurrentPresentation(() -> {
-            if(record!=null&&!wasOwner())return;
-            if (record != null) protectManualCapture();
+        motorConversacional.setPhotoListener(record -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             photoInChat = record;
             photoContextPanel.setVisibility(record == null ? View.GONE : View.VISIBLE);
             photoContextPreview.setImageDrawable(null);
@@ -819,11 +742,19 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnRemovePhotoContext).setOnClickListener(v -> motorConversacional.quitarFotoDelChat());
 
         // Conectar la voz de Salve a la pantalla para que puedas leerla siempre
-        motorConversacional.setListener(texto -> postCurrentPresentation(()->stageController.appendMessage(true,texto)));
+        motorConversacional.setListener(texto -> {
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) stageController.appendMessage(true, texto);
+            });
+        });
         // Mientras piensa: qué está haciendo (sólo durante un turno que Bryan pidió, no en segundo plano).
-        motorConversacional.setActivityListener(estado -> postCurrentPresentation(()->stageController.updateThinking(estado)));
+        motorConversacional.setActivityListener(estado -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) stageController.updateThinking(estado);
+        }));
         // Lo que Salve está escribiendo ahora (cuentos y escenas aparecen palabra a palabra).
-        motorConversacional.setDraftListener(parcial -> postCurrentPresentation(()->stageController.showDraft(parcial)));
+        motorConversacional.setDraftListener(parcial -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) stageController.showDraft(parcial);
+        }));
 
         // >>> LLM LOCAL: sólo informativo por ahora (el motor puede leer esta ruta con getPreferredModelPath)
         String preferredModel = getPreferredModelPath(this);
@@ -844,10 +775,10 @@ public class MainActivity extends AppCompatActivity {
         ensureNotificationPermission();
 
         // ==== LISTENERS ====
-        findViewById(R.id.btnConfigurarIA).setOnClickListener(v -> { stageController.closePanels(); ensureOwner("Ajustes de Salve",this::mostrarAjustesIA); });
+        findViewById(R.id.btnConfigurarIA).setOnClickListener(v -> { stageController.closePanels(); mostrarAjustesIA(); });
         findViewById(R.id.btnAvatar).setOnClickListener(v -> { stageController.closePanels(); startActivity(new Intent(this, AvatarRoomActivity.class)); });
         findViewById(R.id.btnTeachDrawing).setOnClickListener(v -> { stageController.closePanels(); abrirLienzoParaEnsenar(null); });
-        findViewById(R.id.btnDispositivos).setOnClickListener(v -> { stageController.closePanels(); ensureOwner("Control de tu móvil",()->startActivity(new Intent(this,DeviceControlActivity.class))); });
+        findViewById(R.id.btnDispositivos).setOnClickListener(v -> { stageController.closePanels(); startActivity(new Intent(this, DeviceControlActivity.class)); });
         btnEnviarMensaje.setOnClickListener(v -> {
             String mensaje = inputChat.getText().toString().trim();
             procesarMensajeUsuario(mensaje, false);
@@ -884,9 +815,8 @@ public class MainActivity extends AppCompatActivity {
         });
 
         btnCerrarReflexion.setOnClickListener(v -> stageController.closePanels());
-        btnSiguienteReflexion.setOnClickListener(v -> ensureOwner("Tus reflexiones",this::mostrarSiguienteReflexion));
+        btnSiguienteReflexion.setOnClickListener(v -> mostrarSiguienteReflexion());
         btnResponderReflexion.setOnClickListener(v -> {
-            if(!liveOwner(reflectionGeneration))return;
             String reflexion = textoReflexion.getText().toString();
             inputChat.setText(getString(R.string.respuesta_reflexion, reflexion));
             stageController.showChat(true);
@@ -895,20 +825,32 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Reflexiones disponibles desde el menú de Salve.
-        btnMostrarReflexion.setOnClickListener(v -> ensureOwner("Tus reflexiones",this::mostrarSiguienteReflexion));
+        btnMostrarReflexion.setOnClickListener(v -> mostrarSiguienteReflexion());
 
         // NUEVO botón para ver el Grafo (Mente de Salve)
         if (btnReflexiones != null) {
             btnReflexiones.setOnClickListener(v -> {
                 stageController.closePanels();
-                ensureOwner("Tu memoria visual y conceptual",()->{
-                    final long g=ownerGeneration();
-                    AlertDialog picker=new AlertDialog.Builder(this).setTitle("¿Qué parte de la mente deseas ver?")
-                            .setItems(new String[]{"Mapa de su mente","Galería Semántica (Visual)"},(d,which)->{
-                                if(liveOwner(g))startActivity(new Intent(this,which==0?MindMapActivity.class:GaleriaVisualActivity.class));
-                            }).setNegativeButton("Cancelar",null).show();
-                    trackPrivate(picker,g);
-                });
+                String[] opciones = {"Mapa de su mente (creencias, recuerdos, personas)", "Galería Semántica (Visual)"};
+                new AlertDialog.Builder(this)
+                        .setTitle("¿Qué parte de la mente deseas ver?")
+                        .setItems(opciones, (dialog, which) -> {
+                            if (which == 0) {
+                                // Lo privado de Bryan (creencias, recuerdos, familia): con la verificación del teléfono si hace falta.
+                                salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+                                if (identity.privateAccess()) startActivity(new Intent(this, MindMapActivity.class));
+                                else identity.requestVerification("Para ver el mapa de la mente de Salve", ok -> {
+                                    if (ok) startActivity(new Intent(this, MindMapActivity.class));
+                                    else Toast.makeText(this, "Sin verificar no abro el mapa: tiene recuerdos privados.", Toast.LENGTH_SHORT).show();
+                                });
+                            } else if (which == 1) {
+                                // Galería Visual (Hipocampo)
+                                Intent intent = new Intent(this, GaleriaVisualActivity.class);
+                                startActivity(intent);
+                            }
+                        })
+                        .setNegativeButton("Cancelar", null)
+                        .show();
             });
         }
 
@@ -916,9 +858,25 @@ public class MainActivity extends AppCompatActivity {
         multiImagePicker = registerForActivityResult(
                 new ActivityResultContracts.OpenMultipleDocuments(),
                 uris -> {
-                    long g=pendingPdfGeneration;pendingPdfGeneration=-1;
-                    if(!sameOwner(g)||uris==null||uris.isEmpty()||uris.size()>PrivateUiInput.MAX_IMAGES)return;
-                    modelStatusHandler.post(()->{if(liveOwner(g))generatePdf(g,valid->new PdfGenerator(this).crearPdfDesdeFuente(uris.size(),"mis_fotos",i->cargarBitmapSeguro(uris.get(i),valid),valid));});
+                    if (uris == null || uris.isEmpty()) {
+                        Toast.makeText(this, "Sin imágenes", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    try {
+                        List<Bitmap> imagenes = new ArrayList<>();
+                        for (Uri u : uris) {
+                            imagenes.add(cargarBitmapSeguro(u));
+                        }
+                        File pdf = new PdfGenerator(this).crearPdfDesdeImagenes(imagenes, "mis_fotos");
+                        Toast.makeText(this, "PDF creado: " + pdf.getAbsolutePath(), Toast.LENGTH_LONG).show();
+                        compartirPdf(pdf);
+
+                        // Genera y sube el grafo en su propio trabajador (agrupa peticiones seguidas).
+                        GrafoRecuerdos.generar(getApplicationContext());
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Error creando PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Log.e("Salve/PDF", "Error", e);
+                    }
                 }
         );
 
@@ -982,10 +940,12 @@ public class MainActivity extends AppCompatActivity {
      */
     private void handleVoiceLaunch(Intent intent) {
         if (!salve.core.voice.AssistantLaunch.isVoiceLaunch(intent == null ? null : intent.getAction())) return;
-        // A system/media/wake intent opens the app only. A capture requires an explicit in-app tap.
+        // Llamada por su nombre: lo que Bryan dijo tras «Salve» es su primera petición.
+        String request = intent.getStringExtra(salve.core.voice.AssistantLaunch.EXTRA_REQUEST);
+        pendingWakeRequest = request == null || request.trim().isEmpty() ? null : request.trim();
         intent.removeExtra(salve.core.voice.AssistantLaunch.EXTRA_REQUEST);
         intent.setAction(Intent.ACTION_MAIN);
-        pendingLiveVoiceStart = false;
+        if (activityResumed) abrirModoVoz(); else pendingLiveVoiceStart = true;
     }
 
     @Override
@@ -997,22 +957,18 @@ public class MainActivity extends AppCompatActivity {
             catch (RuntimeException unavailable) { android.util.Log.w("Salve/Agent", "Planes no disponibles; se conservan sus datos."); }
         });
         activityResumed = true;
-        refreshPresentationScope();
-        modelStatusHandler.removeCallbacks(watchPresentation);modelStatusHandler.post(watchPresentation);
         // Un cuento elegido en su repertorio: lo cuenta en el chat.
         String cuentoElegido = StoryRepertoireActivity.PICKED.getAndSet(null);
-        long cuentoGeneration=StoryRepertoireActivity.PICKED_GENERATION.getAndSet(-1L);
-        if (cuentoElegido != null && motorConversacional != null && motorConversacional.privateSessionCurrent(cuentoGeneration)) {
+        if (cuentoElegido != null && motorConversacional != null) {
             stageController.showChat(false);
-            procesarMensajeUsuario("Léeme el cuento por ID " + cuentoElegido, false);
+            procesarMensajeUsuario("Léeme el cuento «" + cuentoElegido + "»", false);
         }
         // Verificación del dueño (rostro/huella/PIN) solo si el sistema está libre: nunca durante
         // un turno de conversación ni mientras se carga el modelo.
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
         identity.attach(this);
-        runPendingShared();
         identity.verifyOnStartIfIdle(() -> salve.core.GoalAutonomyRuntime.get(getApplicationContext()).hasActiveConversation()
-                || salve.core.SalveLLM.getInstance(getApplicationContext()).isLoading(), true);
+                || salve.core.SalveLLM.getInstance(getApplicationContext()).isLoading());
         modelStatusHandler.removeCallbacks(refreshModelStatus);
         modelStatusHandler.post(refreshModelStatus);
         if (motorConversacional != null) motorConversacional.setConversationForeground(true);
@@ -1020,6 +976,8 @@ public class MainActivity extends AppCompatActivity {
             pendingLiveVoiceStart = false;
             abrirModoVoz();
         }
+        // Si Bryan activó la palabra «Salve», vuelve a escuchar (solo se puede iniciar con la app delante).
+        salve.services.WakeWordService.ensureRunning(getApplicationContext());
         if (imagenSalve != null) imagenSalve.setAnimationEnabled(true);
         // Salve se sincroniza sola: despierta la sincronización aunque un intento anterior la dejara aplazada.
         if (!salve.data.sync.CloudAutoSync.kick(getApplicationContext(), "app abierta"))
@@ -1076,7 +1034,7 @@ public class MainActivity extends AppCompatActivity {
         if (preguntaGestionas) {
             String resp = getString(R.string.salve_gestiona);
             motorConversacional.hablar(sanitizeForSpeech(resp));
-
+            guardarEventoNube("respuesta_modulo_temporal", resp, null);
             GrafoRecuerdos.generar(getApplicationContext());
             return true;
         }
@@ -1084,7 +1042,7 @@ public class MainActivity extends AppCompatActivity {
         if (preguntaLema) {
             String resp = getString(R.string.salve_lema);
             motorConversacional.hablar(sanitizeForSpeech(resp));
-
+            guardarEventoNube("respuesta_modulo_temporal", resp, null);
             GrafoRecuerdos.generar(getApplicationContext());
             return true;
         }
@@ -1101,60 +1059,136 @@ public class MainActivity extends AppCompatActivity {
     // ============================================================
     //                  MENÚ PDF (TEXTO o IMÁGENES)
     // ============================================================
-    private void mostrarMenuPdf(){ensureOwner("Crear PDF",()->{long g=ownerGeneration();if(!liveOwner(g))return;
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Crear PDF").setItems(new String[]{"PDF desde texto","PDF desde imágenes"},(dialog,w)->{if(!liveOwner(g))return;if(w==0)crearPdfDelInputChat();else{pendingPdfGeneration=g;multiImagePicker.launch(new String[]{"image/*"});}}).setNegativeButton("Cancelar",null).show();trackPrivate(d,g);
-    });}
-
-
-    private void crearPdfDelInputChat(){long g=ownerGeneration();if(!liveOwner(g))return;String text=inputChat.getText().toString().trim();if(text.isEmpty()){Toast.makeText(this,"Escribe algo primero",Toast.LENGTH_SHORT).show();return;}
-        generatePdf(g,valid->new PdfGenerator(this).crearPdfDesdeTexto(text,"mi_escrito"));
+    private void mostrarMenuPdf() {
+        String[] opciones = {"PDF desde texto", "PDF desde imágenes"};
+        new AlertDialog.Builder(this)
+                .setTitle("Crear PDF")
+                .setItems(opciones, (dialog, which) -> {
+                    if (which == 0) {
+                        crearPdfDelInputChat();
+                    } else if (which == 1) {
+                        multiImagePicker.launch(new String[]{"image/*"});
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
-    private interface PdfJob {File run(java.util.function.BooleanSupplier valid)throws Exception;}
-    private void generatePdf(long g,PdfJob job){
-        if(!sameOwner(g))return;java.util.concurrent.atomic.AtomicBoolean cancel=new java.util.concurrent.atomic.AtomicBoolean();
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Creando PDF").setMessage("Procesando el archivo seleccionado…").setNegativeButton("Cancelar",null).show();trackPrivate(dialog,g);dialog.setOnDismissListener(d->cancel.set(true));
-        inferenceChecks.execute(()->{File result=null;try{result=job.run(()->sameOwner(g)&&!cancel.get());final File completed=result;runOnUiThread(()->{if(liveOwner(g)&&!cancel.get()){dialog.dismiss();compartirPdf(completed);}else completed.delete();});}
-        catch(Exception failed){if(result!=null)result.delete();runOnUiThread(()->{if(liveOwner(g)&&!cancel.get()){dialog.dismiss();Toast.makeText(this,"No pude crear el PDF.",Toast.LENGTH_LONG).show();}});}});
-    }
 
+    private void crearPdfDelInputChat() {
+        String texto = inputChat.getText().toString().trim();
+        if (texto.isEmpty()) {
+            Toast.makeText(this, "Escribe algo primero", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            File pdf = new PdfGenerator(this).crearPdfDesdeTexto(texto, "mi_escrito");
+            Toast.makeText(this, "PDF creado: " + pdf.getAbsolutePath(), Toast.LENGTH_LONG).show();
+            compartirPdf(pdf);
+
+            GrafoRecuerdos.generar(getApplicationContext());
+        } catch (Exception e) {
+            Toast.makeText(this, "Error creando PDF: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
 
     // ============================================================
     //                  SHARE: recibir y "aprender" documentos
     // ============================================================
-    private Runnable pendingSharedRequest;
     private void handleShareIntent(Intent intent) {
-        if(intent==null)return;
-        String action=intent.getAction(),mime=intent.getType();
-        if(!Intent.ACTION_SEND.equals(action)&&!Intent.ACTION_SEND_MULTIPLE.equals(action)&&!Intent.ACTION_VIEW.equals(action))return;
-        List<Uri> selected=new ArrayList<>();
+        if (intent == null) return;
+
+        String action = intent.getAction();
+        String type = intent.getType();
+
+        Log.d("Salve/Share", "action=" + action + " type=" + type);
+
         try {
-            if(Intent.ACTION_VIEW.equals(action))selected.add(intent.getData());
-            else if(Intent.ACTION_SEND.equals(action))selected.add(intent.getParcelableExtra(Intent.EXTRA_STREAM));
-            else {ArrayList<Uri> listed=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);if(listed!=null)selected.addAll(listed.subList(0,Math.min(listed.size(),PrivateUiInput.MAX_IMAGES)));}
-            if(selected.isEmpty()||selected.get(0)==null){selected.clear();if(intent.getClipData()!=null)for(int i=0;i<Math.min(PrivateUiInput.MAX_IMAGES,intent.getClipData().getItemCount());i++)selected.add(intent.getClipData().getItemAt(i).getUri());}
-        }catch(RuntimeException invalid){selected.clear();}
-        finally {intent.setAction(Intent.ACTION_MAIN);intent.setDataAndType(null,null);intent.removeExtra(Intent.EXTRA_STREAM);intent.setClipData(null);}
-        selected.removeIf(u->u==null||!"content".equals(u.getScheme()));
-        if(selected.isEmpty())return;
-        pendingSharedRequest=()->ensureOwner("Revisar archivo compartido",()->{
-            long g=ownerGeneration();if(!liveOwner(g))return;
-            String[] labels=new String[selected.size()];for(int i=0;i<labels.length;i++)labels[i]="Archivo "+(i+1);
-            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Revisar un archivo compartido").setItems(labels,(d,which)->{if(liveOwner(g))procesarArchivoCompartido(selected.get(which),mime);}).setNegativeButton("Cancelar",null).show();trackPrivate(dialog,g);
-        });
-        if(activityResumed)runPendingShared();
+            if (Intent.ACTION_SEND.equals(action)) {
+                Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (uri != null) {
+                    procesarArchivoCompartido(uri, type);
+                    return;
+                }
+                if (intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+                    Uri u = intent.getClipData().getItemAt(0).getUri();
+                    String resolvedType = (type != null) ? type : getContentResolver().getType(u);
+                    procesarArchivoCompartido(u, resolvedType);
+                    return;
+                }
+                Toast.makeText(this, "No llegó EXTRA_STREAM ni ClipData", Toast.LENGTH_LONG).show();
+
+            } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (uris != null && !uris.isEmpty()) {
+                    for (Uri u : uris) {
+                        String resolvedType = (type != null) ? type : getContentResolver().getType(u);
+                        procesarArchivoCompartido(u, resolvedType);
+                    }
+                    return;
+                }
+                if (intent.getClipData() != null && intent.getClipData().getItemCount() > 0) {
+                    for (int i = 0; i < intent.getClipData().getItemCount(); i++) {
+                        Uri u = intent.getClipData().getItemAt(i).getUri();
+                        String resolvedType = getContentResolver().getType(u);
+                        procesarArchivoCompartido(u, resolvedType);
+                    }
+                    return;
+                }
+
+                Toast.makeText(this, "No llegaron URIs en múltiple", Toast.LENGTH_LONG).show();
+
+            } else if (Intent.ACTION_VIEW.equals(action)) {
+                Uri data = intent.getData();
+                if (data != null) {
+                    String resolvedType = (type != null) ? type : getContentResolver().getType(data);
+                    procesarArchivoCompartido(data, resolvedType);
+                    return;
+                }
+                Toast.makeText(this, "ACTION_VIEW sin data", Toast.LENGTH_LONG).show();
+            }
+
+        } catch (Exception e) {
+            Toast.makeText(this, "Error procesando archivo: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Log.e("Salve/Share", "handleShareIntent error", e);
+        }
     }
-    private void runPendingShared(){Runnable task=pendingSharedRequest;pendingSharedRequest=null;if(task!=null)task.run();}
 
+    private void procesarArchivoCompartido(Uri uri, String mime) {
+        try {
+            if (mime == null || "application/octet-stream".equals(mime)) {
+                String resolved = getContentResolver().getType(uri);
+                if (resolved != null) mime = resolved;
+            }
+            if (mime == null) mime = "";
 
-    private void procesarArchivoCompartido(Uri uri,String mime){
-        if(!liveOwner(ownerGeneration()))return;
-        try{String resolved=getContentResolver().getType(uri);if(resolved!=null)mime=resolved;
-            if(esCsv(uri,mime)){importarCsvHevy(uri);return;}
-            if(mime!=null&&(mime.startsWith("application/pdf")||mime.startsWith("text/"))){prepararLectura(uri,mime);return;}
-            Toast.makeText(this,"Tipo no soportado; usa Adjuntar para imágenes.",Toast.LENGTH_SHORT).show();
-        }catch(RuntimeException invalid){Toast.makeText(this,"No pude abrir el archivo.",Toast.LENGTH_SHORT).show();}
+            Log.d("Salve/Share", "Procesando uri=" + uri + " mime=" + mime);
+
+            if (esCsv(uri, mime)) {
+                importarCsvHevy(uri);
+                return;
+            }
+            if (mime.startsWith("application/pdf") || mime.startsWith("text/")) {
+                // Antes lo leía en voz alta y lo guardaba siempre (también un examen). Ahora Bryan elige.
+                prepararLectura(uri, mime);
+
+            } else if (mime.startsWith("image/")) {
+                Toast.makeText(this, "Imagen recibida (OCR próximamente)", Toast.LENGTH_SHORT).show();
+
+                GrafoRecuerdos.generar(this);
+
+            } else {
+                String name = uri.toString().toLowerCase();
+                if (name.endsWith(".pdf") || name.endsWith(".txt")) {
+                    prepararLectura(uri, name.endsWith(".pdf") ? "application/pdf" : "text/plain");
+                } else {
+                    Toast.makeText(this, "Tipo no soportado: " + mime, Toast.LENGTH_SHORT).show();
+                }
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Fallo al procesar: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Log.e("Salve/Share", "procesarArchivoCompartido error", e);
+        }
     }
-
 
     private boolean esCsv(Uri uri, String mime) {
         String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
@@ -1163,38 +1197,36 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** CSV de Hevy → módulo Vida. Se lee y guarda fuera del hilo de la pantalla. */
-    private void importarCsvHevy(Uri uri){
-        final long g=ownerGeneration();if(!liveOwner(g))return;
-        inferenceChecks.execute(()->{try{
-            String csv=PrivateUiInput.utf8(getContentResolver().openInputStream(uri),PrivateUiInput.MAX_CSV,()->liveOwner(g));
-            salve.core.vida.HevyCsvImporter.Result parsed=salve.core.vida.HevyCsvImporter.parse(csv);
-            runOnUiThread(()->{if(!liveOwner(g))return;PrivateUiReview review=new PrivateUiReview(g,android.os.SystemClock.elapsedRealtime());
-                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Importar CSV Hevy")
-                    .setMessage(parsed.sets.size()+" series válidas; "+parsed.skipped+" filas omitidas. Se fusionarán con tu registro existente.")
-                    .setPositiveButton("Importar",(d,w)->{if(!liveOwner(g)||!review.consume(ownerGeneration(),android.os.SystemClock.elapsedRealtime()))return;
-                        inferenceChecks.execute(()->{String result=motorConversacional.importarHevyCsv(csv,g,()->liveOwner(g));runOnUiThread(()->{if(liveOwner(g))Toast.makeText(this,result,Toast.LENGTH_LONG).show();});});})
-                    .setNegativeButton("Cancelar",null).show();trackPrivate(dialog,g);dialog.setOnDismissListener(d->review.cancel());
+    private void importarCsvHevy(Uri uri) {
+        Toast.makeText(this, "Importando entrenamientos de Hevy…", Toast.LENGTH_SHORT).show();
+        inferenceChecks.execute(() -> {
+            String resultado;
+            try {
+                String csv = leerTextoPlano(uri);
+                resultado = csv == null ? "No pude leer el CSV." : motorConversacional.importarHevyCsv(csv);
+            } catch (Exception e) {
+                Log.e("Salve/Vida", "Importación de Hevy fallida", e);
+                resultado = "No pude importar el CSV de Hevy; tu registro anterior se conserva.";
+            }
+            final String texto = resultado;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(this, texto, Toast.LENGTH_LONG).show();
             });
-        }catch(Exception invalid){runOnUiThread(()->{if(liveOwner(g))Toast.makeText(this,"CSV inválido o demasiado grande; no se importó nada.",Toast.LENGTH_LONG).show();});}});
+        });
     }
-
 
     /** Saca el texto (fuera del hilo de la pantalla) y pregunta qué hacer con él. */
     private void prepararLectura(Uri uri, String mime) {
-        final long readingGeneration=motorConversacional==null?-1:motorConversacional.privateSessionGeneration();
-        if(readingGeneration<0){
-            Toast.makeText(this,"Verifica al propietario antes de abrir un documento.",Toast.LENGTH_LONG).show();return;
-        }
         String name = nombreDeArchivo(uri);
         boolean pdf = (mime != null && mime.startsWith("application/pdf")) || name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf");
         Toast.makeText(this, "Abriendo «" + name + "»…", Toast.LENGTH_SHORT).show();
         inferenceChecks.execute(() -> {
-            if(motorConversacional==null||!motorConversacional.privateSessionCurrent(readingGeneration))return;
             String texto = null;
             try {
                 if (pdf) {
-                    try (PDDocument doc = PDDocument.load(PrivateUiInput.read(getContentResolver().openInputStream(uri),PrivateUiInput.MAX_PDF,()->sameOwner(readingGeneration)))) { if(doc.getNumberOfPages()>200)throw new java.io.IOException("Demasiadas páginas"); PrivateUiInput.TextLimit limit=new PrivateUiInput.TextLimit(()->sameOwner(readingGeneration));new PDFTextStripper().writeText(doc,limit);texto=limit.result(); }
-                } else texto = PrivateUiInput.utf8(getContentResolver().openInputStream(uri),PrivateUiInput.MAX_TEXT,()->sameOwner(readingGeneration));
+                    try (PDDocument doc = PDDocument.load(getContentResolver().openInputStream(uri))) { texto = new PDFTextStripper().getText(doc); }
+                } else texto = leerTextoPlano(uri);
             } catch (Exception e) { Log.e("Salve/Lectura", "No se pudo abrir el documento", e); }
             final String leido = texto;
             runOnUiThread(() -> {
@@ -1204,7 +1236,7 @@ public class MainActivity extends AppCompatActivity {
                             Toast.LENGTH_LONG).show();
                     return;
                 }
-                if(liveOwner(readingGeneration)) mostrarModoLectura(name,leido);
+                mostrarModoLectura(name, leido);
             });
         });
     }
@@ -1214,8 +1246,6 @@ public class MainActivity extends AppCompatActivity {
      * Bryan las combina como quiera: ilustrarlo, que opine, guardarlo o no, y leerlo en voz alta.
      */
     private void mostrarModoLectura(String name, String texto) {
-        final long generation=motorConversacional==null?-1:motorConversacional.privateSessionGeneration();
-        if(generation<0)return;
         float dp = getResources().getDisplayMetrics().density;
         LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding((int) (20 * dp), (int) (8 * dp), (int) (20 * dp), 0);
@@ -1236,22 +1266,22 @@ public class MainActivity extends AppCompatActivity {
         // Cada tipo propone lo habitual; luego se puede cambiar.
         tipo.setOnCheckedChangeListener((g, id) -> {
             boolean cuento = id == ids[0], aprender = id == ids[1];
-            ilustrar.setChecked(cuento); opinar.setChecked(!aprender); guardar.setChecked(false);
+            ilustrar.setChecked(cuento); opinar.setChecked(!aprender); guardar.setChecked(cuento || aprender);
         });
         tipo.check(ids[0]);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(form);
-        AlertDialog readingDialog=new AlertDialog.Builder(this).setTitle("«" + name + "» (" + Math.max(1, texto.length() / 1800) + " pág. aprox.)")
+        new AlertDialog.Builder(this).setTitle("«" + name + "» (" + Math.max(1, texto.length() / 1800) + " pág. aprox.)")
                 .setView(scroll)
                 .setPositiveButton("Leer", (d, which) -> {
-                    if (!liveOwner(generation)) return;
+                    if (motorConversacional == null) return;
                     // Lo que está marcado al pulsar «Leer» (no un valor recordado de antes).
                     int checked = tipo.getCheckedRadioButtonId();
                     String modo = checked == ids[1] ? "aprender" : checked == ids[2] ? "opinar" : "cuento";
                     motorConversacional.leerDocumento(name, texto, modo, ilustrar.isChecked(), opinar.isChecked(), guardar.isChecked());
                     if (voz.isChecked()) motorConversacional.leerEnVozAlta(name, texto);
-                    // Only ReadingDesk may publish archive/memory after actual analysis and receipt.
+                    if (guardar.isChecked()) guardarAprendizaje("cuento".equals(modo) ? "cuento" : "documento", texto);
                 })
-                .setNegativeButton("Cancelar", null).show();trackPrivate(readingDialog,generation);
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private String nombreDeArchivo(Uri uri) {
@@ -1272,6 +1302,26 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // Guarda el contenido aprendido: registra en la nube (cola+sync)
+    // y deja una copia local en /Android/data/<pkg>/files/Documents
+    private void guardarAprendizaje(String tipo, String textoLargo) {
+        try {
+            String resumen = (textoLargo != null && textoLargo.length() > 2000)
+                    ? textoLargo.substring(0, 2000)
+                    : (textoLargo == null ? "" : textoLargo);
+            guardarEventoNube("document_ingested:" + tipo, resumen, null);
+        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo registrar el aprendizaje", ignored); }
+
+        try {
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+            if (dir != null && !dir.exists()) dir.mkdirs();
+            File out = new File(dir, tipo + "-" + System.currentTimeMillis() + ".txt");
+            try (FileOutputStream fos = new FileOutputStream(out)) {
+                fos.write((textoLargo == null ? "" : textoLargo).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo guardar la copia del texto", ignored); }
     }
 
     // ========= SANEADOR ANTIBUCLE Y TTS =========
@@ -1369,18 +1419,24 @@ public class MainActivity extends AppCompatActivity {
 
     /** Muestra una reflexión aleatoria del buffer y actualiza la nube/grafo. */
     private void mostrarSiguienteReflexion() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
-        inferenceChecks.execute(()->{
-            if(!sameOwner(g))return;
-            List<String> refle=memoria.obtenerTodasLasReflexiones();
-            final String content=refle==null||refle.isEmpty()?null:refle.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(refle.size()));
-            runOnUiThread(()->{
-                if(!liveOwner(g))return;
-                if(content==null){Toast.makeText(this,"No hay reflexiones aún",Toast.LENGTH_SHORT).show();return;}
-                reflectionGeneration=g;textoReflexion.setText(content);tituloReflexion.setText(getString(R.string.titulo_reflexion));
-                stageController.showReflections();
-            });
-        });
+        List<String> reflexiones = memoria.obtenerTodasLasReflexiones();
+        if (reflexiones == null || reflexiones.isEmpty()) {
+            Toast.makeText(this, "No hay reflexiones aún", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int indice = (int) (Math.random() * reflexiones.size());
+        String texto = reflexiones.get(indice);
+
+        textoReflexion.setText(texto);
+        tituloReflexion.setText(getString(R.string.titulo_reflexion));
+        stageController.showReflections();
+
+        guardarEventoNube("reflexion_mostrada", texto, null);
+        if (Math.random() > 0.5) {
+            try { motorConversacional.hablar(sanitizeForSpeech(texto)); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo hablar", ignored); }
+        }
+
+        GrafoRecuerdos.generar(this);
     }
 
     // ============================================================
@@ -1506,16 +1562,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         if (stageController != null) stageController.save(outState);
+        outState.putString("visual_question", visualQuestion);
+        outState.putBoolean("visual_local_only", visualLocalOnly);
         super.onSaveInstanceState(outState);
     }
 
     @Override
     protected void onPause() {
-        protectManualCapture();
         activityResumed = false;
-        modelStatusHandler.removeCallbacks(watchPresentation);
-        for(android.app.Dialog d:new java.util.ArrayList<>(privateDialogs))if(d.isShowing())d.dismiss();
-        privateDialogs.clear();
         salve.core.identity.IdentityManager.get(this).detach(this);
         // Al dejar el móvil (pantalla apagada o cambio de app) con la app abierta, su curiosidad
         // puede empezar en unos minutos en vez de esperar al ciclo de 3 h.
@@ -1540,12 +1594,6 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        protectManualCapture();
-        salve.core.identity.IdentityManager.get(this).revokeManualCapture();
-        if (captureLockReceiverRegistered) {
-            captureLockReceiverRegistered = false;
-            try { unregisterReceiver(captureLockReceiver); } catch (RuntimeException ignored) { }
-        }
         if (pCloudOAuth != null) pCloudOAuth.cancel();
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         inferenceChecks.shutdownNow();
@@ -1556,35 +1604,31 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarAjustesIA() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
         // Solo se descargan los dos Gemma sin censura: E2B (pequeño) y E4B (más listo).
         String downloadLabel = "Descargar Gemma 4 sin censura (E2B o E4B)";
-        AlertDialog settings=new AlertDialog.Builder(this).setTitle("IA y cámara")
+        new AlertDialog.Builder(this).setTitle("IA y cámara")
                 .setItems(new String[]{downloadLabel, "Usar modelo local",
                         "Probar modelo local", "Importar otro modelo", "Tomar foto y preguntar",
                         "Configurar Gemini", "Usar Gemini", "Probar Gemini", "Voz de Salve", "Equipo de programación", "Finanzas del negocio", "Registro de modelos", "Nube pCloud", "Fotos guardadas", "Planes y resultados", "Buscadores web", "Memoria en español", "Nodos de cómputo", "Salventes (génesis)", "Continuidad (Guardián)", "Mi casa (Home Assistant)", "Registro de ejecución", "PRs de Salve (GitHub)", "Vida (gym, comidas, sueño…)"}, (dialog, which) -> {
-                    if(!liveOwner(g))return;
                     switch (which) {
                         case 0: mostrarDescargaModeloPrincipal(); break;
                         case 1:
-                            // Explicit local choice applies even if the preferred artifact is missing.
-                            // A missing model must never keep Gemini selected.
-                            SalveLLM.getInstance(this).setLocalOnly(true);
-                            Toast.makeText(this, "Modo local seleccionado. Consulta Registro de modelos para comprobar si está disponible. Gemini no se usará como respaldo del chat.", Toast.LENGTH_LONG).show();
+                            String selected = getPreferredModelPath(this);
+                            if (selected == null || !new File(selected).exists()) mostrarDescargaModeloPrincipal();
+                            else {
+                                SalveLLM.getInstance(this).setLocalOnly(true);
+                                Toast.makeText(this, "Modo local activado.", Toast.LENGTH_SHORT).show();
+                            }
                             break;
                         case 2: probarModelo(true); break;
-                        case 3: pendingModelGeneration=g; localModelPicker.launch(new String[]{"*/*"}); break;
+                        case 3: localModelPicker.launch(new String[]{"*/*"}); break;
                         case 4: solicitarFotoAnalisis(); break;
                         case 5: ajustesWeb.configurarGemini(); break;
                         case 6:
                             if (!GeminiService.getInstance(this).isAvailable()) ajustesWeb.configurarGemini();
                             else {
-                                OwnerSettingsGate.confirm(this, "Activar Gemini",
-                                        "El texto y las imágenes que solicites analizar pueden salir del teléfono hacia Gemini. ¿Activar este proveedor externo?",
-                                        () -> activityResumed && !isFinishing() && !isDestroyed(), () -> {
-                                            SalveLLM.getInstance(this).setLocalOnly(false);
-                                            Toast.makeText(this, "Chat con Gemini activado.", Toast.LENGTH_SHORT).show();
-                                        });
+                                SalveLLM.getInstance(this).setLocalOnly(false);
+                                Toast.makeText(this, "Chat con Gemini activado.", Toast.LENGTH_SHORT).show();
                             }
                             break;
                         case 7: probarModelo(false); break;
@@ -1607,21 +1651,19 @@ public class MainActivity extends AppCompatActivity {
                         default: break;
                     }
                 })
-                .setNeutralButton("Estado", (dialog, which) -> {
-                    if (liveOwner(g)) showProtectedDialog(new AlertDialog.Builder(this)
+                .setNeutralButton("Estado", (dialog, which) -> new AlertDialog.Builder(this)
                         .setTitle("Estado de los motores")
                         .setMessage(motorConversacional.getModelStatusDescription() + "\n" + motorConversacional.getVoiceStatus())
-                        .setPositiveButton("Cerrar", null),g);
-                })
+                        .setPositiveButton("Cerrar", null).show())
                 .setNegativeButton("Cerrar", null).show();
-        trackPrivate(settings,g);
     }
 
     private void mostrarMemoriaEspanol() {
         if (salve.core.EmbeddingsIndex.artifacts(this).installed()) {
             // Ya descargada: nada que preparar ni pausar; sólo su estado.
             new AlertDialog.Builder(this).setTitle("Memoria en español")
-                    .setMessage("Archivos descargados. La recuperación semántica requiere una comprobación separada.\n\n" + salve.work.EmbeddingDownloadWorker.describe(this))
+                    .setMessage("✓ Descargada y lista: funciona sin conexión.\n\n" + salve.work.EmbeddingDownloadWorker.describe(this)
+                            + "\n\nSalve ya puede recordar cosas aunque las digas con otras palabras.")
                     .setPositiveButton("Cerrar", null).show();
             return;
         }
@@ -1634,118 +1676,101 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, "Puedes seguir el progreso en las notificaciones.", Toast.LENGTH_LONG).show();
                 })
                 .setNeutralButton("Pausar descarga", (dialog, which) -> {
-                    salve.work.EmbeddingDownloadWorker.pause(this);
+                    androidx.work.WorkManager.getInstance(this).cancelUniqueWork(salve.work.EmbeddingDownloadWorker.NAME);
+                    salve.work.EmbeddingDownloadWorker.status(this, "Descarga pausada; pulsa Preparar / reanudar para continuar");
                 })
                 .setNegativeButton("Cerrar", null).show();
     }
 
 
 
-    // One UI-only connection notice, scoped to the verified owner generation.
-    // The browser may have foreground when OAuth finishes; never authorize from this callback.
-    private String pendingPCloudNotice;
-    private long pendingPCloudNoticeGeneration = -1;
-
     private void mostrarPCloud() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
-        boolean configured = CloudSyncManager.isPCloudConfigured(this);
-        String notice = pendingPCloudNoticeGeneration == g && pendingPCloudNotice != null
-                ? pendingPCloudNotice + "\n\n" : "";
-        pendingPCloudNotice = null;
-        pendingPCloudNoticeGeneration = -1;
-        AlertDialog.Builder cloudDialog = new AlertDialog.Builder(this).setTitle("Memoria en pCloud")
-                .setMessage(notice + (configured ? "Autorización guardada en el móvil; la conexión real aún debe comprobarse. Permiso local de sincronización: "
-                        + (CloudSyncManager.isEnabled(this) ? "vigente" : "en pausa") + "\n\nAutorizar permite enviar nuevos recuerdos personales explícitos y Vida. Registros antiguos no se reenvían; fotos, chat, estado interno y telemetría no se copian. La recuperación de recuerdos es manual. La copia automática de Android y la transferencia entre móviles están desactivadas por privacidad. " + CloudSyncManager.memoryStatus(this)
-                        : "Cuenta sin autorización legible. Primero registra en pCloud esta Redirect URI:\n"
-                        + PCloudOAuth.REDIRECT_URI + "\nDespués pulsa Conectar y autoriza Salve en el navegador."))
-                .setPositiveButton(configured ? "Comprobar conexión" : "Conectar", (d, w) -> {
-                    if(!liveOwner(g))return;
-                    if (configured) comprobarPCloud();
-                    else conectarPCloud();
+        boolean connected = CloudSyncManager.isPCloudConfigured(this);
+        new AlertDialog.Builder(this).setTitle("Memoria en pCloud")
+                .setMessage(connected ? "Autorización guardada. Sincronización: "
+                        + (CloudSyncManager.isEnabled(this) ? "activa" : "pausada") + "\n\n" + CloudSyncManager.memoryStatus(this)
+                        : "Cuenta sin conectar. Primero registra en pCloud esta Redirect URI:\n"
+                        + PCloudOAuth.REDIRECT_URI + "\nDespués pulsa Conectar y autoriza Salve en el navegador.")
+                .setPositiveButton(connected ? "Sincronizar ahora" : "Conectar", (d, w) -> {
+                    if (connected) {
+                        CloudSyncManager.setEnabled(this, true);
+                        Toast.makeText(this, "Recuperación y sincronización solicitadas", Toast.LENGTH_SHORT).show();
+                    } else conectarPCloud();
                 })
-                .setNegativeButton("Cerrar", null);
-        if (configured) cloudDialog.setNeutralButton("Pausar", (d, w) -> {
-            if (liveOwner(g)) CloudSyncManager.setEnabled(this, false);
-        });
-        showProtectedDialog(cloudDialog,g);
+                .setNeutralButton(connected ? "Pausar" : "Cerrar", (d, w) -> {
+                    if (connected) CloudSyncManager.setEnabled(this, false);
+                }).setNegativeButton(connected ? "Comprobar conexión" : "Cancelar",
+                        (d, w) -> { if (connected) comprobarPCloud(); }).show();
     }
 
     private void comprobarPCloud() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
-        AlertDialog status = showProtectedDialog(new AlertDialog.Builder(this).setTitle("Comprobar pCloud")
-                .setMessage("Comprobando el acceso real a la cuenta…").setPositiveButton("Comprobar conexión", null)
-                .setNegativeButton("Cerrar", null),g);
-        if (!status.isShowing()) return;
+        AlertDialog status = new AlertDialog.Builder(this).setTitle("Comprobar pCloud")
+                .setMessage("Comprobando el acceso real a la cuenta…").setPositiveButton("Sincronizar", null)
+                .setNegativeButton("Cerrar", null).show();
         status.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         new Thread(() -> {
             String result;
             boolean success;
-            try { if(!liveOwner(g))return;result = new salve.data.sync.PCloudProvider(getApplicationContext()).checkConnection(); success = true; }
+            try { result = new salve.data.sync.PCloudProvider(getApplicationContext()).checkConnection(); success = true; }
             catch (Exception failure) { result = salve.data.sync.PCloudProvider.safeFailure(failure); success = false; }
-            String report = result + "\n\n" + CloudSyncManager.memoryStatus(getApplicationContext()) + "\n" + CloudSyncManager.outboxStatus(getApplicationContext());
+            String report = result + "\n\n" + CloudSyncManager.memoryStatus(getApplicationContext());
             boolean verified = success;
             runOnUiThread(() -> {
-                if (!liveOwner(g) || !status.isShowing()) return;
-                boolean alreadyAuthorized = verified && CloudSyncManager.isEnabled(this);
-                status.setMessage(verified ? report : "Conexión no comprobada. " + report);
-                status.getButton(AlertDialog.BUTTON_POSITIVE).setText(
-                        alreadyAuthorized ? "Listo" : verified ? "Autorizar nuevos recuerdos" : "Volver a conectar");
+                if (isFinishing() || isDestroyed() || !status.isShowing()) return;
+                status.setMessage(report);
+                status.getButton(AlertDialog.BUTTON_POSITIVE).setText(verified ? "Sincronizar" : "Volver a conectar");
                 status.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                 status.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     status.dismiss();
-                    if (!liveOwner(g) || alreadyAuthorized) return;
-                    if (verified) autorizarPCloud(); else conectarPCloud();
+                    if (verified) CloudSyncManager.setEnabled(this, true); else conectarPCloud();
                 });
             });
         }, "salve-pcloud-check").start();
     }
 
-    private void autorizarPCloud() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
-        AlertDialog authorization=new AlertDialog.Builder(this).setTitle("Autorizar transferencia de datos personales")
-                .setMessage("Permitir nuevos recuerdos explícitos y las operaciones de Vida que solicites. No se volverán a enviar registros anteriores, revocados ni agotados. Puedes pausar en cualquier momento.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Autorizar", (d,w) -> {
-                    if(!liveOwner(g))return;
-                    salve.core.identity.IdentityManager.get(this).requestVerification("Autoriza pCloud", valid -> {
-                        if (!valid || !liveOwner(ownerGeneration())) return;
-                        CloudSyncManager.setEnabled(this, true);
-                        Toast.makeText(this, CloudSyncManager.isEnabled(this) ? "Autorización vigente" : "No se pudo autorizar", Toast.LENGTH_LONG).show();
-                    });
-                }).show();trackPrivate(authorization,g);
+    private boolean autoPCloudChecked;
+
+    /**
+     * En cuanto su modelo está activo, si pCloud no está conectado, Salve abre ella misma la autorización
+     * (pCloud exige un toque de Bryan en su página: es la única parte que no puede hacer sola). Lo intenta
+     * como mucho dos veces por instalación y nunca si Bryan pausó la sincronización.
+     */
+    private void conectarPCloudSola(String status) {
+        if (autoPCloudChecked || status == null || !PCLOUD_ACTIVE_PATTERN.matcher(status).find()) return;
+        autoPCloudChecked = true;
+        try {
+            if (CloudSyncManager.isPCloudConfigured(this) || CloudSyncManager.pausedByUser(this)) return;
+            long installed = getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime;
+            android.content.SharedPreferences prefs = getSharedPreferences("salve_pcloud_auto", MODE_PRIVATE);
+            int attempts = prefs.getLong("install", 0L) == installed ? prefs.getInt("attempts", 0) : 0;
+            if (attempts >= 2) return;
+            prefs.edit().putLong("install", installed).putInt("attempts", attempts + 1).apply();
+            Toast.makeText(this, "Me conecto a pCloud para recuperar mis recuerdos: autorízame en el navegador",
+                    Toast.LENGTH_LONG).show();
+            conectarPCloud();
+        } catch (Exception ignored) { /* queda el botón manual en Recuerdos */ }
     }
 
-
     private void conectarPCloud() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
         try {
             if (pCloudOAuth != null) pCloudOAuth.cancel();
-            pendingPCloudNotice = null;
-            pendingPCloudNoticeGeneration = -1;
-            final PCloudOAuth attempt = new PCloudOAuth();
-            pCloudOAuth = attempt;
-            attempt.start(this, PCloudOAuth.CLIENT_ID, error -> runOnUiThread(() -> {
-                if (pCloudOAuth != attempt || !sameOwner(g)) return;
-                String notice = error == null
-                        ? "Autorización guardada. Comprueba la conexión al regresar. La sincronización sigue en pausa hasta que autorices nuevos recuerdos."
-                        : error;
-                if (liveOwner(g)) {
-                    showProtectedDialog(new AlertDialog.Builder(this).setTitle("pCloud")
-                            .setMessage(notice).setPositiveButton("Cerrar", null),g);
-                } else {
-                    pendingPCloudNotice = notice;
-                    pendingPCloudNoticeGeneration = g;
+            pCloudOAuth = new PCloudOAuth();
+            pCloudOAuth.start(this, PCloudOAuth.CLIENT_ID, error -> runOnUiThread(() -> {
+                if (error == null) try { CloudSyncManager.setEnabled(getApplicationContext(), true, false); }
+                catch (RuntimeException ignored) { /* la sincronización automática lo reintentará */ }
+                if (!isFinishing() && !isDestroyed()) {
+                    new AlertDialog.Builder(this).setTitle("pCloud")
+                            .setMessage(error == null ? "Salve conectada. Ya está recuperando sus recuerdos y se sincronizará sola." : error)
+                            .setPositiveButton("Cerrar", null).show();
                 }
             }));
         } catch (Exception e) {
-            showProtectedDialog(new AlertDialog.Builder(this).setTitle("No se pudo iniciar pCloud")
-                    .setMessage("No se pudo iniciar la autorización de pCloud. Inténtalo manualmente desde Nube pCloud.")
-                    .setPositiveButton("Cerrar", null),g);
+            new AlertDialog.Builder(this).setTitle("No se pudo iniciar pCloud")
+                    .setMessage(e.getMessage()).setPositiveButton("Cerrar", null).show();
         }
     }
 
     private void mostrarVozSalve() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
         salve.core.voice.VoiceProfile profile = motorConversacional.getVoiceProfile();
         android.widget.LinearLayout form = new android.widget.LinearLayout(this);
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -1790,26 +1815,23 @@ public class MainActivity extends AppCompatActivity {
         rate.setOnSeekBarChangeListener(changed); pitch.setOnSeekBarChangeListener(changed); showValues.run();
         form.addView(rateLabel); form.addView(rate); form.addView(pitchLabel); form.addView(pitch);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(form);
-        AlertDialog voiceDialog=new AlertDialog.Builder(this).setTitle("Voz de Salve").setView(scroll)
+        new AlertDialog.Builder(this).setTitle("Voz de Salve").setView(scroll)
                 .setPositiveButton("Guardar y escuchar", (dialog, which) -> {
-                    if(!liveOwner(g))return;
                     int index = spinner.getSelectedItemPosition() - 1;
                     String name = index >= 0 && index < choices.size() ? choices.get(index).name : "";
                     salve.core.voice.VoiceProfile value = new salve.core.voice.VoiceProfile(name,
                             .75f + rate.getProgress() / 100f, .80f + pitch.getProgress() / 100f, network.isChecked());
-                    Runnable applyVoice=()->{if (motorConversacional.setVoiceProfile(value)) {
+                    if (motorConversacional.setVoiceProfile(value)) {
                         motorConversacional.previewVoice();
                         Toast.makeText(this, motorConversacional.getVoiceStatus(), Toast.LENGTH_LONG).show();
-                    } else Toast.makeText(this, "No se pudo guardar la voz.", Toast.LENGTH_LONG).show();};
-                    if(value.allowNetwork&&!profile.allowNetwork)OwnerSettingsGate.confirm(this,"Autorizar voz externa","El motor de voz puede recibir el texto por Internet.",()->activityResumed,applyVoice);else applyVoice.run();
+                    } else Toast.makeText(this, "No se pudo guardar la voz.", Toast.LENGTH_LONG).show();
                 }).setNeutralButton("Instalar voces", (dialog, which) -> {
                     try { startActivity(new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)); }
                     catch (RuntimeException unavailable) { Toast.makeText(this, "Configura las voces en los ajustes de texto a voz de Android.", Toast.LENGTH_LONG).show(); }
-                }).setNegativeButton("Cerrar", null).show();trackPrivate(voiceDialog,g);
+                }).setNegativeButton("Cerrar", null).show();
     }
 
     private void mostrarEquipoProgramacion() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
         android.widget.LinearLayout form = new android.widget.LinearLayout(this);
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
         int padding = (int) (20 * getResources().getDisplayMetrics().density);
@@ -1827,12 +1849,11 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton("Guardar", null).setNegativeButton("Cerrar", null).create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             try {
-                if(!liveOwner(g)){dialog.dismiss();return;}
                 if (motorConversacional.setReviewerModel(reviewer.getText().toString())) dialog.dismiss();
                 else reviewer.setError("No se pudo guardar la configuración.");
             } catch (IllegalArgumentException invalid) { reviewer.setError(invalid.getMessage()); }
         }));
-        dialog.show();trackPrivate(dialog,g);
+        dialog.show();
     }
 
     /**
@@ -1860,9 +1881,10 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this).setTitle("Modelo de Salve: Gemma 4 sin censura")
                 .setItems(options, (d, which) -> {
                     switch (which) {
-                        case 0: salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED_E2B); break;
+                        case 0: iniciarDescargaModelos(); break;
                         case 1:
-                            salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED_E2B, true);
+                            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, true).apply();
+                            modelDownloadViewModel.startDownload(true);
                             break;
                         default:
                             salve.work.ModelDownloadWorker.enqueueOptional(this, salve.core.LocalModelPolicy.UNCENSORED);
@@ -1873,7 +1895,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private ModelCatalog loadModelCatalog() throws java.io.IOException {
-        return ModelCatalog.read(getAssets().open("config/models_optional.json"));
+        return ModelCatalog.read(getAssets().open("config/models.json"));
     }
 
     private void mostrarRegistroModelos() {
@@ -1890,9 +1912,7 @@ public class MainActivity extends AppCompatActivity {
                 description.append(entry.name).append("\nRevisión: ").append(entry.revision)
                         .append("\nArchivo: ").append(artifact.isFile() && artifact.length() == entry.sizeBytes
                                 ? "presente; la presencia no prueba inferencia" : "no instalado o incompleto")
-                        .append("\nTipo: ").append(entry.artifactKind)
-                        .append("\nCapacidades declaradas: ").append(entry.declaredCapabilities)
-                        .append("\nCapacidades comprobadas: ").append(verified.getOrDefault(entry.id, java.util.Collections.emptySet()))
+                        .append("\nCapacidades declaradas: texto").append(entry.supportsVision ? ", visión" : "")
                         .append("\nProveedor: ").append(entry.provider == null ? "desconocido" : entry.provider)
                         .append("\nContexto: ").append(entry.contextTokens == null ? "desconocido" : entry.contextTokens)
                         .append("\nLicencia declarada: ").append(entry.license == null ? "desconocida" : entry.license)
@@ -1900,23 +1920,19 @@ public class MainActivity extends AppCompatActivity {
             }
             for (ModelCatalog.Capability capability : ModelCatalog.Capability.values()) {
                 ModelCatalog.Entry selected = catalog.selectReady(java.util.EnumSet.of(capability), verified, null);
-                description.append(capability == ModelCatalog.Capability.TEXT ? "Selección para texto: "
-                        : capability == ModelCatalog.Capability.VISION ? "Selección para visión: " : "Selección para audio: ")
+                description.append(capability == ModelCatalog.Capability.TEXT ? "Selección para texto: " : "Selección para visión: ")
                         .append(selected == null ? "ningún modelo del catálogo verificado en esta sesión" : selected.name).append(".\n");
             }
-            description.append("Los modelos importados y Gemini conservan su configuración separada; la voz y mmproj son archivos auxiliares.");
+            description.append("Los modelos importados y Gemini conservan su configuración separada.");
             report = description.toString();
         } catch (Exception error) { report = "No se pudo validar el catálogo de modelos."; }
-        showProtectedDialog(new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
-                .setPositiveButton("Cerrar", null),ownerGeneration());
+        new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
+                .setPositiveButton("Cerrar", null).show();
     }
 
     private void importarModeloLocal(Uri uri) {
-        final long g=ownerGeneration();if(!sameOwner(g))return;java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
-        String intent = salve.core.ModelSelectionIntent.reserve(this);
         AlertDialog status = new AlertDialog.Builder(this).setTitle("Modelo local")
-                .setMessage("Copiando el archivo seleccionado…").setPositiveButton("Cancelar", null).show();
-        trackPrivate(status,g);status.setOnDismissListener(d->cancelled.set(true));
+                .setMessage("Copiando el archivo seleccionado…").setPositiveButton("Cerrar", null).show();
         inferenceChecks.execute(() -> {
             File imported = null;
             File staging = null;
@@ -1935,10 +1951,13 @@ public class MainActivity extends AppCompatActivity {
                 try (InputStream source = getContentResolver().openInputStream(uri);
                      FileOutputStream target = new FileOutputStream(staging)) {
                     if (source == null) throw new java.io.IOException("No se pudo leer el archivo");
-                    long quota=Math.min(PrivateUiInput.MAX_MODEL,getModelsRoot().getUsableSpace()-256L*1024*1024);
-                    PrivateUiInput.copy(source,target,quota,()->sameOwner(g)&&!cancelled.get());target.getFD().sync();
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = source.read(buffer)) != -1) {
+                        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                        target.write(buffer, 0, count);
+                    }
                 }
-                PrivateUiInput.check(()->sameOwner(g)&&!cancelled.get());
                 if (staging.length() == 0) throw new java.io.IOException("Archivo vacío");
                 File complete = new File(getModelsRoot(), safeName);
                 if (!staging.renameTo(complete)) throw new java.io.IOException("No se pudo completar la importación");
@@ -1946,7 +1965,7 @@ public class MainActivity extends AppCompatActivity {
                 staging = null;
                 SalveLLM engine = SalveLLM.getInstance(getApplicationContext());
                 ModelResult activation = engine.activateDownloadedModel(imported.getAbsolutePath(), false,
-                        () -> cancelled.get()||!sameOwner(g)||Thread.currentThread().isInterrupted(), intent);
+                        () -> Thread.currentThread().isInterrupted());
                 stored = activation.isSuccess();
                 report = stored
                         ? engine.getStatusDescription() + ". Respuesta comprobada en " + activation.getLatencyMillis() + " ms."
@@ -1958,25 +1977,21 @@ public class MainActivity extends AppCompatActivity {
                 if (!stored && imported != null) imported.delete();
             }
             final String message = report;
-            runOnUiThread(() -> { if (liveOwner(g) && status.isShowing()) status.setMessage(message); });
+            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed() && status.isShowing()) status.setMessage(message); });
         });
     }
 
     private void probarModelo(boolean local) {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
         AlertDialog status = new AlertDialog.Builder(this).setTitle(local ? "Prueba local" : "Prueba Gemini")
                 .setMessage("Solicitando una respuesta al modelo…").setPositiveButton("Cerrar", null).show();
-        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
-        trackPrivate(status,g);status.setOnDismissListener(dialog -> cancelled.set(true));
         inferenceChecks.execute(() -> {
             ModelResult result;
             try {
-                if(!liveOwner(g)||cancelled.get())return;String prompt = "Responde con un saludo breve en español.";
+                String prompt = "Responde con un saludo breve en español.";
                 if (local) {
                     SalveLLM engine = SalveLLM.getInstance(getApplicationContext());
-                    String evaluated = engine.evaluateActiveModel(() -> cancelled.get() || !sameOwner(g) || Thread.currentThread().isInterrupted());
-                    runOnUiThread(() -> { if (liveOwner(g) && status.isShowing()) status.setMessage(evaluated); });
-                    return;
+                    engine.forceReloadModel();
+                    result = engine.generateLocalResult(prompt, SalveLLM.Role.CONVERSACIONAL, null);
                 } else {
                     result = GeminiService.getInstance(getApplicationContext()).generateResultSync(prompt, null);
                 }
@@ -1987,28 +2002,25 @@ public class MainActivity extends AppCompatActivity {
                     ? "El modelo devolvió texto en " + result.getLatencyMillis() + " ms:\n\n" + result.getText()
                     : "No se verificó la inferencia: " + result.getStatus() + "\n" + result.getError();
             String report = response + (local ? "\n\n" + SalveLLM.getInstance(getApplicationContext()).getDiagnosticDescription() : "");
-            runOnUiThread(() -> { if (liveOwner(g) && status.isShowing()) status.setMessage(report); });
+            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed() && status.isShowing()) status.setMessage(report); });
         });
     }
 
-    private void mostrarAdjuntosChat() { ensureOwner("Adjuntar datos privados",this::mostrarAdjuntosPrivado); }
-    private void mostrarAdjuntosPrivado(){ final long g=ownerGeneration();if(!liveOwner(g))return;
-        AlertDialog picker=new AlertDialog.Builder(this).setTitle("Adjuntar al chat")
+    private void mostrarAdjuntosChat() {
+        new AlertDialog.Builder(this).setTitle("Adjuntar al chat")
                 .setItems(new String[]{"Foto de la galería", "Tomar foto", "Fotos guardadas", "Darle un documento para leer (PDF o texto)",
                         "Crear un PDF"}, (d, which) -> {
-                    if(!liveOwner(g))return;
                     if (which == 2) { mostrarFotosGuardadas(); return; }
-                    if (which == 3) { pendingDocumentGeneration=g; documentPicker.launch(new String[]{"application/pdf", "text/plain", "text/markdown"}); return; }
+                    if (which == 3) { documentPicker.launch(new String[]{"application/pdf", "text/plain", "text/markdown"}); return; }
                     if (which == 4) { mostrarMenuPdf(); return; }
                     visualQuestion = inputChat.getText().toString().trim();
                     visualLocalOnly = SalveLLM.getInstance(this).usesOwnedInference();
-                    if (which == 0) {pendingPhotoGeneration=g;chatPhotoPicker.launch(new String[]{"image/*"});}
+                    if (which == 0) chatPhotoPicker.launch(new String[]{"image/*"});
                     else solicitarFotoAnalisis();
-                }).setNegativeButton("Cancelar", null).show();trackPrivate(picker,g);
+                }).setNegativeButton("Cancelar", null).show();
     }
 
     private void solicitarFotoAnalisis() {
-        pendingPhotoGeneration=ownerGeneration();if(!liveOwner(pendingPhotoGeneration))return;
         visualQuestion = inputChat.getText().toString().trim();
         visualLocalOnly = SalveLLM.getInstance(this).usesOwnedInference();
         if (hasCameraPermission()) launchAnalysisCamera();
@@ -2035,12 +2047,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarFotoParaEnviar(Bitmap photo, String question, boolean localOnly) {
-        final long ownerGeneration = motorConversacional == null ? -1 : motorConversacional.privateSessionGeneration();
-        if (ownerGeneration < 0) {
-            photo.recycle();
-            Toast.makeText(this, "Verifica al propietario antes de analizar una foto.", Toast.LENGTH_LONG).show();
-            return;
-        }
         LinearLayout form = photoForm();
         android.widget.ImageView preview = new android.widget.ImageView(this);
         preview.setImageBitmap(photo); preview.setAdjustViewBounds(true);
@@ -2081,20 +2087,15 @@ public class MainActivity extends AppCompatActivity {
                 : "Se enviará la foto y el mensaje a Gemini (Google) para analizarlos. ")
                 + "Con cosas o un sitio, separo cada objeto y dónde está; con personas, el nombre lo confirmas tú "
                 + "(escribe «yo» en relación para asociarla a tu perfil). "
-                + "Por defecto no guardo la foto ni su análisis. Para conservarlos, marca Guardar.");
+                + "La foto quedará en el chat y en tus recuerdos. "
+                + (CloudSyncManager.isEnabled(this) ? "También se copiará a pCloud porque la sincronización está activa." : "La sincronización con pCloud está desactivada."));
         form.addView(info);
-        android.widget.CheckBox save = new android.widget.CheckBox(this);
-        save.setText("Guardar foto y análisis en recuerdos de este móvil");
-        save.setChecked(false);
-        form.addView(save);
-
         final boolean[] transferred = {false};
         android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(form);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Foto y mensaje").setView(scroll)
                 .setPositiveButton("Enviar", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (motorConversacional == null || isDestroyed()) return;
-            if (!liveOwner(ownerGeneration)) { dialog.dismiss(); return; }
             int k = selected.getAsInt();
             boolean people = k == 1;
             if (people && !name.getText().toString().trim().isEmpty() && position.getText().toString().trim().isEmpty()) {
@@ -2103,37 +2104,59 @@ public class MainActivity extends AppCompatActivity {
             transferred[0] = true;
             motorConversacional.procesarImagen(message.getText().toString(), photo, localOnly,
                     people ? name.getText().toString() : "", people ? relation.getText().toString() : "",
-                    people ? position.getText().toString() : "", k == 0 ? objects.getText().toString() : "", k != 2, save.isChecked());
+                    people ? position.getText().toString() : "", k == 0 ? objects.getText().toString() : "", k != 2);
             if (inputChat.getText().toString().trim().equals(question == null ? "" : question)) inputChat.setText("");
             dialog.dismiss();
         }));
         dialog.setOnDismissListener(d -> { preview.setImageDrawable(null); if (!transferred[0]) photo.recycle(); });
-        dialog.show();trackPrivate(dialog,ownerGeneration);
+        dialog.show();
     }
 
     private void mostrarFotosGuardadas() {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
+        salve.data.sync.CloudAutoSync.kick(getApplicationContext(), "fotos guardadas");
         inferenceChecks.execute(() -> {
             java.util.List<salve.core.visual.VisualMemoryRecord> photos = new salve.core.visual.VisualMemoryRepository(this).store.list();
             String[] labels = new String[photos.size()];
             for (int i = 0; i < photos.size(); i++) labels[i] = photos.get(i).label();
             runOnUiThread(() -> {
-                if (!liveOwner(g)) return;
+                if (isFinishing() || isDestroyed()) return;
                 AlertDialog.Builder picker = new AlertDialog.Builder(this).setTitle("Elegir foto para el chat");
                 if (photos.isEmpty()) picker.setMessage("Todavía no hay fotos guardadas en este móvil.");
-                else picker.setItems(labels, (d, which) -> {if(liveOwner(g))motorConversacional.seleccionarFotoGuardada(photos.get(which).id);});
-                trackPrivate(picker.setNeutralButton("Recuperar de pCloud", (d, which) -> restaurarFotosPCloud())
-                        .setNegativeButton("Cerrar", null).show(),g);
+                else picker.setItems(labels, (d, which) -> motorConversacional.seleccionarFotoGuardada(photos.get(which).id));
+                picker.setNeutralButton("Recuperar de pCloud", (d, which) -> restaurarFotosPCloud())
+                        .setNegativeButton("Cerrar", null).show();
             });
         });
     }
 
     private void restaurarFotosPCloud() {
-        Toast.makeText(this, "Las fotos requieren autorización separada; no se recuperan con el permiso de recuerdos.", Toast.LENGTH_LONG).show();
+        if (!CloudSyncManager.isPCloudConfigured(this) || !CloudSyncManager.isEnabled(this)) {
+            Toast.makeText(this, "Conecta pCloud y activa la sincronización en IA y cámara → Nube pCloud.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        AlertDialog progress = new AlertDialog.Builder(this).setTitle("Recuperar fotos")
+                .setMessage("Recuperando recuerdos y fotos de pCloud, desde los más antiguos…")
+                .setPositiveButton("Cerrar", null).show();
+        inferenceChecks.execute(() -> {
+            salve.core.visual.VisualMemoryRepository archive = new salve.core.visual.VisualMemoryRepository(this);
+            int before = archive.store.list().size();
+            CloudSyncManager.restoreEvents(this, 200);
+            SyncWorker.enqueueWhenOnline(this);
+            int after = archive.store.list().size();
+            if (after > 0) salve.core.GrafoRecuerdos.generarVisual(getApplicationContext());
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                progress.dismiss();
+                new AlertDialog.Builder(this).setTitle("Fotos disponibles: " + after)
+                        .setMessage("Fotos añadidas: " + Math.max(0, after - before)
+                                + ". " + CloudSyncManager.memoryStatus(this))
+                        .setPositiveButton("Ver fotos", (d, which) -> mostrarFotosGuardadas())
+                        .setNegativeButton("Cerrar", null).show();
+            });
+        });
     }
 
     private void mostrarIdentidadFoto(salve.core.visual.VisualMemoryRecord record) {
-        final long g=ownerGeneration();if(!liveOwner(g))return;
         LinearLayout form = photoForm();
         android.widget.ImageView preview = new android.widget.ImageView(this);
         preview.setImageURI(Uri.fromFile(new salve.core.visual.VisualMemoryRepository(this).store.imageFile(record.id)));
@@ -2149,23 +2172,39 @@ public class MainActivity extends AppCompatActivity {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Identificar persona").setView(scroll)
                 .setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if(!liveOwner(g)){dialog.dismiss();return;}
             if (!name.getText().toString().trim().isEmpty() && position.getText().toString().trim().isEmpty()) {
                 position.setError("Indica qué persona estás identificando"); return;
             }
             motorConversacional.identificarFoto(record.id, name.getText().toString(), relation.getText().toString(), position.getText().toString());
             dialog.dismiss();
         }));
-        dialog.show();trackPrivate(dialog,g);
+        dialog.show();
     }
 
     // ===================== NUBE: MÓDULO =========================
+    private void guardarEventoNube(String tipo, String contenido, Integer emocion) {
+        if (!CloudSyncManager.isEnabled(getApplicationContext())) {
+            Log.d("Salve/Nube", "Sincronización omitida: falta consentimiento explícito.");
+            return;
+        }
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("type", tipo);
+            if (contenido != null) obj.put("content", contenido);
+            if (emocion != null) obj.put("emotion", emocion);
+            obj.put("time_ms", System.currentTimeMillis());
+
+            CloudSyncManager.enqueue(getApplicationContext(), obj.toString());
+            SyncWorker.enqueueWhenOnline(getApplicationContext());
+        } catch (Exception e) {
+            Log.e("Salve/Nube", "Error creando/encolando JSON", e);
+        }
+    }
 
     // ===================== HELPERS PDF/IMAGEN =========================
-    private Bitmap cargarBitmapSeguro(Uri uri,java.util.function.BooleanSupplier valid) throws Exception {
-        byte[] bytes=PrivateUiInput.read(getContentResolver().openInputStream(uri),PrivateUiInput.MAX_IMAGE,valid);PrivateUiInput.check(valid);
+    private Bitmap cargarBitmapSeguro(Uri uri) throws Exception {
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),
+            return android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
                     (decoder, info, source) -> {
                         int width = info.getSize().getWidth(), height = info.getSize().getHeight();
                         float scale = Math.min(1f, 1600f / Math.max(width, height));
@@ -2175,17 +2214,27 @@ public class MainActivity extends AppCompatActivity {
         }
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
         int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
         int sample = 1;
         while (maxDim / sample > 2000) sample *= 2;
         BitmapFactory.Options real = new BitmapFactory.Options();
         real.inSampleSize = sample;
-        PrivateUiInput.check(valid);return BitmapFactory.decodeByteArray(bytes,0,bytes.length,real);
+        try (InputStream in2 = getContentResolver().openInputStream(uri)) {
+            return BitmapFactory.decodeStream(in2, null, real);
+        }
     }
 
-    private void compartirPdf(File pdfFile) { SelectedPdfShare.share(this,pdfFile,"Compartir PDF",null); }
-
+    private void compartirPdf(File pdfFile) {
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".provider", pdfFile);
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("application/pdf");
+        share.putExtra(Intent.EXTRA_STREAM, uri);
+        share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(share, "Compartir PDF"));
+    }
 
     // ===================== MODELOS LLM: DESCARGA + DESCOMPRESIÓN =========================
 

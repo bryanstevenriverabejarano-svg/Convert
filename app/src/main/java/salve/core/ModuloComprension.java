@@ -1,61 +1,169 @@
 package salve.core;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import salve.core.text.FastText;
 
 /**
- * Indicador léxico conservador, no una medida de comprensión o confianza.
+ * ModuloComprension.java
  *
- * Las antiguas proyecciones aleatorias podían convertir una entrada no relacionada
- * en una puntuación alta. Sin evidencia semántica calibrada, solo se reconoce la
- * presencia literal de un concepto registrado; una ausencia se trata como desconocida.
- * El indicador no autoriza aprendizaje, persistencia ni otras acciones.
+ * Evalúa cuánto un texto "comprende" un concepto mediante
+ * similitud coseno en un espacio vectorial básico.
+ * Además proporciona la capacidad de elegir el concepto
+ * más relacionado con un texto dado.
  */
 public class ModuloComprension {
-    private static final Set<String> CONCEPTOS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "emoción", "memoria", "plugin", "hipótesis", "curiosidad", "refactorización", "auto", "emocional")));
-    private static final Pattern TOKEN_PATTERN = Pattern.compile("[\\p{L}\\p{N}]+");
 
-    /** Firma histórica compatible. Las dimensiones y la semilla no simulan ya significados. */
+    // Mapa de conceptos a sus vectores normalizados
+    private final Map<String, double[]> conceptoVectors;
+    // Dimensión de los vectores semánticos
+    private final int dimension;
+    // Generador de números aleatorios (para vectores base)
+    private final Random random;
+
+    // Patrón para tokenizar palabras en el texto
+    private static final Pattern TOKEN_PATTERN = Pattern.compile("\\w+");
+
+    /**
+     * Constructor del módulo de comprensión.
+     *
+     * @param dimension Dimensión del espacio vectorial.
+     * @param seed      Semilla para generar vectores reproducibles.
+     */
     public ModuloComprension(int dimension, long seed) {
-        if (dimension <= 0) throw new IllegalArgumentException("La dimensión debe ser positiva");
+        this.dimension       = dimension;
+        this.random          = new Random(seed);
+        this.conceptoVectors = new HashMap<>();
+        initConceptos();
     }
 
-    private static String registered(String concepto) {
-        String key = FastText.foldWords(concepto);
-        for (String known : CONCEPTOS) if (FastText.foldWords(known).equals(key)) return known;
-        return "";
+    /**
+     * Inicializa conceptos clave con vectores aleatorios normalizados.
+     * Aquí puedes añadir o quitar conceptos según necesites.
+     */
+    private void initConceptos() {
+        conceptoVectors.put("emoción",         randomUnitVector());
+        conceptoVectors.put("memoria",         randomUnitVector());
+        conceptoVectors.put("plugin",          randomUnitVector());
+        // Nuevos conceptos para auto-guardado y recuperación
+        conceptoVectors.put("hipótesis",       randomUnitVector());
+        conceptoVectors.put("curiosidad",      randomUnitVector());
+        conceptoVectors.put("refactorización", randomUnitVector());
+        conceptoVectors.put("auto",            randomUnitVector());
+        conceptoVectors.put("emocional",       randomUnitVector());
     }
 
-    /** Resultado binario de mención literal. Cero expresa falta de evidencia, no incomprensión. */
-    public double comprehensionScore(String texto, String concepto) {
-        String known = registered(concepto);
-        if (known.isEmpty()) return 0.0;
-        String token = FastText.fold(known);
-        Matcher matcher = TOKEN_PATTERN.matcher(FastText.fold(texto));
-        while (matcher.find()) if (token.equals(matcher.group())) return 1.0;
-        return 0.0;
-    }
-
-    /** Compatibilidad: se exige evidencia positiva, nunca un umbral de cero para desconocidos. */
-    public boolean comprende(String texto, String concepto, double umbral) {
-        double score = comprehensionScore(texto, concepto);
-        return score > 0.0 && Double.isFinite(umbral) && umbral >= 0.0 && score >= umbral;
-    }
-
-    /** Solo una coincidencia inequívoca; un empate o texto sin evidencia devuelve vacío. */
-    public String getConceptoMasRelacionado(String texto) {
-        String result = "";
-        for (String concept : CONCEPTOS) {
-            if (comprehensionScore(texto, concept) == 0.0) continue;
-            if (!result.isEmpty()) return "";
-            result = concept;
+    /**
+     * Genera un vector aleatorio normalizado (longitud 1).
+     */
+    private double[] randomUnitVector() {
+        double[] vec = new double[dimension];
+        double norm = 0.0;
+        for (int i = 0; i < dimension; i++) {
+            vec[i] = random.nextDouble() - 0.5;
+            norm += vec[i] * vec[i];
         }
-        return result;
+        return normalize(vec, norm);
+    }
+
+    /**
+     * Normaliza un vector dado su suma de cuadrados.
+     *
+     * @param vec         Vector a normalizar.
+     * @param normSquared Suma de cuadrados previa al bucle.
+     * @return Vector normalizado.
+     */
+    private double[] normalize(double[] vec, double normSquared) {
+        double norm = Math.sqrt(normSquared);
+        if (norm == 0) return vec;
+        for (int i = 0; i < vec.length; i++) {
+            vec[i] /= norm;
+        }
+        return vec;
+    }
+
+    /**
+     * Convierte un texto en un vector semántico basado en
+     * conteo de tokens y normalización.
+     *
+     * @param texto Cadena de entrada.
+     * @return Vector normalizado.
+     */
+    private double[] embedTexto(String texto) {
+        double[] vec = new double[dimension];
+        Matcher matcher = TOKEN_PATTERN.matcher(texto.toLowerCase());
+
+        while (matcher.find()) {
+            String token = matcher.group();
+            int idx = Math.abs(token.hashCode()) % dimension;
+            vec[idx] += 1.0;
+        }
+
+        double normSquared = 0.0;
+        for (double v : vec) normSquared += v * v;
+        return normalize(vec, normSquared);
+    }
+
+    /**
+     * Calcula la similitud coseno entre dos vectores.
+     *
+     * @param a Primer vector.
+     * @param b Segundo vector.
+     * @return Producto escalar normalizado.
+     */
+    private double cosineSimilarity(double[] a, double[] b) {
+        double dot = 0.0;
+        for (int i = 0; i < dimension; i++) {
+            dot += a[i] * b[i];
+        }
+        return dot;
+    }
+
+    /**
+     * Evalúa el grado de comprensión del texto respecto a un concepto.
+     *
+     * @param texto    Texto a evaluar.
+     * @param concepto Nombre del concepto.
+     * @return Similitud coseno en [0,1].
+     */
+    public double comprehensionScore(String texto, String concepto) {
+        double[] vText = embedTexto(texto);
+        double[] vCon  = conceptoVectors.getOrDefault(concepto, randomUnitVector());
+        return Math.max(0.0, Math.min(1.0, cosineSimilarity(vText, vCon)));
+    }
+
+    /**
+     * Indica si el texto "comprende" el concepto dado un umbral.
+     *
+     * @param texto    Texto a evaluar.
+     * @param concepto Nombre del concepto.
+     * @param umbral   Valor mínimo de similitud.
+     * @return true si la similitud >= umbral.
+     */
+    public boolean comprende(String texto, String concepto, double umbral) {
+        return comprehensionScore(texto, concepto) >= umbral;
+    }
+
+    /**
+     * Devuelve el concepto del diccionario cuyo vector
+     * es más similar al embedding del texto dado.
+     *
+     * @param texto Texto a analizar.
+     * @return Clave del concepto más relacionado.
+     */
+    public String getConceptoMasRelacionado(String texto) {
+        double[] vText = embedTexto(texto);
+        String mejorConcepto = "";
+        double bestScore = -1.0;
+
+        for (Map.Entry<String, double[]> entry : conceptoVectors.entrySet()) {
+            double score = cosineSimilarity(vText, entry.getValue());
+            if (score > bestScore) {
+                bestScore = score;
+                mejorConcepto = entry.getKey();
+            }
+        }
+
+        return mejorConcepto;
     }
 }

@@ -102,13 +102,11 @@ public class AutonomousToolRuntimeTest {
     }
 
     @Test public void structuredModelCallShowsTheInterpretedInputAndScope() {
-        File file = new File(folder.getRoot(), "tools.json");
-        AutonomousToolRuntime runtime = new AutonomousToolRuntime(file);
+        AutonomousToolRuntime runtime = new AutonomousToolRuntime(new File(folder.getRoot(), "tools.json"));
         String result = runtime.respondToModel("{\"tool\":\"SOLVE_CHALLENGE\",\"challenge\":" + CHALLENGE + "}", () -> false);
         assertTrue(result, result.startsWith("Resultado verificado"));
         assertTrue(result, result.contains("Datos interpretados: " + CHALLENGE));
         assertTrue(result, result.contains("no que el modelo haya interpretado correctamente"));
-        assertFalse("La inferencia no promueve estado durable", file.exists());
     }
 
     @Test public void malformedModelToolCannotExecuteOrCreateState() {

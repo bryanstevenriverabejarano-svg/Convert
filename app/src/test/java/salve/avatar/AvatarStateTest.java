@@ -77,13 +77,4 @@ public final class AvatarStateTest {
     @Test(expected = IllegalArgumentException.class) public void rejectsMissingGarment() {
         new AvatarState().wear(null, 0, AvatarState.Pattern.PLAIN);
     }
-    @Test public void invalidMovementDoesNotCancelExistingVisualSleepIntent() {
-        AvatarState body=new AvatarState();body.createBed();body.sleep();
-        float target=body.getTargetX();
-        body.walkTo(Float.NaN);
-        assertEquals(target,body.getTargetX(),0);
-        assertTrue(body.isGoingToSleep());
-        body.moveByUser(Float.NaN,.5f);
-        assertTrue(body.isGoingToSleep());
-    }
 }

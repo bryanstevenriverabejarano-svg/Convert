@@ -100,10 +100,10 @@ verificadas. Para medir mejora real habrá que comparar dos versiones del
 modelo/aplicación en un examen independiente sobre el dispositivo, evitando
 promover un parche solo porque compila.
 
-Desde la auditoría 06B, el ciclo nocturno solo produce recomendaciones locales.
-La ruta separada «abre un PR», solicitada explícitamente por el propietario
-verificado, prepara un borrador para revisión humana. No fusiona ni revierte
-automáticamente; las pruebas no conceden autoridad.
+La automatización de publicación existente es una ruta separada: una vez que
+Bryan ordena «abre un PR», GitHub Actions puede fusionar ese PR si está habilitada
+la variable `SALVE_AUTOMERGE`. Si se desea revisión antes de todo cambio,
+configurar `SALVE_AUTOMERGE=false`. Esta actualización **no cambia** esa variable.
 
 
 ## Diagnóstico observable y comprensión de distintas preguntas (28-10-2026)

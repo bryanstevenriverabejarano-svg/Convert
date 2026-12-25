@@ -51,15 +51,8 @@ public final class CreativeRequest {
 
     /** Pide un texto creativo, o empuja a que llegue el que Salve prometió y no escribió. */
     public static boolean isCreative(String input, List<String> recentReplies) {
-        if (input == null || input.trim().isEmpty()) return false;
-        String raw = input.trim();
-        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
-                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
-                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT)) return false;
         String t = normalize(input);
         if (t.isEmpty()) return false;
-        if (t.matches(".*\\b(no (?:me )?(?:cuentes|escribas|inventes|crees|hagas|narres)|no quiero (?:que |un |una )?|no (?:quiero|deseo) escuchar)\\b.*")) return false;
         if (CREATIVE.matcher(t).matches() && !HIS_OWN.matcher(t).matches()) return true;
         String bare = REGEX_1.matcher(t).replaceAll("").trim();
         if (NUDGE.matcher(bare).matches() || bare.isEmpty()) {

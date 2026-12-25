@@ -10,7 +10,7 @@ public final class MindCommand {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^\\s*salve\\s+");
 
-    public enum Action { CHESS_REPORT, CHESS_TRANSFER, REOPEN, INTERESTS, CONTINUITY, AUDIT, COMPARE_CODE, COMPARE_CREATIVE, COMPARE_RESEARCH, COMPARE_CHAT, COMPARE_DAILY, COMPARE_MATH, COMPARE_LOGIC, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
+    public enum Action { REOPEN, INTERESTS, CONTINUITY, AUDIT, COMPARE_CODE, COMPARE_CREATIVE, COMPARE_RESEARCH, COMPARE_CHAT, COMPARE_DAILY, COMPARE_MATH, COMPARE_LOGIC, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
         RESTORE_NARRATIVE, SELF_DISCOVER_NOW, IDENTITY_AUTONOMY_ON, IDENTITY_AUTONOMY_OFF, WHAT_I_DID }
 
     private MindCommand() {}
@@ -19,20 +19,13 @@ public final class MindCommand {
         Action a = parse(input);
         return a != null && a.name().startsWith("COMPARE_") || a == Action.REOPEN || a == Action.INTERESTS
                 || a == Action.AUDIT || a == Action.CONTINUITY || a == Action.RESULTS
-                || a == Action.RESET || a == Action.DISPUTES || a == Action.CHESS_REPORT || a == Action.CHESS_TRANSFER;
+                || a == Action.RESET || a == Action.DISPUTES;
     }
 
     public static Action parse(String input) {
-        if(input==null||input.length()>400||input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))return null;
-        String raw=input.trim();
-        if(raw.startsWith("\"")||raw.startsWith("«")||raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`"))return null;
         String t = normalize(input);
-        // Keep exact read-only questions, never convert a question into a mutation.
-        if((raw.contains("?")||raw.contains("¿"))&&!t.matches("(?:que|como|en que) .+"))return null;
         if (t.matches("reabre hipotesis b[1-9][0-9]{0,15}")) return Action.REOPEN;
         switch (t) {
-            case "analiza tus partidas": case "que aprendiste del ajedrez": case "muestrame tus partidas": return Action.CHESS_REPORT;
-            case "transfiere lo aprendido del ajedrez": case "investiga el aprendizaje del ajedrez": return Action.CHESS_TRANSFER;
             case "revisa tus intereses": return Action.INTERESTS;
             case "revisa tu continuidad": return Action.CONTINUITY;
             case "revisa tus fallos": return Action.AUDIT;

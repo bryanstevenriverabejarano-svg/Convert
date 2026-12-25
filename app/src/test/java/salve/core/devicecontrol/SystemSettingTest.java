@@ -9,7 +9,7 @@ import salve.core.cognition.CognitivePrompt;
 import salve.core.cognition.CognitiveToolCatalog;
 import salve.core.cognition.CognitiveTurn;
 
-/** Ajustes manuales: se conserva la intención, no una ruta privilegiada. */
+/** Ajustes del sistema por Shizuku: lista cerrada, valor de la frase del usuario, nunca shell libre. */
 public class SystemSettingTest {
     private static SystemSetting.Action action(String input) {
         SystemSetting.Command command = SystemSetting.parse(input);
@@ -36,21 +36,31 @@ public class SystemSettingTest {
         assertNull(SystemSetting.parse("¿Por qué el bluetooth gasta batería?"));
         assertNull(SystemSetting.parse("Cuéntame un cuento"));
         assertNull(SystemSetting.parse(null));
-        assertNull(action("apaga el wifi y luego enciende el wifi"));
-        assertNull(action("si te digo apaga el wifi"));
-        assertEquals(SystemSetting.Verification.UNKNOWN, SystemSetting.verify(SystemSetting.parse("activa wifi"), "2"));
-        assertEquals(SystemSetting.Verification.DIFFERENT, SystemSetting.verify(SystemSetting.parse("activa wifi"), "0"));
+        assertEquals("«apaga» manda aunque la frase siga", SystemSetting.Action.WIFI_OFF, action("apaga el wifi y luego enciende el wifi"));
     }
 
-    @Test public void privilegedCommandsAreRetiredForEverySetting() {
+    @Test public void everySettingMapsToFixedCommandsAndNothingElseRuns() {
         for (SystemSetting.Action a : SystemSetting.Action.values()) {
-            assertNull(a.name(), SystemSetting.commands(a.ordinal(), 50));
-            assertNull(a.name(), SystemSetting.verification(a.ordinal()));
+            String[][] commands = SystemSetting.commands(a.ordinal(), 50);
+            assertNotNull(a.name(), commands);
+            for (String[] argv : commands) {
+                assertTrue(a.name(), argv[0].equals("svc") || argv[0].equals("cmd") || argv[0].equals("settings"));
+                for (String arg : argv) assertTrue(a.name() + " " + arg, arg.matches("[a-z0-9_-]+"));
+            }
+            String[] verify = SystemSetting.verification(a.ordinal());
+            assertEquals(a.name(), "settings", verify[0]);
+            assertEquals("la comprobación solo lee", "get", verify[1]);
         }
-        assertNull(SystemSetting.commands(999, 0));
+        assertArrayEquals(new String[]{"svc", "wifi", "disable"}, SystemSetting.commands(SystemSetting.Action.WIFI_OFF.ordinal(), 0)[0]);
+        String[][] brightness = SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), 40);
+        assertArrayEquals(new String[]{"settings", "put", "system", "screen_brightness_mode", "0"}, brightness[0]);
+        assertArrayEquals(new String[]{"settings", "put", "system", "screen_brightness", "102"}, brightness[1]);
+        assertEquals("1", SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), 0)[1][4]);
+        assertNull(SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), 101));
+        assertNull(SystemSetting.commands(SystemSetting.Action.BRIGHTNESS_SET.ordinal(), -1));
+        assertNull("un número de ajuste desconocido no ejecuta nada", SystemSetting.commands(999, 0));
         assertNull(SystemSetting.commands(-1, 0));
         assertNull(SystemSetting.verification(999));
-        assertTrue(SystemSetting.description("activa wifi").contains("manualmente"));
     }
 
     @Test public void theModelCannotInvertOrSwapASetting() {
@@ -65,7 +75,7 @@ public class SystemSettingTest {
         assertTrue(SystemSetting.explain(SystemSetting.Action.WIFI_ON, "1\n").startsWith("wifi: activado."));
         assertTrue(SystemSetting.explain(SystemSetting.Action.WIFI_ON, "0").startsWith("wifi: desactivado."));
         assertEquals("no molestar: desactivado.", SystemSetting.explain(SystemSetting.Action.DND_OFF, "0"));
-        assertEquals("brillo: nivel 102 de 255 (≈ 40 %).", SystemSetting.explain(SystemSetting.Action.BRIGHTNESS_SET, "102"));
+        assertEquals("brillo: nivel 102 de 255 (≈ 40 %), en manual.", SystemSetting.explain(SystemSetting.Action.BRIGHTNESS_SET, "102"));
         assertTrue(SystemSetting.explain(SystemSetting.Action.BLUETOOTH_ON, "").contains("no hay cambio confirmado"));
         assertTrue(SystemSetting.explain(SystemSetting.Action.BLUETOOTH_ON, null).contains("no hay cambio confirmado"));
     }
@@ -75,7 +85,7 @@ public class SystemSettingTest {
         AtomicReference<String> executed = new AtomicReference<>();
         Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(request, false, true, true, (name, args) -> {
             executed.set(name + ":" + SystemSetting.verified(request, args.get("accion").getAsString()).action);
-            return CognitiveTurn.Receipt.handoff();
+            return new CognitiveTurn.Receipt("AJUSTE_REAL: wifi: activado.");
         });
         assertTrue(tools.containsKey(SystemSetting.TOOL));
         assertEquals(SystemSetting.TOOL, CognitivePrompt.prioritize(tools, request).keySet().iterator().next());
@@ -88,13 +98,10 @@ public class SystemSettingTest {
                 (name, args) -> CognitiveTurn.Receipt.handoff()).containsKey(SystemSetting.TOOL));
         String call = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"device.setting\",\"arguments\":{\"accion\":\"WIFI_ON\"}}}";
         String answer = "{\"mode\":\"respond\",\"message\":\"Wifi activado.\",\"action\":null}";
-        java.util.concurrent.atomic.AtomicInteger modelCalls=new java.util.concurrent.atomic.AtomicInteger();
         CognitiveTurn.Outcome result = CognitiveTurn.run(
-                (receipts, repair, left) -> { modelCalls.incrementAndGet(); return ModelResult.success(receipts.size() == 0 ? call : answer, 1); }, tools, () -> false);
-        assertEquals("la entrega al controlador no pide al modelo inventar un éxito", 1, modelCalls.get());
+                (receipts, repair, left) -> ModelResult.success(receipts.size() == 0 ? call : answer, 1), tools, () -> false);
         assertEquals("device.setting:WIFI_ON", executed.get());
-        assertTrue(result.handedOff);
-        assertEquals("handoff", result.receipts().get(0).getAsJsonObject().get("status").getAsString());
+        assertEquals("completed", result.receipts().get(0).getAsJsonObject().get("status").getAsString());
     }
 
     private static void reject(String input, String proposed) {

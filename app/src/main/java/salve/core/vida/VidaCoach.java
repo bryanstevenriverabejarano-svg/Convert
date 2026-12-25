@@ -47,12 +47,12 @@ public final class VidaCoach {
     /** Días ganados (tarea principal hecha) en la semana de {@code day}. */
     public static int focusWinsThisWeek(VidaLog log, LocalDate day) {
         LocalDate monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        java.util.Set<LocalDate> completed = new java.util.HashSet<>();
+        int n = 0;
         for (VidaLog.Focus f : log.focus) {
             LocalDate d = LocalDate.parse(f.date);
-            if (f.done && !d.isBefore(monday) && !d.isAfter(day)) completed.add(d);
+            if (f.done && !d.isBefore(monday) && !d.isAfter(monday.plusDays(6))) n++;
         }
-        return completed.size();
+        return n;
     }
 
     /** Días seguidos ganados terminando ayer u hoy. */
@@ -129,10 +129,7 @@ public final class VidaCoach {
     public static VidaLog removeProject(VidaLog log, String id) {
         List<VidaLog.Project> next = new ArrayList<>();
         for (VidaLog.Project j : log.projects) if (!j.id.equals(id)) next.add(j);
-        List<VidaLog.ProjectEvent> events = new ArrayList<>();
-        for (VidaLog.ProjectEvent event : log.projectEvents)
-            if (!event.projectId.equals(id)) events.add(event);
-        return log.withProjects(next).withProjectEvents(events);
+        return log.withProjects(next);
     }
 
     private interface StepEdit { void apply(List<VidaLog.Project.Step> steps); }
@@ -181,17 +178,13 @@ public final class VidaCoach {
             if (progress[1] == 0 || progress[0] == progress[1]) continue;
             VidaLog.Project.Step next = nextStep(project);
             LocalDate lastFocus = lastRecordedProjectFocus(log, project, today);
-            LocalDate lastEvent = null;
             for (VidaLog.ProjectEvent event : projectHistory(log, project.id)) {
                 LocalDate eventDay = LocalDate.parse(event.date);
-                if (!eventDay.isAfter(today) && (lastEvent == null || eventDay.isAfter(lastEvent)))
-                    lastEvent = eventDay;
+                if (!eventDay.isAfter(today) && (lastFocus == null || eventDay.isAfter(lastFocus)))
+                    lastFocus = eventDay;
             }
-            boolean eventIsLatest = lastEvent != null && (lastFocus == null || !lastEvent.isBefore(lastFocus));
-            LocalDate latest = eventIsLatest ? lastEvent : lastFocus;
-            if (latest != null && java.time.temporal.ChronoUnit.DAYS.between(latest, today) >= 7)
-                out.add((eventIsLatest ? "Último evento registrado de " : "Última tarea principal registrada de ")
-                        + project.title + ": " + latest
+            if (lastFocus != null && java.time.temporal.ChronoUnit.DAYS.between(lastFocus, today) >= 7)
+                out.add("Última tarea principal registrada de " + project.title + ": " + lastFocus
                         + ". ¿Has avanzado por otra vía? Puedes actualizar tus pasos.");
             if (progress[1] >= 4 && progress[0] * 100 >= progress[1] * 80)
                 out.add("Modo Terminar: " + project.title + ". Completa «" + next.text + "» antes de añadir más mejoras.");
@@ -230,30 +223,19 @@ public final class VidaCoach {
      */
     public static LocalDate lastRecordedProjectFocus(VidaLog log, VidaLog.Project project, LocalDate today) {
         LocalDate latest = null;
-        LocalDate created = LocalDate.parse(project.created);
+        String title = VidaConversation.normalize(project.title);
         for (VidaLog.Focus focus : log.focus) {
             if (!focus.done) continue;
             LocalDate date = LocalDate.parse(focus.date);
-            if (date.isAfter(today) || date.isBefore(created)) continue;
+            if (date.isAfter(today)) continue;
             String text = VidaConversation.normalize(focus.text);
-            if (text.isEmpty() || !exactProjectFocus(project, text)) continue;
-            int matches = 0;
-            for (VidaLog.Project candidate : log.projects)
-                if (!date.isBefore(LocalDate.parse(candidate.created)) && exactProjectFocus(candidate, text)) matches++;
-            if (matches == 1 && (latest == null || date.isAfter(latest))) latest = date;
+            boolean matches = text.contains(title);
+            if (!matches) for (VidaLog.Project.Step step : project.steps) {
+                if (text.contains(VidaConversation.normalize(step.text))) { matches = true; break; }
+            }
+            if (matches && (latest == null || date.isAfter(latest))) latest = date;
         }
         return latest;
-    }
-
-    private static boolean exactProjectFocus(VidaLog.Project project, String normalized) {
-        String title = VidaConversation.normalize(project.title);
-        if (!title.isEmpty() && normalized.equals(title)) return true;
-        for (VidaLog.Project.Step step : project.steps) {
-            String name = VidaConversation.normalize(step.text);
-            if (!name.isEmpty() && (normalized.equals(name)
-                    || normalized.equals(VidaConversation.normalize(project.title + ": " + step.text)))) return true;
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- revisión semanal
@@ -409,20 +391,21 @@ public final class VidaCoach {
         if (focusOn(out, day) == null && !plan.isEmpty()) out = setFocus(out, day, plan.get(0).title);
         int dow = day.getDayOfWeek().getValue();
         List<int[]> busy = new ArrayList<>();
-        for(VidaLog.Block b:VidaPlanner.blocksOn(out,day)){int s0 = VidaPlanner.minutes(b.time); busy.add(new int[]{s0, s0 + b.minutes}); }
-        List<VidaLog.DayOverride> next=new ArrayList<>(out.dayOverrides);
+        for (VidaLog.Block b : out.blocks) if (b.day == dow) { int s0 = VidaPlanner.minutes(b.time); busy.add(new int[]{s0, s0 + b.minutes}); }
+        List<VidaLog.Block> next = new ArrayList<>(out.blocks);
         for (PlanItem p : plan) {
             boolean exists = false;
-            for(VidaLog.Block b:VidaPlanner.blocksOn(out,day))
-                if(VidaConversation.normalize(b.title).equals(VidaConversation.normalize(p.title))||p.kind.equals("gym")&&VidaPlanner.kind(b.title)==VidaPlanner.Kind.GYM)exists=true;
+            for (VidaLog.Block b : out.blocks)
+                if (b.day == dow && (VidaConversation.normalize(b.title).equals(VidaConversation.normalize(p.title))
+                        || p.kind.equals("gym") && VidaPlanner.kind(b.title) == VidaPlanner.Kind.GYM)) exists = true;
             if (exists) continue;
             int start = freeSlot(busy, p.minutes, p.kind.equals("gym") ? 17 * 60 : p.kind.equals("descanso") ? 22 * 60 + 30 : 8 * 60);
             if (start < 0) start = freeSlot(busy, p.minutes, 8 * 60);
             if (start < 0) continue;
             busy.add(new int[]{start, start + p.minutes});
-            String slot=VidaPlanner.hm(start);next.add(new VidaLog.DayOverride(day.toString(),p.title,slot,day.toString(),slot,p.minutes));out=out.withDayOverrides(next);
+            next.add(new VidaLog.Block(p.title, dow, VidaPlanner.hm(start), p.minutes));
         }
-        return out.withDayOverrides(next);
+        return out.withBlocks(next);
     }
 
     /** Primer hueco de {@code minutes} a partir de {@code from} (en tramos de 15 min) antes de las 23:30. */
@@ -450,7 +433,7 @@ public final class VidaCoach {
     public static int dayScore(VidaLog log, LocalDate day) {
         int n = 0;
         for (VidaLog.Habit h : log.habits) if (VidaPlanner.checked(log, h.id, day)) n++;
-        for(VidaLog.Block b:VidaPlanner.blocksOn(log,day))if(VidaPlanner.blockDone(log,b,day))n++;
+        for (VidaLog.Block b : log.blocks) if (b.day == day.getDayOfWeek().getValue() && VidaPlanner.blockDone(log, b, day)) n++;
         VidaLog.Focus f = focusOn(log, day);
         if (f != null && f.done) n++;
         return n;
@@ -458,25 +441,18 @@ public final class VidaCoach {
 
     /** Cambio porcentual de una medida entre la semana anterior y esta (null si no hay base). */
     public static Integer change(double before, double now) {
-        if (!Double.isFinite(before) || !Double.isFinite(now) || before < 0 || now < 0) return null;
-        if (before == 0) return now > 0 ? null : 0;
-        double percent = (now - before) * 100 / before;
-        if (!Double.isFinite(percent) || percent > Integer.MAX_VALUE || percent < Integer.MIN_VALUE) return null;
-        return (int) Math.round(percent);
+        if (before <= 0) return now > 0 ? null : 0;
+        return (int) Math.round((now - before) * 100 / before);
     }
 
     /** Proyecto activo cuyo siguiente paso es {@code text} (la tarea principal sale de ahí), o null. */
     public static VidaLog.Project projectOf(VidaLog log, String text) {
         if (text == null) return null;
-        VidaLog.Project match = null;
         for (VidaLog.Project j : log.projects) {
             VidaLog.Project.Step s = nextStep(j);
-            if (s != null && s.text.equals(text)) {
-                if (match != null) return null; // ambiguous focus must not change a project
-                match = j;
-            }
+            if (s != null && s.text.equals(text)) return j;
         }
-        return match != null && ACTIVE.equals(match.status) ? match : null;
+        return null;
     }
 
     /**
@@ -488,8 +464,7 @@ public final class VidaCoach {
         if (f == null) return log;
         VidaLog.Project j = f.done ? null : projectOf(log, f.text);
         VidaLog out = toggleFocus(log, day);
-        if (j != null && !day.isBefore(LocalDate.parse(j.created)))
-            out = toggleStep(out, j.id, j.steps.indexOf(nextStep(j)));
+        if (j != null) out = toggleStep(out, j.id, j.steps.indexOf(nextStep(j)));
         return out;
     }
 
@@ -531,8 +506,8 @@ public final class VidaCoach {
                 if (at.isAfter(now) && (best == null || at.isBefore(best.at)))
                     best = new Reminder(at, "Tu día con Salve", morningText(log, day));
             }
-            for(VidaLog.Block b:VidaPlanner.blocksOn(log,day)){
-                if(VidaPlanner.kind(b.title)==VidaPlanner.Kind.DESCANSO)continue;
+            for (VidaLog.Block b : log.blocks) {
+                if (b.day != dow || VidaPlanner.kind(b.title) == VidaPlanner.Kind.DESCANSO) continue;
                 LocalDateTime start = day.atTime(LocalTime.parse(b.time));
                 LocalDateTime at = start.minusMinutes(leadMinutes);
                 if (!at.isAfter(now)) continue;
@@ -547,7 +522,7 @@ public final class VidaCoach {
     static String morningText(VidaLog log, LocalDate day) {
         int dow = day.getDayOfWeek().getValue();
         List<VidaLog.Block> blocks = new ArrayList<>();
-        for(VidaLog.Block b:VidaPlanner.blocksOn(log,day))if(VidaPlanner.kind(b.title)!=VidaPlanner.Kind.DESCANSO)blocks.add(b);
+        for (VidaLog.Block b : log.blocks) if (b.day == dow && VidaPlanner.kind(b.title) != VidaPlanner.Kind.DESCANSO) blocks.add(b);
         blocks.sort(Comparator.comparing(b -> b.time));
         StringBuilder out = new StringBuilder();
         VidaLog.Focus f = focusOn(log, day);

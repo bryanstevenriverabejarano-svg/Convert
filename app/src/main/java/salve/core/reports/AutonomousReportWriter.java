@@ -2,6 +2,7 @@ package salve.core.reports;
 
 import android.content.Context;
 import java.io.File;
+import java.nio.file.Files;
 import salve.core.ModelResult;
 import salve.core.PdfGenerator;
 import salve.core.SalveLLM;
@@ -39,8 +40,7 @@ public final class AutonomousReportWriter {
             android.util.Log.w("Salve/Reports", "Informe sin análisis del modelo: "
                     + failed.getClass().getSimpleName());
         }
-        if (analysis.length() > 12_000) analysis = analysis.substring(0, 12_000) + "…";
-        String body = "INFORME AUTÓNOMO DE SALVE\nCategoría: " + ReportLibrary.cut(category.replace('\n', ' ').replace('\r', ' '), 90)
+        String body = "INFORME AUTÓNOMO DE SALVE\nCategoría: " + category
                 + "\nEstado: hipótesis y propuestas sin implementar ni verificar.\n\n"
                 + "ANÁLISIS DE SALVE\n" + analysis
                 + "\n\nEVIDENCIA REGISTRADA\n" + observed;
@@ -52,24 +52,22 @@ public final class AutonomousReportWriter {
      * Devuelve el archivo, o null si no se pudo escribir.
      */
     public static File saveText(Context context, String body) {
-        return saveText(context, body, () -> true);
-    }
-
-    /** La sesión puede cancelar mientras el PDF se genera; no se publica sin permiso vigente. */
-    public static File saveText(Context context, String body, java.util.function.BooleanSupplier current) {
-        if (context == null || body == null || body.trim().isEmpty() || body.length() > 100_000
-                || current == null || !current.getAsBoolean()) return null;
+        if (context == null || body == null || body.trim().isEmpty()) return null;
         Context app = context.getApplicationContext();
-        File generated = null;
         try {
-            generated = new PdfGenerator(app).crearPdfPrivadoDesdeTexto(body);
             File directory = new File(app.getFilesDir(), DIRECTORY);
-            return ReportLibrary.publish(directory, generated, body, current);
+            if (!directory.exists() && !directory.mkdirs()) return null;
+            File generated = new PdfGenerator(app).crearPdfDesdeTexto(body, "salve-autonomo");
+            File destination = new File(directory, "informe-" + System.currentTimeMillis() + ".pdf");
+            Files.copy(generated.toPath(), destination.toPath());
+            generated.delete();
+            // Su ficha en la biblioteca: título, tipo y resumen (si falla, el PDF sigue ahí).
+            ReportLibrary.writeMeta(ReportLibrary.describe(destination, body, System.currentTimeMillis()));
+            return destination;
         } catch (Exception failed) {
-            android.util.Log.w("Salve/Reports", "No se guardó el informe: " + failed.getClass().getSimpleName());
+            android.util.Log.w("Salve/Reports", "No se guardó el informe: "
+                    + failed.getClass().getSimpleName());
             return null;
-        } finally {
-            if (generated != null) generated.delete();
         }
     }
 }

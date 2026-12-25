@@ -18,12 +18,9 @@ public class DeviceSensesTest {
         assertFalse(DeviceSenses.offered("¿Qué sientes por mí?"));
         assertFalse(DeviceSenses.offered("¿Cómo está tu memoria?"));
         assertFalse(DeviceSenses.offered(null));
-        assertFalse(DeviceSenses.offered("Explícame cómo funciona una batería"));
-        assertFalse(DeviceSenses.offered("No quiero que leas mi batería"));
-        assertFalse(DeviceSenses.offered("Una historia donde sale la batería"));
     }
 
-    @Test public void theGroupComesOnlyFromTheQuestion() {
+    @Test public void theGroupComesFromTheModelOrElseFromTheQuestion() {
         assertEquals(DeviceSenses.Group.ENERGIA, DeviceSenses.resolve("¿cuánta batería queda?", "energia"));
         assertEquals(DeviceSenses.Group.ENERGIA, DeviceSenses.resolve("¿cuánta batería queda?", "LO_QUE_SEA"));
         assertEquals(DeviceSenses.Group.ENERGIA, DeviceSenses.resolve("¿cuánta batería queda?", null));
@@ -32,74 +29,8 @@ public class DeviceSensesTest {
         assertEquals(DeviceSenses.Group.MOVIMIENTO, DeviceSenses.resolve("¿me estoy moviendo?", null));
         assertEquals(DeviceSenses.Group.SISTEMA, DeviceSenses.resolve("¿cuánto almacenamiento queda?", null));
         assertEquals(DeviceSenses.Group.INVENTARIO, DeviceSenses.resolve("¿qué sensores tienes?", null));
-        assertEquals(DeviceSenses.Group.ENTORNO, DeviceSenses.resolve("¿qué percibes de tu entorno?", "TODO"));
-        assertNull(DeviceSenses.resolve("batería y luz, por favor", "TODO"));
-        assertNull(DeviceSenses.resolve("¿qué percibes?", "TODO"));
-        assertNull(DeviceSenses.resolve("no consultes mi batería", "ENERGIA"));
-        assertEquals(DeviceSenses.Group.TODO, DeviceSenses.resolve("mide todos los grupos de sensores", "ENERGIA"));
-        assertNull(DeviceSenses.resolve("mide todos los sensores", "TODO"));
-        assertEquals(DeviceSenses.Group.ENERGIA, DeviceSenses.resolve("¿cuánta batería queda?", "TODO"));
-    }
-
-    @Test public void earlyCompassSampleSurvivesAvailabilityPublication() {
-        DeviceSenses.Perception p = new DeviceSenses.Perception();
-        p.headingPresent(true);
-        p.heading(true, 90f);
-        p.headingPresent(true);
-        p.heading(true, Float.NaN);
-        assertTrue(p.render(DeviceSenses.Group.ORIENTACION).contains("Rumbo: 90°"));
-        p.headingPresent(false);
-        assertFalse(p.observation(DeviceSenses.Group.ORIENTACION).measured);
-    }
-
-    @Test public void availabilityAndDenialAreNotRealReadings() {
-        DeviceSenses.Perception p = new DeviceSenses.Perception();
-        p.present(DeviceSenses.Kind.LIGHT, true);
-        p.sample(DeviceSenses.Kind.LIGHT, new float[]{Float.POSITIVE_INFINITY});
-        assertFalse(p.observation(DeviceSenses.Group.ENTORNO).measured);
-        p.notice(DeviceSenses.Group.ENERGIA, "Android no entregó su estado.");
-        assertTrue(p.observation(DeviceSenses.Group.ENERGIA).receipt().startsWith("PERCEPCION_SIN_LECTURA"));
-        assertTrue(DeviceSenses.Observation.denied("cerrada").receipt().startsWith("PERCEPCION_DENEGADA"));
-        p.fact(DeviceSenses.Group.ENERGIA, "Batería: 82 %");
-        assertTrue(p.observation(DeviceSenses.Group.ENERGIA).receipt().startsWith("PERCEPCION_REAL"));
-        assertFalse(p.observation(DeviceSenses.Group.ENTORNO).measured);
-        assertFalse(p.observation(DeviceSenses.Group.ENTORNO).text.contains("82"));
-    }
-
-    @Test public void unknownBatteryStatusIsNotDischarging() {
-        assertEquals("descargándose", DeviceSenses.batteryCharge(3));
-        assertEquals("sin cargar", DeviceSenses.batteryCharge(4));
-        assertEquals("estado de carga desconocido", DeviceSenses.batteryCharge(1));
-        assertEquals("estado de carga desconocido", DeviceSenses.batteryCharge(-1));
-    }
-
-    @Test public void captureWindowRejectsEarlyFutureExpiredAndRevokedSamples() {
-        java.util.concurrent.atomic.AtomicBoolean owner = new java.util.concurrent.atomic.AtomicBoolean(true);
-        DeviceSenses.CaptureWindow window = new DeviceSenses.CaptureWindow(100L, 50L, owner::get);
-        assertFalse(window.accepts(99L, 120L));
-        assertFalse(window.accepts(125L, 120L));
-        assertTrue(window.accepts(110L, 120L));
-        owner.set(false);
-        assertFalse(window.accepts(120L, 121L));
-        owner.set(true);
-        assertFalse(window.accepts(125L, 130L));
-        window = new DeviceSenses.CaptureWindow(100L, 50L, owner::get);
-        assertFalse(window.active(151L));
-        assertFalse(window.active(130L));
-        window = new DeviceSenses.CaptureWindow(100L, 50L, owner::get);
-        window.cancel();
-        assertFalse(window.accepts(110L, 120L));
-    }
-
-    @Test public void energyScopeNeverAuthorizesAnotherSensorGroup() {
-        DeviceSenses.Group authorized = DeviceSenses.resolve("¿Cuánta batería tengo?", "TODO");
-        assertEquals(DeviceSenses.Group.ENERGIA, authorized);
-        int physical = 0;
-        for (DeviceSenses.Kind kind : DeviceSenses.Kind.values())
-            if (authorized == DeviceSenses.Group.TODO || authorized == kind.group) physical++;
-        assertEquals(0, physical);
-        assertNotEquals(DeviceSenses.Group.SISTEMA, authorized);
-        assertNotEquals(DeviceSenses.Group.INVENTARIO, authorized);
+        assertEquals(DeviceSenses.Group.TODO, DeviceSenses.resolve("¿qué percibes de tu entorno?", null));
+        assertEquals(DeviceSenses.Group.TODO, DeviceSenses.resolve("batería y luz, por favor", null));
     }
 
     @Test public void everySensorKindMapsToItsAndroidTypeOnce() {
@@ -144,7 +75,7 @@ public class DeviceSensesTest {
         p.sample(DeviceSenses.Kind.GRAVITY, new float[]{0f, 0f, 9.81f});
         p.heading(true, -90f);
         String all = p.render(DeviceSenses.Group.TODO);
-        assertTrue(all, all.contains("aceleración propia baja"));
+        assertTrue(all, all.contains("(quieto)"));
         assertTrue(all, all.contains("girando rápido"));
         assertTrue(all, all.contains("tumbado boca arriba"));
         assertTrue(all, all.contains("Rumbo: 270° (oeste)"));

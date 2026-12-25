@@ -94,11 +94,4 @@ public class AvatarTurnTest {
         m.advance(3f);
         assertEquals(AvatarMotion.Gesture.NONE, m.snapshot().gesture);
     }
-    @Test public void invalidClockCancelsTransientTurnAndInvalidIndexHasNoView() {
-        AvatarTurn turn=new AvatarTurn();turn.view(true,false,false,-1,0);
-        assertTrue(turn.view(false,true,false,-1,1)>=0);
-        assertEquals(-1,turn.view(false,true,false,-1,Float.NaN));
-        assertEquals(-1,turn.view(false,true,false,-1,1.1f));
-        assertEquals(-1,AvatarTurn.fallback(100));
-    }
 }

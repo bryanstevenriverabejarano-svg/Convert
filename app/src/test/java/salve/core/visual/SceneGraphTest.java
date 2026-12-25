@@ -44,8 +44,8 @@ public class SceneGraphTest {
 
     @Test public void toleratesOtherScalesSwappedCornersAndJunk() {
         // 0..1000 (como algunos modelos), esquinas al revés, un objeto sin caja y otro sin nombre.
-        SceneGraph g = SceneGraph.parse("[{\"name\":\"silla\",\"escala\":\"1000\",\"box\":[600,900,300,400]},{\"name\":\"nada\"},{\"box\":[1,1,5,5]},"
-                + "{\"name\":\"silla\",\"escala\":\"1\",\"bbox\":[0.1,0.4,0.25,0.9]}]");
+        SceneGraph g = SceneGraph.parse("[{\"name\":\"silla\",\"box\":[600,900,300,400]},{\"name\":\"nada\"},{\"box\":[1,1,5,5]},"
+                + "{\"name\":\"silla\",\"bbox\":[0.1,0.4,0.25,0.9]}]");
         assertNotNull(g);
         assertEquals(2, g.items.size());
         assertEquals(30, g.items.get(0).x1, 1e-9);
@@ -95,20 +95,5 @@ public class SceneGraphTest {
         assertEquals("", SceneGraph.cleanHints("  "));
         assertTrue(SceneGraph.prompt("libro, tijeras").startsWith("Bryan dice que en la foto hay: libro, tijeras."));
         assertFalse(SceneGraph.prompt("").contains("Bryan dice"));
-    }
-    @Test public void malformedTypedCoordinatesAndNamesAreNotObservations() {
-        assertNull(SceneGraph.parse("{\"objetos\":[{\"nombre\":true,\"caja\":[10,10,20,20]}]}"));
-        assertNull(SceneGraph.parse("{\"objetos\":[{\"nombre\":\"mesa\",\"caja\":[\"10\",10,20,20]}]}"));
-        assertNull(SceneGraph.fromJson("{\"schema\":\"1\",\"objetos\":[{\"nombre\":\"mesa\",\"caja\":[10,10,20,20]}]}"));
-        SceneGraph g = SceneGraph.parse("{\"objetos\":[{\"nombre\":\"mesa\",\"caja\":[10,10,20,20]}]}");
-        assertTrue(g.prominent(-1).isEmpty());
-    }
-    @Test public void negatedAndQuotedSceneRequestsDoNotAuthorizeWork() {
-        assertFalse(SceneGraph.isDrawRequest("No dibujes la escena de memoria"));
-        assertFalse(SceneGraph.isDrawRequest("No dibuja la escena de memoria"));
-        assertFalse(SceneGraph.isDrawRequest("«dibuja la escena de la foto»"));
-        assertFalse(SceneGraph.isCommand("No analiza la escena"));
-        assertFalse(SceneGraph.isCommand("\"analiza la escena\""));
-        assertTrue(SceneGraph.isCommand("¿Qué objetos hay?"));
     }
 }

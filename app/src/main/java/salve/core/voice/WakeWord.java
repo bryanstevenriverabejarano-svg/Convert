@@ -31,7 +31,7 @@ public final class WakeWord {
 
     /** null si la frase no empieza llamándola. */
     public static Hit detect(String heard) {
-        if (heard == null || heard.length() > 400 || heard.codePoints().anyMatch(Character::isISOControl)) return null;
+        if (heard == null || heard.length() > 400) return null;
         String plain = FastText.stripMarks(Normalizer.normalize(heard.toLowerCase(Locale.ROOT), Normalizer.Form.NFD));
         if (!REGEX_1.matcher(heard.toLowerCase(Locale.ROOT).trim()).replaceFirst("").startsWith("salve")
                 && REGEX_1.matcher(plain.trim()).replaceFirst("").startsWith("salve")) {
@@ -41,9 +41,6 @@ public final class WakeWord {
         if (!m.matches()) return null;
         // Se devuelve el resto en su forma original (con tildes), recortando lo mismo que se reconoció.
         String original = FastText.collapseSpaces(heard.trim());
-        // Accent folding may change UTF-16 length (decomposed text). Never cut a
-        // different command by using offsets from a differently sized string.
-        if (original.length() != FastText.collapseSpaces(plain.trim()).length()) return null;
         int cut = original.length() - m.group(1).length();
         String rest = cut >= 0 && cut <= original.length() ? original.substring(cut).trim() : m.group(1).trim();
         return new Hit(rest);
@@ -55,8 +52,6 @@ public final class WakeWord {
 
     /** «Escúchame siempre», «activa la palabra Salve», «quiero llamarte por tu nombre». */
     public static boolean asksToEnable(String input) {
-        if (input == null || input.contains("?") || input.contains("¿")
-                || input.codePoints().anyMatch(Character::isISOControl)) return false;
         String t = plain(input);
         return t.length() < 120 && t.matches("(?:salve )?(?:activa|enciende|pon|quiero) (?:la )?(?:palabra (?:de activacion|salve)|escucha (?:continua|permanente)"
                 + "|modo escucha|que me escuches siempre)|(?:salve )?escuchame siempre|(?:salve )?quiero (?:llamarte|despertarte) (?:por tu nombre|diciendo salve)");

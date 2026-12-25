@@ -69,11 +69,8 @@ final class CodeDesk {
     void generarYGuardarCodigo(String peticionUsuario) {
         // Already on conversationExecutor: one author and one reviewer, no extra resident model.
         String reviewerModel = getReviewerModel();
-        final boolean remoteForThisRequest = peticionUsuario != null
-                && peticionUsuario.trim().toLowerCase(Locale.ROOT).startsWith("usa gemini para ")
-                && !peticionUsuario.contains("```");
         AuthorReviewerCodeCoordinator coordinator = new AuthorReviewerCodeCoordinator(
-                () -> !remoteForThisRequest || m.llm == null || m.llm.usesOwnedInference(),
+                () -> m.llm == null || m.llm.usesOwnedInference(),
                 codeProvider(false, false, reviewerModel), codeProvider(false, true, reviewerModel),
                 m.gemini.isAvailable() ? codeProvider(true, false, reviewerModel) : null,
                 m.gemini.isAvailable() ? codeProvider(true, true, reviewerModel) : null);
@@ -86,9 +83,7 @@ final class CodeDesk {
         if (!m.isVoiceContextCurrent()) return;
         String summary;
         if (result.status == AuthorReviewerCodeCoordinator.Status.REVIEWED) {
-            summary = "He preparado el fragmento y una revisión textual del modelo. Los roles no garantizan independencia; aún no está compilado ni probado.";
-        } else if (result.status == AuthorReviewerCodeCoordinator.Status.REVISED_UNVERIFIED) {
-            summary = "La revisora cambió el código. Esa revisión aún no ha sido comprobada ni compilada.";
+            summary = "He preparado el fragmento y una revisión del modelo. Aún no está compilado ni probado.";
         } else if (!result.code.isEmpty()) {
             summary = "Tengo un borrador, pero la revisión quedó pendiente. No lo considero validado.";
         } else {
@@ -128,11 +123,7 @@ final class CodeDesk {
             if (message.getRole() != salve.core.conversation.ChatMessage.Role.ASSISTANT) continue;
             String value = message.getContent();
             int start = value.indexOf("```java\n"), end = value.lastIndexOf("```");
-            if (start >= 0 && end > start + 8 && (value.startsWith("He preparado el fragmento")
-                    || value.startsWith("Tengo un borrador") || value.startsWith("La revisora cambió"))) {
-                return value.substring(start + 8, end).trim();
-            }
-            return "";
+            if (start >= 0 && end > start + 8) return value.substring(start + 8, end).trim();
         }
         return "";
     }

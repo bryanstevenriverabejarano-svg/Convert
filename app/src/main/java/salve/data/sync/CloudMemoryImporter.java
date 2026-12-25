@@ -78,42 +78,14 @@ public final class CloudMemoryImporter {
         if (text.isEmpty() || text.length() > 64000) throw new IllegalArgumentException("Texto del recuerdo inválido");
         boolean legacy = type.equals("memoria_manual") || type.equals("memoria_auto");
         List<String> tags = tags(event);
-        boolean derived = tags.contains("consolidacion_semantica") || tags.contains("sintesis_agente") || tags.contains("investigacion_publica")
-                || tags.contains("fuentes_externas") || tags.contains("manifiesto") || tags.contains("identidad_creativa");
-        // A profile must be an original declaration, not just an arbitrary profile:* tag.
-        // The legacy explicit profile event is a typed declaration, but its category must match
-        // the actual statement. A derived record or an arbitrary tag alone is never enough.
-        boolean explicitProfile = type.equals("profile");
-        if (explicitProfile) requireCategory(category);
-        boolean declared = !derived && (user || explicitProfile || tags.contains("hecho_usuario"));
-        MemoryProfileFact fact = declared ? MemoryProfileFact.parse(text) : null;
-        if (explicitProfile && (fact == null || !category.equals(fact.getCategory())
-                && !category.equals(MemoryProfileFact.legacyPreferenceCategory(text)))) {
-            // Do not fall back to indexing a failed profile event as an ordinary memory: that
-            // would bypass the tombstone and put forgotten text back into full-text search.
-            return false;
+        if (type.equals("profile")) requireCategory(category);
+        else {
+            // Older versions sent complete profile text in user_message, but only the category
+            // in memoria_perfil. Never interpret the latter as a person's actual name.
+            MemoryProfileFact fact = (user || tags.contains("hecho_usuario")) ? MemoryProfileFact.parse(text) : null;
+            if (fact != null) category = fact.getCategory();
+            for (String tag : tags) if (tag.startsWith("profile:")) category = tag.substring(8);
         }
-        if (fact != null) {
-            category = fact.getCategory();
-            String legacyCategory = MemoryProfileFact.legacyPreferenceCategory(text);
-            if (!legacyCategory.isEmpty() && !legacyCategory.equals(category)) {
-                MemorySyncStateEntity previous = states.get("profile:" + legacyCategory);
-                if (previous != null && previous.deleted && previous.updatedAt >= time) return false;
-            }
-        }
-        else if (!declared) category = "";
-        else if (!type.equals("profile")) {
-            category = "";
-            for (String tag : tags) if (tag.startsWith("profile:")) {
-                String candidate = tag.substring(8);
-                // Structured declarations handled elsewhere (family/name of Salve/etc.) remain valid.
-                if (candidate.startsWith("family_") || candidate.equals("self_name") || candidate.equals("relation"))
-                    category = candidate;
-            }
-        }
-        // Strip claims to a profile category that the typed source did not establish.
-        final String acceptedCategory = category;
-        tags.removeIf(tag -> tag.startsWith("profile:") && !tag.equals("profile:" + acceptedCategory));
         RecuerdoEntity record = new RecuerdoEntity();
         record.frase = text; record.timestamp = time; record.binario = "";
         record.emocion = string(event, "emotion", "neutral");
@@ -121,46 +93,19 @@ public final class CloudMemoryImporter {
         // Validate every data field before cleanup, so malformed legacy input cannot
         // partially mutate a journal-repair transaction that skips invalid entries.
         if (!category.isEmpty()) requireCategory(category);
-
+        if (legacy && memories.canonicalNear(time, text) > 0) return false;
+        if (type.equals("memory")) memories.deleteLegacyCopies(time, text);
         tags.add(fromCloud ? "pcloud" : "diario_local"); tags.add(type);
         if (!category.isEmpty()) {
             requireCategory(category);
             tags.add("profile:" + category); tags.add("hecho_usuario");
-            record.etiquetas = serializeTags(tags);
+            record.etiquetas = new Gson().toJson(new LinkedHashSet<>(tags));
             return profile(category, time, record);
         }
-        record.etiquetas = serializeTags(tags);
-        // Preserve distinct typed origins even when time and text coincide.
-        // Old untyped transport duplicates remain the narrow legacy exception; a
-        // typed legacy record with its own provenance is not automatically removed.
-        if (legacy && salve.data.db.StoredMemoryTags.untypedLegacy(record.etiquetas)) {
-            for (RecuerdoEntity row : candidates(time,text,true)) {
-                java.util.Set<String> old = salve.data.db.StoredMemoryTags.parse(row.etiquetas);
-                if (old != null && !old.contains("memoria_manual") && !old.contains("memoria_auto")) return false;
-            }
-        }
-        List<RecuerdoEntity> exact=candidates(time,text,false);
-        List<RecuerdoEntity> nearRows=type.equals("memory")?candidates(time,text,true):java.util.Collections.emptyList();
-        boolean duplicate=false;
-        for (RecuerdoEntity row : exact)
-            if (salve.data.db.StoredMemoryTags.sameProvenance(row,record)) duplicate=true;
-        for (RecuerdoEntity row : nearRows)
-            if (salve.data.db.StoredMemoryTags.untypedLegacy(row.etiquetas)) memories.eliminarId(row.id);
-        if(duplicate)return false;
+        record.etiquetas = new Gson().toJson(new LinkedHashSet<>(tags));
+        if (memories.countExact(time, text) > 0) return false;
         memories.insertRecuerdo(record);
         return true;
-    }
-
-    private List<RecuerdoEntity> candidates(long time,String text,boolean near) {
-        List<RecuerdoEntity> out=new ArrayList<>();
-        long after=0;
-        for(;;) {
-            List<RecuerdoEntity> page=near?memories.nearCandidates(time,text,after):memories.exactCandidates(time,text,after);
-            if(page.isEmpty())return out;
-            out.addAll(page);
-            if(out.size()>4096)throw new IllegalStateException("Demasiados candidatos; no se deduplica un conjunto incompleto");
-            after=page.get(page.size()-1).id;
-        }
     }
 
     private boolean profile(String category, long time, RecuerdoEntity record) {
@@ -184,32 +129,23 @@ public final class CloudMemoryImporter {
         event.addProperty("time_ms", record.timestamp);
         return event.toString();
     }
-    private static String serializeTags(List<String> tags) {
-        Set<String> unique = new LinkedHashSet<>(tags);
-        if (unique.size() > 50) throw new IllegalArgumentException("Etiquetas fuera de presupuesto");
-        return new Gson().toJson(unique);
-    }
     private static List<String> tags(JsonObject event) {
         List<String> result = new ArrayList<>();
         if (!event.has("tags") || event.get("tags").isJsonNull()) return result;
         JsonElement raw = event.get("tags");
         if (raw.isJsonPrimitive()) raw = JsonParser.parseString(raw.getAsString());
-        if (!raw.isJsonArray() || raw.getAsJsonArray().size() > 50)
-            throw new IllegalArgumentException("Etiquetas inválidas o fuera de presupuesto");
+        if (!raw.isJsonArray()) throw new IllegalArgumentException("Etiquetas inválidas");
         for (JsonElement item : raw.getAsJsonArray()) {
             if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString())
                 throw new IllegalArgumentException("Etiqueta inválida");
             String tag = item.getAsString();
-            // Never truncate provenance or deletion-relevant categories. Reject atomically.
-            if (tag.length() > 120) throw new IllegalArgumentException("Etiqueta fuera de presupuesto");
-            result.add(tag);
+            if (tag.length() <= 120 && result.size() < 50) result.add(tag);
         }
         return result;
     }
     private static String string(JsonObject event, String key, String fallback) {
         if (!event.has(key) || event.get(key).isJsonNull()) return fallback;
-        if (!event.get(key).isJsonPrimitive() || !event.get(key).getAsJsonPrimitive().isString())
-            throw new IllegalArgumentException("Campo de texto inválido");
+        if (!event.get(key).isJsonPrimitive()) throw new IllegalArgumentException("Campo de texto inválido");
         return event.get(key).getAsString();
     }
     private static long number(JsonObject event, String key, long fallback) {

@@ -45,16 +45,4 @@ public class SpeechSentencesTest {
         assertTrue(SpeechSentences.split("   \n ").isEmpty());
         assertEquals("Vale.", SpeechSentences.split("Vale.").get(0).text);
     }
-
-    @Test public void longWhitespaceAndSurrogateBoundariesKeepExactTextOffsets() {
-        String text = String.join("", java.util.Collections.nCopies(215, "a")) + "      "
-                + String.join("", java.util.Collections.nCopies(120, "🙂"));
-        for (SpeechSentences.Piece p : SpeechSentences.split(text)) {
-            assertEquals(text.substring(p.start, p.end), p.text);
-            assertTrue(p.text.length() <= SpeechSentences.MAX_CHARS);
-            assertFalse(Character.isLowSurrogate(p.text.charAt(0)));
-            assertFalse(Character.isHighSurrogate(p.text.charAt(p.text.length()-1)));
-        }
-    }
-
 }

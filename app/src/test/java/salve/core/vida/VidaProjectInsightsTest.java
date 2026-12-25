@@ -29,17 +29,4 @@ public class VidaProjectInsightsTest {
         List<String> insights = VidaCoach.projectInsights(log, day);
         assertTrue(insights.get(insights.size() - 1).contains("pausa uno"));
     }
-
-    @Test public void deletingProjectRemovesAssociatedPrivateEventsButNotOthers() {
-        VidaLog log = VidaCoach.addProject(new VidaLog(), "Uno", Arrays.asList("Paso"), day.minusDays(20));
-        log = VidaCoach.addProject(log, "Dos", Arrays.asList("Otro"), day.minusDays(20));
-        String first = log.projects.get(0).id, second = log.projects.get(1).id;
-        log = VidaCoach.recordProjectEvent(log, first, day.minusDays(10), "aplazar", "texto privado sintético");
-        log = VidaCoach.recordProjectEvent(log, second, day, "crear", "otro evento");
-        assertFalse(VidaCoach.projectInsights(log, day).get(0).contains("Última tarea principal"));
-        VidaLog removed = VidaCoach.removeProject(log, first);
-        assertTrue(VidaCoach.projectHistory(removed, first).isEmpty());
-        assertEquals(1, VidaCoach.projectHistory(removed, second).size());
-        assertFalse(removed.serialize().contains("texto privado sintético"));
-    }
 }

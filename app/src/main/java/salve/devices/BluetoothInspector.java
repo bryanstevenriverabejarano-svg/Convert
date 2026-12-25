@@ -22,10 +22,6 @@ public final class BluetoothInspector {
     public interface Listener {
         void onStatus(String status);
         void onServices(List<String> serviceIds);
-        default void onResult(List<String> serviceIds, String summary) {
-            onServices(serviceIds);
-            onStatus(summary);
-        }
     }
 
     private static final UUID BATTERY_SERVICE = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb");
@@ -35,25 +31,22 @@ public final class BluetoothInspector {
     private static final UUID HUMIDITY = UUID.fromString("00002a6f-0000-1000-8000-00805f9b34fb");
     private final java.util.ArrayDeque<BluetoothGattCharacteristic> queue = new java.util.ArrayDeque<>();
     private final List<String> readings = new ArrayList<>();
-    private final List<String> observedServices = new ArrayList<>();
     private UUID waiting;
     private final Context context;
     private final Listener listener;
-    private final java.util.function.BooleanSupplier sessionCurrent;
     private final Handler main = new Handler(Looper.getMainLooper());
     private BluetoothGatt current;
     private int generation;
     private Runnable timeout;
 
-    public BluetoothInspector(Context context, Listener listener, java.util.function.BooleanSupplier sessionCurrent) {
+    public BluetoothInspector(Context context, Listener listener) {
         this.context = context.getApplicationContext();
         this.listener = listener;
-        this.sessionCurrent=sessionCurrent;
     }
 
     public void connect(BluetoothDevice device) {
         disconnect();
-        if (!allowedSession() || !hasPermission()) { listener.onStatus("Falta permiso para conectar por Bluetooth."); return; }
+        if (!hasPermission()) { listener.onStatus("Falta permiso para conectar por Bluetooth."); return; }
         final int attempt = generation;
         try {
             if (device == null || device.getBondState() != BluetoothDevice.BOND_BONDED) {
@@ -68,12 +61,11 @@ public final class BluetoothInspector {
             current = device.connectGatt(context, false, new BluetoothGattCallback() {
                 @Override public void onConnectionStateChange(BluetoothGatt gatt, int status, int state) {
                     main.post(() -> {
-                        if (!authorizedCurrent(attempt, gatt)) return;
+                        if (!isCurrent(attempt, gatt)) return;
                         if (status != BluetoothGatt.GATT_SUCCESS) { fail("La conexión Bluetooth falló (" + status + ")."); return; }
                         if (state == BluetoothProfile.STATE_CONNECTED) {
                             try {
                                 listener.onStatus("Conexión GATT establecida. Consultando servicios…");
-                                if (!authorizedCurrent(attempt, gatt)) return;
                                 if (!gatt.discoverServices()) { fail("El dispositivo no aceptó la consulta de servicios."); return; }
                                 deadline("El dispositivo no respondió a la consulta de servicios.", 15_000);
                             } catch (SecurityException error) { fail("El permiso Bluetooth fue revocado."); }
@@ -85,19 +77,17 @@ public final class BluetoothInspector {
 
                 @Override public void onServicesDiscovered(BluetoothGatt gatt, int status) {
                     main.post(() -> {
-                        if (!authorizedCurrent(attempt, gatt) || waiting != null) return;
+                        if (!isCurrent(attempt, gatt)) return;
                         cancelDeadline();
                         if (status != BluetoothGatt.GATT_SUCCESS) { fail("No se pudieron consultar los servicios (" + status + ")."); return; }
-                        try {
-                            observedServices.clear();
-                            for (BluetoothGattService service : gatt.getServices())
-                                observedServices.add(service.getUuid().toString());
-                            if (!authorizedCurrent(attempt, gatt)) return;
-                            enqueue(gatt.getService(BATTERY_SERVICE), BATTERY_LEVEL);
-                            enqueue(gatt.getService(ENVIRONMENT), TEMPERATURE);
-                            enqueue(gatt.getService(ENVIRONMENT), HUMIDITY);
-                            readNext(gatt);
-                        } catch (RuntimeException revoked) { fail("No se pudo completar la consulta Bluetooth."); }
+                        List<String> services = new ArrayList<>();
+                        for (BluetoothGattService service : gatt.getServices()) services.add(service.getUuid().toString());
+                        listener.onServices(services);
+                        if (!isCurrent(attempt, gatt) || waiting != null) return;
+                        enqueue(gatt.getService(BATTERY_SERVICE), BATTERY_LEVEL);
+                        enqueue(gatt.getService(ENVIRONMENT), TEMPERATURE);
+                        enqueue(gatt.getService(ENVIRONMENT), HUMIDITY);
+                        readNext(gatt);
                     });
                 }
 
@@ -125,16 +115,15 @@ public final class BluetoothInspector {
     }
 
     private void readNext(BluetoothGatt gatt) {
-        final int attempt = generation;
         try {
-            if (!authorizedCurrent(attempt, gatt)) return;
             while (!queue.isEmpty()) {
-                if (!authorizedCurrent(attempt, gatt)) return;
+                if (!hasPermission() || gatt.getDevice().getBondState() != BluetoothDevice.BOND_BONDED) {
+                    fail("El dispositivo ya no está autorizado."); return;
+                }
                 BluetoothGattCharacteristic c = queue.removeFirst();
                 waiting = c.getUuid();
                 if (gatt.readCharacteristic(c)) {
                     listener.onStatus("Consultando lecturas BLE…");
-                    if (!authorizedCurrent(attempt, gatt)) return;
                     deadline("Se agotó el tiempo de lectura BLE.", 8000);
                     return;
                 }
@@ -143,14 +132,8 @@ public final class BluetoothInspector {
             }
             String summary = readings.isEmpty() ? "Sin batería ni sensores ambientales estándar legibles."
                     : String.join(" · ", readings);
-            List<String> services = new ArrayList<>(observedServices);
-            BluetoothDevice device = gatt.getDevice();
-            boolean delivered = BluetoothResultDelivery.complete(
-                    () -> isCurrent(attempt, gatt) && authorizedDevice(device), this::disconnect,
-                    () -> generation == attempt + 1 && current == null && authorizedDevice(device),
-                    () -> listener.onResult(services, summary));
-            if (!delivered && generation == attempt + 1 && current == null)
-                listener.onStatus("El permiso o emparejamiento Bluetooth ya no está vigente. He descartado las lecturas.");
+            disconnect();
+            listener.onStatus(summary);
         } catch (RuntimeException revoked) { fail("No se pudo completar la consulta Bluetooth."); }
     }
 
@@ -169,7 +152,7 @@ public final class BluetoothInspector {
 
     private void readResult(int attempt, BluetoothGatt gatt, UUID characteristic, byte[] value, int status) {
         main.post(() -> {
-            if (!authorizedCurrent(attempt, gatt) || !characteristic.equals(waiting)) return;
+            if (!isCurrent(attempt, gatt) || !characteristic.equals(waiting)) return;
             cancelDeadline();
             waiting = null;
             String result = status == BluetoothGatt.GATT_SUCCESS ? decode(characteristic, value) : null;
@@ -185,28 +168,9 @@ public final class BluetoothInspector {
 
     private boolean isCurrent(int attempt, BluetoothGatt gatt) { return generation == attempt && current == gatt; }
 
-    private boolean allowedSession(){try{return sessionCurrent!=null&&sessionCurrent.getAsBoolean();}catch(RuntimeException revoked){return false;}}
-    private boolean authorizedDevice(BluetoothDevice device) {
-        try {
-            return allowedSession() && device != null && hasPermission() && device.getBondState() == BluetoothDevice.BOND_BONDED;
-        } catch (RuntimeException revoked) { return false; }
-    }
-
-    private boolean authorizedCurrent(int attempt, BluetoothGatt gatt) {
-        if (!isCurrent(attempt, gatt)) return false;
-        boolean allowed;
-        try { allowed = authorizedDevice(gatt.getDevice()); }
-        catch (RuntimeException revoked) { allowed = false; }
-        if (!allowed) fail("El permiso o emparejamiento Bluetooth ya no está vigente. He descartado las lecturas.");
-        return allowed;
-    }
-
-
     private void deadline(String message, long milliseconds) {
         cancelDeadline();
-        final int attempt = generation;
-        final BluetoothGatt expected = current;
-        timeout = () -> { if (isCurrent(attempt, expected)) fail(message); };
+        timeout = () -> fail(message);
         main.postDelayed(timeout, milliseconds);
     }
 
@@ -219,7 +183,7 @@ public final class BluetoothInspector {
 
     public void disconnect() {
         generation++;
-        waiting = null; queue.clear(); readings.clear(); observedServices.clear();
+        waiting = null; queue.clear(); readings.clear();
         cancelDeadline();
         BluetoothGatt previous = current;
         current = null;

@@ -20,13 +20,7 @@ public final class EarMode {
     private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile("^(?:salve |oye salve )");
     private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(" (?:por favor|porfa)$");
 
-    private static final Pattern UNSAFE_INPUT = Pattern.compile("[\\\"'«»“”‘’\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
     public enum Command { ON, OFF }
-
-    /** Turning capture mode off is always permitted; enabling requires a verified foreground owner. */
-    public static boolean mayChange(Command command, boolean verified, boolean foreground) {
-        return command == Command.OFF || command == Command.ON && verified && foreground;
-    }
 
     /** Lo que el modelo oyó: las palabras (para las órdenes y la conversación) y el tono. */
     public static final class Heard {
@@ -34,9 +28,9 @@ public final class EarMode {
         Heard(String text, String tone) { this.text = text; this.tone = tone; }
     }
 
-    public static final String PROMPT = "Transcribe el audio suministrado sin identificar ni atribuir identidad a quien habla. "
+    public static final String PROMPT = "Eres el oído de Salve. Escucha el audio: es Bryan hablándote en español. "
             + "Escribe EXACTAMENTE lo que dice, palabra por palabra, sin responderle ni añadir nada. "
-            + "Contesta solo con dos líneas:\nTEXTO: <lo que dice>\nTONO: no evaluado\n"
+            + "Contesta solo con dos líneas:\nTEXTO: <lo que dice>\nTONO: <cómo lo dice, en dos a cuatro palabras>\n"
             + "Si no se entiende ninguna palabra, escribe «TEXTO:» vacío.";
 
     private static final Pattern ON = Pattern.compile(
@@ -49,27 +43,27 @@ public final class EarMode {
     private EarMode() { }
 
     public static Command parse(String input) {
-        if (input == null || input.length() > 160 || UNSAFE_INPUT.matcher(input).find()
-                || input.contains("?") || input.contains("¿")) return null;
         String text = normalize(input);
         if (ON.matcher(text).matches()) return Command.ON;
         if (OFF.matcher(text).matches()) return Command.OFF;
         return null;
     }
 
-    /** Reject missing, repeated, ambiguous and overlong observations instead of inventing a transcript. */
+    /** Lee «TEXTO: …\nTONO: …»; si el modelo no respeta el formato, todo lo que dijo es el texto. */
     public static Heard parseHeard(String output) {
-        if (output == null || output.length() > 900) return new Heard("", "");
-        String[] lines = output.trim().split("\\r?\\n", -1);
-        if (lines.length != 2) return new Heard("", "");
-        String first = lines[0].trim().replaceFirst("^\\*\\*", "").replaceFirst("^TEXTO:\\*\\*", "TEXTO:");
-        String second = lines[1].trim().replaceFirst("^\\*\\*", "").replaceFirst("^TONO:\\*\\*", "TONO:");
-        if (!first.startsWith("TEXTO:") || !second.startsWith("TONO:")) return new Heard("", "");
-        String text = REGEX_3.matcher(first.substring(6).trim()).replaceAll("").trim();
-        if (text.isEmpty() || text.length() > 600 || Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]").matcher(text).find() || text.matches("(?i).*(TEXTO:|TONO:).*"))
-            return new Heard("", "");
-        // The model's opinion about tone is not evidence or a command.
-        return new Heard(text, "");
+        if (output == null) return new Heard("", "");
+        String text = null, tone = "";
+        for (String line : output.split("\\r?\\n")) {
+            String l = REGEX_1.matcher(line.trim()).replaceFirst("");
+            String upper = l.toUpperCase(Locale.ROOT);
+            if (upper.startsWith("TEXTO:")) text = REGEX_2.matcher(l.substring(6)).replaceFirst("").trim();
+            else if (upper.startsWith("TONO:")) tone = REGEX_2.matcher(l.substring(5)).replaceFirst("").trim();
+        }
+        if (text == null) text = output.trim();
+        text = REGEX_3.matcher(text).replaceAll("").trim();
+        if (text.length() > 600) text = text.substring(0, 600);
+        if (tone.length() > 60) tone = tone.substring(0, 60);
+        return new Heard(text, REGEX_4.matcher(tone).replaceAll("").trim());
     }
 
     static String normalize(String value) {

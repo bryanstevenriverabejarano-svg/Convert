@@ -81,9 +81,8 @@ public final class SketchLibrary {
     }
 
     public static SketchLibrary parse(String json) {
-        if (json == null || json.length() > 8_000_000) throw new IllegalArgumentException("Biblioteca demasiado grande");
         JsonArray motifs = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("motifs");
-        if (motifs == null || motifs.size() == 0 || motifs.size() > 512) throw new IllegalArgumentException("Biblioteca de trazos vacía");
+        if (motifs == null || motifs.size() == 0) throw new IllegalArgumentException("Biblioteca de trazos vacía");
         List<Motif> list = new ArrayList<>();
         for (JsonElement element : motifs) list.add(parseMotif(element.getAsJsonObject(), "builtin"));
         return new SketchLibrary(list);
@@ -97,60 +96,35 @@ public final class SketchLibrary {
         return new SketchLibrary(all);
     }
 
-    private static String strictText(JsonElement e, int max) {
-        if(e==null||!e.isJsonPrimitive()||!e.getAsJsonPrimitive().isString())throw new IllegalArgumentException("Texto inválido");
-        String text=e.getAsString();
-        if(text.length()>max || text.codePoints().anyMatch(c -> Character.isISOControl(c)
-                || Character.getType(c)==Character.FORMAT))throw new IllegalArgumentException("Texto fuera de límites");
-        return text;
-    }
-    private static float strictNumber(JsonElement e) {
-        if(e==null||!e.isJsonPrimitive()||!e.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Número inválido");
-        return e.getAsFloat();
-    }
     static Motif parseMotif(JsonObject m, String defaultSource) {
-        String id = strictText(m.get("id"),32);
+        String id = m.get("id").getAsString();
         if (!REGEX_2.matcher(id).matches()) throw new IllegalArgumentException("Identificador de motivo inválido");
         List<String> words = new ArrayList<>();
-        JsonArray aliases = m.getAsJsonArray("words");
-        if (aliases == null || aliases.size() > 128) throw new IllegalArgumentException("Alias inválidos");
-        for (JsonElement w : aliases) {
-            String n = normalize(strictText(w,160));
+        for (JsonElement w : m.getAsJsonArray("words")) {
+            String n = normalize(w.getAsString());
             if (!n.isEmpty()) words.add(n);
         }
         JsonArray raw = m.getAsJsonArray("strokes");
         if (raw == null || raw.size() == 0 || raw.size() > 400) throw new IllegalArgumentException("Motivo sin trazos: " + id);
         float[][] strokes = new float[raw.size()][];
-        int totalCoordinates = 0;
         for (int i = 0; i < raw.size(); i++) {
             JsonArray s = raw.get(i).getAsJsonArray();
             if (s.size() < 4 || s.size() % 2 != 0 || s.size() > 4000) throw new IllegalArgumentException("Trazo inválido en " + id);
-            totalCoordinates += s.size();
-            if (totalCoordinates > 100_000) throw new IllegalArgumentException("Motivo demasiado grande");
             strokes[i] = new float[s.size()];
             for (int k = 0; k < s.size(); k++) {
-                float v = strictNumber(s.get(k));
+                float v = s.get(k).getAsFloat();
                 if (!Float.isFinite(v) || v < -1 || v > 1001) throw new IllegalArgumentException("Coordenada fuera del lienzo en " + id);
                 strokes[i][k] = v;
             }
         }
-        String place = m.has("place") ? strictText(m.get("place"),16) : "any";
-        if(!java.util.Arrays.asList("sky","ground","any").contains(place))throw new IllegalArgumentException("Lugar inválido");
-        float aspect = m.has("aspect") ? strictNumber(m.get("aspect")) : 1f;
-        if(m.has("self") && (!m.get("self").isJsonPrimitive() || !m.get("self").getAsJsonPrimitive().isBoolean()))
-            throw new IllegalArgumentException("Identidad de motivo inválida");
-        if (!Float.isFinite(aspect) || aspect < .01f || aspect > 100f) throw new IllegalArgumentException("Aspecto inválido");
-        Motif motif = new Motif(id, strictText(m.get("name"),160),
+        String place = m.has("place") ? m.get("place").getAsString() : "any";
+        Motif motif = new Motif(id, m.get("name").getAsString(),
                 "sky".equals(place) ? Place.SKY : "ground".equals(place) ? Place.GROUND : Place.ANY,
-                aspect,
+                m.has("aspect") ? m.get("aspect").getAsFloat() : 1f,
                 m.has("self") && m.get("self").getAsBoolean(), Collections.unmodifiableList(words), strokes,
-                "builtin".equals(defaultSource) ? "builtin" : learnedSource(m.has("source") ? strictText(m.get("source"),32) : defaultSource));
+                m.has("source") ? m.get("source").getAsString() : defaultSource);
         motif.parts = parseParts(m.getAsJsonArray("parts"), strokes.length);
         return motif;
-    }
-
-    private static String learnedSource(String source) {
-        return java.util.Arrays.asList("photo", "hand", "model", "web", "icon").contains(source) ? source : "desconocido";
     }
 
     static List<Part> parseParts(JsonArray raw, int strokeCount) {
@@ -160,9 +134,7 @@ public final class SketchLibrary {
         for (JsonElement e : raw) {
             try {
                 JsonObject p = e.getAsJsonObject();
-                if(!p.get("from").isJsonPrimitive()||!p.get("from").getAsJsonPrimitive().isNumber()
-                        ||!p.get("to").isJsonPrimitive()||!p.get("to").getAsJsonPrimitive().isNumber())continue;
-                int from = p.get("from").getAsBigDecimal().intValueExact(), to = p.get("to").getAsBigDecimal().intValueExact();
+                int from = p.get("from").getAsInt(), to = p.get("to").getAsInt();
                 if (from < last || to <= from || to > strokeCount || parts.size() >= 24) continue;
                 parts.add(new Part(p.has("name") ? p.get("name").getAsString() : "parte",
                         p.has("description") ? p.get("description").getAsString() : "", from, to));

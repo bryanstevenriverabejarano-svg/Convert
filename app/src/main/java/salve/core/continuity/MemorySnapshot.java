@@ -106,20 +106,15 @@ public final class MemorySnapshot {
         long createdAt; int schema;
         try {
             manifest = JsonParser.parseString(new String(manifestBytes, StandardCharsets.UTF_8)).getAsJsonObject();
-            if (!"memoria".equals(manifest.get("salve").getAsString()) || exactLong(manifest, "format") != FORMAT)
+            if (!"memoria".equals(manifest.get("salve").getAsString()) || manifest.get("format").getAsInt() != FORMAT)
                 throw new IllegalArgumentException("Copia de otro formato");
-            createdAt = exactLong(manifest, "created_at");
-            schema = Math.toIntExact(exactLong(manifest, "schema"));
-            if (createdAt <= 0) throw new IllegalArgumentException("Fecha de copia inválida");
+            createdAt = manifest.get("created_at").getAsLong(); schema = manifest.get("schema").getAsInt();
             JsonArray list = manifest.getAsJsonArray("entries");
             if (list.size() != entries.size()) throw new IllegalArgumentException("El manifiesto no coincide con la copia");
-            java.util.Set<String> covered = new java.util.HashSet<>();
             for (int i = 0; i < list.size(); i++) {
                 JsonObject item = list.get(i).getAsJsonObject();
-                String name = item.get("name").getAsString();
-                if (!covered.add(name)) throw new IllegalArgumentException("Archivo repetido en manifiesto");
-                byte[] data = entries.get(name);
-                if (data == null || data.length != exactLong(item, "size") || !sha256(data).equals(item.get("sha256").getAsString()))
+                byte[] data = entries.get(item.get("name").getAsString());
+                if (data == null || data.length != item.get("size").getAsLong() || !sha256(data).equals(item.get("sha256").getAsString()))
                     throw new IllegalArgumentException("Un archivo de la copia no coincide con su suma");
             }
         } catch (IllegalArgumentException invalid) { throw invalid; }
@@ -137,13 +132,6 @@ public final class MemorySnapshot {
             catch (RuntimeException bad) { throw new IllegalArgumentException("Un archivo de la mente está dañado: " + e.getKey()); }
         }
         return new Contents(entries, createdAt, schema);
-    }
-
-    private static long exactLong(JsonObject object, String key) {
-        com.google.gson.JsonElement value = object.get(key);
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
-            throw new IllegalArgumentException("Campo numérico inválido");
-        return value.getAsBigDecimal().longValueExact();
     }
 
     /** PRAGMA user_version: 4 bytes big-endian en el desplazamiento 60 de la cabecera SQLite (Room guarda ahí su versión). */

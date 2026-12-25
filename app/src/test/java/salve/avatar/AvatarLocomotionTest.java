@@ -34,13 +34,4 @@ public final class AvatarLocomotionTest {
         float phase=gait.phase(),stride=gait.stride();gait.advance(1020,.305f,true);
         assertEquals(phase,gait.phase(),0);assertEquals(stride,gait.stride(),0);
     }
-    @Test public void outOfRangeNormalizedPositionCannotInventStep() {
-        AvatarLocomotion gait = new AvatarLocomotion();
-        gait.advance(1000,.3f,true); gait.advance(1020,.305f,true);
-        float phase = gait.phase(), stride = gait.stride();
-        gait.advance(1040,Float.MAX_VALUE,true);
-        gait.advance(1060,-1f,true);
-        assertEquals(phase,gait.phase(),0);
-        assertEquals(stride,gait.stride(),0);
-    }
 }

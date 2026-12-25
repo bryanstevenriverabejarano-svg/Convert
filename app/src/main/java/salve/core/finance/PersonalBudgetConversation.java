@@ -53,24 +53,7 @@ public final class PersonalBudgetConversation {
     private static final Pattern WANT = Pattern.compile("\\b(?:ocio|restaurantes?|cine|videojuegos?|streaming|netflix|spotify|vacaciones|caprichos?)\\b");
     private static final String HELP = "Puedo llevar tu presupuesto personal mensual aquí. Por ejemplo: «mi sueldo es 1800 EUR netos al mes» y «pago 650 EUR de alquiler al mes». Usa importes sin separadores de miles. También puedes preguntarme cómo va tu presupuesto, corregir un gasto o borrarlo. Los datos de tu empresa se tratan por separado.";
 
-    private static final long PENDING_TTL_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(2);
-    private final java.util.function.LongSupplier monotonic;
     private String pending;
-    private long pendingSince;
-
-    public PersonalBudgetConversation() { this(System::nanoTime); }
-    // Inject only a monotonic clock for deterministic expiry tests.
-    PersonalBudgetConversation(java.util.function.LongSupplier monotonic) { this.monotonic = monotonic; }
-
-    private void expirePending() {
-        if (pending == null) return;
-        long elapsed = monotonic.getAsLong() - pendingSince;
-        if (elapsed < 0 || elapsed >= PENDING_TTL_NANOS) resetPending();
-    }
-    private void rememberPending(String declaration) {
-        pending = declaration;
-        pendingSince = monotonic.getAsLong();
-    }
 
     public static final class Response {
         public final String reply;
@@ -92,24 +75,15 @@ public final class PersonalBudgetConversation {
     }
 
     public synchronized boolean handles(String input) {
-        expirePending();
-        boolean clarification = pending != null && !invalidControls(input) && isClarification(normalize(input));
-        // A non-clarification turn invalidates the previous proposal even if this turn is
-        // handled by another service and this instance never receives handle().
-        if (!clarification) resetPending();
+        boolean clarification = pending != null && isClarification(normalize(input));
         return FinanceConversationPolicy.isPrivateBudgetInput(input) || clarification;
     }
-    public synchronized boolean hasPendingClarification() { expirePending(); return pending != null; }
-    public synchronized void resetPending() { pending = null; pendingSince = 0; }
+    public synchronized boolean hasPendingClarification() { return pending != null; }
+    public synchronized void resetPending() { pending = null; }
 
     public synchronized Response handle(String input, PersonalBudget current) {
-        expirePending();
         if (current == null) throw new IllegalArgumentException("Falta el presupuesto actual.");
-        if (input == null || input.length() > 1000 || invalidControls(input)) { resetPending(); return unchanged(HELP); }
-        if (FinanceConversationPolicy.containsBankData(input)) {
-            resetPending();
-            return unchanged("No he guardado datos bancarios o identificadores; solo cantidades y su contexto mensual.");
-        }
+        if (input == null || input.length() > 1000) { pending = null; return unchanged(HELP); }
         String text = normalize(input);
         if (text.equals("cancela") || text.equals("cancelar")) {
             pending = null;
@@ -132,12 +106,9 @@ public final class PersonalBudgetConversation {
         if (REGEX_4.matcher(text).matches())
             return new Response("He borrado tu presupuesto personal guardado en este dispositivo.", null, true);
         if (REGEX_5.matcher(text).matches())
-            return current.monthlyIncome == null ? unchanged("No había ningún ingreso guardado.")
-                    : update(current, current.withoutIncome(), "He eliminado el ingreso guardado; conservé tus gastos.");
+            return update(current, current.withoutIncome(), "He eliminado el ingreso guardado; conservé tus gastos.");
         if (REGEX_6.matcher(text).matches())
-            return current.expenses.isEmpty()
-                    ? update(current, current.withoutAllExpenses(), "No había gastos guardados. La lista queda sin confirmar.")
-                    : update(current, current.withoutAllExpenses(), "He eliminado los gastos guardados. El presupuesto vuelve a estar incompleto.");
+            return update(current, current.withoutAllExpenses(), "He eliminado los gastos guardados. El presupuesto vuelve a estar incompleto.");
         Matcher deletion = DELETION_PATTERN.matcher(text);
         if (deletion.matches()) {
             PersonalBudget next = current.withoutExpense(deletion.group(1));
@@ -174,7 +145,7 @@ public final class PersonalBudgetConversation {
         if (currency == null || !monthly || !net) {
             if (!rest.isEmpty() && !REGEX_9.matcher(rest).matches()) return unchanged(HELP);
             if (!rest.isEmpty()) return unchanged("No he guardado el ingreso. Especifica la divisa (por ejemplo EUR, USD o COP) y vuelve a indicar el ingreso neto mensual completo.");
-            rememberPending(text);
+            pending = text;
             return unchanged("Antes de guardarlo, confirma " + missing(currency == null, !monthly, !net) + ". Puedes responder, por ejemplo, «EUR netos al mes». Pesos o dólares necesitan el país o el código de divisa.");
         }
         if (!rest.isEmpty()) return unchanged(HELP);
@@ -209,7 +180,7 @@ public final class PersonalBudgetConversation {
         if (currency == null || !monthly || category == null) {
             // Ambiguous currency words must not accidentally become an expense's identity.
             if (REGEX_14.matcher(name).matches()) return unchanged("No he guardado el gasto. Especifica la divisa: por ejemplo EUR, USD o COP; vuelve a indicar el gasto completo.");
-            rememberPending(text);
+            pending = text;
             String need = currency == null || !monthly ? missing(currency == null, !monthly, false) : "";
             if (category == null) need += (need.isEmpty() ? "" : " y ") + "si es una necesidad u ocio (responde «necesidad» u «ocio»)";
             return unchanged("Antes de guardarlo, confirma " + need + ".");
@@ -313,13 +284,6 @@ public final class PersonalBudgetConversation {
     private static String clarificationDetails(String text) {
         return REGEX_17.matcher(text).replaceFirst("");
     }
-    private static boolean invalidControls(String raw) {
-        return raw != null && raw.codePoints().anyMatch(ch -> Character.isISOControl(ch)
-                || Character.getType(ch) == Character.FORMAT
-                || Character.getType(ch) == Character.LINE_SEPARATOR
-                || Character.getType(ch) == Character.PARAGRAPH_SEPARATOR);
-    }
-
     private static String normalize(String raw) {
         if (raw == null) return "";
         return REGEX_19.matcher(REGEX_18.matcher(FinanceConversationPolicy.normalize(raw)).replaceFirst("")).replaceFirst("").trim();

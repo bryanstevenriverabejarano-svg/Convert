@@ -60,8 +60,7 @@ public final class WebResearchClient extends WikipediaResearchClient {
                     } else {
                         Page document = readDocument(lastUrl, stopped, deadline);
                         if (SearchEngine.interactionRequired(document.url, document.text)) {
-                            attempts.add(candidate.id + ": requiere intervención en el navegador");
-                            return new ResearchBatch(Status.ERROR, pages, 1, String.join("; ", attempts));
+                            attempts.add(candidate.id + ": requiere intervención en el navegador"); continue;
                         }
                         urls = SearchEngine.links(document.text, document.url, salve.core.research.ResearchSourceQuality::candidate);
                         if (urls.isEmpty()) { attempts.add(candidate.id + ": no devolvió enlaces legibles; puede requerir JavaScript o consentimiento"); continue; }
@@ -79,14 +78,12 @@ public final class WebResearchClient extends WikipediaResearchClient {
                                     long analysisStarted = System.nanoTime();
                                     consumer.accept(page); // Analyze now, before requesting the next link.
                                     deadline += System.nanoTime() - analysisStarted; // Model time is not network time.
-                                    checkSearch(stopped, deadline);
                                 } else if (context != null) SearchLive.reading(page.url, page.title);
                             }
                             else failures++;
                         }
                         catch (java.io.IOException failed) { failures++; }
                     }
-                    checkSearch(stopped, deadline);
                     if (!pages.isEmpty()) {
                         String info = "Búsqueda mediante " + candidate.id + "; " + pages.size() + " páginas leídas."
                                 + (attempts.isEmpty() ? "" : " Intentos previos: " + String.join("; ", attempts));

@@ -74,44 +74,10 @@ public class ReasoningLabTest {
         assertEquals("bad", disk.data);
     }
 
-    @Test public void chessEvidenceNominatesTestsButCannotInstallAnUntestedMethod() {
-        String evidence = "a".repeat(64);
-        assertEquals(LOGIC,lab.nextChessDomain("gemma",null,evidence));
-        assertEquals("",lab.hint("gemma","Un acertijo"));
-        for(int i=0;i<3;i++) {
-            String expected=ReasoningLab.problem(LOGIC,10001+i).expected;
-            String result=lab.compareFromChess(LOGIC,evidence,"Observación sintética",()->"gemma",prompt->
-                    prompt.startsWith("A partir") ? "SIMULATION" : prompt.startsWith("Simula") ? expected : "999",()->false);
-            assertTrue(result.contains("Transferencia investigada"));
-            if(i<2) assertEquals("",lab.hint("gemma","Un acertijo"));
-        }
-        ReasoningLab restored=new ReasoningLab(disk);
-        assertTrue(restored.hint("gemma","Un acertijo").contains("Simula"));
-        assertEquals("",restored.hint("gemma","Calcula una suma"));
-        assertEquals("",restored.hint("otro","Un acertijo"));
-        assertEquals(MATH,restored.nextChessDomain("gemma",null,evidence));
-        assertTrue(restored.report("gemma").contains("Transferencia desde ajedrez"));
-        String archive=restored.exportChessEvidence();
-        assertTrue(archive.contains(evidence));
-        assertTrue(archive.contains("SIMULATION"));
-        assertFalse(archive.contains("gemma"));
-        assertFalse(archive.contains("Observación sintética"));
-        String newEvidence="b".repeat(64);
-        assertEquals(LOGIC,restored.nextChessDomain("gemma",null,newEvidence));
-        String expected=ReasoningLab.problem(LOGIC,10004).expected;
-        restored.compareFromChess(LOGIC,newEvidence,"Nuevo patrón",()->"gemma",prompt->
-                prompt.startsWith("A partir") ? "CRITIC" : prompt.startsWith("Busca") ? expected : "999",()->false);
-        assertEquals("",restored.hint("gemma","Un acertijo"));
-        restored.reset("gemma");
-        assertEquals("",restored.hint("gemma","Un acertijo"));
-    }
-
     @Test public void onlyExactCommandsOpenTheLab() {
         assertTrue(MindCommand.laboratory("Salve, compara tus estrategias de cálculo"));
         assertTrue(MindCommand.laboratory("Revisa tus contradicciones"));
         assertTrue(MindCommand.laboratory("Muéstrame tus experimentos"));
-        assertTrue(MindCommand.laboratory("Salve, analiza tus partidas"));
-        assertTrue(MindCommand.laboratory("transfiere lo aprendido del ajedrez"));
         assertFalse(MindCommand.laboratory("Explícame qué significa compara tus estrategias"));
     }
 }

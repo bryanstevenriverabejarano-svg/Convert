@@ -53,8 +53,8 @@ public class ToldStoryTest {
     @Test public void keepsEarlierVersions() {
         Mem store = new Mem();
         StoryShelf shelf = new StoryShelf(store, () -> 1L);
-        StoryShelf.Story original = shelf.addTold("Faro del susurro", "uno", "a.txt");
-        StoryShelf.Story s = shelf.addToldVersion(original.id, "dos", "b.txt");
+        shelf.addTold("Faro del susurro", "uno", "a.txt");
+        StoryShelf.Story s = shelf.addTold("faro del susurro", "dos", "b.txt");
         assertEquals(2, s.versions());
         assertEquals(Arrays.asList("a.txt"), s.earlier);
         assertEquals(1, new StoryShelf(store, () -> 2L).all().size());
@@ -87,13 +87,4 @@ public class ToldStoryTest {
         assertFalse(DocumentReading.asksForStoryList("el repertorio de trazos"));
         assertEquals("el faro del susurro", DocumentReading.storyToRetell("Léeme el cuento «El faro del susurro»"));
     }
-
-
-    @Test public void quotedOrQuestionarySaveIsNotConsent() {
-        assertNull(ToldStory.saveRequest("¿Guarda ese cuento?"));
-        assertNull(ToldStory.saveRequest("«Guarda ese cuento»"));
-        assertNull(ToldStory.saveRequest("Guarda\nese cuento"));
-        assertEquals("", ToldStory.saveRequest("Guarda ese cuento"));
-    }
-
 }

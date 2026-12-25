@@ -7,32 +7,21 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Bounded multi-step verifier for an explicit literal list of two to six public reads.
+ * Bounded multi-step verifier for an explicit two-page reading task.
  * No model can choose the required URLs or change the success criteria.
  *
  * This verifies the two reads, NOT the truth of the pages or quality of a
  * comparison/synthesis. Such open-ended goals remain UNKNOWN.
  */
 final class AgentMultiStepVerifier {
-    static final int MAX_REQUIRED_READS = 6;
-    static List<String> requiredReads(AgentRun run) {
-        if (run == null || run.goal == null || run.codeAllowed) return Collections.emptyList();
-        String[] parts = run.goal.trim().split("\\s+");
-        if (parts.length < 4 || parts.length > MAX_REQUIRED_READS * 2 || parts.length % 2 != 0
-                || !java.util.Arrays.asList("lee","abre","consulta").contains(parts[0].toLowerCase(java.util.Locale.ROOT)))
-            return Collections.emptyList();
-        List<String> urls = new ArrayList<>();
-        for (int i = 1; i < parts.length; i++) {
-            if (i % 2 == 0) { if (!parts[i].equalsIgnoreCase("y")) return Collections.emptyList(); continue; }
-            String url = parts[i];
-            if (url.length() > 500 || urls.contains(url) || !salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed)
-                return Collections.emptyList();
-            urls.add(url);
-        }
-        return urls;
-    }
+    private static final Pattern TWO_READS = Pattern.compile(
+            "(?iu)^\\s*(?:lee|abre|consulta)\\s+"
+                    + "(https://[^\\s<>\\[\\]{}]+)\\s+y\\s+"
+                    + "(https://[^\\s<>\\[\\]{}]+)\\s*$");
 
     // Only a literal list supplied by the user. Never interpret links in retrieved text as tasks.
     static List<String> comparison(AgentRun run) {
@@ -58,14 +47,9 @@ final class AgentMultiStepVerifier {
 
     static AgentRun.Observation readReceipt(AgentRun run, String url) {
         String key = AgentExperience.fingerprint("web.read", url);
-        AgentRun.Observation fallback = null;
-        for (int i = run.observations.size() - 1; i >= 0; i--) {
-            AgentRun.Observation o = run.observations.get(i);
-            if (!"web.read".equals(o.tool) || !key.equals(o.fingerprint)) continue;
-            if (usable(o, url) && "SUCCESS".equals(o.status)) return o;
-            if (fallback == null || !usable(fallback, url) && usable(o, url)) fallback = o;
-        }
-        return fallback;
+        for (AgentRun.Observation o : run.observations)
+            if ("web.read".equals(o.tool) && key.equals(o.fingerprint)) return o;
+        return null;
     }
 
     static boolean usable(AgentRun.Observation o, String url) {
@@ -77,8 +61,15 @@ final class AgentMultiStepVerifier {
     /** Null: objective is outside this limited, independently testable contract. */
     static AgentGoalVerifier.Result evaluate(AgentRun run) {
         if (run == null || run.goal == null || run.codeAllowed) return null;
-        List<String> expected = requiredReads(run);
-        if (expected.isEmpty()) return null;
+        Matcher match = TWO_READS.matcher(run.goal);
+        if (!match.matches()) return null;
+        String first = match.group(1), second = match.group(2);
+        if (first.equals(second)
+                || AgentPolicy.denial(run, "web.read", first) != null
+                || AgentPolicy.denial(run, "web.read", second) != null)
+            return null;
+
+        String[] expected = {first, second};
         Map<String, AgentRun.Observation> success = new HashMap<>();
         Set<String> seenIds = new HashSet<>();
         boolean anyUseful = false;
@@ -101,10 +92,11 @@ final class AgentMultiStepVerifier {
                 }
             }
         }
-        if (success.size() == expected.size() && run.answer != null && !run.answer.trim().isEmpty()) {
-            List<String> ids = new ArrayList<>(expected.size());
-            for (String url : expected) ids.add(success.get(url).id);
-            if (new HashSet<>(ids).size() == expected.size())
+        if (success.size() == 2 && run.answer != null && !run.answer.trim().isEmpty()) {
+            List<String> ids = new ArrayList<>(2);
+            ids.add(success.get(first).id);
+            ids.add(success.get(second).id);
+            if (!ids.get(0).equals(ids.get(1)))
                 return new AgentGoalVerifier.Result(AgentGoalVerifier.Verdict.VERIFIED,
                         "PUBLIC_READ_SET", ids.get(0), ids);
         }

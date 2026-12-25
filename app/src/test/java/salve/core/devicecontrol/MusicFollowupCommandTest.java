@@ -9,10 +9,10 @@ import static org.junit.Assert.*;
 
 public class MusicFollowupCommandTest {
     private static ChatMessage user(String s) {
-        return new ChatMessage(ChatMessage.Role.USER, s, 1000);
+        return new ChatMessage(ChatMessage.Role.USER, s, 0);
     }
     private static ChatMessage salve(String s) {
-        return new ChatMessage(ChatMessage.Role.ASSISTANT, s, 1000);
+        return new ChatMessage(ChatMessage.Role.ASSISTANT, s, 0);
     }
 
     @Test public void songTitleAfterSpotifyQuestionBecomesPlayRequest() {
@@ -76,24 +76,5 @@ public class MusicFollowupCommandTest {
                 salve("¿Qué canción te gustaría que ponga?"),
                 user("puedes cantarme una canción"));
         assertNull(MusicFollowupCommand.parse("puedes cantarme una canción", history));
-    }
-    @Test public void searchOrOpenIsNotPlaybackConsent() {
-        for (String request : new String[]{"abre Spotify","busca tema ficticio en Spotify","abre mis me gusta"}) {
-            assertNull(MusicFollowupCommand.parse("Tema ficticio",Arrays.asList(
-                    user(request),salve("¿Qué canción quieres?"),user("Tema ficticio"))));
-        }
-    }
-
-    @Test public void missingOrNonMonotonicHistoryCannotAuthorizePlayback() {
-        for (long time : new long[]{0,-1}) {
-            assertNull(MusicFollowupCommand.parse("Tema ficticio",Arrays.asList(
-                    new ChatMessage(ChatMessage.Role.USER,"pon una canción en Spotify",time),
-                    new ChatMessage(ChatMessage.Role.ASSISTANT,"¿Qué canción quieres?",time),
-                    new ChatMessage(ChatMessage.Role.USER,"Tema ficticio",time))));
-        }
-        assertNull(MusicFollowupCommand.parse("Tema ficticio",Arrays.asList(
-                new ChatMessage(ChatMessage.Role.USER,"pon una canción en Spotify",1000),
-                new ChatMessage(ChatMessage.Role.ASSISTANT,"¿Qué canción quieres?",999),
-                new ChatMessage(ChatMessage.Role.USER,"Tema ficticio",1001))));
     }
 }

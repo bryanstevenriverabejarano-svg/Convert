@@ -197,7 +197,7 @@ public class IndexedMemoryIntegrationTest {
         assertTrue(context.contains("1970-01-01T00:00:01.234Z"));
         assertEquals(0, db.syncEventDao().getPending(10).size());
     }
-    @Test public void providerLabelsDoNotChangeSyntheticPersistentEvidence() {
+    @Test public void independentProviderSessionsGetSamePersistentEvidence() {
         add("Proyecto Orion aprobado por Bryan", 1000, "[\"pcloud\",\"hecho_usuario\"]");
         String first = recall("proyecto Orion").getContext();
         db.close(); open(); String second = recall("proyecto Orion").getContext();

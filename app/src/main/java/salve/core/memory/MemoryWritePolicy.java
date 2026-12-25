@@ -15,13 +15,8 @@ public final class MemoryWritePolicy {
     public static boolean shouldPersist(String input) {
         if (input == null) return false;
         String normalized = input.trim().toLowerCase(Locale.ROOT);
-        if (normalized.length() < 5 || normalized.contains("?") || normalized.contains("¿")
-                || normalized.codePoints().anyMatch(Character::isISOControl)) return false;
-        // Only direct statements; a quoted example or negation is not a user fact.
-        if (MemoryProfileFact.parse(input) != null) return true;
-        java.util.regex.Matcher statement = STABLE_USER_FACT.matcher(normalized);
-        return statement.lookingAt() && !normalized.substring(statement.end()).trim().isEmpty()
-                && !normalized.matches("(?s).*[«»“”\"].*");
+        if (normalized.length() < 5 || normalized.endsWith("?")) return false;
+        return STABLE_USER_FACT.matcher(normalized).find();
     }
 
     public static MemoryProfileFact extractProfileFact(String input) {

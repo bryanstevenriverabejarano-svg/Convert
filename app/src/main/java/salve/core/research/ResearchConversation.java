@@ -153,8 +153,7 @@ public final class ResearchConversation {
     public static String currentInfoTopic(String input) {
         String normalized = normalize(input);
         // Lo personal («¿cuándo es el cumpleaños de mi madre?») está en su memoria, no en internet.
-        if (REGEX_5.matcher(normalized).matches()) return null;
-        if (CHANGING_FACT.matcher(normalized).matches()) {
+        if (CHANGING_FACT.matcher(normalized).matches() && !REGEX_5.matcher(normalized).matches()) {
             String topic = REGEX_7.matcher(REGEX_6.matcher(normalized).replaceFirst("")).replaceFirst("").trim();
             return topic.length() < 8 ? null : limit(topic, 200);
         }

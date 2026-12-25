@@ -3,6 +3,7 @@ package salve.core;
 import android.content.Context;
 
 import java.io.File;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -15,7 +16,7 @@ import salve.data.db.MemoriaDatabase;
 public final class GoalAutonomyRuntime {
     private static volatile GoalAutonomyRuntime instance;
     private final GoalAutonomy goals;
-    private final salve.core.goals.BackgroundWorkGate workGate = new salve.core.goals.BackgroundWorkGate();
+    private final AtomicInteger activeTurns = new AtomicInteger();
 
     private GoalAutonomyRuntime(Context context) {
         Context app = context.getApplicationContext();
@@ -55,20 +56,16 @@ public final class GoalAutonomyRuntime {
     /** Invalidates a pending background result without retaining the user's utterance. */
     public void userActivity() { goals.userActivity(); }
 
-    public void beginUserTurn() { workGate.beginConversation(); }
+    public void beginUserTurn() { activeTurns.incrementAndGet(); }
 
-    public boolean hasActiveConversation() { return workGate.conversationActive(); }
+    public boolean hasActiveConversation() { return activeTurns.get() > 0; }
 
-    public void endUserTurn() { workGate.endConversation(); }
+    public void endUserTurn() { activeTurns.decrementAndGet(); }
 
     public String respond(String input) { return goals.respond(input); }
 
-    public boolean tryBackground() { return workGate.tryBackground(); }
-    public void endBackground() { workGate.endBackground(); }
-
     public String runCycle(BooleanSupplier stopped) {
-        if (!tryBackground()) return "Hay conversación u otro trabajo en ejecución; el ciclo queda pendiente.";
-        try { return goals.runCycle(() -> stopped.getAsBoolean() || hasActiveConversation()); }
-        finally { endBackground(); }
+        if (activeTurns.get() > 0) return "La conversación tiene prioridad; el ciclo queda pendiente.";
+        return goals.runCycle(() -> stopped.getAsBoolean() || activeTurns.get() > 0);
     }
 }

@@ -15,7 +15,7 @@ public final class SleepFocusPolicy {
     }
 
     public static boolean active(boolean enabled, AvatarState state) {
-        if (!enabled || state == null || !state.hasBed()) return false;
+        if (!enabled || state == null) return false;
         return state.getPose() == AvatarState.Pose.SLEEPING
                 || state.getPose() == AvatarState.Pose.WALKING && state.isGoingToSleep();
     }

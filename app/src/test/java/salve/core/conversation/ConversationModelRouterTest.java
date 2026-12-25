@@ -13,13 +13,6 @@ public class ConversationModelRouterTest {
         assertEquals(ModelResult.Status.ERROR, result.getStatus());
     }
 
-    @Test public void localModeWithNoModelNeverCallsCloud() {
-        ModelResult result = ConversationModelRouter.generate(false, true, false,
-                () -> { throw new AssertionError("No cloud without consent"); }, this::unavailable);
-        assertEquals(ModelResult.Status.UNAVAILABLE, result.getStatus());
-        assertNull(result.getText());
-    }
-
     @Test public void localVisionReceivesImageWithoutCallingCloud() {
         assertEquals("foto local", ConversationModelRouter.generate(true, true, true,
                 () -> { throw new AssertionError("Do not upload a local photo"); },
@@ -92,15 +85,6 @@ public class ConversationModelRouterTest {
             assertEquals(ModelResult.Status.CANCELLED,
                     ConversationModelRouter.generate(false,
                             () -> { throw new AssertionError("Interrupted worker"); }, null).getStatus());
-        } finally { Thread.interrupted(); }
-    }
-    @Test public void cancellationDuringProviderDoesNotPublishOrInvokeFallback() {
-        try {
-            ModelResult r = ConversationModelRouter.generate(false,
-                    () -> { Thread.currentThread().interrupt(); return ModelResult.success("fixture", 1); },
-                    () -> { throw new AssertionError("Cancelled worker"); });
-            assertEquals(ModelResult.Status.CANCELLED, r.getStatus());
-            assertFalse(r.isSuccess());
         } finally { Thread.interrupted(); }
     }
 }

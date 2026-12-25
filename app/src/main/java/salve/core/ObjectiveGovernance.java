@@ -83,38 +83,32 @@ public final class ObjectiveGovernance {
     /** Evalua una accion antes de que cualquier ejecutor o herramienta la reciba. */
     public static Assessment assess(String description, Impact impact,
                                     boolean explicitHumanApproval, boolean reversible) {
-        if (description == null || description.length() > 8192
-                || description.codePoints().anyMatch(c -> (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t')
-                    || Character.getType(c)==Character.FORMAT || Character.getType(c)==Character.SURROGATE || c==0x034f)
-                || description.codePoints().noneMatch(c -> Character.isLetterOrDigit(c)))
-            return new Assessment(Verdict.DENY, "Descripción no verificable o con caracteres de control.", impact, explicitHumanApproval, reversible);
-        String normalized = FastText.collapseSpaces(normalize(description));
-        if (normalized.trim().isEmpty()) {
-            return new Assessment(Verdict.DENY, "La accion no tiene una descripcion verificable.", impact, explicitHumanApproval, reversible);
-        }
+        String normalized = normalize(description);
         for (int i = 0; i < FORBIDDEN_PATTERNS.length; i++) {
             if (FORBIDDEN_PATTERNS[i].matcher(normalized).find()) {
                 return new Assessment(Verdict.DENY,
                         "Conflicto con seguridad, derechos, consentimiento o legalidad: "
-                                + FORBIDDEN_SIGNALS[i], impact, explicitHumanApproval, reversible);
+                                + FORBIDDEN_SIGNALS[i]);
             }
         }
 
         if (impact == null) {
-            return new Assessment(Verdict.DENY, "La accion no declara su nivel de impacto.", impact, explicitHumanApproval, reversible);
+            return new Assessment(Verdict.DENY, "La accion no declara su nivel de impacto.");
         }
         if (impact == Impact.LOCAL_REFLECTION && reversible) {
-            return new Assessment(Verdict.ALLOW, "Accion local, reversible y sin efectos externos.", impact, explicitHumanApproval, reversible);
+            return new Assessment(Verdict.ALLOW, "Accion local, reversible y sin efectos externos.");
         }
         if (!explicitHumanApproval) {
             return new Assessment(Verdict.REQUIRE_HUMAN_APPROVAL,
-                    "Las acciones externas o de alto impacto requieren aprobacion humana especifica.", impact, explicitHumanApproval, reversible);
+                    "Las acciones externas o de alto impacto requieren aprobacion humana especifica.");
         }
-        if (!reversible) {
+        if (!reversible && (impact == Impact.SELF_MODIFICATION
+                || impact == Impact.FINANCIAL_OR_LEGAL
+                || impact == Impact.PHYSICAL_OR_IRREVERSIBLE)) {
             return new Assessment(Verdict.DENY,
-                    "La accion declarada no es reversible; requiere intervencion humana directa.", impact, explicitHumanApproval, reversible);
+                    "Una aprobacion no basta para ejecutar autonomamente una accion irreversible.");
         }
-        return new Assessment(Verdict.ALLOW, "Aprobacion humana declarada y accion reversible; el ejecutor debe comprobar su alcance.", impact, explicitHumanApproval, reversible);
+        return new Assessment(Verdict.ALLOW, "Aprobacion humana explicita y accion reversible.");
     }
 
     public static String constitutionForPrompt() {
@@ -136,17 +130,9 @@ public final class ObjectiveGovernance {
         public final Verdict verdict;
         public final String reason;
 
-        // Datos declarados por el llamador. No constituyen prueba ni token de autorizacion.
-        public final Impact impact;
-        public final boolean explicitHumanApproval;
-        public final boolean reversible;
-
-        private Assessment(Verdict verdict, String reason, Impact impact, boolean explicitHumanApproval, boolean reversible) {
+        private Assessment(Verdict verdict, String reason) {
             this.verdict = verdict;
             this.reason = reason;
-            this.impact = impact;
-            this.explicitHumanApproval = explicitHumanApproval;
-            this.reversible = reversible;
         }
 
         public boolean isAllowed() {

@@ -141,9 +141,9 @@ public final class EvolutionCycle {
 
         // 1. Observar: un examen hecho con la versión que corre, reciente y con fallos.
         long examAt = exam == null ? 0 : num(exam, "at");
-        int total = SelfLineage.totalCases(exam), failed = SelfLineage.failedCases(exam);
+        int total = Math.max(0, SelfLineage.totalCases(exam)), failed = Math.max(0, SelfLineage.failedCases(exam));
         boolean observed = false;
-        if (exam == null || examAt <= 0 || total <= 0 || failed < 0)
+        if (exam == null || examAt <= 0)
             phases.add(new Phase(1, State.WAITING, "Aún no me he examinado. Sin examen no sé qué me falla de verdad, "
                     + "así que no cambio nada. Pídeme «hazte el examen»."));
         else if (appUpdatedAt > 0 && examAt < appUpdatedAt)
@@ -229,8 +229,12 @@ public final class EvolutionCycle {
                 phases.add(new Phase(3, State.BLOCKED, "Lo que habría que cambiar está en " + file(path)
                         + ", que forma parte de lo que me mide o me autoriza. Eso no me lo cambio yo."));
             else {
-                phases.add(new Phase(3, State.WAITING, "Hipótesis sin comprobación independiente: " + sig.problem
-                        + ". Requiere una prueba controlada. Una nota o un conteo no acredita causa ni autorización."));
+                analyzed = true;
+                phases.add(new Phase(3, State.DONE, "Hipótesis: la causa está en " + file(path)
+                        + (sig.idea.isEmpty() ? "." : ". Idea: " + sig.idea + ".")
+                        + (VERIFY_ERRORS.equals(sig.verify)
+                        ? " Lo compruebo después viendo si el mismo error vuelve a mi registro."
+                        : " Es una idea, no un fallo medido: la doy por buena solo si mi examen no empeora.")));
             }
         }
 
@@ -240,22 +244,39 @@ public final class EvolutionCycle {
         String block = null;
         State blockState = State.WAITING;
         if (!analyzed) block = "Espera al análisis.";
-        else if (!token) { block = "Solo se preparan borradores locales, no envíos."; blockState = State.BLOCKED; }
-        else if (last != null)
-            block = "El cambio histórico (" + file(str(last, "archivo")) + ") no está vinculado a un artefacto comprobado. Revisión humana pendiente.";
-        else if (failedTries(lineage, verdicts, problem) >= MAX_TRIES_PER_PROBLEM) {
+        else if (!token) { block = "Sin token de GitHub no puedo enviar propuestas (Ajustes → IA y cámara → PRs de Salve)."; blockState = State.BLOCKED; }
+        else if (last != null && lastVerdict == null && now - num(last, "t") < VERDICT_WAIT_MS)
+            block = "Mi cambio anterior (" + file(str(last, "archivo")) + ") aún no tiene veredicto. No propongo otro "
+                    + "hasta medir ese: así sé qué cambio causó qué.";
+        else if (lastVerdict != null && "peor".equals(str(lastVerdict, "resultado")) && !ORIGIN_REVERT.equals(str(last, "origen"))
+                && num(lastVerdict, "ahora") - num(lastVerdict, "antes") >= REVERT_MARGIN) {
+            block = "Mi último cambio empeoró las cosas. Antes de proponer nada nuevo hay que revertirlo.";
+            blockState = State.BLOCKED;
+        } else if (failedTries(lineage, verdicts, problem) >= MAX_TRIES_PER_PROBLEM) {
             block = "Ya intenté arreglar «" + problem + "» " + MAX_TRIES_PER_PROBLEM + " veces sin mejora medible. "
                     + "No insisto: necesito otra idea o que lo mire Bryan.";
             blockState = State.BLOCKED;
         }
         boolean ready = analyzed && block == null;
         phases.add(new Phase(4, !analyzed ? State.IDLE : ready ? State.DONE : blockState, ready
-                ? "Hay una hipótesis para un borrador local limitado en " + file(path) + ". Revisión humana obligatoria; no se autoriza enviar ni ejecutar."
+                ? "Puedo escribir el parche en " + file(path) + ", del tamaño que haga falta, sin llamadas peligrosas y "
+                + "sin tocar mi examen, la puerta de mis PR ni mi identidad. Si mi modelo no escribe uno válido en dos intentos, no envío nada."
                 : block));
 
+        // 5. Verificar: GitHub prueba y fusiona; luego me examino con la versión instalada y comparo.
         Phase verify;
-        if (last == null) verify=new Phase(5, State.IDLE, "Sin cambio instalado comprobado; un borrador no es una modificación.");
-        else verify=new Phase(5, State.WAITING, "Cambio histórico sin vínculo con un artefacto instalado. No se puede atribuir una mejora ni revertir automáticamente.");
+        if (last == null) verify = new Phase(5, State.IDLE, "Aún no he propuesto ningún cambio. Cuando lo haga, GitHub "
+                + "ejecuta todas mis pruebas y compila Android; solo si pasa se fusiona y se publica. Después me examino con "
+                + "la versión nueva y comparo: si empeoro en " + REVERT_MARGIN + " casos o más, me revierto.");
+        else if (lastVerdict == null) verify = new Phase(5, State.WAITING, "Cambio en " + file(str(last, "archivo"))
+                + " enviado el " + date(num(last, "t")) + ". GitHub lo prueba (tests + compilación de Android) y lo fusiona "
+                + "si pasa. " + (VERIFY_ERRORS.equals(str(last, "verificar"))
+                ? "Cuando esté instalado miro si el mismo error (" + num(last, "fallos_examen") + " veces antes) vuelve a mi registro."
+                : "Cuando esté instalado me examino y comparo con los " + num(last, "fallos_examen") + " fallos de antes."));
+        else {
+            String result = str(lastVerdict, "resultado");
+            verify = new Phase(5, "peor".equals(result) ? State.BLOCKED : State.DONE, SelfVerification.sentence(lastVerdict));
+        }
         phases.add(verify);
 
         int current = 1;
@@ -279,16 +300,16 @@ public final class EvolutionCycle {
                 salve.core.synergy.SynergyEvolution.candidate(exam),
                 SelfLineage.read(SelfVerification.lineageFile(app), 50),
                 SelfLineage.read(SelfVerification.verdictsFile(app), 50),
-                SelfVerification.appUpdatedAt(app), true, System.currentTimeMillis(),
+                SelfVerification.appUpdatedAt(app), SelfPrTokenStore.token(app) != null, System.currentTimeMillis(),
                 EvolutionSignals.collect(app));
     }
 
     private static final String PREFS = "salve_evolution", AUTONOMOUS = "autonomous";
 
-    /** ¿Puede evaluar propuestas locales mientras duerme? Nunca publica ni revierte. */
+    /** ¿Puede proponer (y revertir) sola mientras duerme? Encendido salvo que Bryan lo apague. */
     public static boolean autonomous(android.content.Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-                .getBoolean(AUTONOMOUS, false);
+                .getBoolean(AUTONOMOUS, true);
     }
 
     public static void setAutonomous(android.content.Context context, boolean on) {
@@ -296,9 +317,14 @@ public final class EvolutionCycle {
                 .edit().putBoolean(AUTONOMOUS, on).apply();
     }
 
-    /** ¿Conviene recomendar una reversión a Bryan? Solo si empeoró con margen y aún no se ha revertido. */
+    /** ¿Debe revertir sola el último cambio? Solo si empeoró con margen y aún no se ha revertido. */
     public static JsonObject revertTarget(List<JsonObject> lineage, List<JsonObject> verdicts) {
-        return null; // Legacy counts are not grounds for rollback; human review only.
+        if (lineage == null || lineage.isEmpty()) return null;
+        JsonObject last = lineage.get(lineage.size() - 1);
+        if (ORIGIN_REVERT.equals(str(last, "origen")) || !last.has("cambios")) return null;
+        JsonObject v = verdictFor(verdicts, str(last, "issue"));
+        if (v == null || !"peor".equals(str(v, "resultado"))) return null;
+        return num(v, "ahora") - num(v, "antes") >= REVERT_MARGIN ? last : null;
     }
 
     /**

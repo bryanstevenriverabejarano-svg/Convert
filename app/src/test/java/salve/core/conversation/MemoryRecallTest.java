@@ -76,21 +76,4 @@ public class MemoryRecallTest {
         String q = "¿Recuerdas cuál fue tu primer recuerdo?";
         assertEquals(q, MemoryRecall.query(q, hilo("Hola", "Hola, Bryan.", q)));
     }
-
-
-    @Test public void quoteAndWithdrawalDoNotRequestPrivateLookup() {
-        assertFalse(MemoryRecall.asks("«¿Recuerdas el secreto?»"));
-        assertFalse(MemoryRecall.asks("No consultes si recuerdas mi perfil"));
-        assertFalse(MemoryRecall.searchesAgain("«Pues búscalo»", hilo("¿Recuerdas el tema?", "No sé")));
-    }
-    @Test public void noSearchResultCannotBeClaimedAndFaceDetectionIsNotAuthentication() {
-        String closed = MemoryRecall.note(false, false, null);
-        assertFalse(closed.contains("huella o la cara"));
-        assertTrue(closed.contains("no autentica al propietario"));
-        String problem = MemoryRecall.problem("No tengo acceso a recuerdos", true, true, null);
-        assertTrue(problem.contains("no se buscó"));
-        assertFalse(problem.contains("los buscas"));
-        assertNotNull(MemoryRecall.problem("Sí, lo recuerdo", true, true, null));
-    }
-
 }

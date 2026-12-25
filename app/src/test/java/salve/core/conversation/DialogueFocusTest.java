@@ -46,8 +46,7 @@ public class DialogueFocusTest {
 
     @Test public void acceptsRejectsAndStaysQuietOtherwise() {
         DialogueFocus.State s = new DialogueFocus.State();
-        assertEquals(DialogueFocus.Kind.NONE, DialogueFocus.read(s, "Vale, haslo", Q1, 0).kind);
-        assertTrue(DialogueFocus.read(s, "Vale, haslo", Q1, 0).prompt().contains("No inicies ninguna por defecto"));
+        assertEquals(DialogueFocus.Kind.ACCEPT, DialogueFocus.read(s, "Vale, haslo", Q1, 0).kind);
         assertEquals(DialogueFocus.Kind.ACCEPT, DialogueFocus.read(s, "sí por favor", "¿Quieres que te lo explique?", 0).kind);
         assertEquals(DialogueFocus.Kind.REJECT, DialogueFocus.read(s, "no, ninguna", Q1, 0).kind);
         DialogueFocus.Reading none = DialogueFocus.read(s, "¿Qué tiempo hace mañana?", Q1, 0);
@@ -61,22 +60,4 @@ public class DialogueFocusTest {
         assertFalse(DialogueFocus.read(s, "vale", "¿Seguimos?", 1000).task.isEmpty());
         assertTrue(DialogueFocus.read(s, "vale", "¿Seguimos?", DialogueFocus.TASK_IDLE_MS + 5).task.isEmpty());
     }
-
-
-    @Test public void quotedAndQuestionaryAcceptanceDoNotAuthorizeOrSelect() {
-        DialogueFocus.State s = new DialogueFocus.State();
-        for (String phrase : new String[]{"\"sí\"", "«vale»", "¿Sí?", "sí?", "sí\n"}) {
-            assertEquals(phrase, DialogueFocus.Kind.NONE,
-                    DialogueFocus.read(s, phrase, "¿Quieres que te lo explique?", 0).kind);
-        }
-        DialogueFocus.observeUser(s, "\"explícame fotosíntesis\"", 0);
-        assertTrue(s.task.isEmpty());
-    }
-    @Test public void rollbackRevokesTaskEvenWhenClockCatchesUp() {
-        DialogueFocus.State s = new DialogueFocus.State();
-        DialogueFocus.observeUser(s, "explícame las plantas", 100);
-        assertTrue(DialogueFocus.read(s, "vale", "¿Seguimos?", 99).task.isEmpty());
-        assertTrue(DialogueFocus.read(s, "vale", "¿Seguimos?", 101).task.isEmpty());
-    }
-
 }

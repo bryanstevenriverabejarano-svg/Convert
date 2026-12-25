@@ -50,10 +50,7 @@ public class IntentRecognizerTest {
                 "¿Qué significa x = y?",
                 "x = y",
                 "2 + 2 = 4",
-                "guarda",
-                "Aprendí que la historia empieza en la Luna",
-                "Guarda lo que aprendí?",
-                "Guarda si mañana llueve"
+                "guarda"
         }) {
             assertEquals("Persistencia implícita: " + discussion, IntentType.NINGUNO,
                     recognizer.recognize(discussion).type);
@@ -63,10 +60,11 @@ public class IntentRecognizerTest {
     @Test
     public void deliberateMemoryCommandsStillWorkAndKeepOnlyPayload() {
         for (String[] example : new String[][]{
-                {"Guarda que mi novela se llama Aurora", "que mi novela se llama Aurora"},
+                {"Guarda que mi novela se llama Aurora", "que mi novela se llama aurora"},
                 {"Salve, por favor, guarda mi proyecto favorito", "mi proyecto favorito"},
                 {"Anota x = y", "x = y"},
                 {"Guardar: x = y", "x = y"},
+                {"Aprendí que la historia empieza en la Luna", "la historia empieza en la luna"},
                 {"Registra: una decisión pendiente", "una decisión pendiente"}
         }) {
             IntentRecognizer.Intent actual = recognizer.recognize(example[0]);
@@ -86,8 +84,7 @@ public class IntentRecognizerTest {
                 "Creo que una nueva misión puede ser útil",
                 "¿Puedes explicarme cómo se agrega una misión?",
                 "No quiero activar el modo sueño",
-                "Mi duda es si debo iniciar un ciclo de sueño",
-                "Modo sueño"
+                "Mi duda es si debo iniciar un ciclo de sueño"
         }) {
             assertEquals("Una conversación no autoriza efectos: " + discussion,
                     IntentType.NINGUNO, recognizer.recognize(discussion).type);
@@ -99,7 +96,7 @@ public class IntentRecognizerTest {
         for (String request : new String[]{
                 "Duerme", "Duerme y reflexiona", "Salve, duerme ahora",
                 "Inicia el ciclo de sueño", "Activa el modo sueño",
-                "Salve, ponte a dormir"
+                "Salve, ponte a dormir", "Modo sueño"
         }) {
             assertEquals(request, IntentType.CICLO_SUENO, recognizer.recognize(request).type);
         }

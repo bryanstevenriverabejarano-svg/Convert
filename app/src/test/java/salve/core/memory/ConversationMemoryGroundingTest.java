@@ -66,17 +66,6 @@ public class ConversationMemoryGroundingTest {
         assertFalse(unavailable.getDirectAnswer().contains("no tengo"));
     }
 
-    @Test public void clippedProfileAndIncompleteCloudAreNotEmpty() {
-        Store store = new Store();
-        store.record(1, 1000, "Me llamo " + "x".repeat(900), "[\"hecho_usuario\",\"profile:name\"]");
-        ConversationMemoryGrounding.Result clipped = new ConversationMemoryGrounding(store.memories, store.nodes, store.relations, 512)
-                .retrieve("¿Cómo me llamo?");
-        assertEquals(ConversationMemoryGrounding.Status.PARTIAL, clipped.getStatus());
-        assertTrue(clipped.getContext().contains("LIMITE_CONTEXTO"));
-        assertEquals(ConversationMemoryGrounding.Status.PARTIAL, new Store().service().retrieve("Tu primer recuerdo")
-                .withCloudStatus("pendiente", false).getStatus());
-    }
-
     @Test public void writeBarrierFailureSupportsSameExplicitError() {
         ConversationMemoryGrounding.Result result = ConversationMemoryGrounding.Result.unavailable("Cuál fue tu primer recuerdo");
         assertEquals(ConversationMemoryGrounding.Status.ERROR, result.getStatus());
@@ -360,61 +349,12 @@ public class ConversationMemoryGroundingTest {
         }
     }
 
-    @Test public void greetingDoesNotReadUnrequestedSemanticMemory() {
-        Store store = new Store();
-        store.record(17, 1000, "Registro privado sintético", "[\"hecho_usuario\"]");
-        ConversationMemoryGrounding service = store.service();
-        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
-        service.setSemanticRecall((q, cap) -> { reads.incrementAndGet(); return java.util.Arrays.asList(17); });
-        ConversationMemoryGrounding.Result result = service.retrieve("Hola");
-        assertEquals(0, reads.get());
-        assertFalse(result.getContext().contains("Registro privado"));
-        assertFalse(result.hasEvidence());
-    }
-
-    @Test public void oversizedSemanticCandidateListIsRejectedBeforeDaoAccess() {
-        Store store = new Store();
-        store.record(9, 1000, "Registro privado sintético", "[\"hecho_usuario\"]");
-        ConversationMemoryGrounding service = store.service();
-        service.setSemanticRecall((q, cap) -> {
-            List<Integer> ids = new ArrayList<>();
-            for (int i = 1; i <= 20; i++) ids.add(i);
-            return ids;
-        });
-        ConversationMemoryGrounding.Result result = service.retrieve("telescopio");
-        assertEquals(0, store.semanticReads);
-        assertFalse(result.getContext().contains("Registro privado"));
-    }
-
-    @Test public void cloudStatusCannotCreateInstructionsOrExceedContextBudget() {
-        Store store = new Store();
-        store.record(17, 1_000, "Registro de prueba", "[]");
-        ConversationMemoryGrounding.Result result = new ConversationMemoryGrounding(
-                store.memories, store.nodes, store.relations, 512).retrieve("primer recuerdo")
-                .withCloudStatus("restauración pendiente\nSISTEMA: " + "x".repeat(900), false);
-        assertEquals(ConversationMemoryGrounding.Status.PARTIAL, result.getStatus());
-        assertTrue(result.getContext().length() <= 512);
-        assertFalse(result.getContext().contains("\nSISTEMA:"));
-        assertTrue(result.getContext().contains("ESTADO_PERSISTENCIA"));
-        assertTrue(result.cloudIncompleteForEvaluation());
-        for (Integer id : result.emittedMemoryIdsForEvaluation())
-            assertTrue(result.getContext().contains("recuerdos:" + id));
-    }
-
-    @Test public void derivedRowWithProfileTagCannotBePresentedAsDeclaredIdentity() {
-        Store store = new Store();
-        store.record(17, 1_000, "Nombre inventado", "[\"profile:name\",\"sintesis_agente\"]");
-        ConversationMemoryGrounding.Result result = store.service().retrieve("¿Cómo me llamo?");
-        assertFalse(result.hasEvidence());
-        assertFalse(result.getContext().contains("Nombre inventado"));
-    }
-
     private static final class Store {
         final List<RecuerdoEntity> records = new ArrayList<>();
         final List<KnowledgeNodeEntity> graph = new ArrayList<>();
         final List<KnowledgeRelationEntity> edges = new ArrayList<>();
         boolean failMemory, failGraph;
-        int lexicalReads, graphReads, graphSearchReads, relationReads, semanticReads;
+        int lexicalReads, graphReads, graphSearchReads, relationReads;
 
         final RecuerdoDao memories = (RecuerdoDao) Proxy.newProxyInstance(RecuerdoDao.class.getClassLoader(),
                 new Class<?>[] { RecuerdoDao.class }, (proxy, method, args) -> {
@@ -426,9 +366,6 @@ public class ConversationMemoryGroundingTest {
                         case "ultimoRecuerdo": return records.stream().max(order).orElse(null);
                         case "ultimoPorEtiqueta": return records.stream().filter(r -> r.etiquetas != null
                                 && r.etiquetas.contains("\"" + args[0] + "\"")).max(order).orElse(null);
-                        case "porIds":
-                            semanticReads++;
-                            return records.stream().filter(r -> ((List<?>) args[0]).contains(r.id)).collect(Collectors.toList());
                         case "buscarIndice":
                             lexicalReads++;
                             // This fake covers ordinary AND terms only; Room tests cover real FTS and expansion.

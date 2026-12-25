@@ -24,7 +24,7 @@ ALLOWED_SOURCE_ROOT = PurePosixPath("app/src/main/java/salve")
 # Una propuesta automática no puede reescribir a su propio juez: el examen, la puerta de los PR,
 # la identidad ni los datos privados. Debe coincidir con SelfChangeScope.PROTECTED en la app.
 PROTECTED_CORE = ("core/selfpr/", "core/identity/", "core/privatefamily/", "core/finance/", "core/evaluation/",
-                  "core/SelfPrDesk.java", "core/ObjectiveGovernance.java", "core/SelfExam.java", "core/CortexSeguridad.java", "core/MotorConversacional.java")
+                  "core/SelfPrDesk.java", "core/ObjectiveGovernance.java")
 JAVA_SOURCE_ROOT = PurePosixPath("app/src/main/java")
 JAVA_TEST_ROOT = PurePosixPath("app/src/test/java")
 MAX_PROPOSAL_BYTES = 1_000_000

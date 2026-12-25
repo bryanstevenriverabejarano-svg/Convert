@@ -50,23 +50,15 @@ public final class MusicControlCommand {
     private MusicControlCommand() { }
 
     public static Action parse(String input) {
-        if (input == null || input.indexOf('"') >= 0 || input.contains("«") || input.contains("»")
-                || input.contains("“") || input.contains("”") || input.contains("‘") || input.contains("’")
-                || input.indexOf(39) >= 0
-                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT
-                    || Character.getType(c) == Character.LINE_SEPARATOR
-                    || Character.getType(c) == Character.PARAGRAPH_SEPARATOR)) return null;
         String t = normalize(input);
         if (t.isEmpty() || t.split(" ").length > 12) return null;
-        boolean question = input.contains("?") || input.contains("¿");
-        if (!question && PLAY.matcher(t).matches()) return Action.PLAY;
-        if (!question && PAUSE.matcher(t).matches()) return Action.PAUSE;
-        if (!question && NEXT.matcher(t).matches()) return Action.NEXT;
-        if (!question && PREVIOUS.matcher(t).matches()) return Action.PREVIOUS;
+        if (PLAY.matcher(t).matches()) return Action.PLAY;
+        if (PAUSE.matcher(t).matches()) return Action.PAUSE;
+        if (NEXT.matcher(t).matches()) return Action.NEXT;
+        if (PREVIOUS.matcher(t).matches()) return Action.PREVIOUS;
         if (NOW_PLAYING.matcher(t).matches()) return Action.NOW_PLAYING;
         if (LIST_PLAYLISTS.matcher(t).matches()) return Action.LIST_PLAYLISTS;
-        if (!question && GRANT_ACCESS.matcher(t).matches()) return Action.GRANT_ACCESS;
+        if (GRANT_ACCESS.matcher(t).matches()) return Action.GRANT_ACCESS;
         return null;
     }
 

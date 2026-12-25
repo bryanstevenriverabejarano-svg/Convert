@@ -63,7 +63,6 @@ def foreign_client(folder):
     key, cert = network.issue_client(other_key, other, days=2)
     (folder / 'foreign.pem').write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     (folder / 'foreign.key').write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    (folder / 'foreign.key').chmod(0o600)
     context = ssl.create_default_context(cafile=folder / 'ca.pem')
     context.load_cert_chain(folder / 'foreign.pem', folder / 'foreign.key')
     return context
@@ -127,11 +126,11 @@ class FamilyPrivacyTests(unittest.TestCase):
             self.assertIsNone(self.store.read())
 
     def test_static_location_from_parameters_is_served_and_cannot_be_overwritten(self):
-        fixed = node.StaticLocation(0.0, 0.0, 'Ciudad de prueba', 'País de prueba', 'Zona ficticia')
+        fixed = node.StaticLocation(42.8467, -2.6716, 'Vitoria-Gasteiz', 'España', 'Casa')
         app = node.ComputeApplication(READ, self.backend, location_store=fixed, location_token=WRITE)
         status = app.handle('GET', '/v1/family/status', 'Bearer ' + READ)[1]
-        self.assertEqual('Ciudad de prueba', status['location']['city'])
-        self.assertEqual('Zona ficticia, País de prueba', status['location']['zone'])
+        self.assertEqual('Vitoria-Gasteiz', status['location']['city'])
+        self.assertEqual('Casa, España', status['location']['zone'])
         self.assertEqual('static', status['location']['source'])
         self.assertEqual(409, app.handle('POST', '/v1/location', 'Bearer ' + WRITE, json.dumps({'location': location()}).encode())[0])
         with self.assertRaises(ValueError):

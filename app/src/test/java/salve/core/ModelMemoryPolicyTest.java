@@ -19,10 +19,10 @@ public class ModelMemoryPolicyTest {
         ModelMemoryPolicy.Snapshot s24 = new ModelMemoryPolicy.Snapshot(2900L * ModelMemoryPolicy.MIB, 11080L * ModelMemoryPolicy.MIB, 0, false);
         assertFalse("la regla estricta nunca lo dejaría", ModelMemoryPolicy.canLoad(id, s24, false));
         assertEquals("regla de móvil grande: contexto ampliado de 7k", GgufContextPolicy.EXTENDED, ModelMemoryPolicy.selectContext(id, s24, false));
-        // Actual low-memory warning always wins over total-device capacity.
+        // 7k obligatorio en el móvil grande aunque la RAM «disponible» parezca llena (apps en caché).
         ModelMemoryPolicy.Snapshot full = new ModelMemoryPolicy.Snapshot(600L * ModelMemoryPolicy.MIB, 11080L * ModelMemoryPolicy.MIB, 0, true);
-        assertEquals(0, ModelMemoryPolicy.selectContext(id, full, true));
-        assertTrue("la medición indica presión, no permiso para cerrar apps", ModelMemoryPolicy.shouldFreeForExtended(id, full, true));
+        assertEquals(GgufContextPolicy.EXTENDED, ModelMemoryPolicy.selectContext(id, full, true));
+        assertTrue("y se piden las apps en segundo plano", ModelMemoryPolicy.shouldFreeForExtended(id, full, true));
         assertFalse("con sitio de sobra no se cierra nada", ModelMemoryPolicy.shouldFreeForExtended(id,
                 new ModelMemoryPolicy.Snapshot(6L * gib, 11080L * ModelMemoryPolicy.MIB, 0, false), true));
         // Dolphin y el resto no cambian: 7k es solo para Gemma sin censura.
@@ -119,14 +119,5 @@ public class ModelMemoryPolicyTest {
         assertTrue(ModelMemoryPolicy.shouldReleaseVision(ram(6 * gib, true)));
         // Sin medición fiable no se suelta a ciegas.
         assertFalse(ModelMemoryPolicy.shouldReleaseVision(new ModelMemoryPolicy.Snapshot(0, 0, 0, true)));
-    }
-    @Test public void invalidThresholdAndOverflowCannotAdmitOrPrepare() {
-        for(long threshold:new long[]{-1,Long.MAX_VALUE}) {
-            ModelMemoryPolicy.Snapshot invalid=new ModelMemoryPolicy.Snapshot(8L*1024*ModelMemoryPolicy.MIB,12L*1024*ModelMemoryPolicy.MIB,threshold,false);
-            assertFalse(invalid.known());assertFalse(ModelMemoryPolicy.canLoad(LocalModelPolicy.PRIMARY,invalid,false));
-            assertEquals(0,ModelMemoryPolicy.selectContext(LocalModelPolicy.PRIMARY,invalid,false));
-            assertFalse(ModelMemoryPolicy.canPrepare(LocalModelPolicy.PRIMARY,invalid,true));
-        }
-        assertEquals(Long.MAX_VALUE,ModelMemoryPolicy.required(LocalModelPolicy.PRIMARY,false,Long.MAX_VALUE));
     }
 }

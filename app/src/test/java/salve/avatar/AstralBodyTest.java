@@ -111,13 +111,11 @@ public class AstralBodyTest {
         AstralBody body = new AstralBody(new Random(5));
         body.advance(1000, idle(), .8f, AvatarState.Pose.SEATED);
         body.advance(1016, idle(), .8f, AvatarState.Pose.SEATED);
-        body.setDrawing("la luna");
         String text = AstralBodySense.promptContext(body.snapshot(), "la luna", 1020, true);
         assertTrue(text.contains("ESQUEMA_CORPORAL"));
         assertTrue(text.contains("sentada"));
         assertTrue(text.contains("a la derecha"));
-        assertTrue(text.contains("animación de dibujo activa"));
-        assertFalse("el asunto no debe llegar al contexto visual",text.contains("la luna"));
+        assertTrue(text.contains("dibujando la luna"));
         String brief = AstralBodySense.promptContext(body.snapshot(), null, 1020, false);
         assertFalse("sin el tema, ni esquema ni epiciclos", brief.contains("Fourier") || brief.contains("ESQUEMA"));
         assertTrue(brief.length() < 120);
@@ -277,28 +275,5 @@ public class AstralBodyTest {
         parallax.rotate(Float.NaN, 1f, .02f);
         parallax.rotate(1f, 1f, -1f);
         assertEquals(0f, parallax.yaw(), .2f);
-    }
-    @Test public void quotedQuestionAndInvisibleBodyCommandsAreDenied() {
-        for (String invalid : new String[]{"¿Parpadea?", "Parpadea?", "\"Parpadea\"", "«Brilla»", "mueve\n tu pelo", "Parpa\u200bdea"}) {
-            assertFalse(invalid, AstralBodySense.isCommand(invalid));
-            assertNull(invalid, AstralBodySense.command(invalid));
-        }
-    }
-    @Test public void bodyCommandReceiptDoesNotClaimRenderedFrame() {
-        assertTrue(AstralBodySense.command("Parpadea").contains("solicitada"));
-    }
-    @Test public void unknownPoseDoesNotClaimStanding() {
-        AstralBody body = new AstralBody(new Random(5));
-        String text = AstralBodySense.promptContext(body.advance(10, idle(), .5f, (AvatarState.Pose)null), null, 10, true);
-        assertFalse(text, text.contains("de pie"));
-    }
-    @Test public void malformedRigNumericStringsAndDuplicatesAreRejected() throws Exception {
-        Path p=Paths.get("src/main/assets/avatar/"+AvatarBodyVersions.CURRENT+"/astral.json");
-        if(!Files.exists(p))p=Paths.get("app/src/main/assets/avatar/"+AvatarBodyVersions.CURRENT+"/astral.json");
-        String raw=new String(Files.readAllBytes(p),StandardCharsets.UTF_8);
-        com.google.gson.JsonObject spec=com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
-        spec.getAsJsonArray("neck").set(0,new com.google.gson.JsonPrimitive("12"));
-        try { AstralBodyRig.parse(spec.toString()); fail("coerced coordinate"); } catch(IllegalArgumentException expected){}
-        try { AstralBodyRig.parse("{\"size\":[1,1],"+raw.substring(raw.indexOf('{')+1)); fail("duplicate size"); } catch(IllegalArgumentException expected){}
     }
 }

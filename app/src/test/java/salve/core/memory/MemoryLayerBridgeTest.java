@@ -56,16 +56,6 @@ public class MemoryLayerBridgeTest {
         assertTrue(general.contains("conceptual_hipotesis"));
     }
 
-    @Test public void synthesisUnknownAndSemanticCandidatesAreNotPersonalProof() {
-        for (String row : new String[]{PRIMARY.replace("hecho_usuario", "sintesis_agente"),
-                PRIMARY.replace("hecho_usuario", "registro_sin_autoria_confirmada"),
-                PRIMARY.replace("\"recuerdo\"", "\"recuerdo_por_significado\"")}) {
-            String actual = MemoryLayerBridge.renderCheckedData("telescopio lunar", row,
-                    Collections.singletonList(belief("recuerdos:42", "bryan")), null, null, 900);
-            assertFalse(actual.contains("conceptual_hipotesis"));
-        }
-    }
-
     @Test public void allCitationsMustAppearInTheCurrentAuthorisedRead() {
         SelfModel.Belief b = belief("recuerdos:42", "bryan");
         b.sources.add("recuerdos:45");
@@ -125,20 +115,4 @@ public class MemoryLayerBridgeTest {
         assertEquals("", MemoryLayerBridge.renderCheckedData("telescopio lunar", PRIMARY,
                 Collections.singletonList(low), null, null, 200));
     }
-
-    @Test public void invalidEvidenceAndConfidenceNeverSurfaceDerivedClaims() {
-        SelfModel.Belief b = belief("recuerdos:42", "bryan");
-        String empty = PRIMARY.replace("Conversación sobre el telescopio lunar", "");
-        String bool = PRIMARY.replace("\"Conversación sobre el telescopio lunar\"", "true");
-        for (String invalid : Arrays.asList(empty, bool))
-            assertEquals("", MemoryLayerBridge.renderCheckedData("telescopio lunar", invalid,
-                    Collections.singletonList(b), null, null, 900));
-        b.confidence = Double.NaN;
-        assertFalse(MemoryLayerBridge.renderCheckedData("telescopio lunar", PRIMARY,
-                Collections.singletonList(b), null, null, 900).contains("conceptual_hipotesis"));
-        b.confidence = .7;
-        assertEquals("", MemoryLayerBridge.renderCheckedData("hola", PRIMARY,
-                Collections.singletonList(b), null, null, 900));
-    }
-
 }

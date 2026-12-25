@@ -60,6 +60,6 @@ public class ADNVisual {
     }
 
     public List<String> obtenerHistorial() {
-        return java.util.Collections.unmodifiableList(new ArrayList<>(codigosBinarios));
+        return codigosBinarios;
     }
 }

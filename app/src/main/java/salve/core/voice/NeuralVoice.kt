@@ -39,18 +39,14 @@ object NeuralVoice {
 
     /** Lista para hablar: motor en el APK y modelo descargado. */
     @JvmStatic fun ready(context: Context): Boolean = packaged(context) && modelFile(context).isFile
-            && modelFile(context).length() == 76733743L
 
     /** Bryan la pidió: activada por defecto en cuanto esté lista; «usa la voz de Android» la apaga. */
     @JvmStatic fun enabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED_KEY, true)
 
-    @JvmStatic fun setEnabled(context: Context, on: Boolean): Boolean {
-        val saved = try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED_KEY, on).commit()
-        } catch (_: RuntimeException) { false }
-        if (saved) notifyChanged()
-        return saved
+    @JvmStatic fun setEnabled(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED_KEY, on).apply()
+        notifyChanged()
     }
 
     /** Se usará en la próxima frase: lista y activada. */
@@ -64,11 +60,6 @@ object NeuralVoice {
     /** El motor (se crea la primera vez, tarda ~1 s). */
     @JvmStatic @Synchronized fun engine(context: Context): OfflineTts {
         engine?.let { return it }
-        val catalog = context.assets.open("config/models_optional.json").use { salve.core.ModelCatalog.read(it) }
-        val entry = catalog.findById(ID) ?: error("Modelo de voz no incluido en el catálogo")
-        require(salve.core.VerifiedModelFile.verifyExisting(modelFile(context), entry.sizeBytes, entry.sha256) { Thread.currentThread().isInterrupted }) {
-            "Modelo de voz no verificado"
-        }
         val data = prepareData(context)
         val config = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
@@ -100,36 +91,18 @@ object NeuralVoice {
     private fun prepareData(context: Context): File {
         val dir = File(context.noBackupFilesDir, "neural-voice")
         val marker = File(dir, "version.txt")
+        if (marker.isFile && marker.readText() == DATA_VERSION) return dir
+        dir.deleteRecursively()
+        dir.mkdirs()
         val assets = context.assets
-        val files = assets.open("neural-voice/espeak-files.txt").bufferedReader().use { it.readLines() }.filter { it.isNotBlank() } + "tokens.txt"
-        require(files.size <= 10000)
-        fun target(base: File, name: String): File {
-            require(!name.contains("..") && !name.startsWith("/") && !name.contains('\\')) { "Ruta de datos de voz inválida" }
-            val file = File(base, name).canonicalFile
-            require(file.path.startsWith(base.canonicalPath + File.separator))
-            return file
+        val files = assets.open("neural-voice/espeak-files.txt").bufferedReader().readLines().filter { it.isNotBlank() } + "tokens.txt"
+        for (name in files) {
+            require(!name.contains("..")) { "Ruta de datos de voz inválida" }
+            val target = File(dir, name)
+            target.parentFile?.mkdirs()
+            assets.open("neural-voice/$name").use { input -> target.outputStream().use { input.copyTo(it) } }
         }
-        if (marker.isFile && marker.readText() == DATA_VERSION && files.all { target(dir,it).isFile }) return dir
-        val staging = File(context.noBackupFilesDir, "neural-voice-staging")
-        staging.deleteRecursively()
-        require(staging.mkdirs())
-        try {
-            for (name in files) {
-                val file = target(staging,name)
-                file.parentFile?.mkdirs()
-                assets.open("neural-voice/$name").use { input -> file.outputStream().use { input.copyTo(it) } }
-            }
-            File(staging,"version.txt").writeText(DATA_VERSION)
-            // Publish only a fully prepared directory, keeping the previous version until success.
-            val old = File(context.noBackupFilesDir,"neural-voice-previous")
-            old.deleteRecursively()
-            if (dir.exists()) require(dir.renameTo(old))
-            if (!staging.renameTo(dir)) {
-                if (old.exists()) old.renameTo(dir)
-                error("No pude preparar los datos de voz")
-            }
-            old.deleteRecursively()
-        } finally { staging.deleteRecursively() }
+        marker.writeText(DATA_VERSION)
         return dir
     }
 

@@ -53,10 +53,9 @@ public class LearningTest {
 
     @Test public void photoRequestsNameWhatTheyTeach() {
         PhotoSketchRequest r = PhotoSketchRequest.parse("Esto es un mueble, dibújame uno", true);
-        assertEquals(PhotoSketchRequest.Kind.DRAW, r.kind);
+        assertEquals(PhotoSketchRequest.Kind.LEARN, r.kind);
         assertEquals("un mueble", r.name);
         assertEquals("mi taza", PhotoSketchRequest.parse("esto es mi taza", true).name);
-        assertEquals(PhotoSketchRequest.Kind.LEARN, PhotoSketchRequest.parse("aprende que esto es una silla", false).kind);
         assertEquals("una silla", PhotoSketchRequest.parse("aprende que esto es una silla", false).name);
         assertEquals(PhotoSketchRequest.Kind.DRAW, PhotoSketchRequest.parse("dibújalo", false).kind);
         assertEquals(PhotoSketchRequest.Kind.DRAW, PhotoSketchRequest.parse("Dibuja esta foto", true).kind);

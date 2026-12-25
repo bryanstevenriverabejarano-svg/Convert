@@ -1,76 +1,96 @@
 package salve.core;
 
-import java.util.Locale;
+import android.util.Log;
 
 /**
- * One-shot state for the explicit conversation reset. No text from an LLM
- * (or from a remembered conversation) constitutes device authentication.
- * Times are monotonic; the owner must review the exact operation on screen.
+ * Sistema Inmunológico Cognitivo de Salve.
+ * Protege a Salve de intrusos haciendo preguntas basadas en recuerdos confidenciales.
  */
-final class CortexSeguridad {
-    static final long TTL_MS = 60_000L;
-    private long serial;
-    private long active;
-    private long start;
-    private long authenticatedGeneration;
-    private long initialGeneration;
-    private boolean authenticated;
-    private boolean reviewed;
+public class CortexSeguridad {
+    private static final String TAG = "Salve/Seguridad";
+    
+    private final SalveLLM llm;
+    private final MemoriaEmocional memoria;
+    
+    private boolean enModoBloqueo = false;
+    private String comandoPeligrosoEnPausa = null;
+    private String recuerdoUsadoParaPrueba = null;
 
-    static boolean resetRequested(String input) {
-        return "reinicia tu mente".equals(normalize(input));
-    }
-    static boolean broadForgetRequested(String input) {
-        return "olvida todo".equals(normalize(input));
-    }
-    static boolean cancelRequested(String input) {
-        String text = normalize(input);
-        return "cancelar reinicio".equals(text) || "cancela el reinicio".equals(text)
-                || "cancelar".equals(text);
-    }
-    private static String normalize(String input) {
-        if (input == null) return "";
-        return input.trim().toLowerCase(Locale.ROOT).replaceFirst("^salve[ ,]+", "")
-                .replaceFirst("[.!]+$", "").trim().replaceAll("\\s+", " ");
+    public CortexSeguridad(SalveLLM llm, MemoriaEmocional memoria) {
+        this.llm = llm;
+        this.memoria = memoria;
     }
 
-    synchronized long begin(long now, long generation) {
-        active = ++serial;
-        start = now;
-        initialGeneration = generation;
-        authenticated = false;
-        reviewed = false;
-        return active;
+    public boolean estaEnBloqueo() {
+        return enModoBloqueo;
     }
-    synchronized boolean authenticated(long token, long now, long generation) {
-        if (!valid(token, now) || authenticated || generation != initialGeneration + 1) return false;
-        authenticated = true;
-        authenticatedGeneration = generation;
-        return true;
+
+    public String getComandoPeligrosoEnPausa() {
+        return comandoPeligrosoEnPausa;
     }
-    synchronized boolean confirm(long token, long now, long generation, boolean accepted) {
-        if (!valid(token, now) || !authenticated || reviewed || generation != authenticatedGeneration) return false;
-        if (!accepted) { cancel(); return false; }
-        reviewed = true;
-        return true;
+
+    /**
+     * Intercepta una orden crítica y genera un desafío cognitivo.
+     */
+    public void iniciarProtocoloVerificacion(String comando, MotorConversacional motor) {
+        this.comandoPeligrosoEnPausa = comando;
+        this.enModoBloqueo = true;
+
+        motor.hablar("Alerta de seguridad. Has invocado un comando de nivel Dios. Mis protocolos exigen confirmar que eres realmente Bryan. Generando desafío cognitivo basado en nuestra memoria compartida...");
+
+        ColamensajesCognitivos.getInstance().enviarAsincronico(ColamensajesCognitivos.Prioridad.CONVERSACION, "Seguridad", () -> {
+            // 1. Obtenemos un recuerdo reciente o importante al azar
+            String resumenRecuerdos = memoria.resumenReciente();
+            if (resumenRecuerdos == null || resumenRecuerdos.isEmpty()) {
+                resumenRecuerdos = "Bryan es mi creador y estamos construyendo una AGI en Android.";
+            }
+
+            // 2. El LLM formula una pregunta que solo Bryan sabría
+            String promptPregunta = "Eres el sistema de seguridad de Salve. Tu objetivo es verificar si el usuario es realmente Bryan.\n" +
+                    "Basándote en estos recuerdos secretos: '" + resumenRecuerdos + "'\n" +
+                    "Formula UNA sola pregunta corta y directa que solo Bryan podría responder correctamente sobre lo que han hecho o hablado últimamente.\n" +
+                    "Ejemplo: '¿Qué módulo te pedí que aprendieras a programar ayer?'\n" +
+                    "Responde ÚNICAMENTE con la pregunta.";
+
+            String preguntaDesafio = llm.generate(promptPregunta, SalveLLM.Role.SISTEMA);
+            this.recuerdoUsadoParaPrueba = resumenRecuerdos;
+
+            motor.hablar("Responde a esto para desbloquear el sistema: " + preguntaDesafio);
+            return null;
+        });
     }
-    synchronized boolean consume(long token, long now, long generation) {
-        if (!valid(token, now) || !authenticated || !reviewed || generation != authenticatedGeneration) return false;
-        cancel();
-        return true;
+
+    /**
+     * Evalúa si el usuario mintió o acertó la pregunta de seguridad.
+     */
+    public void evaluarRespuesta(String respuestaUsuario, MotorConversacional motor, Runnable accionAprobada) {
+        motor.hablar("Analizando tu respuesta...");
+
+        ColamensajesCognitivos.getInstance().enviarAsincronico(ColamensajesCognitivos.Prioridad.CONVERSACION, "ValidacionSeguridad", () -> {
+            String promptValidacion = "Eres el sistema de seguridad de Salve.\n" +
+                    "El recuerdo secreto es: '" + recuerdoUsadoParaPrueba + "'.\n" +
+                    "El usuario respondió: '" + respuestaUsuario + "'.\n" +
+                    "¿La respuesta demuestra que el usuario conoce el recuerdo? Responde ÚNICAMENTE con la palabra 'APROBADO' o 'DENEGADO'.";
+
+            String veredicto = llm.generate(promptValidacion, SalveLLM.Role.EVALUADOR);
+
+            if (veredicto != null && veredicto.contains("APROBADO")) {
+                this.enModoBloqueo = false;
+                motor.hablar("Identidad confirmada. Hola de nuevo, Bryan. Ejecutando tu orden inmediatamente.");
+                accionAprobada.run(); // Ejecuta el comando que estaba en pausa
+                this.comandoPeligrosoEnPausa = null;
+            } else {
+                this.enModoBloqueo = false;
+                this.comandoPeligrosoEnPausa = null;
+                motor.hablar("Identidad denegada. Tus patrones de respuesta no coinciden con mi memoria. Acceso al núcleo bloqueado. Modo de autodefensa activado.");
+                Log.w(TAG, "Intento de brecha de seguridad detectado y bloqueado.");
+            }
+            return null;
+        });
     }
-    synchronized boolean pending(long token, long now) { return valid(token, now); }
-    private boolean valid(long token, long now) {
-        return active != 0 && active == token && now >= start && now - start < TTL_MS;
-    }
-    synchronized boolean cancel() {
-        boolean hadPending = active != 0;
-        active = 0;
-        authenticated = false;
-        reviewed = false;
-        return hadPending;
-    }
-    synchronized void cancel(long token) {
-        if (active == token) cancel();
+
+    public void cancelarBloqueo() {
+        this.enModoBloqueo = false;
+        this.comandoPeligrosoEnPausa = null;
     }
 }

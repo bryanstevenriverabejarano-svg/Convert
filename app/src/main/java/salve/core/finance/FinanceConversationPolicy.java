@@ -17,23 +17,6 @@ public final class FinanceConversationPolicy {
     private static final String AMOUNT = "(?:\\b[0-9]|cero\\b|cien\\b|ciento\\b|doscientos\\b|"
             + "trescientos\\b|cuatrocientos\\b|quinientos\\b|seiscientos\\b|setecientos\\b|"
             + "ochocientos\\b|novecientos\\b|mil\\b)";
-    // Financial identifiers have no place in generic history or an inference prompt.
-    // These are conservative privacy signals, not format validation or a permission to store.
-    private static final Pattern BANK_DETAIL = Pattern.compile(
-            "\\b(?:iban|bic|swift|numero de cuenta|nro de cuenta|cuenta bancaria|cuenta corriente|"
-            + "numero de tarjeta|tarjeta bancaria|tarjeta de credito|tarjeta de debito|"
-            + "cvv|cvc|pin de (?:la )?tarjeta|codigo de seguridad de (?:la )?tarjeta)\\b");
-    private static final Pattern BANK_IDENTIFIER = Pattern.compile(
-            "(?<![a-z0-9])(?:[a-z]{2}[0-9]{2}(?:[ -]?[a-z0-9]){11,30}|[a-z]{2}\\s+[0-9]{2}(?:[ -]?[0-9]){11,30}|"
-            + "(?:[0-9][ -]?){13,19})(?![a-z0-9])");
-    private static final Pattern RELATED_FINANCE = Pattern.compile(
-            "\\b(?:mi|mis|nuestro|nuestra) (?:herman[oa]s?|madre|padre|mama|papa|hij[oa]s?|parej[ao]|novi[oa]|espos[oa])\\b"
-            + "[^.!?;]{0,80}\\b(?:cobra|gana|recibe|paga|debe|sueldo|salario|nomina|deuda|saldo|ahorros?)\\b[^.!?;]{0,60}" + AMOUNT
-            + "|\\b(?:sueldo|salario|nomina|deuda|saldo|ahorros?) de (?:mi|mis|nuestro|nuestra) "
-            + "(?:herman[oa]s?|madre|padre|mama|papa|hij[oa]s?|parej[ao]|novi[oa]|espos[oa])\\b[^.!?;]{0,60}" + AMOUNT);
-    private static final Pattern PRIVATE_CLARIFICATION = Pattern.compile(
-            "^(?:(?:si|correcto|exacto)[, ]+)?(?=.*\\b(?:eur|usd|cop|euros?|pesos|dolares|net[oa]s?|mensual(?:es)?)\\b)"
-            + "(?:(?:eur|usd|cop|euros?|pesos colombianos|dolares estadounidenses|net[oa]s?|al mes|por mes|cada mes|mensual(?:es)?|categoria necesidad(?:es)?|categoria ocio|€)[ .,!]*)+$");
     private static final Pattern PERSONAL = Pattern.compile(
             "\\b(?:mi|mis|nuestro|nuestros|nuestra|nuestras)\\s+"
             + "(?:(?:nuevo|nueva|actual|mensual|anual|total)\\s+)?"
@@ -60,7 +43,7 @@ public final class FinanceConversationPolicy {
             "\\b(?:tengo|dispongo de)\\b[^.!?;\\n]{0,60}\\b(?:ahorros?|deudas?|saldo|dinero)\\b");
     private static final Pattern LABELLED_AMOUNT = Pattern.compile(
             "(?:^|[:;.!?]\\s*)(?:sueldo|salario|nomina|deuda|alquiler|hipoteca|"
-            + "gastos?(?: mensuales)?|ingresos?(?: mensuales?)?|saldo(?: disponible)?|balance|ahorros?)"
+            + "gastos?(?: mensuales)?|ingresos?(?: mensuales?)?|saldo disponible)"
             + "(?:\\s+(?:netos?|mensual(?:es)?|anual(?:es)?|total|disponible))*\\s*[:=]\\s*"
             + "(?:[A-Z]{3}\\s*)?" + AMOUNT, Pattern.CASE_INSENSITIVE);
     private static final Pattern SPENDING_QUESTION = Pattern.compile(
@@ -105,34 +88,16 @@ public final class FinanceConversationPolicy {
 
     /** Includes malformed/unsupported personal declarations to prevent accidental remote fallback. */
     public static boolean isPrivateBudgetInput(String input) {
-        String text = privacyText(input);
+        String text = normalize(input);
         if (text.isEmpty()) return false;
         boolean personalFlow = PERSONAL_FLOW.matcher(text).find()
                 && (!NON_MONEY_FLOW.matcher(text).find() || MONEY_CUE.matcher(text).find());
-        return containsBankData(text) || RELATED_FINANCE.matcher(text).find() || PRIVATE_CLARIFICATION.matcher(text).matches() || PERSONAL.matcher(text).find() || personalFlow
+        return PERSONAL.matcher(text).find() || personalFlow
                 || LABELLED_AMOUNT.matcher(text).find() || NAMED_EXPENSE.matcher(text).find()
                 || (OWN_BALANCE.matcher(text).find() && MONEY_CUE.matcher(text).find())
                 || OWN_FINANCIAL_STATE.matcher(text).find()
                 || SPENDING_QUESTION.matcher(text).find() || SAVING_TARGET.matcher(text).find()
                 || DELETE_BUDGET.matcher(text).find() || BUDGET_CONTROL.matcher(text).find();
-    }
-
-    /** Local privacy signal only, never a request to read, display or save bank identifiers. */
-    public static boolean containsBankData(String input) {
-        String text = privacyText(input);
-        return BANK_DETAIL.matcher(text).find() || containsBankIdentifier(text);
-    }
-
-    /** Identifier detection is conservative; these strings are never used as expense names. */
-    static boolean containsBankIdentifier(String input) {
-        String text = privacyText(input).replaceAll("(?<=[a-z0-9])[./\\\\]+(?=[a-z0-9])", " ");
-        return BANK_IDENTIFIER.matcher(text).find();
-    }
-
-    // Only the privacy scanner removes invisibles. The mutation parser rejects them instead.
-    private static String privacyText(String input) {
-        return FastText.collapseSpaces(normalize(input).replaceAll("\\p{Cf}", "")
-                .replaceAll("\\p{Zs}", " ")).trim();
     }
 
     /** Context for actual financial questions, without inserting any saved personal amounts. */

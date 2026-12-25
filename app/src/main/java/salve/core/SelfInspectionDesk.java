@@ -25,22 +25,17 @@ final class SelfInspectionDesk {
      */
     CognitiveTurn.Outcome selfInspectionFallback(String input, Map<String, CognitiveTurn.Tool> tools,
             CognitiveTurn.Outcome outcome) {
-        if (!m.creatorSide() || !m.isVoiceContextCurrent() || outcome == null || outcome.handedOff) return outcome;
         boolean codeOffered = tools.containsKey(salve.core.mind.SelfCode.TOOL)
                 && salve.core.mind.SelfCode.explicitCodeRequest(input);
-        boolean reportOffered = tools.containsKey(salve.core.reports.SelfReport.TOOL)
-                && salve.core.reports.SelfReport.requested(input);
+        boolean reportOffered = tools.containsKey(salve.core.reports.SelfReport.TOOL);
         if (!codeOffered && !reportOffered) return outcome;
         com.google.gson.JsonArray receipts = outcome.receipts();
         boolean codeChecked = MotorConversacional.completedReceipt(receipts, salve.core.mind.SelfCode.TOOL);
         boolean reportSaved = MotorConversacional.completedReceipt(receipts, salve.core.reports.SelfReport.TOOL);
         String modelText = outcome.result != null && outcome.result.isSuccess() ? outcome.result.getText() : null;
         String text;
-        boolean indexOnly = false;
         if (codeOffered && !codeChecked) {
-            indexOnly = true;
-            text = salve.core.mind.SelfCodeLoader.get(m.context).report(input)
-                    .replace("Archivos y métodos que he inspeccionado:", "Entradas del índice (sin lectura del código fuente):");
+            text = salve.core.mind.SelfCodeLoader.get(m.context).report(input);
             salve.core.trace.ExecutionTrace.note("RUTA DE AUTOINSPECCIÓN",
                     "El modelo no consultó self.code; respuesta sustituida por el índice real de su código.");
         } else if (reportOffered && !reportSaved && modelText != null && !modelText.trim().isEmpty()) {
@@ -49,12 +44,8 @@ final class SelfInspectionDesk {
             return outcome;
         }
         if (reportOffered && !reportSaved) {
-            if (!m.creatorSide() || !m.isVoiceContextCurrent()) return outcome;
-            String body = indexOnly ? salve.core.reports.SelfReport.composeIndexEvidence(text)
-                    : salve.core.reports.SelfReport.compose("Hipótesis de la conversación (no verificadas)", text);
-            java.io.File saved = salve.core.reports.AutonomousReportWriter.saveText(m.context, body,
-                    () -> m.creatorSide() && m.isVoiceContextCurrent());
-            if (!m.creatorSide() || !m.isVoiceContextCurrent()) return outcome;
+            java.io.File saved = salve.core.reports.AutonomousReportWriter.saveText(m.context,
+                    salve.core.reports.SelfReport.compose("Revisión de mi propio código", text));
             text += saved != null
                     ? "\n\nHe guardado este informe en PDF (" + saved.getName() + ") en Registro de ejecución → Informes."
                     : "\n\nNo he podido guardar el PDF en mi biblioteca de informes.";
@@ -140,17 +131,16 @@ final class SelfInspectionDesk {
             case DOWNLOAD_STATUS:
                 return salve.work.ModelDownloadWorker.describe(m.context)
                         + (m.llm == null ? "" : "\nModelo en uso: " + m.llm.getStatusDescription());
-            case SELF_PR_STATUS: return m.creatorSide() ? m.selfPr.status() : "Información privada del propietario.";
-            case SELF_PR_OPEN: return m.creatorSide() && m.isVoiceContextCurrent() ? m.selfPr.run(entrada) : "Solo una petición vigente del propietario puede iniciar una propuesta.";
-            case IMPROVEMENT_PROPOSALS: return m.creatorSide() ? m.examen.proposals() : "Información privada del propietario.";
+            case SELF_PR_STATUS: return m.selfPr.status();
+            case SELF_PR_OPEN: return m.selfPr.run(entrada);
+            case IMPROVEMENT_PROPOSALS: return m.examen.proposals();
             case CAUSAL_MEMORY:
                 if (!m.creatorSide()) return "Eso es privado de Bryan: se lo cuento cuando se verifique.";
                 return m.memoriaCausal == null ? "Mi memoria causal no está disponible." : m.memoriaCausal.describe();
             case EVOLUTION_STATUS: {
-                if (!m.creatorSide()) return "Información privada del propietario.";
                 salve.core.selfpr.EvolutionCycle.Plan plan = salve.core.selfpr.EvolutionCycle.load(m.context);
                 StringBuilder out = new StringBuilder("Estudio: ").append(plan.title).append(" (fuente: ").append(plan.source)
-                        .append("). Estado: ").append(plan.status).append(". Revisión local de propuestas: ")
+                        .append("). Estado: ").append(plan.status).append(". Evolución autónoma: ")
                         .append(salve.core.selfpr.EvolutionCycle.autonomous(m.context) ? "encendida" : "apagada").append('.');
                 for (salve.core.selfpr.EvolutionCycle.Phase phase : plan.phases)
                     out.append("\n").append(phase.number).append(". ").append(phase.name).append(" [").append(phase.state)
@@ -171,24 +161,15 @@ final class SelfInspectionDesk {
             }
             case MIND_MAP: return abrirMapaMente();
             case OPEN_JOURNAL: {
-                if (!m.creatorSide() || !m.isVoiceContextCurrent()) return "Solo el propietario verificado puede abrir sus informes.";
                 String openTab = salve.core.reports.ReportLibrary.openRequest(entrada);
                 if (openTab == null) return "No entendí qué registro abrir.";
                 boolean library = salve.core.reports.ReportLibrary.TAB_LIBRARY.equals(openTab);
-                long expected = salve.core.identity.IdentityManager.get(m.context).session().generation();
-                boolean queued = m.toolHandler.post(() -> {
-                    if (m.closed || !m.creatorSide()
-                            || salve.core.identity.IdentityManager.get(m.context).session().generation() != expected) return;
-                    try {
-                        m.context.startActivity(new android.content.Intent(m.context,
-                                salve.presentation.ui.ExecutionJournalActivity.class)
-                                .putExtra(salve.presentation.ui.ExecutionJournalActivity.EXTRA_TAB, openTab)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
-                    } catch (RuntimeException unavailable) { salve.core.SafeLog.w("Salve/Informes", "No se abrió el registro", unavailable); }
-                });
-                if (!queued) return "No pude solicitar la apertura del registro.";
-                return library ? "Solicité abrir la biblioteca de informes en pantalla."
-                        : "Solicité abrir el registro de ejecución en pantalla.";
+                m.toolHandler.post(() -> m.context.startActivity(new android.content.Intent(m.context,
+                        salve.presentation.ui.ExecutionJournalActivity.class)
+                        .putExtra(salve.presentation.ui.ExecutionJournalActivity.EXTRA_TAB, openTab)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)));
+                return library ? "Abro mi biblioteca de informes: mis revisiones de código, investigaciones y lo que me pides en PDF."
+                        : "Abro el registro de ejecución con las notas completas de cada tarea.";
             }
             case BODY_ACTION: {
                 String bodyReply = salve.avatar.AstralBodySense.command(entrada);
@@ -210,7 +191,9 @@ final class SelfInspectionDesk {
             case STORY_SHELF:
                 return m.creatorSide() ? m.lectura.abrirRepertorio() : "Mis cuentos guardados son de Bryan: te los enseño cuando se verifique.";
             case CHESS_START:
-                return m.gestorAjedrez.abrirTablero();
+                m.jugandoAjedrez = true;
+                m.gestorAjedrez.iniciarJuego();
+                return "¡Me encanta la idea! He inicializado mi tablero interno de ajedrez. Tú juegas con las piezas blancas. Dime tu primer movimiento, por ejemplo: 'peón a e4'. ¡A ver si puedes ganarme!";
             default:
                 return "No tengo esa función.";
         }

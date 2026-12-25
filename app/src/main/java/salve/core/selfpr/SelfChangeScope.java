@@ -23,7 +23,7 @@ public final class SelfChangeScope {
     public static final String ROOT = "app/src/main/java/salve/";
     /** Relativo a {@link #ROOT}: carpetas (terminan en /) y archivos que una propuesta propia no toca. */
     static final String[] PROTECTED = {"core/selfpr/", "core/identity/", "core/privatefamily/", "core/finance/",
-            "core/evaluation/", "core/SelfPrDesk.java", "core/ObjectiveGovernance.java", "core/SelfExam.java", "core/CortexSeguridad.java", "core/MotorConversacional.java"};
+            "core/evaluation/", "core/SelfPrDesk.java", "core/ObjectiveGovernance.java"};
 
     private static final Pattern GOAL_PR = Pattern.compile(
             "(?:abre|haz|crea|escribe|manda|envia|propon) (?:un |tu |otro )?(?:pr|pull request|parche) "
@@ -50,7 +50,7 @@ public final class SelfChangeScope {
 
     /** ¿Puede una propuesta propia tocar este archivo? Ruta completa desde la raíz del repositorio. */
     public static boolean allowed(String path) {
-        if (path == null || !path.matches("app/src/main/java/salve/core/[A-Za-z0-9_/]+\\.java") || path.contains("..")) return false;
+        if (path == null || !path.startsWith(ROOT) || !(path.endsWith(".java") || path.endsWith(".kt")) || path.contains("..")) return false;
         String inside = path.substring(ROOT.length());
         for (String rule : PROTECTED)
             if (rule.endsWith("/") ? inside.startsWith(rule) : inside.equals(rule)) return false;

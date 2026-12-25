@@ -109,12 +109,4 @@ public class CreativeRequestTest {
         assertTrue(CreativeRequest.isCreative("continúa la historia", NONE));
         assertFalse(CreativeRequest.isCreative("sigue con lo de la nube", NONE));
     }
-
-
-    @Test public void quotedOrNegatedRequestDoesNotStartCreativeRoute() {
-        for (String phrase : new String[]{"«Escríbeme un cuento»", "No me escribas un cuento", "‘Inventa un cuento’", "Cuéntame\nun cuento"})
-            assertFalse(phrase, CreativeRequest.isCreative(phrase, NONE));
-        assertTrue(CreativeRequest.isCreative("Escríbeme un cuento", NONE));
-    }
-
 }

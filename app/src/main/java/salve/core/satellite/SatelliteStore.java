@@ -33,8 +33,7 @@ public final class SatelliteStore {
 
     /** Esta instalación se declara la Salve del dueño (elección explícita en el arranque). */
     public void claimOwner() {
-        if(!salve.core.identity.IdentityManager.get(app).privateAccess())throw new SecurityException("Verificación del propietario requerida.");
-        prefs().edit().putBoolean(KEY_OWNER,true).remove(KEY_PARENT_ENDPOINT).remove(KEY_PARENT_NAME).apply();
+        prefs().edit().putBoolean(KEY_OWNER, true).remove(KEY_PARENT_ENDPOINT).remove(KEY_PARENT_NAME).apply();
     }
 
     /**
@@ -42,7 +41,11 @@ public final class SatelliteStore {
      * {@code salve://nodo?…} que muestra el dueño). Guarda a quién sirve; no arranca una Salve propia.
      */
     public void becomeSatelliteOf(String parentName, String parentEndpoint) {
-        throw new UnsupportedOperationException("Vinculación de satélites suspendida; no se ha guardado ningún enlace.");
+        String endpoint = salve.core.compute.ComputeNode.endpoint(parentEndpoint); // valida https, sin ruta ni credenciales
+        prefs().edit().putBoolean(KEY_OWNER, false)
+                .putString(KEY_PARENT_ENDPOINT, endpoint)
+                .putString(KEY_PARENT_NAME, parentName == null ? "" : parentName.trim())
+                .apply();
     }
 
     /** La Salve a la que sirve este satélite, o null si no es un satélite. */

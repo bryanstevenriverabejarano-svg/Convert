@@ -38,11 +38,12 @@ public class SelfCommandIntentTest {
         reject("parpadea", null);
     }
 
-    @Test public void privateReadsMustBeInCurrentOfferedCatalog() {
-        // Una lectura privada no se autoriza solo porque el modelo elija un ID.
-        reject("¿cómo vas con lo de mejorarte a ti misma?", "EVOLUTION_STATUS");
-        reject("¿qué relaciones de causa y efecto te he enseñado?", "causal_memory");
-        assertEquals(SelfCommandIntent.Command.MEMORY_HEALTH,SelfCommandIntent.verified("¿Cómo está tu memoria?","MEMORY_HEALTH"));
+    @Test public void sheUnderstandsReadOnlyQuestionsWithHerModelNotWithExactPhrases() {
+        // Sin frase exacta: el modelo puede elegir leer su estado (no cambia nada) y explicarlo con sus palabras.
+        assertEquals(SelfCommandIntent.Command.EVOLUTION_STATUS,
+                SelfCommandIntent.verified("¿cómo vas con lo de mejorarte a ti misma?", "EVOLUTION_STATUS"));
+        assertEquals(SelfCommandIntent.Command.CAUSAL_MEMORY,
+                SelfCommandIntent.verified("¿qué relaciones de causa y efecto te he enseñado?", "causal_memory"));
         // Pero no se ofrecen en cada turno: ocupaban el catálogo y desplazaban sus recuerdos.
         assertTrue(SelfCommandIntent.available("hola").isEmpty());
         // Lo que tiene efecto sigue necesitando que él lo pida: el modelo no enciende nada por su cuenta.

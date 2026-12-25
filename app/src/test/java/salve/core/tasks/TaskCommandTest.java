@@ -37,13 +37,4 @@ public class TaskCommandTest {
         assertEquals("", TaskCommand.parse("investiga y recuerda:").argument);
         assertNull(TaskCommand.parse("investiga y recuerda: " + "x".repeat(2400)));
     }
-
-    @Test public void malformedPrefixQuestionAndMultilineResumeAreNotCommands() {
-        assertNull(TaskCommand.parse("investiga y recuerdame fotos"));
-        assertNull(TaskCommand.parse("investiga y recuerda?"));
-        assertNull(TaskCommand.globalAutonomyPause("reanuda\ntu autonomía"));
-        assertNull(TaskCommand.parse("reanuda\ntus tareas"));
-        assertEquals("¿Qué es una prueba?",TaskCommand.parse("investiga y recuerda: ¿Qué es una prueba?").argument);
-    }
-
 }

@@ -30,7 +30,7 @@ public final class GgufGpuGuard {
 
     /** ¿Se puede probar la gráfica? Cada versión nueva vuelve a probar desde cero. */
     public boolean allowed(int installStamp) {
-        if (installStamp > 0 && store.get(installKey) != installStamp) {
+        if (installStamp != 0 && store.get(installKey) != installStamp) {
             store.put(offKey, 0);
             store.put(tryingKey, 0);
             store.put(installKey, installStamp);
@@ -61,7 +61,6 @@ public final class GgufGpuGuard {
      * aunque una vez fallara. Si el driver tumba la app, «trying» sigue protegiendo del bucle.
      */
     public void retry() {
-        if(store.get(tryingKey)!=0){disable();return;}
         store.put(offKey, 0);
         store.put(tryingKey, 0);
     }

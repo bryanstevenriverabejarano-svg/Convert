@@ -27,14 +27,14 @@ class IllustratedAvatarView extends View {
     private boolean overlay, animationEnabled = true, attached;
     private boolean rotating;
     /** ¿Tiene esta vista encendido el sensor de giro para el relieve 3D? */
-    private boolean tilting; // retained only to release an old view lease; drawing never acquires the sensor.
+    private boolean tilting;
     private final int touchSlop;
     private Runnable frameListener;
     private float phase;
     private final Runnable changed = () -> { normalizePoseForWardrobe(); updateDescription(); invalidate(); };
     private final Runnable frame = new Runnable() {
         @Override public void run() {
-            if (!canAnimate()) return;
+            if (!attached || !animationEnabled || !isShown() || getWindowVisibility() != VISIBLE) return;
             long now = SystemClock.uptimeMillis();
             store.advance(now);
             locomotion.advance(now,store.state().getX(),store.state().getPose()==AvatarState.Pose.WALKING);
@@ -59,11 +59,11 @@ class IllustratedAvatarView extends View {
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         stageGestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent event) { return true; }
-            @Override public boolean onDoubleTap(MotionEvent event) { if(interactive())performClick(); return true; }
-            @Override public void onLongPress(MotionEvent event) { if (interactive()&&!rotating) performLongClick(); }
+            @Override public boolean onDoubleTap(MotionEvent event) { performClick(); return true; }
+            @Override public void onLongPress(MotionEvent event) { if (!rotating) performLongClick(); }
             @Override public boolean onScroll(MotionEvent down, MotionEvent now, float dx, float dy) {
                 // Agarrar y girar a Salve con el dedo (solo cuerpo realista, de pie, en la sala).
-                if (!interactive()||down == null || now == null || !RealisticSpriteRenderer.supports(wardrobe.selected())) return false;
+                if (down == null || now == null || !RealisticSpriteRenderer.supports(wardrobe.selected())) return false;
                 float moved = now.getX() - down.getX();
                 if (!rotating && (Math.abs(moved) < touchSlop || Math.abs(moved) <= Math.abs(now.getY() - down.getY())))
                     return false;                       // aún no es un giro claramente horizontal
@@ -75,7 +75,6 @@ class IllustratedAvatarView extends View {
             }
             @Override public boolean onSingleTapConfirmed(MotionEvent event) {
                 // Tocar un lado: se orienta y va hacia ahí (si nadie usa el avatar como botón de entrada).
-                if (!interactive())return false;
                 if (hasOnClickListeners()) { performClick(); return true; }
                 orientToward(event.getX());
                 return true;
@@ -89,22 +88,24 @@ class IllustratedAvatarView extends View {
     public void setOverlayMode(boolean value) { overlay = value; restartFrames(); invalidate(); }
     public void setFrameListener(Runnable listener) { frameListener = listener; }
     public void setAnimationEnabled(boolean value) { animationEnabled = value; restartFrames(); }
-    private boolean interactive(){return attached&&isShown()&&getWindowVisibility()==VISIBLE&&(overlay||hasWindowFocus());}
-    private boolean canAnimate(){return interactive()&&animationEnabled&&(android.os.Build.VERSION.SDK_INT<26||android.animation.ValueAnimator.areAnimatorsEnabled());}
-    private void cancelTouch(){if(stageGestures!=null){long now=SystemClock.uptimeMillis();MotionEvent cancel=MotionEvent.obtain(now,now,MotionEvent.ACTION_CANCEL,0,0,0);try{stageGestures.onTouchEvent(cancel);}finally{cancel.recycle();}}if(rotating){realistic.releaseRotate();rotating=false;}}
     private void restartFrames() {
         if (frame == null) return;
         removeCallbacks(frame);
-        if (canAnimate()) post(frame);else if(!interactive())cancelTouch();
-        // The visual host cannot grant sensor access. Static illustration remains available.
-        if (tilting) {tilting=false;AvatarTiltSensor.release();}
+        boolean running = attached && animationEnabled && isShown() && getWindowVisibility() == VISIBLE;
+        if (running) post(frame);
+        // Relieve 3D: el giroscopio solo está encendido mientras su figura se ve (y no en la burbuja flotante).
+        boolean tilt = running && !overlay;
+        if (tilt != tilting) {
+            tilting = tilt;
+            if (tilt) AvatarTiltSensor.acquire(getContext()); else AvatarTiltSensor.release();
+        }
     }
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow(); attached = true; store.addListener(changed); motion.addListener(changed);
         wardrobe.addListener(changed);portrait.addListener(changed);poses.attach();realistic.addListener(changed);restartFrames();
     }
     @Override protected void onDetachedFromWindow() {
-        attached = false; removeCallbacks(frame);cancelTouch();store.removeListener(changed);
+        attached = false; removeCallbacks(frame); store.removeListener(changed);
         if (tilting) { tilting = false; AvatarTiltSensor.release(); } motion.removeListener(changed);
         wardrobe.removeListener(changed);portrait.removeListener(changed);poses.detach();realistic.removeListener(changed);store.save();
         super.onDetachedFromWindow();
@@ -112,7 +113,6 @@ class IllustratedAvatarView extends View {
     @Override protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility); restartFrames();
     }
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);restartFrames();}
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility); restartFrames();
     }
@@ -128,7 +128,6 @@ class IllustratedAvatarView extends View {
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (overlay) return super.onTouchEvent(event);
-        if(!interactive())return false;
         if (immersive) {
             stageGestures.onTouchEvent(event);
             int action = event.getActionMasked();
@@ -147,7 +146,6 @@ class IllustratedAvatarView extends View {
     }
     /** Se orienta (y camina) hacia el punto tocado, de modo que gira para mirar hacia ahí. */
     private void orientToward(float x) {
-        salve.core.identity.IdentityManager id=salve.core.identity.IdentityManager.get(getContext());if(!interactive()||!id.privateAccess()||id.session().state()!=salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR)return;
         float target;
         if (immersive) {
             target = -0.6f + (x / Math.max(1f, getWidth())) * 2.2f;

@@ -1,25 +1,31 @@
 #!/usr/bin/env bash
-# Nombre histórico: ejecuta únicamente la comprobación de aislamiento en el emulador
-# efímero de CI. No concede permisos, cambia ajustes, captura, lee archivos ni recoge logcat.
-set -euo pipefail
+# Instala Salve y su APK de pruebas en el emulador, ejecuta VidaScreenshotDeviceTest en dos
+# anchos de pantalla (≈411 dp y ≈360 dp) y descarga las capturas a build/vida-emulator/.
+set -uo pipefail
 out=build/vida-emulator
 mkdir -p "$out"
-if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != Linux ]]; then
-  echo "Solo se permite este test en el emulador desechable de CI." >&2
-  exit 1
-fi
-mapfile -t serials < <(adb devices | awk '$2=="device" {print $1}')
-if [[ ${#serials[@]} -ne 1 || ! "${serials[0]}" =~ ^emulator-[0-9]+$ ]]; then
-  echo "Se requiere un único emulador CI, sin dispositivos físicos." >&2
-  exit 1
-fi
-serial="${serials[0]}"
-if [[ "$(adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r')" != 1 ]]; then
-  echo "Destino no identificado como emulador." >&2
-  exit 1
-fi
-adb -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s "$serial" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s "$serial" shell am instrument -w -e class salve.presentation.ui.VidaScreenshotDeviceTest \
-  com.salve.app.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument.txt"
-grep -q "OK (1 test)" "$out/instrument.txt"
+adb shell getprop ro.product.cpu.abilist | tee "$out/abilist.txt"
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee "$out/install.txt"
+adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk 2>&1 | tee -a "$out/install.txt"
+# El lanzador del emulador recién arrancado a veces muestra «no responde»: se ocultan los diálogos
+# de error del sistema y se cierra cualquiera abierto para que no tape la captura.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell input keyevent KEYCODE_HOME || true
+sleep 15
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+status=0
+for density in 420 480; do
+  adb shell wm density "$density"
+  sleep 3
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+  adb shell am instrument -w -e vidaShots true -e class salve.presentation.ui.VidaScreenshotDeviceTest \
+    com.salve.app.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$out/instrument-$density.txt"
+  grep -q "OK (1 test)" "$out/instrument-$density.txt" || status=1
+done
+adb shell wm density reset
+for f in $(adb shell run-as com.salve.app ls files/vida-shots 2>/dev/null | tr -d '\r'); do
+  adb exec-out run-as com.salve.app cat "files/vida-shots/$f" > "$out/$f"
+done
+adb logcat -d -t 2000 > "$out/logcat.txt" 2>/dev/null || true
+ls -la "$out"
+exit $status

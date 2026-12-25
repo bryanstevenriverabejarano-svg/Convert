@@ -13,15 +13,10 @@ public final class PoseTransition {
     private AvatarState.Pose last;
     private int[] sequence;
     private boolean reverse;
-    private float start,lastTime;
-    private boolean hasTime;
+    private float start;
 
     public RealisticSpriteAnimation.Frame frame(AvatarState.Pose pose, float time) {
-        if (pose == null || !Float.isFinite(time) || time<0) {
-            sequence=null;last=pose;hasTime=false;return null;
-        }
-        if(hasTime&&time<lastTime){sequence=null;last=pose;lastTime=time;return null;}
-        hasTime=true;lastTime=time;
+        if (pose == null || !Float.isFinite(time)) return null;
         if (last == null) last = pose;
         if (pose != last) {
             int[] down = steps(pose), up = steps(last);
@@ -31,7 +26,6 @@ public final class PoseTransition {
             last = pose;
         }
         if (sequence == null) return null;
-        if(time<start){sequence=null;return null;}
         int i = (int) ((time - start) / STEP);
         if (i < 0 || i >= sequence.length) { sequence = null; return null; }
         int index = sequence[reverse ? sequence.length - 1 - i : i];

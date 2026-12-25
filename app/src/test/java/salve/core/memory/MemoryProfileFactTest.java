@@ -20,11 +20,6 @@ public class MemoryProfileFactTest {
                 MemoryProfileFact.parse("Prefiero café solo").getCategory());
     }
 
-    @Test public void negatedPropositionsDoNotShareAFalseTopic() {
-        assertEquals("preference_salir", MemoryProfileFact.parse("Prefiero no salir").getCategory());
-        assertEquals("preference_comer_carne", MemoryProfileFact.parse("Prefiero no comer carne").getCategory());
-    }
-
     @Test
     public void changedPreferenceUsesTheSameCategory() {
         MemoryProfileFact oldFact = MemoryProfileFact.parse("Prefiero respuestas cortas");
@@ -51,12 +46,6 @@ public class MemoryProfileFactTest {
         assertNull(MemoryProfileFact.parse("No vivo en Lima"));
         assertNull(MemoryProfileFact.parse("No me llamo Bryan"));
         assertNull(MemoryProfileFact.parse("Si ahora vivo en Lima"));
-    }
-
-
-    @Test public void mixedQuestionDoesNotReplaceProfile() {
-        assertNull(MemoryProfileFact.parse("Vivo en Lima? No sé"));
-        assertNull(MemoryProfileFact.parse("Prefiero café? Tal vez"));
     }
 
 }

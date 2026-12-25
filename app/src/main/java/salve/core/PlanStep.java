@@ -1,8 +1,6 @@
 package salve.core;
 
 import java.util.Map;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 
 /**
  * Representa un paso de un "plan" de acciones que el servicio de accesibilidad debe ejecutar.
@@ -18,6 +16,6 @@ public class PlanStep {
      */
     public PlanStep(ActionType action, Map<String,String> params) {
         this.action = action;
-        this.params = params == null ? Collections.emptyMap() : Collections.unmodifiableMap(new LinkedHashMap<>(params));
+        this.params = params;
     }
 }

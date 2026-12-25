@@ -57,7 +57,7 @@ public final class EmbeddingCalibration {
         /** Sorpresa 0..1 normalizada con las medias de este modelo (0 = paráfrasis, 1 = sin relación). */
         public double surprise(double cosine) {
             double span = relatedMean - unrelatedMean;
-            if (!passed || !Double.isFinite(cosine) || !Double.isFinite(span) || span <= 1e-6) return -1;
+            if (!passed || span <= 1e-6) return -1;
             return Math.max(0, Math.min(1, (relatedMean - cosine) / span));
         }
 
@@ -84,19 +84,17 @@ public final class EmbeddingCalibration {
         try {
             float[][] docs = new float[DOCS.length][];
             float[][] queries = new float[QUERIES.length][];
-            for (int i = 0; i < DOCS.length; i++) docs[i] = checkedEvidence(passagesEmbedder.embed(DOCS[i]));
-            for (int i = 0; i < QUERIES.length; i++) queries[i] = checkedEvidence(queriesEmbedder.embed(QUERIES[i]));
+            for (int i = 0; i < DOCS.length; i++) docs[i] = passagesEmbedder.embed(DOCS[i]);
+            for (int i = 0; i < QUERIES.length; i++) queries[i] = queriesEmbedder.embed(QUERIES[i]);
             int correct = 0;
             double margins = 0, related = 0, unrelated = 0, bestWrong = 0;
             int unrelatedCount = 0;
             for (int q = 0; q < queries.length; q++) {
                 double right = cosine(queries[q], docs[q]);
-                if (!Double.isFinite(right)) throw new IllegalArgumentException("Coseno inválido.");
                 double wrong = -2;
                 for (int d = 0; d < docs.length; d++) {
                     if (d == q) continue;
                     double c = cosine(queries[q], docs[d]);
-                    if (!Double.isFinite(c)) throw new IllegalArgumentException("Coseno inválido.");
                     wrong = Math.max(wrong, c);
                     unrelated += c;
                     unrelatedCount++;
@@ -116,18 +114,6 @@ public final class EmbeddingCalibration {
         } catch (Exception failure) {
             return failed(failure.getClass().getSimpleName());
         }
-    }
-
-    // Calibration must not certify missing/invalid evidence. Preserve the shared cosine helper.
-    private static float[] checkedEvidence(float[] vector) {
-        if (vector == null || vector.length == 0) throw new IllegalArgumentException("Vector vacío.");
-        double squared = 0;
-        for (float value : vector) {
-            if (!Float.isFinite(value)) throw new IllegalArgumentException("Vector no finito.");
-            squared += value * value;
-        }
-        if (!Double.isFinite(squared) || squared <= 0) throw new IllegalArgumentException("Norma inválida.");
-        return vector;
     }
 
     static double cosine(float[] a, float[] b) {

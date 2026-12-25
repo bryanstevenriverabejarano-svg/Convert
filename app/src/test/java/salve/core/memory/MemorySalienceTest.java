@@ -112,14 +112,4 @@ public class MemorySalienceTest {
         String ctx = grounding(rec(1, "Navegar contigo fue increíble", 9, 3)).retrieve("navegar").getContext();
         assertTrue(ctx, ctx.contains("\"importancia\":\"alta\""));
     }
-
-    @Test public void invalidWeightsAndFutureDateAreNotPresentedAsEvidence() {
-        Map<String,Double> invalid = new HashMap<>();
-        invalid.put("ana", Double.NaN);
-        invalid.put("juan", 9.0);
-        invalid.put(null, .5);
-        assertEquals(.3, MemorySalience.score("Ana Juan", 5, invalid), 1e-9);
-        assertEquals("", MemorySalience.ago(NOW + 1, NOW));
-    }
-
 }

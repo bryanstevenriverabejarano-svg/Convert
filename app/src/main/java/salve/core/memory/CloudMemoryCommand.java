@@ -18,10 +18,7 @@ public final class CloudMemoryCommand {
     public static Action parse(String input) {
         // Con erratas de teclado corregidas («rexupera tus recuerdos»).
         String text = REGEX_2.matcher(REGEX_1.matcher(TypoTolerantText.forRouting(input).replace('ñ', 'n')).replaceFirst("")).replaceFirst("");
-        // Fuzzy routing strips punctuation. Never infer mutation from a question or quotation.
-        if (REGEX_3.matcher(text).matches() && input != null
-                && !input.matches("(?s).*[¿?«»“”\"].*")
-                && input.codePoints().noneMatch(Character::isISOControl)) return Action.RESTORE;
+        if (REGEX_3.matcher(text).matches()) return Action.RESTORE;
         if (REGEX_4.matcher(text).matches()) return Action.STATUS;
         // Preguntas sobre recuerdos de la nube («¿y el primer recuerdo que tienes en p cloud?»):
         // si pCloud no está conectada en esta instalación, hay que decirlo en vez de responder

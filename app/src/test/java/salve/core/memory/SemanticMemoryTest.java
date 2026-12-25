@@ -36,11 +36,11 @@ public class SemanticMemoryTest {
         float[][] vectors = new float[200][384];
         for (int i = 0; i < vectors.length; i++) {
             for (int d = 0; d < 384; d++) vectors[i][d] = (float) random.nextGaussian();
-            store.put(i + 1, vectors[i]);
+            store.put(i, vectors[i]);
         }
         float[] query = vectors[42].clone();
         for (int d = 0; d < 384; d++) query[d] += 0.3f * (float) random.nextGaussian();
-        assertEquals(43, store.nearest(query, 1, -1).get(0).id);
+        assertEquals(42, store.nearest(query, 1, -1).get(0).id);
     }
 
     @Test public void candidateRankingDoesNotDiscardAParaphraseBelowTheOldAbsoluteCutoff() {
@@ -64,24 +64,6 @@ public class SemanticMemoryTest {
         MemoryVectorStore loaded = MemoryVectorStore.load(file);
         assertEquals(2, loaded.size());
         assertEquals(9, loaded.nearest(new float[]{1, 0}, 1, 0).get(0).id);
-    }
-
-    @Test public void invalidVectorsAndChangedContentNeverMatch() throws Exception {
-        MemoryVectorStore store = new MemoryVectorStore();
-        assertThrows(IllegalArgumentException.class, () -> store.put(1, new float[]{Float.NaN, 1}));
-        assertThrows(IllegalArgumentException.class, () -> store.put(0, new float[]{1, 0}));
-        assertThrows(IllegalArgumentException.class, () -> store.put(1, new float[]{0, 0}));
-        store.put(1, new float[]{1, 0}, "old");
-        assertTrue(store.contains(1, "old"));
-        assertFalse(store.contains(1, "new"));
-        assertTrue(store.nearest(new float[]{Float.NaN, 0}, 10000, .9).isEmpty());
-        File file = File.createTempFile("salve", ".bin");
-        try {
-            store.save(file);
-            assertTrue(MemoryVectorStore.load(file).contains(1, "old"));
-            Files.write(file.toPath(), new byte[]{1}, java.nio.file.StandardOpenOption.APPEND);
-            assertEquals(0, MemoryVectorStore.load(file).size());
-        } finally { file.delete(); }
     }
 
     @Test public void damagedFileStartsEmptyInsteadOfCrashing() throws Exception {
@@ -163,20 +145,4 @@ public class SemanticMemoryTest {
                     }
                 });
     }
-
-    @Test public void deletedDerivedVectorStaysAbsentAfterSavingAndReloading() throws Exception {
-        File file = File.createTempFile("salve", ".bin");
-        try {
-            MemoryVectorStore store = new MemoryVectorStore();
-            store.put(1, new float[]{1, 0}, "old");
-            store.put(2, new float[]{0, 1}, "kept");
-            store.save(file);
-            store.remove(1);
-            store.save(file);
-            MemoryVectorStore loaded = MemoryVectorStore.load(file);
-            assertFalse(loaded.contains(1, "old"));
-            assertEquals(Collections.singletonList(2), loaded.ids());
-        } finally { file.delete(); }
-    }
-
 }

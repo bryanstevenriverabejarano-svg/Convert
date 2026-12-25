@@ -22,9 +22,6 @@ final class SettingsDialogs {
     SettingsDialogs(MainActivity a) { this.a = a; }
 
     void mostrarBuscadoresWeb() {
-        OwnerSettingsGate.ensure(a, "Abrir ajustes de búsqueda", this::showSearchSettings);
-    }
-    private void showSearchSettings() {
         salve.core.web.SearchEngine current = salve.core.web.WebSearchSettings.load(a, "");
         new AlertDialog.Builder(a).setTitle("Buscadores web")
                 .setMessage("Buscador: " + current.id
@@ -38,30 +35,22 @@ final class SettingsDialogs {
                             String id = salve.core.web.SearchEngine.IDS[index];
                             if (id.equals("brave")) editarClaveBrave();
                             else if (!id.equals("custom")) {
-                                OwnerSettingsGate.confirm(a, "Cambiar buscador", "Las consultas futuras se enviarán al buscador elegido: " + id,
-                                        () -> true, () -> { salve.core.web.WebSearchSettings.save(a, id, ""); mostrarBuscadoresWeb(); });
+                                salve.core.web.WebSearchSettings.save(a, id, ""); mostrarBuscadoresWeb();
                             } else {
                                 android.widget.EditText input = new android.widget.EditText(a);
-                                input.setSingleLine(true); input.setSaveEnabled(false);
-                                input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-                                input.setHint("https://buscador.com/search?q={query}");
+                                input.setSingleLine(true); input.setHint("https://buscador.com/search?q={query}");
                                 if (current.id.equals("custom")) input.setText(current.template);
                                 AlertDialog editor = new AlertDialog.Builder(a).setTitle("Otro buscador").setView(input)
                                         .setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).create();
                                 editor.setOnShowListener(v -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
                                     try {
-                                        String reviewed = input.getText().toString().trim();
-                                        OwnerSettingsGate.confirm(a, "Cambiar buscador personalizado",
-                                                "Revisa el destino de las consultas futuras:\n" + reviewed,
-                                                () -> editor.isShowing() && reviewed.equals(input.getText().toString().trim()),
-                                                () -> { try { salve.core.web.WebSearchSettings.save(a, "custom", reviewed); editor.dismiss(); mostrarBuscadoresWeb(); }
-                                                    catch (IllegalArgumentException invalid) { input.setError("Destino de búsqueda inválido."); } });
+                                        salve.core.web.WebSearchSettings.save(a, "custom", input.getText().toString().trim());
+                                        editor.dismiss(); mostrarBuscadoresWeb();
                                     } catch (IllegalArgumentException invalid) { input.setError(invalid.getMessage()); }
-                                })); OwnerSettingsGate.protect(editor); editor.show();
+                                })); editor.show();
                             }
                         }).setNegativeButton("Cerrar", null).show())
-                .setNeutralButton("Abrir buscador sin recuperar consulta", (d, w) -> {
-                    if (!OwnerSettingsGate.owner(a)) return;
+                .setNeutralButton("Abrir última búsqueda", (d, w) -> {
                     String url = salve.core.web.WebSearchSettings.lastUrl(a);
                     if (!salve.core.NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) return;
                     new AlertDialog.Builder(a).setTitle("Ver la búsqueda")
@@ -80,9 +69,6 @@ final class SettingsDialogs {
      * las pruebas, el PR y la fusión automática los hace GitHub Actions.
      */
     void editarTokenGitHub() {
-        OwnerSettingsGate.ensure(a, "Abrir ajustes de GitHub", this::showGitHubSettings);
-    }
-    private void showGitHubSettings() {
         boolean saved = salve.core.selfpr.SelfPrTokenStore.has(a);
         android.widget.LinearLayout form = new android.widget.LinearLayout(a);
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -93,47 +79,35 @@ final class SettingsDialogs {
                 + "2. Repository access: Only select repositories → Convert.\n"
                 + "3. Permissions: Issues → Read and write. NINGÚN otro permiso.\n"
                 + "4. Pega aquí el token (github_pat_…).\n\n"
-                + "Salve propone un parche por petición explícita del propietario. GitHub Actions lo prueba y abre un PR borrador. "
-                + "No se fusiona automáticamente: revisa y decide tú. "
+                + "Salve abre una issue con su parche. GitHub Actions lo prueba, abre el PR y, si pasa la compilación "
+                + "completa, lo fusiona. Para revisarlos tú antes, crea en GitHub la variable SALVE_AUTOMERGE=false. "
                 + "El token se guarda cifrado y no se envía al modelo."
                 + (saved ? "\n\nYa hay un token guardado. Pega otro para sustituirlo." : ""));
         android.widget.EditText input = new android.widget.EditText(a);
         input.setSingleLine(true); input.setHint("github_pat_…");
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        input.setSaveEnabled(false);
         form.addView(help); form.addView(input);
         AlertDialog editor = new AlertDialog.Builder(a).setTitle("PRs de Salve (GitHub)").setView(form)
                 .setPositiveButton("Guardar", null).setNegativeButton("Cerrar", null).create();
         editor.setOnShowListener(v -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             try {
-                String reviewed = input.getText().toString();
-                OwnerSettingsGate.confirm(a, "Cambiar credencial de GitHub", "Guardar la clave privada solo para las propuestas de código solicitadas y revisadas por ti. No autoriza cambios automáticos.",
-                        () -> editor.isShowing() && reviewed.equals(input.getText().toString()),
-                        () -> { try {
-                            salve.core.selfpr.SelfPrTokenStore.save(a, reviewed);
-                            input.setText("");
-                            Toast.makeText(a, "Token guardado.", Toast.LENGTH_SHORT).show(); editor.dismiss();
-                        } catch (RuntimeException invalid) { input.setError("No se pudo guardar la credencial."); } });
-            } catch (RuntimeException invalid) { input.setError("No se pudo guardar la configuración."); }
+                salve.core.selfpr.SelfPrTokenStore.save(a, input.getText().toString());
+                input.setText("");
+                Toast.makeText(a, "Token guardado. Dile a Salve «abre un PR».", Toast.LENGTH_LONG).show();
+                editor.dismiss();
+            } catch (RuntimeException invalid) { input.setError(invalid.getMessage()); }
         }));
-        OwnerSettingsGate.protect(editor);
-        editor.setOnDismissListener(d -> input.setText(""));
         editor.show();
         if (saved) {
             android.widget.Button remove = new android.widget.Button(a);
             remove.setText("Quitar token guardado"); remove.setAllCaps(false);
-            remove.setOnClickListener(v -> OwnerSettingsGate.confirm(a, "Retirar credencial de GitHub",
-                    "Se retira el token guardado localmente; no se modifican repositorios.",
-                    editor::isShowing, () -> { salve.core.selfpr.SelfPrTokenStore.remove(a); editor.dismiss(); }));
+            remove.setOnClickListener(v -> { salve.core.selfpr.SelfPrTokenStore.remove(a); editor.dismiss(); });
             form.addView(remove);
         }
     }
     /** La clave de Brave Search API es del dueño: se pega aquí, se cifra y nunca se muestra entera. */
     void editarClaveBrave() {
-        OwnerSettingsGate.ensure(a, "Abrir credencial de Brave", this::showBraveSettings);
-    }
-    private void showBraveSettings() {
         boolean saved = salve.core.web.WebSearchKeyStore.hasBraveKey(a);
         android.widget.LinearLayout form = new android.widget.LinearLayout(a);
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -146,48 +120,36 @@ final class SettingsDialogs {
         input.setSingleLine(true); input.setHint("Clave de la API");
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
-        input.setSaveEnabled(false);
         form.addView(help); form.addView(input);
         AlertDialog.Builder builder = new AlertDialog.Builder(a).setTitle("Brave Search API").setView(form)
                 .setPositiveButton("Guardar y usar", null).setNegativeButton("Cancelar", null);
         if (saved) builder.setNeutralButton("Usar la guardada", (d, w) -> {
-            OwnerSettingsGate.confirm(a, "Usar buscador Brave", "Las consultas futuras se enviarán a la API de Brave con la clave ya guardada.",
-                    () -> true, () -> { salve.core.web.WebSearchSettings.save(a, "brave", ""); mostrarBuscadoresWeb(); });
+            salve.core.web.WebSearchSettings.save(a, "brave", ""); mostrarBuscadoresWeb();
         });
         AlertDialog editor = builder.create();
         editor.setOnShowListener(v -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             try {
-                String reviewed = input.getText().toString();
-                OwnerSettingsGate.confirm(a, "Cambiar clave de Brave", "Guardar esta clave para las búsquedas futuras de Brave. Puede consumir cuota.",
-                        () -> editor.isShowing() && reviewed.equals(input.getText().toString()),
-                        () -> { try {
-                            salve.core.web.WebSearchKeyStore.saveBraveKey(a, reviewed); input.setText("");
-                            salve.core.web.WebSearchSettings.save(a, "brave", ""); editor.dismiss(); mostrarBuscadoresWeb();
-                        } catch (RuntimeException invalid) { input.setError("No se pudo guardar la clave."); } });
-            } catch (RuntimeException invalid) { input.setError("No se pudo guardar la configuración."); }
+                salve.core.web.WebSearchKeyStore.saveBraveKey(a, input.getText().toString());
+                input.setText("");
+                salve.core.web.WebSearchSettings.save(a, "brave", "");
+                editor.dismiss(); mostrarBuscadoresWeb();
+            } catch (RuntimeException invalid) { input.setError(invalid.getMessage()); }
         }));
-        OwnerSettingsGate.protect(editor);
-        editor.setOnDismissListener(d -> input.setText(""));
         editor.show();
         if (saved) {
             android.widget.Button remove = new android.widget.Button(a);
             remove.setText("Quitar clave guardada"); remove.setAllCaps(false);
-            remove.setOnClickListener(v -> OwnerSettingsGate.confirm(a, "Retirar clave de Brave",
-                    "Se retira la clave local. Si Brave estaba seleccionado, volverá al modo automático.",
-                    editor::isShowing, () -> {
-                        salve.core.web.WebSearchKeyStore.removeBraveKey(a);
-                        if (salve.core.web.WebSearchSettings.load(a, "").id.equals("brave"))
-                            salve.core.web.WebSearchSettings.save(a, "auto", "");
-                        editor.dismiss(); mostrarBuscadoresWeb();
-                    }));
+            remove.setOnClickListener(v -> {
+                salve.core.web.WebSearchKeyStore.removeBraveKey(a);
+                if (salve.core.web.WebSearchSettings.load(a, "").id.equals("brave"))
+                    salve.core.web.WebSearchSettings.save(a, "auto", "");
+                editor.dismiss(); mostrarBuscadoresWeb();
+            });
             form.addView(remove);
         }
     }
 
     void configurarGemini() {
-        OwnerSettingsGate.ensure(a, "Abrir ajustes privados de Gemini", this::showGeminiSettings);
-    }
-    private void showGeminiSettings() {
         GeminiService service = GeminiService.getInstance(a);
         android.widget.LinearLayout form = new android.widget.LinearLayout(a);
         form.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -199,8 +161,7 @@ final class SettingsDialogs {
         key.setHint("Clave API de Google AI Studio");
         key.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        key.setSaveEnabled(false);
-        if (service.isAvailable()) key.setHint("Clave guardada; vacía para conservarla");
+        key.setText(service.getApiKey());
         EditText model = new EditText(a);
         model.setHint("Identificador del modelo");
         model.setSingleLine(true);
@@ -208,27 +169,15 @@ final class SettingsDialogs {
         form.addView(info); form.addView(key); form.addView(model);
         AlertDialog dialog = new AlertDialog.Builder(a).setTitle("Configurar Gemini")
                 .setView(form).setPositiveButton("Guardar", null)
-                .setNeutralButton("Desactivar", (d, which) -> OwnerSettingsGate.confirm(a, "Retirar clave de Gemini",
-                        "Se retirará la credencial local del proveedor.", () -> true, () -> service.setApiKey("")))
+                .setNeutralButton("Desactivar", (d, which) -> service.setApiKey(""))
                 .setNegativeButton("Cancelar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                String reviewedKey = key.getText().toString();
-                String reviewedModel = GeminiProtocolName(model.getText().toString());
-                OwnerSettingsGate.confirm(a, "Guardar proveedor Gemini",
-                        "Google procesará texto y fotos cuando autorices enviarlos. Modelo: " + reviewedModel + ". Puede consumir cuota.",
-                        () -> dialog.isShowing() && reviewedKey.equals(key.getText().toString()) &&
-                                reviewedModel.equals(GeminiProtocolName(model.getText().toString())),
-                        () -> { try {
-                            service.configure(reviewedKey.isEmpty() ? service.getApiKey() : reviewedKey, reviewedModel);
-                            key.setText(""); dialog.dismiss();
-                            Toast.makeText(a, "Configuración guardada; conexión no comprobada.", Toast.LENGTH_SHORT).show();
-                        } catch (RuntimeException invalid) { model.setError("No se pudo guardar la configuración."); } });
+                service.configure(key.getText().toString(), model.getText().toString());
+                Toast.makeText(a, "Configuración guardada. Usa Probar Gemini para verificarla.", Toast.LENGTH_LONG).show();
+                dialog.dismiss();
             } catch (IllegalArgumentException e) { model.setError(e.getMessage()); }
         }));
-        OwnerSettingsGate.protect(dialog);
-        dialog.setOnDismissListener(d -> key.setText(""));
         dialog.show();
     }
-    private static String GeminiProtocolName(String value) { return salve.core.GeminiProtocol.modelName(value); }
 }

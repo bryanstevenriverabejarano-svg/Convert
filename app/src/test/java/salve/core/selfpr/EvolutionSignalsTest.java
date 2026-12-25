@@ -13,7 +13,7 @@ import salve.core.trace.ExecutionJournal;
 /** Salve también evoluciona con su registro, su revisión de código, sus investigaciones y sus sueños. */
 public class EvolutionSignalsTest {
     private static final long DAY = 24L * 60 * 60 * 1000, NOW = 1_800_000_000_000L, INSTALLED = NOW - 3 * DAY;
-    private static final String TTS = "app/src/main/java/salve/core/ExampleVoice.java";
+    private static final String TTS = "app/src/main/java/salve/services/NeuralTtsService.kt";
 
     private static ExecutionJournal.Task task(String type, String status, long started, String kind, String text) {
         ExecutionJournal.Task t = new ExecutionJournal.Task();
@@ -46,7 +46,7 @@ public class EvolutionSignalsTest {
         EvolutionCycle.Signal s = found.get(0);
         assertEquals(EvolutionSignals.JOURNAL, s.source);
         assertEquals(2, s.count);
-        assertEquals("Kotlin está fuera del alcance de borradores", "", s.path);
+        assertEquals("el número del búfer no cambia la causa", TTS, s.path);
         assertEquals(EvolutionCycle.VERIFY_ERRORS, s.verify);
         assertTrue(s.problem.contains("OUTPUT_BUFFER_REJECTED"));
         assertEquals(2, s.evidence.size());
@@ -73,10 +73,11 @@ public class EvolutionSignalsTest {
         List<ExecutionJournal.Task> more = new ArrayList<>(clean);
         more.add(task("VOZ", "TERMINADA", NOW - 5_000, "OK", "habló"));
         JsonObject good = EvolutionSignals.errorVerdict(change, more, installed, NOW);
-        assertNull("sin exposición y artefacto comparable no hay veredicto", good);
+        assertEquals("mejor", good.get("resultado").getAsString());
+        assertTrue(SelfVerification.sentence(good).contains("no ha vuelto a aparecer"));
         List<ExecutionJournal.Task> bad = new ArrayList<>(more);
         for (int i = 0; i < 3; i++) bad.add(task("VOZ", "ERROR", NOW - 1_000 + i, "ERROR DE LA VOZ", trace(i)));
-        assertNull(EvolutionSignals.errorVerdict(change, bad, installed, NOW));
+        assertEquals("peor", EvolutionSignals.errorVerdict(change, bad, installed, NOW).get("resultado").getAsString());
         JsonObject examChange = SelfLineage.entry(NOW, "examen", "x", TTS, "abc", "u", 3);
         assertNull("un cambio del examen se verifica con el examen", EvolutionSignals.errorVerdict(examChange, bad, installed, NOW));
     }
@@ -114,10 +115,11 @@ public class EvolutionSignalsTest {
                 TTS, EvolutionCycle.VERIFY_ERRORS, "falló 3 veces.", Collections.singletonList("prueba"), 3);
         EvolutionCycle.Plan p = EvolutionCycle.decide(null, null, null, new ArrayList<>(), new ArrayList<>(),
                 INSTALLED, true, NOW, Collections.singletonList(voice));
-        assertFalse(p.ready);
+        assertTrue(p.ready);
         assertEquals(EvolutionSignals.JOURNAL, p.source);
-        assertNull(p.candidate);
-        assertTrue(p.phase(3).reasoning.contains("Hipótesis sin comprobación"));
+        assertEquals(EvolutionCycle.VERIFY_ERRORS, p.candidate.get("verificar").getAsString());
+        assertEquals(TTS, p.candidate.get("source_module_candidate").getAsString());
+        assertTrue(p.phase(3).reasoning.contains("vuelve a mi registro"));
     }
 
     @Test public void theExamWinsWhenItHasARegisteredFailure() {
@@ -162,7 +164,7 @@ public class EvolutionSignalsTest {
         EvolutionCycle.Plan p = EvolutionCycle.decide(null, null, null, lineage, verdicts, INSTALLED, true, NOW,
                 Arrays.asList(first, second));
         assertEquals("idea B", p.title);
-        assertFalse(p.ready);
+        assertTrue(p.ready);
     }
 
     @Test public void aSmallRegressionDoesNotBlockHerForever() {
@@ -173,7 +175,7 @@ public class EvolutionSignalsTest {
         v.addProperty("issue", issue); v.addProperty("antes", 2); v.addProperty("ahora", 3); v.addProperty("resultado", "peor");
         EvolutionCycle.Signal sig = new EvolutionCycle.Signal(EvolutionSignals.REVIEW, "a", "problema A", "", TTS,
                 EvolutionCycle.VERIFY_EXAM, "vi A.", Collections.singletonList("p"), 1);
-        assertFalse(EvolutionCycle.decide(null, null, null, lineage, Collections.singletonList(v), INSTALLED, true, NOW,
+        assertTrue(EvolutionCycle.decide(null, null, null, lineage, Collections.singletonList(v), INSTALLED, true, NOW,
                 Collections.singletonList(sig)).ready);
     }
 }

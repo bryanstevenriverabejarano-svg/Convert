@@ -25,7 +25,7 @@ public class ConversationEvidenceIntentTest {
     }
 
     @Test public void followUpUsesRecentDialogueWithoutForgingACommand() {
-        ChatMessage prior = new ChatMessage(ChatMessage.Role.USER, "¿Qué aprendiste mientras dormías?", 100);
+        ChatMessage prior = new ChatMessage(ChatMessage.Role.USER, "Salve, duerme", 100);
         ChatMessage reply = new ChatMessage(ChatMessage.Role.ASSISTANT,
                 "Programé el sueño: esperará al cargador.", 101);
         assertEquals(BOTH, ConversationEvidenceIntent.classify("¿Y el registro?",

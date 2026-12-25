@@ -24,8 +24,6 @@ public final class GenerationWatchdog {
 
     /** @param lastTokenAt instante del último fragmento, o 0 si aún no llegó ninguno. */
     public static Verdict check(long now, long startedAt, long lastTokenAt, boolean repair, boolean creative) {
-        if (startedAt < 0 || now < startedAt || lastTokenAt < 0
-                || lastTokenAt > now || (lastTokenAt > 0 && lastTokenAt < startedAt)) return Verdict.TOO_LONG;
         if (now - startedAt > totalLimitMs(repair, creative)) return Verdict.TOO_LONG;
         if (lastTokenAt <= 0) return now - startedAt > FIRST_TOKEN_MS ? Verdict.NO_FIRST_TOKEN : Verdict.RUNNING;
         return now - lastTokenAt > STALL_MS ? Verdict.STALLED : Verdict.RUNNING;

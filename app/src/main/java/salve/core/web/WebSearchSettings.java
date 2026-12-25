@@ -18,8 +18,9 @@ public final class WebSearchSettings {
     }
     public static void lastSearch(Context context, String url, String diagnostic) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .remove("last_url").putString("diagnostic", "Última consulta procesada; no se guarda su contenido.").apply();
+                .putString("last_url", url.startsWith("https://www.bing.com/search?") ? url.replace("&format=rss", "") : url)
+                .putString("diagnostic", diagnostic).apply();
     }
-    public static String lastUrl(Context context) { return "https://www.google.com/"; }
+    public static String lastUrl(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("last_url", "https://www.google.com/"); }
     public static String diagnostic(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("diagnostic", "Todavía no hay una búsqueda comprobada."); }
 }

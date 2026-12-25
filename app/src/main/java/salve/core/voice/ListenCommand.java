@@ -19,8 +19,6 @@ public final class ListenCommand {
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("^(?:puedes |podrias )");
     private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(" (?:por favor|porfa)$");
 
-    private static final Pattern UNSAFE_INPUT = Pattern.compile("[\\\"'«»“”‘’\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
-    private static final Pattern ABILITY = Pattern.compile("^(?:salve |oye salve )?(?:puedes|podrias)\\b.*");
     public static final int DEFAULT_SECONDS = 8, MAX_SECONDS = 20;
 
     private static final Pattern LISTEN = Pattern.compile(
@@ -44,22 +42,17 @@ public final class ListenCommand {
     }
 
     public static ListenCommand parse(String input) {
-        if (input == null || input.length() > 300 || UNSAFE_INPUT.matcher(input).find()) return null;
-        String literal = FastText.foldWords(input, REGEX_2);
-        if (ABILITY.matcher(literal).matches()) return null;
         String text = normalize(input);
         if (text.isEmpty() || text.split(" ").length > 25) return null;
         Matcher m = LISTEN.matcher(text);
-        if (m.matches() && !input.contains("?") && !input.contains("¿")) {
-            String duration = m.group(2);
-            if (duration != null && duration.matches("[0-9]{1,2}") && Integer.parseInt(duration) < 2) return null;
+        if (m.matches()) {
             String what = m.group(1);
             boolean music = what.contains("cancion") || what.contains("musica") || what.equals("como canto");
             String asked = m.group(3) == null ? null : REGEX_1.matcher(m.group(3)).replaceFirst("").trim();
             return new ListenCommand(seconds(m.group(2)), music, asked == null || asked.isEmpty() ? defaultQuestion(music) : asked);
         }
         if (WHAT_SOUND.matcher(text).matches()) return new ListenCommand(DEFAULT_SECONDS, false, defaultQuestion(false));
-        if (!input.contains("?") && !input.contains("¿") && RECOGNIZE.matcher(text).matches()) return new ListenCommand(12, true, defaultQuestion(true));
+        if (RECOGNIZE.matcher(text).matches()) return new ListenCommand(12, true, defaultQuestion(true));
         return null;
     }
 
@@ -70,7 +63,7 @@ public final class ListenCommand {
         return music
                 ? "Escucha el audio. Si es una canción, di cuál crees que es y de quién; si no estás segura, dilo y describe el estilo, "
                     + "los instrumentos, la voz y el ambiente."
-                : "Escucha el audio y describe únicamente sonidos generales. No identifiques personas, infieras emociones ni transcribas conversaciones ajenas.";
+                : "Escucha el audio y cuenta lo que oyes: si hay voces, qué dicen y con qué tono; si hay música o sonidos, qué son.";
     }
 
     private static int seconds(String value) {

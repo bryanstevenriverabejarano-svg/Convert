@@ -20,8 +20,6 @@ public final class VisualMemoryStore {
 
     public static final int MAX_IMAGE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_RECORDS = 200;
-    private static final int MAX_SCENE_BYTES = 256 * 1024;
-    private static final int MAX_METADATA_BYTES = 65536;
     private static final long MAX_ARCHIVE_BYTES = 100L * 1024 * 1024;
     private static final Object LOCK = new Object();
     private final File root;
@@ -31,84 +29,66 @@ public final class VisualMemoryStore {
 
     public File imageFile(String id) {
         if (!VisualMemoryRecord.validId(id)) throw new IllegalArgumentException("Identificador de foto inválido");
-        return checkedPath(id + ".jpg");
+        return new File(root, id + ".jpg");
     }
 
     /** La escena de una foto (objetos y relaciones). «.scene» y no «.json»: no cuenta como registro. */
     public File sceneFile(String id) {
         if (!VisualMemoryRecord.validId(id)) throw new IllegalArgumentException("Identificador de foto inválido");
-        return checkedPath(id + ".scene");
+        return new File(root, id + ".scene");
     }
 
     public void saveScene(String id, String json) throws IOException {
         synchronized (LOCK) {
-            ensureRoot(true);
-            if (json == null || json.length() > MAX_SCENE_BYTES) throw new IOException("Escena demasiado grande");
-            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-            if (bytes.length > MAX_SCENE_BYTES) throw new IOException("Escena demasiado grande");
-            if (!VisualMemoryRecord.validId(id)) throw new IOException("Identificador de escena inválido");
-            File target = pathForWrite(id + ".scene");
-            checkQuota(target, bytes.length, ".scene");
-            atomicWrite(target, bytes);
+            if (!root.isDirectory() && !root.mkdirs()) throw new IOException("No se pudo crear el archivo visual");
+            atomicWrite(sceneFile(id), json.getBytes(StandardCharsets.UTF_8));
         }
     }
 
     /** null si esa foto aún no tiene escena. */
     public String readScene(String id) {
-        synchronized (LOCK) {
-            try {
-                ensureRoot(false);
-                File f = sceneFile(id);
-                if (!f.isFile()) return null;
-                return new String(readBounded(f, MAX_SCENE_BYTES), StandardCharsets.UTF_8);
-            } catch (IOException | IllegalArgumentException unreadable) { return null; }
-        }
+        try {
+            File f = sceneFile(id);
+            if (!f.isFile() || f.length() > 256 * 1024) return null;
+            return new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException | IllegalArgumentException unreadable) { return null; }
     }
 
     public VisualMemoryRecord save(VisualMemoryRecord record, byte[] jpeg) throws IOException {
         synchronized (LOCK) {
-            if (record == null) throw new IOException("Falta la foto");
-            ensureRoot(true);
             VisualMemoryRecord previous = read(record.id);
-            if (previous != null) {
-                if (previous.revision > record.revision) record = previous;
-                else if (previous.createdAt != record.createdAt || (previous.localOnly && !record.localOnly)
-                        || previous.revision == record.revision && !gson.toJson(previous).equals(gson.toJson(record)))
-                    throw new IOException("Revisión visual conflictiva; se conserva el registro anterior");
-            }
-            File image = pathForWrite(record.id + ".jpg");
+            if (previous != null && previous.revision > record.revision) record = previous;
+            if (!root.isDirectory() && !root.mkdirs()) throw new IOException("No se pudo crear el archivo visual");
+            File image = imageFile(record.id);
             if (jpeg != null && (jpeg.length == 0 || jpeg.length > MAX_IMAGE_BYTES))
                 throw new IOException("Foto demasiado grande");
-            if (image.isFile() && jpeg != null && !java.util.Arrays.equals(readBounded(image, MAX_IMAGE_BYTES), jpeg))
-                throw new IOException("La imagen no coincide con el original");
-            File metadata = pathForWrite(record.id + ".json");
-            byte[] encoded = gson.toJson(record).getBytes(StandardCharsets.UTF_8);
-            if (encoded.length > MAX_METADATA_BYTES) throw new IOException("Metadatos demasiado grandes");
-            boolean newImage = !image.isFile();
-            if (newImage && jpeg == null) throw new IOException("Falta la imagen original");
-            if (newImage) checkQuota(image,jpeg.length,".jpg");
-            boolean written=false;
-            try {
-                if(newImage) { atomicWrite(image,jpeg); written=true; }
-                checkQuota(metadata,encoded.length,".json");
-                atomicWrite(metadata,encoded);
-                return record;
-            } catch(IOException failure) {
-                if(written)try { Files.deleteIfExists(image.toPath()); }catch(IOException cleanup){failure.addSuppressed(cleanup);}
-                throw failure;
+            if (!image.isFile()) {
+                if (jpeg == null) throw new IOException("Falta la imagen original");
+                File[] files = root.listFiles();
+                long size = 0; int count = 0;
+                if (files != null) for (File file : files) {
+                    size += file.length();
+                    if (file.getName().endsWith(".json")) count++;
+                }
+                if ((previous == null && count >= MAX_RECORDS) || size + jpeg.length > MAX_ARCHIVE_BYTES)
+                    throw new IOException("El archivo visual ha alcanzado su límite de espacio");
+                atomicWrite(image, jpeg);
             }
+            atomicWrite(new File(root, record.id + ".json"), gson.toJson(record).getBytes(StandardCharsets.UTF_8));
+            return record;
         }
     }
 
     public VisualMemoryRecord read(String id) throws IOException {
         synchronized (LOCK) {
-            if (!VisualMemoryRecord.validId(id)) throw new IllegalArgumentException("Identificador de foto inválido");
-            ensureRoot(false);
-            File metadata = pathForWrite(id + ".json");
+            imageFile(id); // Validate before constructing any path.
+            File metadata = new File(root, id + ".json");
             if (!metadata.isFile()) return null;
+            if (metadata.length() > 65536) throw new IOException("Metadatos demasiado grandes");
             try {
-                VisualMemoryRecord record = parseMetadata(new String(readBounded(metadata, MAX_METADATA_BYTES),
-                        StandardCharsets.UTF_8));
+                VisualMemoryRecord raw = gson.fromJson(new String(Files.readAllBytes(metadata.toPath()),
+                        StandardCharsets.UTF_8), VisualMemoryRecord.class);
+                VisualMemoryRecord record = validated(raw);
                 if (!id.equals(record.id)) throw new IOException("Foto inconsistente");
                 return record;
             } catch (RuntimeException invalid) { throw new IOException("Metadatos de foto inválidos", invalid); }
@@ -124,7 +104,6 @@ public final class VisualMemoryStore {
     public List<VisualMemoryRecord> list() {
         synchronized (LOCK) {
             List<VisualMemoryRecord> records = new ArrayList<>();
-            if (Files.isSymbolicLink(root.toPath())) return records;
             File[] files = root.listFiles();
             if (files != null) for (File file : files) {
                 String name = file.getName();
@@ -162,85 +141,6 @@ public final class VisualMemoryStore {
         return null;
     }
 
-    private File checkedPath(String name) {
-        File file = new File(root, name);
-        if (Files.isSymbolicLink(root.toPath()) || Files.isSymbolicLink(file.toPath())
-                || Files.exists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
-            throw new IllegalArgumentException("Ruta visual no válida");
-        return file;
-    }
-    private File pathForWrite(String name) throws IOException {
-        try { return checkedPath(name); }
-        catch (IllegalArgumentException unsafe) { throw new IOException("Ruta visual no válida"); }
-    }
-    private void ensureRoot(boolean create) throws IOException {
-        if (Files.isSymbolicLink(root.toPath())) throw new IOException("Archivo visual no válido");
-        if (Files.exists(root.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            if (!Files.isDirectory(root.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) throw new IOException("Archivo visual no válido");
-        } else if (create && !root.mkdirs()) throw new IOException("No se pudo crear el archivo visual");
-    }
-    private void checkQuota(File target,int bytes,String suffix) throws IOException {
-        long size=0;int count=0;
-        File[] files=root.listFiles();
-        if(files==null)throw new IOException("Archivo visual no disponible");
-        for(File f:files) {
-            if(!Files.isRegularFile(f.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))continue;
-            if(f.getName().endsWith(suffix))count++;
-            if(!f.equals(target))size+=Files.size(f.toPath());
-        }
-        if((!target.exists()&&count>=MAX_RECORDS)||size+bytes>MAX_ARCHIVE_BYTES)
-            throw new IOException("El archivo visual ha alcanzado su límite de espacio");
-    }
-    byte[] readImage(String id)throws IOException {
-        synchronized(LOCK) {
-            if(!VisualMemoryRecord.validId(id))throw new IOException("Identificador de foto inválido");
-            ensureRoot(false);
-            return readBounded(pathForWrite(id+".jpg"),MAX_IMAGE_BYTES);
-        }
-    }
-    private static byte[] readBounded(File file,int limit)throws IOException {
-        try(java.io.InputStream in=Files.newInputStream(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS);
-            java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream()) {
-            byte[] buffer=new byte[4096];int n;
-            while((n=in.read(buffer))!=-1) {
-                if(data.size()+n>limit)throw new IOException("Archivo visual demasiado grande");
-                data.write(buffer,0,n);
-            }
-            return data.toByteArray();
-        }
-    }
-    private static VisualMemoryRecord parseMetadata(String json)throws IOException {
-        java.util.Map<String,String> strings=new java.util.HashMap<>();
-        java.util.Set<String> seen=new java.util.HashSet<>();
-        long created=0,revision=0; boolean localOnly=false;
-        try(com.google.gson.stream.JsonReader reader=new com.google.gson.stream.JsonReader(new java.io.StringReader(json))) {
-            reader.setStrictness(com.google.gson.Strictness.STRICT);reader.beginObject();
-            while(reader.hasNext()) {
-                String key=reader.nextName();
-                if(!seen.add(key))throw new IOException("Campo visual duplicado");
-                switch(key) {
-                    case "createdAt": case "revision":
-                        if(reader.peek()!=com.google.gson.stream.JsonToken.NUMBER)throw new IOException("Fecha o revisión visual no válida");
-                        String number=reader.nextString();
-                        if(!number.matches("[1-9][0-9]{0,18}"))throw new IOException("Fecha o revisión visual no válida");
-                        if(key.equals("createdAt"))created=Long.parseLong(number);else revision=Long.parseLong(number);
-                        break;
-                    case "localOnly":
-                        if(reader.peek()!=com.google.gson.stream.JsonToken.BOOLEAN)throw new IOException("Privacidad visual no válida");
-                        localOnly=reader.nextBoolean();break;
-                    case "id":case "question":case "analysis":case "personName":case "relationship":case "position":
-                        if(reader.peek()!=com.google.gson.stream.JsonToken.STRING)throw new IOException("Texto visual no válido");
-                        strings.put(key,reader.nextString());break;
-                    default:throw new IOException("Campo visual desconocido");
-                }
-            }
-            reader.endObject();
-            if(seen.size()!=9||reader.peek()!=com.google.gson.stream.JsonToken.END_DOCUMENT)throw new IOException("Metadatos visuales incompletos");
-            return new VisualMemoryRecord(strings.get("id"),created,revision,strings.get("question"),strings.get("analysis"),
-                    strings.get("personName"),strings.get("relationship"),strings.get("position"),localOnly);
-        }
-    }
     private static void atomicWrite(File file, byte[] bytes) throws IOException {
         File temporary = File.createTempFile("visual-", ".tmp", file.getParentFile());
         try {

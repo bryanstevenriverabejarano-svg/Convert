@@ -26,13 +26,11 @@ public final class SleepWakeAnimation {
 
     public static Lying lying(float sleptSeconds) {
         float t = Float.isFinite(sleptSeconds) && sleptSeconds > 0 ? sleptSeconds : 0;
-        // Work within the 120-second cycle, avoiding integer saturation on very long sessions.
-        float within=t%(SLEEP_HOLD*SLEEP_CYCLE.length);
-        int step=(int)(within/SLEEP_HOLD);
-        float into=within-step*SLEEP_HOLD;
-        int from=SLEEP_CYCLE[step];
-        if(t<SLEEP_HOLD||into>=SLEEP_FADE)return new Lying(from,from,0);
-        int previous=SLEEP_CYCLE[Math.floorMod(step-1,SLEEP_CYCLE.length)];
+        int step = (int) (t / SLEEP_HOLD);
+        float into = t - step * SLEEP_HOLD;
+        int from = SLEEP_CYCLE[step % SLEEP_CYCLE.length];
+        if (step == 0 || into >= SLEEP_FADE) return new Lying(from, from, 0);
+        int previous = SLEEP_CYCLE[(step - 1) % SLEEP_CYCLE.length];
         return new Lying(previous, from, into / SLEEP_FADE);
     }
 
@@ -72,7 +70,6 @@ public final class SleepWakeAnimation {
 
     /** Fotograma del gesto según su avance (0..1); null si no es uno de estos gestos. */
     public static RealisticSpriteAnimation.Frame gesture(AvatarMotion.Gesture gesture, float progress, boolean kneeling) {
-        if(!Float.isFinite(progress))return null;
         int[][] core;
         if (gesture == AvatarMotion.Gesture.YAWN) core = YAWN;
         else if (gesture == AvatarMotion.Gesture.STRETCH) core = STRETCH;

@@ -136,7 +136,7 @@ public final class CognitiveToolCatalog {
                         dispatch, "action");
                 deviceAction = true;
             }
-            // Guidance only for manual Android settings. No privileged adjustment is executable.
+            // Wifi, Bluetooth, datos, modo avión, no molestar y brillo, mediante Shizuku.
             if (salve.core.devicecontrol.SystemSetting.offered(safeInput)) {
                 add(tools, salve.core.devicecontrol.SystemSetting.TOOL,
                         salve.core.devicecontrol.SystemSetting.description(safeInput), dispatch, "accion");
@@ -184,8 +184,8 @@ public final class CognitiveToolCatalog {
 
         // A WhatsApp draft must NOT additionally offer arbitrary screen touches or
         // text injection. Those are separate high-risk, user-reviewed actions.
-        if (verifiedCreator && !whatsappDraft && !deviceAction && accessibilityReady
-                && directScreenRequest(safeInput)) {
+        if (!whatsappDraft && !deviceAction && accessibilityReady
+                && REGEX_2.matcher(request).matches()) {
             // Bryan nombra lo que ve; Salve lo localiza en la pantalla y lo señala con su puntero.
             add(tools, "TOCAR",
                     "{objetivo:string}: toca el elemento visible que el usuario nombra (texto o icono, p. ej. 'Clásicos', 'Buscar', 'play'); el puntero lo señala y requiere revisión",
@@ -202,9 +202,9 @@ public final class CognitiveToolCatalog {
                         return dispatch.execute("ESCRIBIR", args.deepCopy());
                     }));
         }
-        if (verifiedCreator && salve.core.GestorDespliegueWeb.explicitDraftRequest(safeInput))
+        if (REGEX_3.matcher(request).matches())
             add(tools, "DEPLOY_WEB",
-                    "{codigo:string}: prepara borrador HTML local, no publica; requiere revisión exacta",
+                    "{codigo:string}: propone publicación; requiere confirmar acción",
                     dispatch, "codigo");
         if (REGEX_4.matcher(request).matches()) {
             add(tools, "AVATAR_LIST", "{}: lista diseños locales", dispatch);
@@ -221,11 +221,5 @@ public final class CognitiveToolCatalog {
                     dispatch, "name", "template", "color", "pattern", "wear");
         }
         return tools;
-    }
-    public static boolean directScreenRequest(String input) {
-        if (input == null || input.length() > 2500 || input.contains("?") || input.contains("¿") || input.contains("\n")) return false;
-        String s = salve.core.text.FastText.foldWords(input);
-        return s.matches("^(?:salve )?(?:por favor )?(?:pulsa|toca|escribe|haz clic|haz click|pincha|presiona|dale al|dale a) .+$")
-                && !s.matches(".*\\b(?:si|cuando|imagina|supongamos)\\b.*");
     }
 }

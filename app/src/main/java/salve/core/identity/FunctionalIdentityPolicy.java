@@ -20,8 +20,6 @@ public final class FunctionalIdentityPolicy {
 
     public static String sanitize(String candidate, String safeFallback) {
         String fallback = safeFallback == null ? "" : clean(safeFallback);
-        if (!isAllowed(fallback)) fallback = "";
-        else if (fallback.length() > MAX_LENGTH) fallback = fallback.substring(0, MAX_LENGTH).trim();
         if (candidate == null) return fallback;
         String cleaned = clean(candidate);
         if (cleaned.isEmpty() || FALSE_CONSCIOUSNESS.matcher(normalize(cleaned)).matches()) {

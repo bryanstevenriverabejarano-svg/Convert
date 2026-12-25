@@ -71,7 +71,7 @@
     <application
         android:name="salve.services.SalveApplication"
         android:largeHeap="true"
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -140,7 +140,6 @@
         </activity>
 
         <activity android:name="salve.presentation.ui.BusinessFinanceActivity" android:exported="false" android:theme="@style/Theme.Salve" />
-        <activity android:name="salve.presentation.ui.ChessActivity" android:exported="false" android:theme="@style/Theme.Salve" />
         <activity android:name="salve.presentation.ui.VidaActivity" android:exported="false" android:theme="@style/Theme.Salve" />
         <receiver android:name="salve.core.vida.VidaReminders$Receiver" android:exported="false">
             <intent-filter>

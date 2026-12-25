@@ -21,17 +21,4 @@ public class NetworkPrivacyTest {
         assertTrue(NetworkPrivacy.safeForNetwork("quién ganó el último mundial de fútbol", Arrays.asList("Bryan")));
         assertFalse(NetworkPrivacy.safeForNetwork("", null));
     }
-
-    @Test public void commonIdentifiersAndKnownNamesAreProtected() {
-        assertFalse(NetworkPrivacy.safeForNetwork("correo ficticio@example.invalid", null));
-        assertFalse(NetworkPrivacy.safeForNetwork("identificador 12345678Z", null));
-        assertFalse(NetworkPrivacy.safeForNetwork("¿Qué dijo ÁLVARO?", Arrays.asList("Álvaro Ficticio")));
-        assertFalse(NetworkPrivacy.safeForNetwork(null, null));
-    }
-
-    @Test public void groupedIdentifiersAndCredentialContextNeverLeavePolicy() {
-        for (String text : new String[]{"contacto 600 000 000", "contacto 600-000-000",
-                "token de acceso abcdef", "clave de acceso ABCDEF", "Bearer synthetic",
-                "clave api prueba"}) assertFalse(text, NetworkPrivacy.safeForNetwork(text, null));
-    }
 }

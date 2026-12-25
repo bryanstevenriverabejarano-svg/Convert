@@ -16,16 +16,14 @@ public final class AvatarRig {
     private final boolean coreProfile;
 
     public AvatarRig(Reader reader) {
-        JsonObject root = parseBounded(reader);
-        if (integer(root.get("version")) != 2) throw new IllegalArgumentException("Unknown avatar rig");
-        if(root.has("profile")&&(!root.get("profile").isJsonPrimitive()||!root.getAsJsonPrimitive("profile").isString()))throw new IllegalArgumentException("Invalid rig profile");
+        JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
+        if (root.get("version").getAsInt() != 2) throw new IllegalArgumentException("Unknown avatar rig");
         coreProfile = root.has("profile") && "core".equals(root.get("profile").getAsString());
-        width=integer(root.get("width"));height=integer(root.get("height"));
-        columns=integer(root.get("meshColumns"));rows=integer(root.get("meshRows"));
+        width = root.get("width").getAsInt(); height = root.get("height").getAsInt();
+        columns = root.get("meshColumns").getAsInt(); rows = root.get("meshRows").getAsInt();
         if (width != 1024 || height != 1536 || columns < 8 || columns > 80 || rows < 8 || rows > 120)
             throw new IllegalArgumentException("Invalid avatar geometry");
-        if(!root.has("sourceSha256")||!root.get("sourceSha256").isJsonPrimitive()||!root.getAsJsonPrimitive("sourceSha256").isString())throw new IllegalArgumentException("Invalid source digest");
-        sourceSha256 = root.get("sourceSha256").getAsString();if(!sourceSha256.matches("[0-9a-fA-F]{64}"))throw new IllegalArgumentException("Invalid source digest");
+        sourceSha256 = root.get("sourceSha256").getAsString();
         headPivot = points(root, "headPivot", 2); bodyPivot = points(root, "bodyPivot", 2);
         leftEye = points(root, "leftEye", 2); rightEye = points(root, "rightEye", 2);
         mouth = points(root, "mouth", 2);
@@ -42,55 +40,22 @@ public final class AvatarRig {
             rest[n*2]=x;rest[n*2+1]=y; skinWeights(x,y,weights,n*6);
         }
     }
-    private static JsonObject parseBounded(Reader reader){
-        if(reader==null)throw new IllegalArgumentException("Missing rig");
-        try{StringBuilder out=new StringBuilder();char[] buf=new char[4096];int n;while((n=reader.read(buf))!=-1){if(n==0||out.length()+n>100_000)throw new IllegalArgumentException("Rig too large");out.append(buf,0,n);}com.google.gson.stream.JsonReader jr=new com.google.gson.stream.JsonReader(new java.io.StringReader(out.toString()));jr.setStrictness(com.google.gson.Strictness.STRICT);JsonObject root=readRigValue(jr,0).getAsJsonObject();if(jr.peek()!=com.google.gson.stream.JsonToken.END_DOCUMENT)throw new IllegalArgumentException("Trailing rig data");return root;}catch(java.io.IOException|RuntimeException invalid){throw new IllegalArgumentException("Invalid avatar rig",invalid);}
-    }
-    private static com.google.gson.JsonElement readRigValue(com.google.gson.stream.JsonReader r,int depth)throws java.io.IOException {
-        if(depth>16)throw new IllegalArgumentException("Rig nesting limit");
-        switch(r.peek()){
-            case BEGIN_OBJECT:{
-                JsonObject o=new JsonObject();r.beginObject();
-                while(r.hasNext()){
-                    String key=r.nextName();
-                    if(o.has(key))throw new IllegalArgumentException("Duplicate rig field");
-                    o.add(key,readRigValue(r,depth+1));
-                }
-                r.endObject();return o;
-            }
-            case BEGIN_ARRAY:{
-                JsonArray a=new JsonArray();r.beginArray();
-                while(r.hasNext())a.add(readRigValue(r,depth+1));
-                r.endArray();return a;
-            }
-            case STRING:return new com.google.gson.JsonPrimitive(r.nextString());
-            case NUMBER:return new com.google.gson.JsonPrimitive(new java.math.BigDecimal(r.nextString()));
-            case BOOLEAN:return new com.google.gson.JsonPrimitive(r.nextBoolean());
-            case NULL:r.nextNull();return com.google.gson.JsonNull.INSTANCE;
-            default:throw new IllegalArgumentException("Invalid rig field");
-        }
-    }
-    private static int integer(com.google.gson.JsonElement e){if(e==null||!e.isJsonPrimitive()||!e.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Invalid integer");double n=e.getAsDouble();if(!Double.isFinite(n)||n!=Math.rint(n)||n<Integer.MIN_VALUE||n>Integer.MAX_VALUE)throw new IllegalArgumentException("Invalid integer");return(int)n;}
-    private float[] points(JsonObject value, String name, int count) {
+    private static float[] points(JsonObject value, String name, int count) {
         JsonArray array = value.getAsJsonArray(name);
         if (array == null || (count > 0 && array.size() != count)
                 || (count < 0 && (array.size() < 6 || array.size() > 160 || array.size() % 2 != 0)))
             throw new IllegalArgumentException("Invalid rig points: " + name);
         float[] result = new float[array.size()];
         for (int i = 0; i < result.length; i++) {
-            com.google.gson.JsonElement coordinate=array.get(i);
-            if(!coordinate.isJsonPrimitive()||!coordinate.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException("Invalid rig coordinate");
-            double number=coordinate.getAsDouble();
-            if (!Double.isFinite(number) || number < 0 || number > (i%2==0?width:height))
+            result[i] = array.get(i).getAsFloat();
+            if (!Float.isFinite(result[i]) || result[i] < 0 || result[i] > 1536)
                 throw new IllegalArgumentException("Invalid rig coordinate");
-            result[i]=(float)number;
         }
         return result;
     }
     /** Small 2D deformation only: a yaw cue is a lateral head offset, never an invented 3D turn. */
     public void deform(float x, float y, float tilt, float yaw, float pitch, float blink,
                        float gazeX, float gazeY, float breath, float[] out, int index) {
-        if(!Float.isFinite(x)||!Float.isFinite(y)||Math.abs(x)>32768f||Math.abs(y)>32768f||out==null||index<0||index>=out.length-1)throw new IllegalArgumentException("Invalid rig probe");
         float px = x, py = y;
         float closed = limit(blink, 0, 1);
         for (int eye = 0; eye < 2; eye++) {
@@ -156,7 +121,7 @@ public final class AvatarRig {
             rightCalf=rightThigh.child(Transform.rotate(Math.max(0,-step)*2.2f+limit(kneeR,0,1)*2,rightKnee));
         }
         public void fillVertices(float[] output) {
-            if(output==null||output.length!=rest.length)throw new IllegalArgumentException("Wrong shared vertex buffer");
+            if(output.length!=rest.length)throw new IllegalArgumentException("Wrong shared vertex buffer");
             for(int i=0,n=0;i<rest.length;i+=2,n+=6) {
                 deform(rest[i],rest[i+1],tilt,yaw,pitch,blink,gazeX,gazeY,breath,output,i);
                 skin(rest[i],rest[i+1],weights,n,output,i);
@@ -164,7 +129,6 @@ public final class AvatarRig {
         }
         /** Arbitrary probes use exactly the same field as shared mesh vertices. */
         public void point(float x,float y,float[] output) {
-            if(!Float.isFinite(x)||!Float.isFinite(y)||Math.abs(x)>32768f||Math.abs(y)>32768f||output==null||output.length<2)throw new IllegalArgumentException("Invalid rig probe");
             float[] w=new float[6];skinWeights(x,y,w,0);
             deform(x,y,tilt,yaw,pitch,blink,gazeX,gazeY,breath,output,0);skin(x,y,w,0,output,0);
         }

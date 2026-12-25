@@ -1,22 +1,18 @@
 package salve.devices;
 
 import android.content.Context;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.os.ext.SdkExtensions;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /** Bounded discovery of advertised HTTP(S) services. No address or port scanning. */
 public final class LocalServiceBrowser {
@@ -36,13 +32,9 @@ public final class LocalServiceBrowser {
 
     private final NsdManager manager;
     private final WifiManager wifi;
-    private final ConnectivityManager connectivity;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final LocalServiceSelections<Service> selections = new LocalServiceSelections<>(SystemClock::elapsedRealtime);
-    private Set<Network> searchNetworks = new HashSet<>();
-    private Service resolvingService;
-    private Resolution resolvingCallback;
+    private final Map<String, Service> services = new LinkedHashMap<>();
     private final List<NsdManager.DiscoveryListener> discoveries = new ArrayList<>();
     private int generation;
     private int resolution;
@@ -55,14 +47,13 @@ public final class LocalServiceBrowser {
     public LocalServiceBrowser(Context context, Listener listener) {
         manager = (NsdManager) context.getApplicationContext().getSystemService(Context.NSD_SERVICE);
         wifi = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        connectivity = (ConnectivityManager) context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         this.listener = listener;
     }
 
     public void start() {
         close();
-        searchNetworks = wifiNetworks();
-        if (searchNetworks.isEmpty()) { listener.onStatus("No se pudo identificar una red Wi-Fi actual. No inicié la búsqueda."); return; }
+        services.clear();
+        listener.onServices(new ArrayList<>());
         if (manager == null) { listener.onStatus("Este dispositivo no ofrece descubrimiento de servicios."); return; }
         if (!acquireMulticast()) { listener.onStatus("Android no permitió recibir anuncios de la red local."); return; }
         final int search = generation;
@@ -71,12 +62,11 @@ public final class LocalServiceBrowser {
         discover("_https._tcp.", search);
         releaseMulticastIfIdle();
         searchTimeout = () -> {
-            if (generation != search || !sameNetwork()) return;
+            if (generation != search) return;
             stopDiscovery();
-            List<Service> current = selections.list();
-            listener.onStatus(current.isEmpty()
+            listener.onStatus(services.isEmpty()
                     ? "Búsqueda terminada. No se encontraron servicios web anunciados; esto no significa que no haya dispositivos."
-                    : "Búsqueda terminada: " + current.size() + " servicios. Elige uno para revisar su dirección.");
+                    : "Búsqueda terminada: " + services.size() + " servicios. Elige uno para revisar su dirección.");
         };
         main.postDelayed(searchTimeout, 12_000);
     }
@@ -99,19 +89,17 @@ public final class LocalServiceBrowser {
             }
             @Override public void onServiceFound(NsdServiceInfo serviceInfo) {
                 main.post(() -> {
-                    if (generation != search || !discoveries.contains(this) || !sameNetwork()) return;
+                    if (generation != search || !discoveries.contains(this) || services.size() >= 30) return;
                     Service service = new Service(serviceInfo);
-                    selections.observe(service.key(), service);
-                    invalidateIfLost();
-                    listener.onServices(selections.list());
+                    services.put(service.key(), service);
+                    listener.onServices(new ArrayList<>(services.values()));
                 });
             }
             @Override public void onServiceLost(NsdServiceInfo serviceInfo) {
                 main.post(() -> {
-                    if (generation != search || !discoveries.contains(this) || !sameNetwork()) return;
-                    selections.lost(new Service(serviceInfo).key());
-                    invalidateIfLost();
-                    listener.onServices(selections.list());
+                    if (generation != search || !discoveries.contains(this)) return;
+                    services.remove(new Service(serviceInfo).key());
+                    listener.onServices(new ArrayList<>(services.values()));
                 });
             }
         };
@@ -124,23 +112,17 @@ public final class LocalServiceBrowser {
     }
 
     public void resolve(Service service, Resolution callback) {
-        // Every resolution and browser opening is explicit and bound to the exact observation.
-        if (manager == null || service == null || !sameNetwork() || !selections.contains(service.key(), service)) {
+        if (manager == null || service == null || !services.containsKey(service.key())) {
             callback.onError("El servicio ya no está disponible en esta búsqueda."); return;
         }
         if (resolving) { callback.onError("Espera a que termine la consulta anterior."); return; }
         if (!acquireMulticast()) { callback.onError("Android no permitió consultar el servicio local."); return; }
-        selections.clearResolution();
         resolving = true;
-        resolvingService = service;
-        resolvingCallback = callback;
         final int request = ++resolution;
         final int search = generation;
         resolveTimeout = () -> {
             if (generation == search && resolution == request && resolving) {
                 resolving = false;
-                resolvingService = null;
-                resolvingCallback = null;
                 resolution++;
                 cancelResolution();
                 releaseMulticastIfIdle();
@@ -159,16 +141,8 @@ public final class LocalServiceBrowser {
                 @Override public void onServiceResolved(NsdServiceInfo info) {
                     main.post(() -> {
                         if (!finishResolution(search, request)) return;
-                        if (!sameNetwork() || !selections.contains(service.key(), service)
-                                || !service.key().equals(new Service(info).key())) {
-                            callback.onError("El anuncio cambió. Vuelve a buscar el servicio.");
-                            return;
-                        }
-                        try {
-                            String url = LocalServiceEndpoint.url(info.getServiceType(), info.getHost(), info.getPort());
-                            if (selections.remember(service.key(), service, url)) callback.onResolved(url);
-                            else callback.onError("La selección ya no está vigente.");
-                        } catch (IllegalArgumentException error) { callback.onError(error.getMessage()); }
+                        try { callback.onResolved(LocalServiceEndpoint.url(info.getServiceType(), info.getHost(), info.getPort())); }
+                        catch (IllegalArgumentException error) { callback.onError(error.getMessage()); }
                     });
                 }
             };
@@ -182,8 +156,6 @@ public final class LocalServiceBrowser {
     private boolean finishResolution(int search, int request) {
         if (generation != search || resolution != request || !resolving) return false;
         resolving = false;
-        resolvingService = null;
-        resolvingCallback = null;
         activeResolver = null;
         if (resolveTimeout != null) main.removeCallbacks(resolveTimeout);
         resolveTimeout = null;
@@ -206,53 +178,10 @@ public final class LocalServiceBrowser {
         generation++;
         resolution++;
         resolving = false;
-        resolvingService = null;
-        resolvingCallback = null;
-        searchNetworks = new HashSet<>();
-        selections.close();
         cancelResolution();
         if (resolveTimeout != null) main.removeCallbacks(resolveTimeout);
         resolveTimeout = null;
         stopDiscovery();
-        listener.onServices(new ArrayList<>());
-    }
-
-    /** Called only by the explicit positive button. A stale or reused result cannot open. */
-    public boolean consumeResolved(Service service, String url) {
-        return service != null && sameNetwork() && selections.consume(service.key(), service, url);
-    }
-
-    private Set<Network> wifiNetworks() {
-        Set<Network> networks = new HashSet<>();
-        try {
-            if (connectivity != null) for (Network network : connectivity.getAllNetworks()) {
-                NetworkCapabilities caps = connectivity.getNetworkCapabilities(network);
-                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) networks.add(network);
-            }
-        } catch (RuntimeException unavailable) { networks.clear(); }
-        return networks;
-    }
-
-    private boolean sameNetwork() {
-        if (!searchNetworks.isEmpty() && searchNetworks.equals(wifiNetworks())) return true;
-        // No automatic rescan or connection when the network changes.
-        if (!searchNetworks.isEmpty()) {
-            close();
-            listener.onStatus("La red Wi-Fi cambió. Inicia otra búsqueda si lo deseas.");
-        }
-        return false;
-    }
-
-    private void invalidateIfLost() {
-        if (!resolving || resolvingService == null
-                || selections.contains(resolvingService.key(), resolvingService)) return;
-        Resolution callback = resolvingCallback;
-        resolving = false; resolvingService = null; resolvingCallback = null; resolution++;
-        cancelResolution();
-        if (resolveTimeout != null) main.removeCallbacks(resolveTimeout);
-        resolveTimeout = null;
-        releaseMulticastIfIdle();
-        if (callback != null) callback.onError("El anuncio seleccionado cambió o desapareció. Vuelve a buscar.");
     }
 
     private void cancelResolution() {

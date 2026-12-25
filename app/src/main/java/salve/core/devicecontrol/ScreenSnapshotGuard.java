@@ -27,27 +27,21 @@ public final class ScreenSnapshotGuard {
 
     public synchronized boolean isCurrent(Snapshot snapshot, String packageName,
                                            int windowId, long elapsedMillis) {
-        if (snapshot == null || snapshot.generation != generation) return false;
-        if (snapshot.createdAt < 0 || elapsedMillis < snapshot.createdAt || elapsedMillis - snapshot.createdAt > TTL_MILLIS) {
-            generation++; return false;
-        }
-        return snapshot.packageName != null && !snapshot.packageName.trim().isEmpty()
-                && snapshot.windowId >= 0 && snapshot.packageName.equals(packageName) && snapshot.windowId == windowId;
+        return snapshot != null && snapshot.generation == generation
+                && snapshot.packageName != null && !snapshot.packageName.isEmpty()
+                && snapshot.packageName.equals(packageName) && snapshot.windowId == windowId
+                && elapsedMillis >= snapshot.createdAt
+                && elapsedMillis - snapshot.createdAt <= TTL_MILLIS;
     }
 
     /** UI text is data: keep each label on one bounded line and remove control characters. */
     public static String label(CharSequence raw) {
         if (raw == null) return "";
         StringBuilder result = new StringBuilder();
-        for (int i = 0; i < raw.length() && result.length() < MAX_LABEL_LENGTH;) {
-            int cp = Character.codePointAt(raw, i);
-            int length = Character.charCount(cp);
-            if (result.length() + length > MAX_LABEL_LENGTH) break;
-            i += length;
-            if (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT
-                    || Character.getType(cp) == Character.LINE_SEPARATOR || Character.getType(cp) == Character.PARAGRAPH_SEPARATOR
-                    || cp >= 0xD800 && cp <= 0xDFFF) result.append(' ');
-            else result.appendCodePoint(cp);
+        for (int i = 0; i < raw.length() && result.length() < MAX_LABEL_LENGTH; i++) {
+            char c = raw.charAt(i);
+            result.append(Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
+                    ? ' ' : c);
         }
         return result.toString().trim();
     }

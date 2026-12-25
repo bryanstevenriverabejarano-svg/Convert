@@ -6,6 +6,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import java.io.StringReader;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -354,7 +358,7 @@ public final class GoalAutonomy {
     }
 
     private static Proposal parseProposal(String raw, Goal goal, String memoryEvidence) throws Exception {
-        JsonObject object = object(salve.core.text.StrictJson.parse(raw, 4096));
+        JsonObject object = object(parseStrict(raw, 4096));
         keys(object, "hypothesis", "question", "evidenceIds");
         Proposal proposal = new Proposal();
         proposal.hypothesis = string(object, "hypothesis", 700);
@@ -444,7 +448,7 @@ public final class GoalAutonomy {
     }
 
     private static State decode(String json) throws Exception {
-        JsonObject root = object(salve.core.text.StrictJson.parse(json, MAX_STATE));
+        JsonObject root = object(parseStrict(json, MAX_STATE));
         keys(root, "version", "paused", "lastCycle", "noteSequence", "goals", "history");
         if (number(root, "version", 1, 1) != 1) throw new IllegalArgumentException("Versión desconocida.");
         State state = new State();
@@ -538,6 +542,46 @@ public final class GoalAutonomy {
             result.add(id);
         }
         return result;
+    }
+
+    private static JsonElement parseStrict(String json, int max) throws Exception {
+        if (json == null || json.length() > max || json.trim().isEmpty()) throw new IllegalArgumentException("JSON vacío o demasiado grande.");
+        try (JsonReader reader = new JsonReader(new StringReader(json))) {
+            reader.setStrictness(Strictness.STRICT);
+            JsonElement result = readElement(reader, 0);
+            if (reader.peek() != JsonToken.END_DOCUMENT) throw new IllegalArgumentException("Contenido adicional.");
+            return result;
+        }
+    }
+
+    private static JsonElement readElement(JsonReader reader, int depth) throws Exception {
+        if (depth > 10) throw new IllegalArgumentException("JSON demasiado profundo.");
+        switch (reader.peek()) {
+            case BEGIN_OBJECT:
+                JsonObject object = new JsonObject();
+                reader.beginObject();
+                while (reader.hasNext()) {
+                    String name = reader.nextName();
+                    if (object.has(name)) throw new IllegalArgumentException("Clave duplicada.");
+                    object.add(name, readElement(reader, depth + 1));
+                }
+                reader.endObject();
+                return object;
+            case BEGIN_ARRAY:
+                JsonArray array = new JsonArray();
+                reader.beginArray();
+                while (reader.hasNext()) {
+                    if (array.size() >= 200) throw new IllegalArgumentException("Lista demasiado grande.");
+                    array.add(readElement(reader, depth + 1));
+                }
+                reader.endArray();
+                return array;
+            case STRING: return new JsonPrimitive(reader.nextString());
+            case BOOLEAN: return new JsonPrimitive(reader.nextBoolean());
+            case NUMBER: return new JsonPrimitive(new java.math.BigDecimal(reader.nextString()));
+            case NULL: reader.nextNull(); return com.google.gson.JsonNull.INSTANCE;
+            default: throw new IllegalArgumentException("JSON inválido.");
+        }
     }
 
     private static JsonObject object(JsonElement element) {

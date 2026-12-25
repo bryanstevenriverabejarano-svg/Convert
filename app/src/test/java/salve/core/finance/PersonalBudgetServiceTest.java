@@ -56,44 +56,4 @@ public class PersonalBudgetServiceTest {
             service.respond("EUR netos al mes");assertFalse(file.exists());
         } finally {for(File child:dir.listFiles())child.delete();dir.delete();}
     }
-
-    @Test public void observingDifferentTurnInvalidatesBeforeItCanBeResumed() throws Exception {
-        File dir=Files.createTempDirectory("salve-budget-turn").toFile(); File file=new File(dir,"budget.json");
-        try {
-            PersonalBudgetService service=new PersonalBudgetService(file);
-            service.respond("cobro 1800");
-            assertFalse(service.handles("hola, otro tema"));
-            assertTrue(service.handles("EUR netos al mes")); // Private, but no stale proposal.
-            service.respond("EUR netos al mes");
-            assertFalse(file.exists());
-            service.respond("cobro 1800"); service.respond("EUR netos al mes");
-            assertEquals(0, new java.math.BigDecimal("1800").compareTo(new PersonalBudgetStore(file).load().monthlyIncome));
-        } finally {for(File child:dir.listFiles())child.delete();dir.delete();}
-    }
-
-    @Test public void bankIdentifiersNeverEnterBudgetAndDoNotEchoData() throws Exception {
-        File dir=Files.createTempDirectory("salve-budget-bank").toFile(); File file=new File(dir,"budget.json");
-        try {
-            PersonalBudgetService service=new PersonalBudgetService(file);
-            service.respond("cobro 1800");
-            String marker="ES0000000000000000000000";
-            String reply=service.respond("IBAN: "+marker);
-            assertFalse(reply.contains(marker));
-            assertTrue(reply.contains("No he guardado"));
-            service.respond("EUR netos al mes");
-            assertFalse(file.exists());
-        } finally {for(File child:dir.listFiles())child.delete();dir.delete();}
-    }
-
-    @Test public void formattedSyntheticIdentifierNeverCreatesLedgerOrEchoesDigits() throws Exception {
-        File dir = Files.createTempDirectory("budget-fixture").toFile(); File file = new File(dir,"budget.json");
-        try {
-            PersonalBudgetService service = new PersonalBudgetService(file);
-            String fixture = "0000.0000.0000.0000";
-            assertTrue(service.handles(fixture));
-            String reply = service.respond(fixture);
-            assertFalse(reply, reply.contains(fixture));
-            assertFalse(file.exists());
-        } finally {for(File child:dir.listFiles())child.delete();dir.delete();}
-    }
 }

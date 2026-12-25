@@ -45,49 +45,26 @@ public final class IconLibrary {
     public int size() { return icons.size(); }
 
     public static IconLibrary parse(String json) {
-        if(json==null||json.length()>2_000_000)throw new IllegalArgumentException("Biblioteca fuera de presupuesto");
         JsonArray raw = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("icons");
         List<Icon> list = new ArrayList<>();
-        if(raw!=null&&raw.size()>3000)throw new IllegalArgumentException("Demasiados iconos");
-        int total=0; if (raw != null) for (JsonElement e : raw) {
+        if (raw != null) for (JsonElement e : raw) {
             try {
                 JsonObject o = e.getAsJsonObject();
                 List<String> tags = new ArrayList<>();
-                if(o.has("t")){JsonArray ts=o.getAsJsonArray("t");if(ts.size()>128)continue;for(JsonElement t:ts){String tag=strictText(t);if(tag.length()>128)throw new IllegalArgumentException("Etiqueta demasiado larga");tags.add(tag.toLowerCase(Locale.ROOT));}}
+                if (o.has("t")) for (JsonElement t : o.getAsJsonArray("t")) tags.add(t.getAsString().toLowerCase(Locale.ROOT));
                 JsonArray s = o.getAsJsonArray("s");
-                if(s==null||s.size()==0||s.size()>128)continue;
-                float[][] strokes = new float[s.size()][];int count=0;
+                float[][] strokes = new float[s.size()][];
                 for (int i = 0; i < s.size(); i++) {
                     JsonArray line = s.get(i).getAsJsonArray();
-                    if(line.size()<4||line.size()%2!=0||line.size()>4000)throw new IllegalArgumentException("Trazo inválido");
-                    count+=line.size();if(count>32000)throw new IllegalArgumentException("Icono fuera de presupuesto");
                     float[] pts = new float[line.size()];
-                    for(int k=0;k<pts.length;k++){pts[k]=strictNumber(line.get(k));if(!Float.isFinite(pts[k])||pts[k]<-1||pts[k]>1001)throw new IllegalArgumentException("Coordenada inválida");}
+                    for (int k = 0; k < pts.length; k++) pts[k] = line.get(k).getAsFloat();
                     strokes[i] = pts;
                 }
-                String name=strictText(o.get("n")),category=o.has("c")?strictText(o.get("c")):"";float aspect=o.has("a")?strictNumber(o.get("a")):1;
-                if(name.toLowerCase(Locale.ROOT).startsWith("brand-"))continue;
-                if(name.isEmpty()||name.length()>128||category.length()>128||!Float.isFinite(aspect)||aspect<=0||aspect>100)continue;
-                if(total+count>1_000_000)throw new IllegalArgumentException("Presupuesto global de iconos excedido");total+=count;
-                list.add(new Icon(name,category,Collections.unmodifiableList(tags),aspect,strokes));
+                if (strokes.length > 0) list.add(new Icon(o.get("n").getAsString(), o.has("c") ? o.get("c").getAsString() : "",
+                        Collections.unmodifiableList(tags), o.has("a") ? o.get("a").getAsFloat() : 1f, strokes));
             } catch (RuntimeException skip) { /* un icono mal formado no estropea los demás */ }
         }
         return new IconLibrary(list);
-    }
-
-    private static String strictText(JsonElement value) {
-        if(value==null||!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isString())
-            throw new IllegalArgumentException("Texto inválido");
-        String text=value.getAsString();
-        if(text.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))
-            throw new IllegalArgumentException("Texto inválido");
-        return text;
-    }
-
-    private static float strictNumber(JsonElement value) {
-        if(value==null||!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isNumber())
-            throw new IllegalArgumentException("Número inválido");
-        return value.getAsFloat();
     }
 
     private static final Set<String> STOP = new HashSet<>(Arrays.asList(
@@ -96,7 +73,6 @@ public final class IconLibrary {
     /** Palabras de búsqueda en inglés, en singular simple («churches» → «church»). */
     static List<String> words(String english) {
         List<String> out = new ArrayList<>();
-        if(english!=null&&english.length()>256)return out;
         for (String w : (english == null ? "" : english.toLowerCase(Locale.ROOT)).split("[^a-z]+")) {
             if (w.length() < 2 || STOP.contains(w)) continue;
             if (w.endsWith("ies") && w.length() > 4) w = w.substring(0, w.length() - 3) + "y";
@@ -130,7 +106,7 @@ public final class IconLibrary {
             else if (icon.name.endsWith("-" + joined) && segments.size() == q.size() + 1) score += 6; // building-church
             if (inName == q.size()) score += 3;
             boolean phraseTag = icon.tags.contains(phrase);
-            if(inName!=q.size()&&!phraseTag)continue;
+            if (inName == 0 && !phraseTag) continue;
             if (phraseTag) score += 2;
             if (REGEX_1.matcher(icon.name).matches()) score -= .5f;           // «-2», «-3»: variantes
             score -= .25f * Math.max(0, segments.size() - q.size());  // nombres más específicos, menos

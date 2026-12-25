@@ -37,7 +37,6 @@ public final class SubjectCutout {
     /** Máscara del sujeto del tamaño del bitmap (ancho × alto), o null. */
     public static float[] mask(Bitmap bitmap) {
         if (bitmap == null || bitmap.isRecycled() || bitmap.getWidth() < 16 || bitmap.getHeight() < 16) return null;
-        if ((long)bitmap.getWidth()*bitmap.getHeight()>8_000_000L || android.os.Looper.myLooper()==android.os.Looper.getMainLooper()) return null;
         try {
             SubjectSegmentationResult result = Tasks.await(client().process(InputImage.fromBitmap(bitmap, 0)), 8, TimeUnit.SECONDS);
             FloatBuffer buffer = result == null ? null : result.getForegroundConfidenceMask();
@@ -47,7 +46,6 @@ public final class SubjectCutout {
             if (buffer.remaining() < n) return null;
             float[] mask = new float[n];
             buffer.get(mask, 0, n);
-            for (float v : mask) if (!Float.isFinite(v) || v < 0 || v > 1) return null;
             return mask;
         } catch (Exception | LinkageError unavailable) {
             Log.i(TAG, "Sin recorte de sujeto: " + unavailable.getClass().getSimpleName());

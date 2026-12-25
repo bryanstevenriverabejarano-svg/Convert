@@ -20,7 +20,7 @@ public final class GgufContextPolicy {
      * su catálogo y la evidencia (CognitivePrompt pide núcleo + catálogo + 2.600) y queda por debajo
      * de lo que hizo perder el hilo a E2B (≈21.000). En tokens: ≈3.600 + sistema + 1.024 de respuesta.
      */
-    public static int promptBudget(int context) { return !supported(context) ? 0 : context == COMPACT ? 3000 : context == EXTENDED ? 12000 : 7000; }
+    public static int promptBudget(int context) { return context == COMPACT ? 3000 : context == EXTENDED ? 12000 : 7000; }
     public static final class AllocationException extends IllegalStateException {
         public AllocationException(String message) { super(message); }
     }
@@ -32,7 +32,7 @@ public final class GgufContextPolicy {
     public static Generation generate(int context, IntFunction<String> attempt, BooleanSupplier cancelled) {
         if (!supported(context)) throw new IllegalArgumentException("Contexto GGUF no admitido");
         check(cancelled);
-        try { String text=attempt.apply(context);check(cancelled);return new Generation(text, context); }
+        try { return new Generation(attempt.apply(context), context); }
         catch (AllocationException failure) {
             if (context == COMPACT) throw failure;
             check(cancelled);

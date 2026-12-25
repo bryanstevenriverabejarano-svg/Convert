@@ -32,10 +32,7 @@ public final class SketchTalk {
             "\\b(mira|mirate|observa|revisa|analiza) (tu|el|ese|este) (propio )?dibujo\\b|\\bque ves en (tu|el|ese) dibujo\\b");
 
     public static Kind parse(String input) {
-        if (SketchRequest.untrustedDrawingText(input) || input.length()>300 ||
-                input.matches("(?s).*[«»“”\"ʻ‘’`].*")) return Kind.NONE;
         String t = SketchLibrary.normalize(input);
-        if (t.matches(".*\\b(no|nunca|deja de|para de) (mires|mira|observes|observa|revises|revisa|analices|analiza|mirar|observar|revisar|analizar)\\b.*")) return Kind.NONE;
         if (t.isEmpty() || t.length() > 300) return Kind.NONE;
         if (LOOK.matcher(t).find()) return Kind.LOOK;
         if (WHY.matcher(t).find()) return Kind.WHY;
@@ -106,8 +103,8 @@ public final class SketchTalk {
         if (v.find()) {
             String a = SketchLibrary.normalize(v.group(1));
             if (a.startsWith("un poco") || a.startsWith("algo") || a.startsWith("parcial")) verdict = Verdict.PARTLY;
-            else if (a.equals("si") || a.equals("yes")) verdict = Verdict.YES;
-            else if (a.equals("no")) verdict = Verdict.NO;
+            else if (a.startsWith("si") || a.startsWith("yes")) verdict = Verdict.YES;
+            else if (a.startsWith("no")) verdict = Verdict.NO;
         }
         return new Look(verdict, seen);
     }
@@ -152,8 +149,8 @@ public final class SketchTalk {
         Matcher t = TARGET.matcher(text);
         if (t.find()) {
             String a = SketchLibrary.normalize(t.group(1));
-            if (a.equals("si") || a.equals("yes")) verdict = Verdict.YES;
-            else if (a.equals("no")) verdict = Verdict.NO;
+            if (a.startsWith("si") || a.startsWith("yes")) verdict = Verdict.YES;
+            else if (a.startsWith("no")) verdict = Verdict.NO;
             else if (a.startsWith("un poco") || a.startsWith("algo") || a.startsWith("parcial")) verdict = Verdict.PARTLY;
         }
         Matcher k = TYPE.matcher(text);
@@ -172,15 +169,15 @@ public final class SketchTalk {
                 + "Si no aparece, responde: CAJA: no";
     }
 
-    private static final Pattern BOX = Pattern.compile("(?im)^\\s*caja\\s*[:=]\\s*(\\d{1,3})[ ,;]+(\\d{1,3})[ ,;]+(\\d{1,3})[ ,;]+(\\d{1,3})\\s*$");
+    private static final Pattern BOX = Pattern.compile("(?i)caja\\s*[:=]\\s*(\\d{1,3})\\D+(\\d{1,3})\\D+(\\d{1,3})\\D+(\\d{1,3})");
 
     /** Caja en fracciones {izquierda, arriba, derecha, abajo}, o null si no la ve o no tiene sentido. */
     public static float[] parseBox(String text) {
-        if (text == null || text.length() > 128 || text.contains("\n") || text.contains("\r")) return null;
+        if (text == null) return null;
         Matcher m = BOX.matcher(text);
-        if (!m.matches()) return null;
+        if (!m.find()) return null;
         float[] b = new float[4];
-        for (int i = 0; i < 4; i++) { int value = Integer.parseInt(m.group(i + 1)); if (value > 100) return null; b[i] = value / 100f; }
+        for (int i = 0; i < 4; i++) b[i] = Math.min(100, Integer.parseInt(m.group(i + 1))) / 100f;
         if (b[2] - b[0] < .12f || b[3] - b[1] < .12f) return null; // demasiado pequeña o al revés
         if (b[2] - b[0] > .97f && b[3] - b[1] > .97f) return null; // toda la imagen: no recorta nada
         return b;

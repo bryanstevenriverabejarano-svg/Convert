@@ -31,18 +31,9 @@ public final class PCloudProvider implements CloudProvider {
 
     private final Context context;
     private final OkHttpClient client;
-    private final PCloudCredentialStore.Credentials pinned;
-    private final CloudOutboxPolicy.Grant pinnedGrant;
-    private volatile String scope;
-    private static final java.util.Set<okhttp3.Call> ACTIVE = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final java.util.concurrent.atomic.AtomicLong AUTH_GENERATION = new java.util.concurrent.atomic.AtomicLong();
-    private final long generation = AUTH_GENERATION.get();
-    static void cancelSync() { AUTH_GENERATION.incrementAndGet(); for (okhttp3.Call call : ACTIVE) call.cancel(); }
 
     public PCloudProvider(Context context) {
         this.context = context.getApplicationContext();
-        this.pinned = PCloudCredentialStore.load(this.context);
-        this.pinnedGrant = CloudSyncManager.currentGrant(this.context);
         this.client = new OkHttpClient.Builder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(40, TimeUnit.SECONDS)
@@ -62,25 +53,10 @@ public final class PCloudProvider implements CloudProvider {
         configureOAuth(context, accessToken, apiHost, () -> false);
     }
     public static void configureOAuth(Context context, String accessToken, String apiHost, java.util.function.BooleanSupplier cancelled) {
-        salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(context).session();
-        long ownerGeneration = session.generation();
-        java.util.function.BooleanSupplier active = () -> cancelled != null && !cancelled.getAsBoolean()
-                && CloudSyncManager.verifiedOwner(context) && ownerGeneration == session.generation();
-        if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-        String host = PCloudCredentialStore.normalizeHost(apiHost);
-        String account;
-        try { account = new PCloudProvider(context).accountId(new Credentials(accessToken, host)); }
+        try { new PCloudProvider(context).checkConnection(new Credentials(accessToken, PCloudCredentialStore.normalizeHost(apiHost))); }
         catch (java.io.IOException failure) { throw new IllegalStateException(safeFailure(failure)); }
-        if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-        String bound = PCloudCredentialStore.boundAccount(context);
-        if (bound != null && !bound.equals(host + ":" + account))
-            throw new IllegalStateException("Otra cuenta pCloud: no se mezclan recuerdos ni se cambia la cuenta de esta instalación.");
-        // Reconnecting this verified account pauses the old grant. No remote operation is made under a new consent.
-        CloudSyncManager.setEnabled(context, false, false);
-        synchronized (session) {
-            if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-            PCloudCredentialStore.save(context, accessToken, host, account);
-        }
+        if (cancelled.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        PCloudCredentialStore.save(context, accessToken, apiHost);
     }
 
     /** Authenticated read; a stored token alone is not a successful connection check. */
@@ -88,21 +64,14 @@ public final class PCloudProvider implements CloudProvider {
         return checkConnection(credentials());
     }
     private String checkConnection(Credentials c) throws java.io.IOException {
-        String account = accountId(c);
-        PCloudCredentialStore.bindAccount(context, c.host, account);
-        return "Conexión autenticada con pCloud comprobada. "
-                + (c.host.equals("eapi.pcloud.com") ? "Región europea." : "Región de Estados Unidos.")
-                + " La recuperación de recuerdos se muestra por separado.";
-    }
-    private String accountId(Credentials c) throws java.io.IOException {
         if (c == null) throw new ApiFailure("No hay una autorización legible. Vuelve a conectar pCloud.");
         try {
             JsonObject response = json(new Request.Builder().url(api(c, "userinfo"))
-                    .header("Authorization", "Bearer " + c.token).get().build(), c, false);
+                    .header("Authorization", "Bearer " + c.token).get().build(), c);
             requireOk(response);
-            String id = response.has("userid") ? response.get("userid").getAsString() : "";
-            if (!id.matches("[1-9][0-9]{0,20}")) throw new ApiFailure("pCloud no confirmó la cuenta.");
-            return id;
+            return "Conexión autenticada con pCloud comprobada. "
+                    + (c.host.equals("eapi.pcloud.com") ? "Región europea." : "Región de Estados Unidos.")
+                    + " Esta prueba verifica el acceso a la cuenta; la recuperación de recuerdos se muestra por separado.";
         } catch (java.io.IOException failure) { throw failure; }
         catch (Exception failure) { throw new ApiFailure("La respuesta de pCloud no es válida."); }
     }
@@ -128,15 +97,11 @@ public final class PCloudProvider implements CloudProvider {
     @Override
     public boolean uploadJson(String remotePath, String jsonPayload) {
         if (jsonPayload == null) return false;
-        String normalized;
-        try { normalized = normalizeRemotePath(remotePath); } catch (RuntimeException bad) { return false; }
-        if (!("/Salve/vida/vida.tsv".equals(normalized)
-                || (isEventPath(normalized) && CloudOutboxPolicy.allowedOutboundPayload(jsonPayload)))) return false;
         try {
             File tmp = File.createTempFile("salve-cloud-", ".json", context.getCacheDir());
             try {
                 java.nio.file.Files.write(tmp.toPath(), jsonPayload.getBytes(StandardCharsets.UTF_8));
-                return uploadAllowedFile(normalized, tmp);
+                return uploadFile(remotePath, tmp);
             } finally {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
@@ -147,11 +112,7 @@ public final class PCloudProvider implements CloudProvider {
     }
 
     @Override
-    public boolean uploadFile(String remotePath, File file) { return false; }
-    private static boolean isEventPath(String path) {
-        return path.matches("/Salve/events/[0-9]{1,19}-[a-zA-Z0-9_-]{1,96}\\.json");
-    }
-    private boolean uploadAllowedFile(String remotePath, File file) {
+    public boolean uploadFile(String remotePath, File file) {
         Credentials c = credentials();
         if (c == null || file == null || !file.isFile()) return false;
         try {
@@ -185,7 +146,7 @@ public final class PCloudProvider implements CloudProvider {
             String remote = checksum.has("sha256") ? checksum.get("sha256").getAsString() :
                     checksum.has("sha1") ? checksum.get("sha1").getAsString() : null;
             String algorithm = checksum.has("sha256") ? "SHA-256" : "SHA-1";
-            return remote != null && remote.equalsIgnoreCase(digest(file, algorithm)) && authorized(c);
+            return remote != null && remote.equalsIgnoreCase(digest(file, algorithm));
         } catch (Exception e) {
             return false;
         }
@@ -202,23 +163,13 @@ public final class PCloudProvider implements CloudProvider {
         if (c == null) throw new java.io.IOException("pCloud sin conectar");
         try {
             String normalized = normalizeRemotePath(folderPath);
-            if (!"/Salve/events".equals(normalized) && !"/Salve/vida".equals(normalized)) throw new ApiFailure("Carpeta no autorizada");
             JsonObject result = json(authenticatedGet(c, "listfolder", "path", normalized), c);
             if (result != null && result.has("result") && result.get("result").getAsInt() == 2005)
                 return Collections.emptyList();
             requireOk(result);
             if (!ok(result) || !result.has("metadata") || !result.getAsJsonObject("metadata").has("contents"))
                 throw new java.io.IOException("No se pudo consultar pCloud; revisa la conexión y la cuenta");
-            JsonArray contents = result.getAsJsonObject("metadata").getAsJsonArray("contents");
-            List<String> paths = filePaths(normalized, contents);
-            int expected = 0;
-            for (com.google.gson.JsonElement entry : contents) {
-                JsonObject item = entry.getAsJsonObject();
-                if (!item.has("isfolder") || !item.get("isfolder").getAsBoolean()) expected++;
-            }
-            if (paths.size() != expected || new java.util.HashSet<>(paths).size() != paths.size())
-                throw new ApiFailure("Índice de pCloud incompleto o ambiguo.");
-            return paths;
+            return filePaths(normalized, result.getAsJsonObject("metadata").getAsJsonArray("contents"));
         } catch (java.io.IOException failure) { throw failure; }
         catch (Exception failure) { throw new java.io.IOException("No se pudo leer el índice de pCloud", failure); }
     }
@@ -251,7 +202,6 @@ public final class PCloudProvider implements CloudProvider {
         if (c == null || maxBytes < 1) return null;
         try {
             String normalized = normalizeRemotePath(remotePath);
-            if (!isEventPath(normalized) && !"/Salve/vida/vida.tsv".equals(normalized)) return null;
             JsonObject link = json(authenticatedGet(c, "getfilelink", "path", normalized), c);
             if (!ok(link)) return null;
             HttpUrl downloadUrl = downloadUrl(link);
@@ -259,8 +209,7 @@ public final class PCloudProvider implements CloudProvider {
             // The signed content URL does not need our bearer token. Binary photos must not
             // use gettextfile, which performs character-encoding conversion.
             Request request = new Request.Builder().url(downloadUrl).get().build();
-            okhttp3.Call call = syncCall(request, c);
-            try (Response response = call.execute()) {
+            try (Response response = client.newBuilder().followRedirects(false).build().newCall(request).execute()) {
                 if (!response.isSuccessful() || response.body() == null) return null;
                 if (response.body().contentLength() > maxBytes) return null;
                 try (java.io.InputStream in = response.body().byteStream();
@@ -268,12 +217,12 @@ public final class PCloudProvider implements CloudProvider {
                     byte[] buffer = new byte[8192];
                     int count;
                     while ((count = in.read(buffer)) != -1) {
-                        if (out.size() > maxBytes - count || !authorized(c)) return null;
+                        if (out.size() > maxBytes - count) return null;
                         out.write(buffer, 0, count);
                     }
-                    return authorized(c) ? out.toByteArray() : null;
+                    return out.toByteArray();
                 }
-            } finally { ACTIVE.remove(call); }
+            }
         } catch (Exception e) {
             return null;
         }
@@ -311,25 +260,12 @@ public final class PCloudProvider implements CloudProvider {
     }
 
     private JsonObject json(Request request, Credentials c) throws Exception {
-        return json(request, c, true);
-    }
-    private JsonObject json(Request request, Credentials c, boolean sync) throws Exception {
-        okhttp3.Call call = sync ? syncCall(request, c) : client.newCall(request);
-        try (Response response = call.execute()) {
+        try (Response response = client.newCall(request).execute()) {
             if (!response.isSuccessful()) throw new ApiFailure("pCloud devolvió HTTP " + response.code() + ".");
             if (response.body() == null) throw new ApiFailure("pCloud devolvió una respuesta vacía.");
-            final int max = 8 * 1024 * 1024;
-            if (response.body().contentLength() > max) throw new ApiFailure("Índice pCloud demasiado grande.");
-            try (java.io.InputStream in = response.body().byteStream(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192]; int n;
-                while ((n = in.read(buffer)) != -1) {
-                    if (out.size() > max - n || sync && !authorized(c)) throw new java.io.IOException("Respuesta no disponible");
-                    out.write(buffer, 0, n);
-                }
-                if (sync && !authorized(c)) throw new java.io.IOException("Autorización cambiada");
-                return JsonParser.parseString(out.toString("UTF-8")).getAsJsonObject();
-            }
-        } finally { ACTIVE.remove(call); }
+            String text = response.body().string();
+            return JsonParser.parseString(text).getAsJsonObject();
+        }
     }
 
     private static boolean ok(JsonObject object) {
@@ -341,36 +277,8 @@ public final class PCloudProvider implements CloudProvider {
     }
 
     private Credentials credentials() {
-        PCloudCredentialStore.Credentials current = PCloudCredentialStore.load(context);
-        if (pinned == null || current == null || !pinned.accessToken.equals(current.accessToken)
-                || !pinned.apiHost.equals(current.apiHost)) return null;
-        return new Credentials(pinned.accessToken, pinned.apiHost);
-    }
-    boolean isCurrentAuthorization() { return authorized(credentials()); }
-    private boolean authorized(Credentials c) {
-        return generation == AUTH_GENERATION.get() && c != null && pinned != null
-                && c.token.equals(pinned.accessToken) && c.host.equals(pinned.apiHost)
-                && CloudSyncManager.current(context, pinnedGrant);
-    }
-    synchronized String scope() throws java.io.IOException {
-        Credentials c = credentials();
-        if (!authorized(c)) throw new java.io.IOException("Sincronización pausada o cuenta cambiada");
-        if (scope == null) {
-            String id = accountId(c);
-            if (!authorized(c)) throw new java.io.IOException("Autorización cambiada");
-            PCloudCredentialStore.bindAccount(context, c.host, id);
-            scope = c.host + ":" + id;
-            if (!scope.equals(pinnedGrant.scope)) throw new java.io.IOException("Cuenta distinta del consentimiento");
-        }
-        return scope;
-    }
-    private okhttp3.Call syncCall(Request request, Credentials c) throws java.io.IOException {
-        scope();
-        if (!authorized(c)) throw new java.io.IOException("Sincronización pausada");
-        okhttp3.Call call = client.newCall(request);
-        ACTIVE.add(call);
-        if (!authorized(c)) { call.cancel(); ACTIVE.remove(call); throw new java.io.IOException("Sincronización pausada"); }
-        return call;
+        PCloudCredentialStore.Credentials c = PCloudCredentialStore.load(context);
+        return c == null ? null : new Credentials(c.accessToken, c.apiHost);
     }
 
     static String normalizeRemotePath(String path) {

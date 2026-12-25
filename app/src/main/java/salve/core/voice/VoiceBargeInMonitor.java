@@ -28,11 +28,8 @@ public final class VoiceBargeInMonitor {
     private static final int FRAME = 320;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile int generation;
-    private final BargeInDelivery delivery = new BargeInDelivery();
     private volatile AudioRecord activeRecord;
     private volatile boolean running;
-    private final java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
-    public boolean captureActive() { return captures.get() > 0; }
 
     public static boolean isSupported() {
         return AcousticEchoCanceler.isAvailable();
@@ -43,36 +40,46 @@ public final class VoiceBargeInMonitor {
      * (SCO, LE) y audífonos. Bluetooth «multimedia» (A2DP) queda fuera: puede ser un altavoz o el coche, y ahí
      * el micrófono del teléfono la oiría igual que con el altavoz.
      */
-    /** A single confirmed communication route only; mixed/unknown routes must not enable capture. */
+    private static final int[] ECHO_FREE = {
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO, android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_HEARING_AID, 26 /* TYPE_BLE_HEADSET */};
+
+    /**
+     * ¿Puede escuchar mientras habla sin oírse a sí misma? Por el altavoz del teléfono, no: la cancelación de eco
+     * de Android no tiene como referencia la voz de Salve (no es una llamada), el micrófono la oye y el detector
+     * la confundía con Bryan: se cortaba sola a menos de un segundo («Estoy funcio…»). Con auriculares su voz
+     * no vuelve al micrófono.
+     */
     public static boolean echoFreeRoute(int[] outputDeviceTypes) {
-        return VoiceBargeInRoutePolicy.exactlyOneSupported(outputDeviceTypes);
+        if (outputDeviceTypes == null) return false;
+        for (int type : outputDeviceTypes) for (int free : ECHO_FREE) if (type == free) return true;
+        return false;
     }
 
     /** Lo mismo con las salidas conectadas ahora mismo al teléfono. */
     public static boolean echoFreeRoute(android.content.Context context) {
         try {
             android.media.AudioManager audio = context.getSystemService(android.media.AudioManager.class);
-            if (audio == null || android.os.Build.VERSION.SDK_INT < 31
-                    || audio.getMode() != android.media.AudioManager.MODE_IN_COMMUNICATION) return false;
-            android.media.AudioDeviceInfo device = audio.getCommunicationDevice();
-            return device != null && echoFreeRoute(new int[]{device.getType()});
+            if (audio == null) return false;
+            android.media.AudioDeviceInfo[] devices = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
+            int[] types = new int[devices.length];
+            for (int i = 0; i < devices.length; i++) types[i] = devices[i].getType();
+            return echoFreeRoute(types);
         } catch (RuntimeException unknown) { return false; }
     }
 
     /** Call on the UI thread when actual voice output begins. */
-    public synchronized boolean start(android.content.Context context, long token, Listener listener) {
-        if (token <= 0 || listener == null || !echoFreeRoute(context)) return false;
+    public synchronized boolean start(long token, Listener listener) {
+        if (token <= 0 || listener == null) return false;
         if (!isSupported()) {
             listener.onStatus(token, VoiceDiagnosticLog.Event.MIC_AEC_UNAVAILABLE, 0);
             return false;
         }
         stop();
-        if (captureActive()) return false;
         final int owner = ++generation;
-        delivery.begin(owner);
         running = true;
-        captures.incrementAndGet();
-        Thread capture = new Thread(() -> { try { captureLoop(context.getApplicationContext(), owner, token, listener); } finally { captures.decrementAndGet(); } }, "salve-barge-in");
+        Thread capture = new Thread(() -> captureLoop(owner, token, listener), "salve-barge-in");
         capture.setDaemon(true);
         capture.start();
         return true;
@@ -82,19 +89,16 @@ public final class VoiceBargeInMonitor {
     public synchronized void stop() {
         running = false;
         generation++;
-        delivery.revoke();
         AudioRecord rec = activeRecord;
         if (rec != null) {
             try { rec.stop(); } catch (RuntimeException ignored) { }
         }
     }
 
-    private void captureLoop(android.content.Context context, int owner, long voiceToken, Listener listener) {
-        boolean detected = false;
+    private void captureLoop(int owner, long voiceToken, Listener listener) {
         AudioRecord rec = null;
         AcousticEchoCanceler echo = null;
         NoiseSuppressor noise = null;
-        short[] pcm = null;
         try {
             int minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -123,11 +127,9 @@ public final class VoiceBargeInMonitor {
                 noise = NoiseSuppressor.create(rec.getAudioSessionId());
                 if (noise != null) noise.setEnabled(true);
             }
-            synchronized (this) {
-                if (!owns(owner)) return;
-                activeRecord = rec;
-                rec.startRecording();
-            }
+            if (!owns(owner)) return;
+            activeRecord = rec;
+            rec.startRecording();
             if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_CAPTURE_FAILED, rec.getRecordingState());
                 return;
@@ -138,11 +140,9 @@ public final class VoiceBargeInMonitor {
             listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_CAPTURE_ACTIVE,
                     1L | (suppressionEnabled ? 2L : 0L));
             VoiceBargeInDetector detector = new VoiceBargeInDetector();
-            pcm = new short[FRAME];
-            int filled = 0;
+            short[] pcm = new short[FRAME];
             while (owns(owner)) {
-                if (!echo.getEnabled() || !echoFreeRoute(context)) break;
-                int count = rec.read(pcm, filled, pcm.length - filled, AudioRecord.READ_NON_BLOCKING);
+                int count = rec.read(pcm, 0, pcm.length, AudioRecord.READ_NON_BLOCKING);
                 if (count < 0) {
                     listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_READ_FAILED, count);
                     break;
@@ -153,14 +153,13 @@ public final class VoiceBargeInMonitor {
                     }
                     continue;
                 }
-                filled += count;
-                if (filled < FRAME) continue;
-                filled = 0;
-                if (detector.accept(pcm, FRAME)) {
+                if (detector.accept(pcm, count)) {
                     listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_DETECTOR_TRIGGERED, 0);
                     // Never dispatch raw audio or commands. The current voice session owns
                     // the actual cancellation and microphone transfer.
-                    detected = true;
+                    main.post(() -> {
+                        if (owns(owner)) listener.onSpeechDetected(voiceToken);
+                    });
                     break;
                 }
             }
@@ -168,9 +167,8 @@ public final class VoiceBargeInMonitor {
             // No raw audio or exception messages are persisted; only a numeric event code.
             listener.onStatus(voiceToken, VoiceDiagnosticLog.Event.MIC_CAPTURE_EXCEPTION, 0);
             // No fallback to raw microphone without AEC; the Interrupt button still works.
-            Log.w(TAG, "Barge-in audio capture unavailable; keeping manual interruption.");
+            Log.w(TAG, "Barge-in audio capture unavailable; keeping manual interruption.", error);
         } finally {
-            if (pcm != null) java.util.Arrays.fill(pcm, (short) 0);
             if (rec != null) {
                 try { rec.stop(); } catch (RuntimeException ignored) { }
                 try { rec.release(); } catch (RuntimeException ignored) { }
@@ -185,11 +183,6 @@ public final class VoiceBargeInMonitor {
                 if (activeRecord == rec) activeRecord = null;
                 if (generation == owner) running = false;
             }
-            if (delivery.released(owner, detected)) main.post(() -> {
-                // Capture has been released; a later stop/start revokes this delivery.
-                if (generation == owner && !running && echoFreeRoute(context) && delivery.consume(owner))
-                    listener.onSpeechDetected(voiceToken);
-            });
         }
     }
 

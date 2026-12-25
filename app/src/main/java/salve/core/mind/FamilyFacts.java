@@ -49,7 +49,7 @@ public final class FamilyFacts {
     /** Miembros declarados en un mensaje (no en una pregunta). */
     public static List<Member> parse(String input) {
         List<Member> out = new ArrayList<>();
-        if (!plainDeclaration(input)) return out;
+        if (input == null || input.trim().endsWith("?")) return out;
         String folded = fold(input);
         Matcher called = CALLED.matcher(folded);
         while (called.find()) {
@@ -133,15 +133,6 @@ public final class FamilyFacts {
             out.append(base.isEmpty() ? c : base.charAt(0));
         }
         return out.toString();
-    }
-
-    /** Refuse quotes, questions and ambiguous/negated statements before parsing private facts. */
-    static boolean plainDeclaration(String value) {
-        if(value==null||value.length()>700||value.matches("(?s).*[¿?«»\"“”‘’`].*")
-                ||value.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT||Character.getType(c)==Character.LINE_SEPARATOR||Character.getType(c)==Character.PARAGRAPH_SEPARATOR))return false;
-        String t=normalize(value);
-        return !t.matches(".*\\b(no|si acaso|supongamos|imagina|imaginate|fingiendo|ficticio|cuento|ejemplo|tal vez|quizas)\\b.*")
-                && !t.matches("^si (mi|me|soy).*");
     }
 
     static String normalize(String value) {

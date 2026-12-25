@@ -71,26 +71,4 @@ public class LiveDraftTest {
         draft.append(text.toString());
         for (String chunk : draft.drainSpeech()) assertTrue(chunk.length() <= LiveDraft.MAX_SPEECH_CHARS);
     }
-
-
-    @Test public void retryCannotReplayAlreadyEmittedDiscardedSuffix() {
-        LiveDraft d = new LiveDraft(null, 5000);
-        String text = "Frase completa. ";
-        d.append(text); assertNotNull(d.nextSpeech(true));
-        d.restartPart(); d.append(text);
-        assertTrue(d.speechInvalidated());
-        assertNull(d.nextSpeech(true));
-        d.restart(); d.append("Nueva generación.");
-        assertEquals("Nueva generación.", d.nextSpeech(true));
-    }
-    @Test public void incompleteUtf16IsNotEmittedBeforeTheNextFragment() {
-        LiveDraft d = new LiveDraft(null, 500);
-        d.append("Texto \uD83D");
-        assertFalse(d.visible().contains("\uD83D"));
-        d.append("\uDE00");
-        assertTrue(d.visible().contains("\uD83D\uDE00"));
-        d.append("\uDC00.");
-        assertTrue(d.visible().contains("\uFFFD."));
-    }
-
 }

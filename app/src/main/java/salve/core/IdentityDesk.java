@@ -90,12 +90,12 @@ final class IdentityDesk {
      */
     String comandoIdentidad(String entrada) {
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        String first = m.creatorSide() ? m.mind().peopleGraph().creator().name.split(" ")[0] : "el propietario";
+        String first = m.mind().peopleGraph().creator().name.split(" ")[0];
         if (NOT_CREATOR.matcher(entrada).find()) {
             identity.session().onNotCreator();
             identity.clearVerification();
             // Otra persona: el historial y la foto de Bryan no pasan a su conversación.
-            m.refreshConversationScope();
+            m.limpiarContextoConversacional();
             return "De acuerdo, no eres " + first + ". Encantada; ¿cómo te llamas?";
         }
         String given = salve.core.mind.Interlocutor.givenName(entrada);
@@ -137,23 +137,10 @@ final class IdentityDesk {
                 && !salve.core.mind.Interlocutor.asksOwnName(entrada)
                 && !salve.core.mind.MindCommand.laboratory(entrada)
                 && salve.core.mind.MindCommand.parse(entrada) != salve.core.mind.MindCommand.Action.SELF_DISCOVER_NOW
-                && salve.core.memory.MemoryForgetRequest.parse(entrada) == null
                 && !entrada.equalsIgnoreCase("olvida tu nombre")) return null;
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        salve.core.agent.AgentCommand plan = salve.core.agent.AgentCommand.parse(entrada);
-        salve.core.tasks.TaskCommand task = salve.core.tasks.TaskCommand.parse(entrada);
-        boolean privateWork = Boolean.FALSE.equals(salve.core.tasks.TaskCommand.globalAutonomyPause(entrada)) || plan != null && plan.requiresOwner() || task != null
-                && task.action != salve.core.tasks.TaskCommand.Action.CANCEL
-                && task.action != salve.core.tasks.TaskCommand.Action.PAUSE_ALL;
-        if (privateWork && !identity.privateAccess() && !identity.biometricAvailable())
-            return "No puedo verificar al propietario. Configura el bloqueo de pantalla de Android para abrir sus planes.";
-        if (!identity.needsPrivateCheckpoint()) {
-            if (!m.creatorSide()) return "Necesito verificar al propietario antes de acceder a su información privada.";
-            if (privateWork && !identity.privateAccess())
-                return "Los planes son privados. El propietario puede decir «verifícame» para acceder.";
-            return null;
-        }
-        String first = m.creatorSide() ? m.mind().peopleGraph().creator().name.split(" ")[0] : "el propietario";
+        if (!identity.session().needsPrivateCheckpoint(identity.biometricAvailable(), System.currentTimeMillis())) return null;
+        String first = m.mind().peopleGraph().creator().name.split(" ")[0];
         identity.requestVerification("Para hablar de algo privado de " + first, ok -> m.toolHandler.post(() -> {
             if (m.closed) return;
             if (ok) m.encolarEntrada(entrada, entradaPorVoz, privateBudgetTurn);
@@ -176,7 +163,7 @@ final class IdentityDesk {
         boolean wasCreator = session.isCreatorSide();
         if (declared != null && (known != null || !session.isCreatorSide())) {
             salve.core.identity.PeopleGraph graph = m.mind().peopleGraph();
-            long now = salve.core.identity.IdentityManager.now();
+            long now = System.currentTimeMillis();
             session.expire(now);
             // Solo una sesión ya verificada puede abreviar el nombre sin cambiar de interlocutor.
             boolean sameSpeaker = session.state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
@@ -184,9 +171,9 @@ final class IdentityDesk {
             if (!sameSpeaker) session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), now);
         }
         if (wasCreator && !session.isCreatorSide()) {
-            salve.core.identity.IdentityManager.get(m.context).clearVerification();
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
-            m.refreshConversationScope();
+            m.limpiarContextoConversacional();
+            m.conversationSession.addUser(entrada);
         }
         return !session.isCreatorSide();
     }

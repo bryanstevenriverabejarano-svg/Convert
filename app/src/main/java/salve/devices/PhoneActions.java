@@ -37,26 +37,34 @@ public final class PhoneActions {
         return start(context, maps) || start(context, anyMap) || start(context, web);
     }
 
-    public enum MusicResult {
-        MEDIA_REQUESTED, SEARCH_OPENED, FAILED;
-        public String message() {
-            switch (this) {
-                case MEDIA_REQUESTED: return "Envié la petición a Spotify; no hay confirmación de reproducción.";
-                case SEARCH_OPENED: return "Solicité abrir la búsqueda/lista en Spotify; no pedí reproducirla después.";
-                default: return "No pude solicitar la música a Spotify.";
-            }
-        }
-    }
-
-    /** Compatibility route: transport-only, safe while driving. */
+    /** Busca y reproduce en Spotify; si no está, en la app de música que lo admita. */
     public static boolean playMusic(Context context, String query) {
-        salve.core.voice.MusicSearchContext.clear();
-        return MusicController.playFromSearch(context, query, null);
+        salve.core.voice.MusicSearchContext.clear(); // ya suena algo concreto: «dale play» vuelve a ser reanudar
+        // Con su reproductor a mano, Spotify lo pone de verdad (abrirlo por intent solo enseña resultados).
+        if (MusicController.playFromSearch(context, query, null)) return true;
+        Intent spotify = playFromSearch(query).setPackage(SPOTIFY);
+        Intent spotifySearch = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(query))).setPackage(SPOTIFY);
+        boolean opened = start(context, spotify) || start(context, spotifySearch) || start(context, playFromSearch(query));
+        if (opened) playWhenSpotifyIsReady(context, query, null);
+        return opened;
     }
 
-    public static MusicResult requestMusic(Context context, String query) {
-        if (playMusic(context, query)) return MusicResult.MEDIA_REQUESTED;
-        return searchMusic(context, query) ? MusicResult.SEARCH_OPENED : MusicResult.FAILED;
+    /**
+     * Spotify recién abierto todavía no tiene reproductor: en cuanto aparece, se le pide que lo ponga
+     * (si Salve tiene «Acceso a notificaciones»). Si no, se queda en la búsqueda, como antes.
+     */
+    private static void playWhenSpotifyIsReady(Context context, String query, android.os.Bundle extras) {
+        if (!MusicController.hasAccess(context)) return;
+        Context app = context.getApplicationContext();
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        long[] delays = {1500, 3000, 5000};
+        for (long delay : delays) {
+            main.postDelayed(() -> {
+                // Una sola vez, en cuanto el reproductor de Spotify exista.
+                if (!done.get() && MusicController.playFromSearch(app, query, extras)) done.set(true);
+            }, delay);
+        }
     }
 
     /** ¿Está instalada esta app? (Spotify y Maps están declarados en las consultas del manifest). */
@@ -65,14 +73,22 @@ public final class PhoneActions {
         catch (PackageManager.NameNotFoundException absent) { return false; }
     }
 
+    /**
+     * Pone una lista por su nombre. Se pide como «lista» (no como canción) para que Spotify busque entre
+     * las listas, y las tuyas suelen salir las primeras; si no lo acepta, abre la búsqueda con ese nombre.
+     */
     public static boolean playPlaylist(Context context, String name) {
-        salve.core.voice.MusicSearchContext.clear();
-        return MusicController.playFromSearch(context, name, playlistExtras(name));
-    }
-
-    public static MusicResult requestPlaylist(Context context, String name) {
-        if (playPlaylist(context, name)) return MusicResult.MEDIA_REQUESTED;
-        return searchMusic(context, name) ? MusicResult.SEARCH_OPENED : MusicResult.FAILED;
+        salve.core.voice.MusicSearchContext.clear(); // ya suena algo concreto: «dale play» vuelve a ser reanudar
+        android.os.Bundle focus = playlistExtras(name);
+        if (MusicController.playFromSearch(context, name, focus)) return true;
+        Intent playlist = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE)
+                .putExtra(MediaStore.EXTRA_MEDIA_PLAYLIST, name)
+                .putExtra(SearchManager.QUERY, name)
+                .setPackage(SPOTIFY);
+        boolean opened = start(context, playlist) || searchMusic(context, name) || start(context, playFromSearch(name));
+        if (opened) playWhenSpotifyIsReady(context, name, focus);
+        return opened;
     }
 
     private static android.os.Bundle playlistExtras(String name) {
@@ -82,20 +98,34 @@ public final class PhoneActions {
         return b;
     }
 
+    /** «Tus me gusta» de Spotify; si no se puede poner sola, abre la lista para darle a reproducir. */
     public static boolean playLiked(Context context) {
-        salve.core.voice.MusicSearchContext.clear();
-        return MusicController.playFromSearch(context, "Tus me gusta", playlistExtras("Tus me gusta"));
-    }
-
-    public static MusicResult requestLiked(Context context) {
-        if (playLiked(context)) return MusicResult.MEDIA_REQUESTED;
+        salve.core.voice.MusicSearchContext.clear(); // ya suena algo concreto: «dale play» vuelve a ser reanudar
+        if (MusicController.playFromSearch(context, "Tus me gusta", playlistExtras("Tus me gusta"))) return true;
+        Intent liked = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE)
+                .putExtra(MediaStore.EXTRA_MEDIA_PLAYLIST, "Tus me gusta")
+                .putExtra(SearchManager.QUERY, "Tus me gusta")
+                .setPackage(SPOTIFY);
         Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:collection:tracks")).setPackage(SPOTIFY);
-        return start(context, open) ? MusicResult.SEARCH_OPENED : MusicResult.FAILED;
+        // Sin «Acceso a notificaciones» el intent de búsqueda solo deja la búsqueda «Tus me gusta» en
+        // pantalla: mejor abrir la lista de verdad, donde basta un toque al play.
+        boolean opened = MusicController.hasAccess(context)
+                ? start(context, liked) || start(context, open)
+                : start(context, open) || start(context, liked);
+        if (opened) playWhenSpotifyIsReady(context, "Tus me gusta", playlistExtras("Tus me gusta"));
+        return opened;
     }
 
     /** Abre la búsqueda de Spotify con esos resultados, sin poner nada. */
     public static boolean searchMusic(Context context, String query) {
         return start(context, new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(query))).setPackage(SPOTIFY));
+    }
+
+    private static Intent playFromSearch(String query) {
+        return new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                .putExtra(SearchManager.QUERY, query);
     }
 
     /** App instalada que el usuario puede abrir desde el lanzador. */
@@ -152,25 +182,8 @@ public final class PhoneActions {
         public String describe() { return name + (label.isEmpty() ? "" : " (" + label + ")") + "\n" + number; }
     }
 
-    public static final class ContactLookup {
-        public enum Status { OK, PERMISSION_DENIED, UNAVAILABLE }
-        public final Status status;
-        public final List<Contact> contacts;
-        private ContactLookup(Status status, List<Contact> contacts) {
-            this.status = status;
-            this.contacts = java.util.Collections.unmodifiableList(new ArrayList<>(contacts));
-        }
-        private static ContactLookup failed(Status status) {
-            return new ContactLookup(status, java.util.Collections.emptyList());
-        }
-    }
-
-    /** Requiere READ_CONTACTS. Distingue consulta vacía de error; nunca devuelve resultados parciales. */
-    public static ContactLookup findContacts(Context context, String name) {
-        if (context == null || name == null || name.trim().isEmpty())
-            return ContactLookup.failed(ContactLookup.Status.UNAVAILABLE);
-        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-            return ContactLookup.failed(ContactLookup.Status.PERMISSION_DENIED);
+    /** Requiere READ_CONTACTS. Coincidencias por nombre, favoritos primero, sin números repetidos. */
+    public static List<Contact> findContacts(Context context, String name) {
         Map<String, Contact> unique = new LinkedHashMap<>();
         String[] projection = {
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -182,22 +195,15 @@ public final class PhoneActions {
                 + ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC";
         try (Cursor cursor = context.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 projection, selection, new String[]{AppActionCommand.likeArgument(name)}, order)) {
-            if (cursor == null) return ContactLookup.failed(ContactLookup.Status.UNAVAILABLE);
-            while (cursor.moveToNext() && unique.size() < MAX_CONTACTS) {
+            while (cursor != null && cursor.moveToNext() && unique.size() < MAX_CONTACTS) {
                 String display = cursor.getString(0), number = cursor.getString(1);
                 if (display == null || number == null || number.trim().isEmpty()) continue;
                 CharSequence label = ContactsContract.CommonDataKinds.Phone.getTypeLabel(
                         context.getResources(), cursor.getInt(2), cursor.getString(3));
-                String normalized = WhatsAppDraft.singleNumberOrNull(number);
-                // Keep invalid/ambiguous alternatives distinct; do not concatenate or silently
-                // remove their separators and thereby hide a conflicting directory entry.
-                String key = normalized == null ? "raw:" + number.trim() : "num:" + normalized;
+                String key = REGEX_1.matcher(number).replaceAll("");
                 if (!unique.containsKey(key)) unique.put(key, new Contact(display, number.trim(), label == null ? "" : label.toString()));
             }
-        } catch (SecurityException denied) { return ContactLookup.failed(ContactLookup.Status.PERMISSION_DENIED); }
-        catch (RuntimeException unreadable) { return ContactLookup.failed(ContactLookup.Status.UNAVAILABLE); }
-        if (context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-            return ContactLookup.failed(ContactLookup.Status.PERMISSION_DENIED);
-        return new ContactLookup(ContactLookup.Status.OK, new ArrayList<>(unique.values()));
+        } catch (RuntimeException unreadable) { return new ArrayList<>(); }
+        return new ArrayList<>(unique.values());
     }
 }

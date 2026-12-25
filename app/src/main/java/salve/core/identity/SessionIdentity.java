@@ -24,19 +24,12 @@ public final class SessionIdentity {
     /** Una verificación biométrica vale este tiempo; después se vuelve a la presunción. */
     public static final long VERIFICATION_TTL = 6L * 60 * 60 * 1000;
 
-    private final Runnable generationChanged;
-    public SessionIdentity() { this(() -> {}); }
-    SessionIdentity(Runnable generationChanged) { this.generationChanged = generationChanged; }
-    private void advanceGeneration() { generation++; generationChanged.run(); }
-
     private State state = State.PRESUMED_CREATOR;
     private Method method = Method.DISPOSITIVO;
     private String name;
     private String relation;
     private long verifiedAt;
     private boolean claimedCreator;
-    private long generation;
-    public synchronized long generation() { return generation; }
 
     public synchronized State state() { return state; }
     public synchronized Method method() { return method; }
@@ -46,22 +39,14 @@ public final class SessionIdentity {
 
     /** Restaura una verificación anterior (persistida) si sigue vigente. */
     public synchronized void restore(long verifiedAt, long now) {
-        if (verifiedAt > 0 && now >= verifiedAt && now - verifiedAt < VERIFICATION_TTL) {
+        if (verifiedAt > 0 && now - verifiedAt < VERIFICATION_TTL) {
             this.verifiedAt = verifiedAt;
             state = State.VERIFIED_CREATOR;
             method = Method.BIOMETRIA;
-            generationChanged.run();
         }
     }
 
-    /** Only the biometric callback bound to this session generation can verify it. */
-    public synchronized boolean onBiometricSuccess(long now, long expectedGeneration) {
-        if (generation != expectedGeneration) return false;
-        onBiometricSuccess(now);
-        return true;
-    }
     public synchronized void onBiometricSuccess(long now) {
-        advanceGeneration();
         state = State.VERIFIED_CREATOR;
         method = Method.BIOMETRIA;
         verifiedAt = now;
@@ -72,10 +57,7 @@ public final class SessionIdentity {
 
     /** Cancelación o fallo: si no hay verificación vigente, la identidad queda en duda. */
     public synchronized void onBiometricRejected(long now) {
-        // A cancelled or rejected request must invalidate its queued success callback.
-        advanceGeneration();
         if (!verifiedRecently(now)) {
-            verifiedAt = 0;
             state = State.UNCERTAIN;
             method = Method.NINGUNO;
         }
@@ -83,10 +65,7 @@ public final class SessionIdentity {
 
     /** La voz puede venir de cualquiera en la habitación: sin verificación reciente, hay duda. */
     public synchronized void onVoiceSession(long now) {
-        // Each live voice turn may be a different speaker; a prior phone unlock is not speaker verification.
-        advanceGeneration();
-        if (state == State.PRESUMED_CREATOR || state == State.VERIFIED_CREATOR) {
-            verifiedAt = 0;
+        if (!verifiedRecently(now) && (state == State.PRESUMED_CREATOR)) {
             state = State.UNCERTAIN;
             method = Method.NINGUNO;
         }
@@ -112,8 +91,6 @@ public final class SessionIdentity {
             relation = null;
             return;
         }
-        advanceGeneration();
-        verifiedAt = 0;
         if (family != null) for (String[] member : family) {
             if (member.length >= 2 && matches(declared, member[1])) {
                 state = State.FAMILY;
@@ -131,8 +108,6 @@ public final class SessionIdentity {
 
     /** «No soy Bryan», «te está hablando otra persona». */
     public synchronized void onNotCreator() {
-        advanceGeneration();
-        verifiedAt = 0;
         state = State.GUEST;
         method = Method.DECLARACION;
         name = null;
@@ -141,8 +116,6 @@ public final class SessionIdentity {
 
     public synchronized void expire(long now) {
         if (state == State.VERIFIED_CREATOR && !verifiedRecently(now)) {
-            advanceGeneration();
-            verifiedAt = 0;
             state = State.PRESUMED_CREATOR;
             method = Method.DISPOSITIVO;
         }
@@ -175,7 +148,7 @@ public final class SessionIdentity {
     public synchronized boolean claimedCreator() { return claimedCreator; }
 
     private boolean verifiedRecently(long now) {
-        return verifiedAt > 0 && now >= verifiedAt && now - verifiedAt < VERIFICATION_TTL;
+        return verifiedAt > 0 && now - verifiedAt < VERIFICATION_TTL;
     }
 
     /** Coincide si el nombre completo o el primer nombre son iguales (sin tildes ni mayúsculas). */

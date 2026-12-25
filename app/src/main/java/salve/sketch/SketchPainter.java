@@ -24,7 +24,7 @@ public final class SketchPainter {
     private final WeakHashMap<SketchAnimation, Path[]> finished = new WeakHashMap<>();
 
     public SketchPainter(float density) {
-        this.density=Float.isFinite(density)&&density>0?Math.min(10,density):1f;
+        this.density = density;
         for (Paint p : new Paint[]{glow, core, circle, arm}) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
@@ -43,12 +43,11 @@ public final class SketchPainter {
      * @param epicycles si se muestran los círculos mientras traza
      */
     public void draw(Canvas canvas, SketchAnimation animation, float seconds, RectF box, float alpha, boolean epicycles) {
-        if(canvas==null||animation==null||box==null||!Float.isFinite(seconds)||!Float.isFinite(alpha)||!Float.isFinite(box.left)||!Float.isFinite(box.top)||!Float.isFinite(box.right)||!Float.isFinite(box.bottom)||box.width()<=0||box.height()<=0||alpha<=0)return;
+        if (animation == null || box.width() <= 0 || box.height() <= 0 || alpha <= 0) return;
         SketchScene scene = animation.scene;
         float scale = Math.min(box.width() / scene.width, box.height() / scene.height);
         // El trazo se ve igual de fino en lienzos pequeños y grandes.
         float unit = 1f / Math.max(1e-4f, scale);
-        if(!Float.isFinite(scale)||scale<=0)return;
         canvas.save();
         canvas.translate(box.centerX() - scene.width * scale / 2, box.centerY() - scene.height * scale / 2);
         canvas.scale(scale, scale);
@@ -66,7 +65,7 @@ public final class SketchPainter {
             canvas.drawPath(done[i], glow);
             canvas.drawPath(done[i], core);
         }
-        if(current>=0&&current<animation.strokes.size()) {
+        if (current < animation.strokes.size()) {
             weigh(animation.weight(current), unit);
             FourierStroke stroke = animation.strokes.get(current);
             float progress = animation.progress(current, seconds);

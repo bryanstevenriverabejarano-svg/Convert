@@ -30,7 +30,7 @@ public final class SistemaSensorial implements SensorEventListener {
     private final SensorSnapshot snapshot = new SensorSnapshot();
     private Runnable expiration;
     private boolean observing;
-    private volatile long generation;
+    private long generation;
 
     public SistemaSensorial(Context context) {
         this.context = context.getApplicationContext();
@@ -222,70 +222,38 @@ public final class SistemaSensorial implements SensorEventListener {
      * Independiente de las sesiones de {@link #iniciarSesion(long)}. No debe llamarse desde el hilo principal
      * (ahí solo devuelve lo que no necesita esperar).
      */
-    public DeviceSenses.Observation percibir(DeviceSenses.Group group, java.util.function.BooleanSupplier validContext) {
-        if (group == null || validContext == null) return DeviceSenses.Observation.denied("Elige un grupo concreto y autoriza la lectura.");
-        final long currentGeneration = generation;
-        java.util.function.BooleanSupplier valid = () -> currentGeneration == generation
-                && !Thread.currentThread().isInterrupted() && validContext.getAsBoolean();
-        // La ráfaga dura como máximo 700 ms; los demás datos comparten un plazo de 2 s.
-        DeviceSenses.CaptureWindow window = new DeviceSenses.CaptureWindow(
-                SystemClock.elapsedRealtimeNanos(), 2_000_000_000L, valid);
-        try {
-            if (!window.active(SystemClock.elapsedRealtimeNanos()))
-                return DeviceSenses.Observation.denied("Sesión no autorizada, cancelada o cerrada.");
-            DeviceSenses.Perception perception = new DeviceSenses.Perception();
-            boolean all = group == DeviceSenses.Group.TODO;
-            if (all || group == DeviceSenses.Group.ENTORNO || group == DeviceSenses.Group.MOVIMIENTO
-                    || group == DeviceSenses.Group.ORIENTACION) burst(perception, group, window);
-            if ((all || group == DeviceSenses.Group.ENERGIA) && window.active(SystemClock.elapsedRealtimeNanos())) energy(perception);
-            if ((all || group == DeviceSenses.Group.SISTEMA) && window.active(SystemClock.elapsedRealtimeNanos())) system(perception, window);
-            if ((all || group == DeviceSenses.Group.INVENTARIO) && window.active(SystemClock.elapsedRealtimeNanos())) inventory(perception, window);
-            if (!window.active(SystemClock.elapsedRealtimeNanos()))
-                return DeviceSenses.Observation.denied("Lectura cancelada o caducada; descarté las muestras.");
-            return perception.observation(group);
-        } finally { window.cancel(); }
+    public String percibir(DeviceSenses.Group requested) {
+        DeviceSenses.Group group = requested == null ? DeviceSenses.Group.TODO : requested;
+        DeviceSenses.Perception perception = new DeviceSenses.Perception();
+        boolean all = group == DeviceSenses.Group.TODO;
+        if (all || group == DeviceSenses.Group.ENTORNO || group == DeviceSenses.Group.MOVIMIENTO
+                || group == DeviceSenses.Group.ORIENTACION) burst(perception, group);
+        if (all || group == DeviceSenses.Group.ENERGIA) energy(perception);
+        if (all || group == DeviceSenses.Group.SISTEMA) system(perception);
+        if (all || group == DeviceSenses.Group.INVENTARIO) inventory(perception);
+        return perception.render(group);
     }
 
-    private void burst(DeviceSenses.Perception perception, DeviceSenses.Group group, DeviceSenses.CaptureWindow window) {
+    private void burst(DeviceSenses.Perception perception, DeviceSenses.Group group) {
         if (sensorManager == null) return;
-        // No registrar listeners sin posibilidad de esperar y liberarlos correctamente.
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            if (group != DeviceSenses.Group.TODO) perception.notice(group, "Lectura temporal no disponible en el hilo de interfaz.");
-            return;
-        }
         boolean all = group == DeviceSenses.Group.TODO;
-        final java.util.Set<Integer> pending = new java.util.HashSet<>();
+        final java.util.Set<Integer> pending = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
         final Object lock = new Object();
-        final long burstStarted = SystemClock.elapsedRealtimeNanos();
-        final long burstDeadline = burstStarted + BURST_MS * 1_000_000L;
-        final boolean[] accepting = {true};
         SensorEventListener listener = new SensorEventListener() {
             @Override public void onSensorChanged(SensorEvent event) {
-                synchronized (lock) {
-                    long now = SystemClock.elapsedRealtimeNanos();
-                    if (!accepting[0] || event == null || event.sensor == null || event.values == null
-                            || event.timestamp < burstStarted || now > burstDeadline || !window.accepts(event.timestamp, now)) return;
-                    int type = event.sensor.getType();
-                    if (!pending.contains(type)) return;
-                    if (type == Sensor.TYPE_ROTATION_VECTOR) {
-                        try {
-                            float[] rotation = new float[9], angles = new float[3];
-                            float[] vector = event.values.length > 4 ? java.util.Arrays.copyOf(event.values, 4) : event.values;
-                            if (vector.length < 3) return;
-                            for (float v : vector) if (!Float.isFinite(v)) return;
-                            SensorManager.getRotationMatrixFromVector(rotation, vector);
-                            SensorManager.getOrientation(rotation, angles);
-                            if (!Float.isFinite(angles[0])) return;
-                            perception.heading(true, (float) Math.toDegrees(angles[0]));
-                        } catch (RuntimeException invalid) { return; }
-                    } else {
-                        DeviceSenses.Kind kind = DeviceSenses.Kind.of(type);
-                        perception.sample(kind, event.values);
-                        if (!perception.has(kind)) return;
-                    }
-                    pending.remove(type);
-                    lock.notifyAll();
-                }
+                if (event == null || event.sensor == null || event.values == null) return;
+                int type = event.sensor.getType();
+                if (type == Sensor.TYPE_ROTATION_VECTOR) {
+                    try {
+                        float[] rotation = new float[9], angles = new float[3];
+                        float[] vector = event.values.length > 4 ? java.util.Arrays.copyOf(event.values, 4) : event.values;
+                        SensorManager.getRotationMatrixFromVector(rotation, vector);
+                        SensorManager.getOrientation(rotation, angles);
+                        perception.heading(true, (float) Math.toDegrees(angles[0]));
+                    } catch (RuntimeException invalid) { return; }
+                } else perception.sample(DeviceSenses.Kind.of(type), event.values);
+                pending.remove(type);
+                synchronized (lock) { lock.notifyAll(); }
             }
             @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
         };
@@ -293,32 +261,26 @@ public final class SistemaSensorial implements SensorEventListener {
         thread.start();
         Handler handler = new Handler(thread.getLooper());
         try {
-            // Callback and registration publication use the same lock. No availability write can
-            // erase a heading that arrived synchronously or was queued while registering.
-            synchronized (lock) {
-                for (DeviceSenses.Kind kind : DeviceSenses.Kind.values()) {
-                    if (!window.active(SystemClock.elapsedRealtimeNanos()) || SystemClock.elapsedRealtimeNanos() > burstDeadline) break;
-                    if (!all && kind.group != group) continue;
-                    perception.present(kind, true);
-                    if (!register(listener, kind.type, handler, pending)) perception.present(kind, false);
-                }
-                if ((all || group == DeviceSenses.Group.ORIENTACION)
-                        && window.active(SystemClock.elapsedRealtimeNanos()) && SystemClock.elapsedRealtimeNanos() <= burstDeadline) {
-                    perception.headingPresent(true);
-                    if (!register(listener, Sensor.TYPE_ROTATION_VECTOR, handler, pending)) perception.headingPresent(false);
-                }
-                while (!pending.isEmpty() && window.active(SystemClock.elapsedRealtimeNanos())) {
-                    long waited = (SystemClock.elapsedRealtimeNanos() - burstStarted) / 1_000_000L;
-                    boolean onlySteps = pending.size() == 1 && pending.contains(Sensor.TYPE_STEP_COUNTER);
-                    long left = (onlySteps ? STEP_ONLY_MS : BURST_MS) - waited;
-                    if (left <= 0) break;
-                    // Recheck identity/foreground even when no hardware event arrives.
-                    try { lock.wait(Math.min(left, 40L)); }
-                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); window.cancel(); break; }
+            for (DeviceSenses.Kind kind : DeviceSenses.Kind.values()) {
+                if (!all && kind.group != group) continue;
+                perception.present(kind, register(listener, kind.type, handler, pending));
+            }
+            if (all || group == DeviceSenses.Group.ORIENTACION)
+                perception.heading(register(listener, Sensor.TYPE_ROTATION_VECTOR, handler, pending), Float.NaN);
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                long start = SystemClock.elapsedRealtime();
+                synchronized (lock) {
+                    while (!pending.isEmpty()) {
+                        long waited = SystemClock.elapsedRealtime() - start;
+                        boolean onlySteps = pending.size() == 1 && pending.contains(Sensor.TYPE_STEP_COUNTER);
+                        long left = (onlySteps ? STEP_ONLY_MS : BURST_MS) - waited;
+                        if (left <= 0) break;
+                        try { lock.wait(left); }
+                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+                    }
                 }
             }
         } finally {
-            synchronized (lock) { accepting[0] = false; pending.clear(); }
             try { sensorManager.unregisterListener(listener); }
             catch (RuntimeException error) { Log.w(TAG, "No se pudo soltar la ráfaga: " + error.getClass().getSimpleName()); }
             thread.quitSafely();
@@ -342,19 +304,19 @@ public final class SistemaSensorial implements SensorEventListener {
     private void energy(DeviceSenses.Perception perception) {
         try {
             Intent state = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            if (state == null) { perception.notice(DeviceSenses.Group.ENERGIA, "Batería: Android no entregó su estado."); return; }
+            if (state == null) { perception.fact(DeviceSenses.Group.ENERGIA, "Batería: Android no entregó su estado."); return; }
             int level = state.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = state.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
-            int plugged = state.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
+            int plugged = state.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
             int status = state.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
             String source = plugged == BatteryManager.BATTERY_PLUGGED_AC ? "enchufado a la corriente"
                     : plugged == BatteryManager.BATTERY_PLUGGED_USB ? "conectado por USB"
-                    : plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS ? "en carga inalámbrica"
-                    : plugged == 0 ? "sin enchufar" : "fuente desconocida";
-            String charge = DeviceSenses.batteryCharge(status);
-            if (level >= 0 && scale > 0 && level <= scale) perception.fact(DeviceSenses.Group.ENERGIA,
+                    : plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS ? "en carga inalámbrica" : "sin enchufar";
+            String charge = status == BatteryManager.BATTERY_STATUS_FULL ? "llena"
+                    : status == BatteryManager.BATTERY_STATUS_CHARGING ? "cargando" : "descargándose";
+            if (level >= 0 && scale > 0) perception.fact(DeviceSenses.Group.ENERGIA,
                     "Batería: " + Math.round(level * 100f / scale) + " % (" + charge + ", " + source + ").");
             int tenths = state.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
-            if (tenths != Integer.MIN_VALUE && tenths >= -2731) perception.fact(DeviceSenses.Group.ENERGIA,
+            if (tenths != Integer.MIN_VALUE) perception.fact(DeviceSenses.Group.ENERGIA,
                     String.format(java.util.Locale.ROOT, "Temperatura de la batería: %.1f °C.", tenths / 10f));
             int millivolts = state.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
             if (millivolts > 0) perception.fact(DeviceSenses.Group.ENERGIA,
@@ -362,16 +324,14 @@ public final class SistemaSensorial implements SensorEventListener {
             android.os.PowerManager power = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
             if (power != null && power.isPowerSaveMode()) perception.fact(DeviceSenses.Group.ENERGIA, "Ahorro de energía activado.");
         } catch (RuntimeException error) {
-            perception.notice(DeviceSenses.Group.ENERGIA, "Energía: Android no entregó una lectura válida.");
             Log.w(TAG, "No se pudo leer la energía: " + error.getClass().getSimpleName());
         }
     }
 
-    private void system(DeviceSenses.Perception perception, DeviceSenses.CaptureWindow window) {
+    private void system(DeviceSenses.Perception perception) {
         DeviceSenses.Group g = DeviceSenses.Group.SISTEMA;
         perception.fact(g, "Teléfono: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + ", Android " + android.os.Build.VERSION.RELEASE + ".");
-        if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
         try {
             android.app.ActivityManager activity = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
@@ -381,18 +341,15 @@ public final class SistemaSensorial implements SensorEventListener {
                         memory.availMem / 1e9, memory.totalMem / 1e9, memory.lowMemory ? " (Android avisa de poca memoria)" : ""));
             }
         } catch (RuntimeException error) { Log.w(TAG, "RAM no disponible"); }
-        if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
         try {
             android.os.StatFs disk = new android.os.StatFs(context.getFilesDir().getPath());
             perception.fact(g, String.format(java.util.Locale.ROOT, "Almacenamiento libre: %.1f de %.1f GB.",
                     disk.getAvailableBytes() / 1e9, disk.getTotalBytes() / 1e9));
         } catch (RuntimeException error) { Log.w(TAG, "Almacenamiento no disponible"); }
-        if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
         try {
             android.net.ConnectivityManager net = (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
             android.net.NetworkCapabilities caps = net == null ? null : net.getNetworkCapabilities(net.getActiveNetwork());
-            if (net == null) perception.notice(g, "Red: Android no entregó el controlador.");
-            else if (caps == null) perception.notice(g, "Red: sin conexión activa comprobable.");
+            if (caps == null) perception.fact(g, "Red: sin conexión.");
             else perception.fact(g, "Red: " + (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "wifi"
                     : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) ? "datos móviles"
                     : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) ? "cable" : "otra")
@@ -400,7 +357,6 @@ public final class SistemaSensorial implements SensorEventListener {
                     + (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                     ? ", con salida a internet." : ", sin salida a internet comprobada."));
         } catch (RuntimeException error) { Log.w(TAG, "Red no disponible"); }
-        if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
         try {
             android.media.AudioManager audio = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             if (audio != null) {
@@ -411,7 +367,6 @@ public final class SistemaSensorial implements SensorEventListener {
                         : mode == android.media.AudioManager.RINGER_MODE_VIBRATE ? "en vibración" : "con sonido") + ".");
             }
         } catch (RuntimeException error) { Log.w(TAG, "Volumen no disponible"); }
-        if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
         try {
             android.content.ContentResolver settings = context.getContentResolver();
             int brightness = android.provider.Settings.System.getInt(settings, android.provider.Settings.System.SCREEN_BRIGHTNESS, -1);
@@ -421,7 +376,6 @@ public final class SistemaSensorial implements SensorEventListener {
             if (brightness >= 0) perception.fact(g, "Brillo de pantalla: nivel " + brightness + " de 255 aprox."
                     + (automatic ? " (automático)" : "") + ".");
         } catch (RuntimeException error) { Log.w(TAG, "Brillo no disponible"); }
-        if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
         try {
             android.os.PowerManager power = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
             if (power != null) {
@@ -439,13 +393,10 @@ public final class SistemaSensorial implements SensorEventListener {
                 SystemClock.elapsedRealtime() / 3_600_000.0));
     }
 
-    private void inventory(DeviceSenses.Perception perception, DeviceSenses.CaptureWindow window) {
+    private void inventory(DeviceSenses.Perception perception) {
         if (sensorManager == null) return;
         try {
-            for (Sensor sensor : sensorManager.getSensorList(Sensor.TYPE_ALL)) {
-                if (!window.active(SystemClock.elapsedRealtimeNanos())) return;
-                perception.inventory(sensor.getName());
-            }
+            for (Sensor sensor : sensorManager.getSensorList(Sensor.TYPE_ALL)) perception.inventory(sensor.getName());
         } catch (RuntimeException error) { Log.w(TAG, "Inventario de sensores no disponible"); }
     }
 

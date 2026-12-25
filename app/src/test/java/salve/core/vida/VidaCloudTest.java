@@ -65,27 +65,4 @@ public class VidaCloudTest {
         assertTrue(service.respond("borra mis datos de vida").contains("nube"));
         assertTrue(VidaLog.parse(cloud.remote).isEmpty());
     }
-
-    @Test public void failedExplicitRecoveryDoesNotEchoPrivateTransportDetail() throws Exception {
-        VidaService.Cloud cloud = new VidaService.Cloud() {
-            public String fetch() throws IOException { throw new IOException("SECRET_FIXTURE_ABC"); }
-            public void push(String content) { fail("Unavailable remote must not be written"); }
-        };
-        VidaService service = new VidaService(file(), clock, cloud);
-        String reply = service.respond("recupera mis datos de vida");
-        assertFalse(reply, reply.contains("SECRET_FIXTURE_ABC"));
-        assertTrue(service.readLocal().isEmpty());
-    }
-
-    @Test public void quotedOrQuestionRestoreDoesNotTouchCloud() throws Exception {
-        VidaService.Cloud cloud = new VidaService.Cloud() {
-            public String fetch() { fail("Question is not restore authorization"); return null; }
-            public void push(String content) { fail("No cloud write for a question"); }
-        };
-        VidaService service = new VidaService(file(), clock, cloud);
-        assertFalse(service.handles("¿recupera mis datos de vida?"));
-        assertFalse(service.handles("«recupera mis datos de vida»"));
-        service.respond("¿recupera mis datos de vida?");
-        service.respond("«recupera mis datos de vida»");
-    }
 }

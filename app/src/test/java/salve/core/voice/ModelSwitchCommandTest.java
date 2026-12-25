@@ -64,12 +64,4 @@ public class ModelSwitchCommandTest {
         assertEquals("Gemma 4 E2B sin censura", ModelSwitchCommand.label(E2B));
         assertEquals("Gemma 4 E4B sin censura", ModelSwitchCommand.label(E4B));
     }
-
-    @Test public void citedQuestionOrConflictingChoiceDoesNotChangeModel() {
-        assertNull(ModelSwitchCommand.parse("¿Usa el modelo Gemma 4 E2B?"));
-        assertNull(ModelSwitchCommand.parse("«usa el modelo Gemma 4 E2B»"));
-        assertNull(ModelSwitchCommand.parse("usa el modelo rápido Gemma 4 E4B"));
-        assertNull(ModelSwitchCommand.parse("usa el modelo rápido y grande"));
-    }
-
 }

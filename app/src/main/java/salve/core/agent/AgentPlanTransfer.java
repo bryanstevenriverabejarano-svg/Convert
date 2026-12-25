@@ -96,7 +96,7 @@ public final class AgentPlanTransfer {
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
             throw new IllegalArgumentException("Invalid plan transfer count");
         int n = value.getAsBigDecimal().intValueExact();
-        if (n < 0 || n > AgentEngine.MAX_STEPS * AgentRun.MAX_STAGES) throw new IllegalArgumentException("Invalid plan transfer count");
+        if (n < 0 || n > AgentEngine.MAX_STEPS) throw new IllegalArgumentException("Invalid plan transfer count");
         return n;
     }
 }

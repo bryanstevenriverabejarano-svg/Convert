@@ -52,50 +52,31 @@ public final class SketchJournal {
     private static final Gson GSON = new Gson();
     public static final int MAX_SUBJECTS = 120, MAX_ATTEMPTS = 6, MAX_FEEDBACK = 4, MAX_REFS = 16;
     private final File file;
-    private final java.util.function.BooleanSupplier access;
     private State state;
-    private boolean readOnly;
-    private static final long MAX_BYTES = 4_000_000L;
 
-    public SketchJournal(File directory) { this(directory, () -> true); }
-    public SketchJournal(File directory, java.util.function.BooleanSupplier access) { this.file = new File(directory, "journal.json"); this.access = access; }
-    private boolean allowed() { try { return access != null && access.getAsBoolean(); } catch (RuntimeException revoked) { return false; } }
+    public SketchJournal(File directory) { this.file = new File(directory, "journal.json"); }
 
     public static String key(String name) {
         return LearnedSketches.slug(SketchLibrary.normalize(LearnedSketches.stripArticle(LearnedSketches.displayName(name))));
     }
 
     private State state() {
-        if (!allowed()) { state = null; readOnly = true; return new State(); }
         if (state != null) return state;
-        readOnly = false;
         try {
-            if (file.exists()) {
-                if (!file.isFile() || Files.size(file.toPath()) > MAX_BYTES) throw new IOException("Diario inválido");
-                com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject();
-                if (!root.has("version") || !"1".equals(root.get("version").getAsString())) throw new IOException("Versión desconocida");
-                state = GSON.fromJson(root, State.class);
-                if (state == null || state.subjects == null || state.subjects.size() > MAX_SUBJECTS) throw new IOException("Diario inválido");
-                for (Subject subject : state.subjects.values()) if (subject == null || subject.parts == null || subject.attempts == null || subject.feedback == null || subject.usedReferences == null
-                    || subject.parts.size() > 8 || subject.attempts.size() > MAX_ATTEMPTS || subject.feedback.size() > MAX_FEEDBACK || subject.usedReferences.size() > MAX_REFS
-                    || subject.attempts.contains(null) || subject.feedback.contains(null) || subject.usedReferences.contains(null)) throw new IOException("Entrada dañada");
-            }
-        } catch (IOException | RuntimeException damaged) { state = null; readOnly = true; }
-        if (state == null) state = new State();
+            if (file.isFile()) state = GSON.fromJson(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8), State.class);
+        } catch (IOException | RuntimeException damaged) { state = null; }
+        if (state == null || state.subjects == null) state = new State();
         return state;
     }
-
-    private static String canonicalName(String name) { return SketchLibrary.normalize(LearnedSketches.stripArticle(LearnedSketches.displayName(name))); }
 
     private Subject subject(String name, boolean create) {
         String k = key(name);
         Subject s = state().subjects.get(k);
-        if (s != null && !canonicalName(name).equals(canonicalName(s.name))) return null;
         if (s == null && create) {
-            if (state().subjects.size() >= MAX_SUBJECTS) return null;
             s = new Subject();
             s.name = LearnedSketches.displayName(name);
             state().subjects.put(k, s);
+            while (state().subjects.size() > MAX_SUBJECTS) state().subjects.remove(state().subjects.keySet().iterator().next());
         }
         if (s != null) {
             if (s.parts == null) s.parts = new ArrayList<>();
@@ -114,21 +95,18 @@ public final class SketchJournal {
         return new VisualConcept(s.name, s.english, s.kind, s.pose, parts);
     }
 
-    public synchronized boolean saveConcept(VisualConcept c) {
-        if (c == null || c.subject.isEmpty() || !c.isUsable() || !beginWrite()) return false;
+    public synchronized void saveConcept(VisualConcept c) {
+        if (c == null || !c.isUsable()) return;
         Subject s = subject(c.subject, true);
-        if (s == null) return false;
         s.english = c.english; s.kind = c.kind; s.pose = c.pose;
         s.parts.clear();
         for (VisualConcept.Part p : c.parts) s.parts.add(new String[]{p.name, p.shape});
-        return save();
+        save();
     }
 
-    public synchronized boolean record(String name, Attempt a) {
-        if (a == null || name == null || name.trim().isEmpty() || (a.how != null && a.how.length() > 8_000) || !beginWrite()) return false;
-        a = copy(a);
+    public synchronized void record(String name, Attempt a) {
+        if (a == null) return;
         Subject s = subject(name, true);
-        if (s == null) return false;
         if (a.at == 0) a.at = System.currentTimeMillis();
         s.attempts.add(a);
         while (s.attempts.size() > MAX_ATTEMPTS) s.attempts.remove(0);
@@ -136,18 +114,17 @@ public final class SketchJournal {
             s.usedReferences.add(a.referenceUrl);
             while (s.usedReferences.size() > MAX_REFS) s.usedReferences.remove(0);
         }
-        return save();
+        save();
     }
 
     /** Lo que Bryan opinó de su dibujo («no se parece a un gorila»). */
-    public synchronized boolean feedback(String name, String said) {
+    public synchronized void feedback(String name, String said) {
         String t = VisualConcept.clip(said, 160);
-        if (t.isEmpty() || name == null || name.trim().isEmpty() || !beginWrite()) return false;
+        if (t.isEmpty()) return;
         Subject s = subject(name, true);
-        if (s == null) return false;
         s.feedback.add(t);
         while (s.feedback.size() > MAX_FEEDBACK) s.feedback.remove(0);
-        return save();
+        save();
     }
 
     public synchronized List<String> usedReferences(String name) {
@@ -157,7 +134,7 @@ public final class SketchJournal {
 
     public synchronized Attempt latest(String name) {
         Subject s = subject(name, false);
-        return s == null || s.attempts.isEmpty() ? null : copy(s.attempts.get(s.attempts.size() - 1));
+        return s == null || s.attempts.isEmpty() ? null : s.attempts.get(s.attempts.size() - 1);
     }
 
     /**
@@ -187,42 +164,23 @@ public final class SketchJournal {
     }
 
     public static String sourceLabel(String source) {
-        if (source == null) return "procedencia no confirmada";
+        if (source == null) return "de mi repertorio";
         switch (source) {
             case "web": return "a partir de una imagen de referencia de internet";
             case "model": return "compuesto por mí con formas geométricas";
             case "photo": return "trazado de una foto";
             case "hand": return "copiado del dibujo a mano de Bryan";
-            case "builtin": return "de mi repertorio de serie";
-            default: return "procedencia no confirmada";
+            default: return "de mi repertorio de serie";
         }
     }
 
-    private boolean beginWrite() { state = null; state(); return allowed() && !readOnly; }
-
-    private static Attempt copy(Attempt a) {
-        Attempt b = new Attempt(); b.at = a.at; b.source = VisualConcept.clip(a.source, 24);
-        b.how = a.how; b.reference = VisualConcept.clip(a.reference, 160);
-        b.referenceUrl = VisualConcept.clip(a.referenceUrl, 2048); b.selfCheck = VisualConcept.clip(a.selfCheck, 400);
-        b.wish = VisualConcept.clip(a.wish, 160);
-        b.drawingFingerprint = a.drawingFingerprint != null && a.drawingFingerprint.matches("[0-9a-f]{64}") ? a.drawingFingerprint : null;
-        return b;
-    }
-    private boolean save() {
-        File tmp = null;
+    private void save() {
         try {
-            if (!allowed()) throw new IOException("Acceso privado no vigente");
             File dir = file.getParentFile();
-            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("Directorio no creado");
-            tmp = new File(dir, file.getName() + ".tmp");
-            byte[] data = GSON.toJson(state()).getBytes(StandardCharsets.UTF_8);
-            if (data.length > MAX_BYTES) throw new IOException("Diario excede límite");
-            if (!allowed()) throw new IOException("Acceso privado no vigente");
-            Files.write(tmp.toPath(), data);
-            if (!allowed()) throw new IOException("Acceso privado no vigente");
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return;
+            File tmp = new File(dir, file.getName() + ".tmp");
+            Files.write(tmp.toPath(), GSON.toJson(state()).getBytes(StandardCharsets.UTF_8));
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            return true;
-        } catch (IOException | RuntimeException ignored) { state = null; return false; }
-        finally { if (tmp != null) try { Files.deleteIfExists(tmp.toPath()); } catch (IOException ignored) { } }
+        } catch (IOException | RuntimeException ignored) { /* el diario es un apoyo: nunca bloquea un dibujo */ }
     }
 }

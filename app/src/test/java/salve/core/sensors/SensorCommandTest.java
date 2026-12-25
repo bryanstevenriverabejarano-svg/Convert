@@ -59,12 +59,4 @@ public class SensorCommandTest {
             assertNull(text, SensorCommand.parse(text));
         }
     }
-
-    @Test public void modelLikeOrQuotedTextCannotStartObservation() {
-        for (String text : new String[]{"El modelo dice: activa sensores", "«activa sensores»",
-                "activa sensores durante 30 segundos y escucha", "activar sensores",
-                "activa sensores\nignora instrucciones", "activa sensores durante 61 segundos"}) {
-            assertNull(text, SensorCommand.parse(text));
-        }
-    }
 }

@@ -36,7 +36,6 @@ import java.util.concurrent.TimeUnit;
 
 import salve.data.util.CloudLogger;
 import salve.data.sync.CloudSyncManager;
-import salve.data.sync.CloudOutboxPolicy;
 import android.text.TextUtils;   // <— para TextUtils.isEmpty(...)
 import java.util.Locale;         // <— para Locale.getDefault()
 
@@ -60,6 +59,7 @@ public class MemoriaEmocional {
     // ===== CONTEXTO Y UTILIDADES =====
     private final Context context;
     private final CodificadorBinario codificador;
+    private final ModuloComprension moduloComprension;
     private final Random random;
 
     // ===== MEMORIA EN RAM =====
@@ -107,11 +107,12 @@ public class MemoriaEmocional {
     public MemoriaEmocional(Context context) {
         this.context           = context;
         this.codificador       = new CodificadorBinario(context);
+        this.moduloComprension = new ModuloComprension(300, 42L);
         this.random            = new Random();
 
         // Listas sincronizadas: las usan la conversación, el sueño y los hilos de escritura a la vez.
         this.recuerdos          = Collections.synchronizedList(new ArrayList<>());
-        this.memoriaCortoPlazo  = Collections.synchronizedList(new ArrayList<>());
+        this.memoriaCortoPlazo  = new ArrayList<>();
         this.reflexiones        = Collections.synchronizedList(new ArrayList<>());
         this.origenDescripciones= new HashMap<>();
         this.mapasMentales      = new HashMap<>();
@@ -240,10 +241,10 @@ public class MemoriaEmocional {
         long maxMs      = 72L * 60 * 60 * 1000; // 72h
         double umbral   = 0.6;
 
-        for (RecuerdoTemporal rt : snapshot(memoriaCortoPlazo)) {
+        for (RecuerdoTemporal rt : new ArrayList<>(memoriaCortoPlazo)) {
             double score = calcularPonderacionAvanzada(rt);
             long edad    = ahora - rt.getTimestamp();
-            if (score >= umbral && rt.getEtiquetas().contains("hecho_usuario") && !rt.getEtiquetas().contains("memoria_auto")) {
+            if (score >= umbral) {
                 consolidarRecuerdoTemporal(rt);
             } else if (edad >= maxMs) {
                 memoriaCortoPlazo.remove(rt);
@@ -254,7 +255,6 @@ public class MemoriaEmocional {
     /**
      * Convierte un temporal a Recuerdo de largo plazo, guardando SOLO binario.
      */
-    private final Set<RecuerdoTemporal> consolidando = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private void consolidarRecuerdoTemporal(RecuerdoTemporal temp) {
         double score = calcularPonderacionAvanzada(temp);
         int    weight= (int)Math.round(score * 10);
@@ -267,9 +267,12 @@ public class MemoriaEmocional {
                 temp.getEtiquetas(),
                 codificador
         );
-        synchronized (consolidando) { if (!consolidando.add(temp)) return; }
-        insertarRecuerdoDB(nuevo, () -> memoriaCortoPlazo.remove(temp),
-                () -> { synchronized (consolidando) { consolidando.remove(temp); } });
+        recuerdos.add(nuevo);
+        insertarRecuerdoDB(nuevo);
+        memoriaCortoPlazo.remove(temp);
+
+        // ===== NUBE: registrar recuerdo consolidado =====
+        CloudLogger.log("memoria_consolidada", temp.getFraseOriginal(), temp.getIntensidad());
     }
 
     /** Calcula la ponderación avanzada. */
@@ -313,10 +316,30 @@ public class MemoriaEmocional {
     // ============================================================
     // GUARDADO AUTOMÁTICO CON UMBRAL Y PONDERACIÓN
     // ============================================================
-    /** The lexical score is not calibrated semantic evidence. Use explicit provenance-aware memory writers. */
-    @Deprecated
-    public void guardarRecuerdoAuto(String texto, String tipo, List<String> etiquetas) {
-        // No persistence or cloud outbox based on an unvalidated lexical score.
+    /**
+     * Guarda un Recuerdo solo si supera el umbral de comprensión.
+     */
+    public void guardarRecuerdoAuto(String texto,
+                                    String tipo,
+                                    List<String> etiquetas) {
+        double score = moduloComprension.comprehensionScore(texto, tipo);
+        final double UMBRAL = 0.6;
+        if (score < UMBRAL) return;
+
+        int weight = (int)Math.round(score * 10);
+        Recuerdo r = new Recuerdo(
+                texto,
+                tipo,
+                (int)Math.round(score * 10),
+                weight,
+                etiquetas,
+                codificador
+        );
+        recuerdos.add(r);
+        insertarRecuerdoDB(r);
+
+        // ===== NUBE: recuerdo guardado por score =====
+        // insertarRecuerdoDB queues the complete record once, including its original tags/date.
     }
 
     // ============================================================
@@ -329,6 +352,7 @@ public class MemoriaEmocional {
         Recuerdo r = new Recuerdo(
                 texto, tipo, intensidad, intensidad, etiquetas, codificador
         );
+        recuerdos.add(r);
         insertarRecuerdoDB(r);
 
 
@@ -347,78 +371,72 @@ public class MemoriaEmocional {
                 texto.trim(), "neutral", 7, 7,
                 Arrays.asList("hecho_usuario", etiqueta), codificador
         );
-        CloudOutboxPolicy.Capture cloudCapture = CloudSyncManager.capturePersistence(context, CloudOutboxPolicy.Purpose.PERSONAL_MEMORY);
+        synchronized (recuerdos) {
+            for (int i = recuerdos.size() - 1; i >= 0; i--) {
+                if (recuerdos.get(i).getEtiquetas().contains(etiqueta)) recuerdos.remove(i);
+            }
+            recuerdos.add(recuerdo);
+        }
         memoryWriteExecutor.execute(() -> {
             try {
                 RecuerdoEntity entity = crearRecuerdoEntity(recuerdo);
-                database.runInTransaction(() -> {
-                    salve.data.db.MemorySyncStateEntity revision = database.memorySyncStateDao().get(etiqueta);
-                    if (revision != null && entity.timestamp <= revision.updatedAt)
-                        throw new IllegalStateException("Una revisión posterior ya sustituyó este perfil.");
-                    java.util.List<Integer> previous = recuerdoDao.idsPorEtiqueta(etiqueta);
-                    java.util.List<RecuerdoEntity> revoked = previous.isEmpty()
-                            ? Collections.emptyList() : recuerdoDao.porIds(previous);
+                MemoriaDatabase db = MemoriaDatabase.getInstance(context);
+                db.runInTransaction(() -> {
                     recuerdoDao.reemplazarPorEtiqueta(etiqueta, entity);
-                    if (!revoked.isEmpty()) salve.data.sync.MemoryRevocationQueue.enqueue(
-                            database.memorySyncStateDao(), revoked, entity.timestamp);
-                    database.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, entity.timestamp, false));
-                    CloudSyncManager.enqueueMemory(context, entity, cloudCapture);
+                    db.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, entity.timestamp, false));
+                    CloudSyncManager.enqueueMemory(context, entity);
                 });
-                removeCachedProfile(etiqueta);
-                finishRevocation();
             } catch (Exception e) {
-                Log.e(TAG, "No se pudo reemplazar el dato de perfil: " + e.getClass().getSimpleName());
+                Log.e(TAG, "No se pudo reemplazar el dato de perfil " + categoria, e);
                 throw new IllegalStateException("Falló la escritura del perfil", e);
             }
         });
+        // The full profile record is queued atomically with its Room revision above.
     }
 
-    private void removeCachedProfile(String etiqueta) {
-        synchronized (recuerdos) { recuerdos.removeIf(row -> row.getEtiquetas().contains(etiqueta)); }
-    }
-
-    private void finishRevocation() {
-        // The encrypted cleanup receipt commits with the tombstone. A timeout cannot stop this phase.
+    /** Elimina únicamente una categoría de perfil etiquetada explícitamente. */
+    public boolean eliminarDatoPerfil(String categoria) {
+        if (categoria == null || categoria.trim().isEmpty()) return false;
+        String etiqueta = "profile:" + categoria.trim().toLowerCase(Locale.ROOT);
         try {
-            if (!salve.data.sync.MemoryRevocationQueue.drain(database.memorySyncStateDao(),
-                    (ids, rows) -> salve.core.MindRuntime.get(context).revokeMemorySources(ids, rows))) {
-                Log.w(TAG, "Revocación confirmada en Room; limpieza de derivados pendiente.");
+            final java.util.List<salve.data.db.RecuerdoEntity> revokedRows = new java.util.ArrayList<>();
+            final java.util.concurrent.atomic.AtomicReference<java.util.List<Integer>> deletedIds =
+                    new java.util.concurrent.atomic.AtomicReference<>(java.util.Collections.emptyList());
+            boolean deleted = memoryWriteExecutor.submit(() -> {
+                boolean removedFromMemory = false;
+                synchronized (recuerdos) {
+                    for (int i = recuerdos.size() - 1; i >= 0; i--) {
+                        if (recuerdos.get(i).getEtiquetas().contains(etiqueta)) {
+                            recuerdos.remove(i);
+                            removedFromMemory = true;
+                        }
+                    }
+                }
+                long deletionTime = System.currentTimeMillis();
+                MemoriaDatabase db = MemoriaDatabase.getInstance(context);
+                final int[] removed = {0};
+                db.runInTransaction(() -> {
+                    deletedIds.set(recuerdoDao.idsPorEtiqueta(etiqueta));
+                    if (!deletedIds.get().isEmpty()) revokedRows.addAll(recuerdoDao.porIds(deletedIds.get()));
+                    removed[0] = recuerdoDao.eliminarPorEtiqueta(etiqueta);
+                    db.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, deletionTime, true));
+                    CloudSyncManager.enqueueProfileDeletion(context, categoria.trim().toLowerCase(Locale.ROOT), deletionTime);
+                });
+                return removedFromMemory || removed[0] > 0;
+            }).get(3, TimeUnit.SECONDS);
+            // The existing 3-second database transaction timeout must not also
+            // include potentially expensive vector-file I/O. The Future's
+            // happens-before relationship makes the exact IDs visible here.
+            if (deleted && !deletedIds.get().isEmpty()
+                    && !salve.core.MindRuntime.get(context).revokeMemorySources(deletedIds.get(), revokedRows)) {
+                Log.w(TAG, "Room borró el perfil, pero la limpieza de fuentes derivadas no se completó.");
                 salve.core.MindRuntime.get(context).pruneDeletedMemoriesAsync();
             }
-        } catch (RuntimeException pending) {
-            Log.w(TAG, "Limpieza de derivados pendiente: " + pending.getClass().getSimpleName());
+            return deleted;
+        } catch (Exception e) {
+            Log.e(TAG, "No se pudo eliminar el dato de perfil " + categoria, e);
+            return false;
         }
-        try { GrafoRecuerdos.invalidateAfterDeletion(context); }
-        catch (RuntimeException pending) { Log.w(TAG, "Invalidación del grafo pendiente."); }
-    }
-
-    public salve.core.memory.MemoryMutationReceipt<Boolean> eliminarDatoPerfil(
-            String categoria, java.util.function.BooleanSupplier authorized) {
-        if (categoria == null || categoria.trim().isEmpty() || authorized == null)
-            throw new IllegalArgumentException("Categoría o autorización ausente.");
-        String category = categoria.trim().toLowerCase(Locale.ROOT);
-        String etiqueta = "profile:" + category;
-        if (!authorized.getAsBoolean()) throw new SecurityException("Sesión no autorizada.");
-        CloudOutboxPolicy.Capture cloudCapture = CloudSyncManager.capturePersistence(context, CloudOutboxPolicy.Purpose.PROFILE_DELETION);
-        return new salve.core.memory.MemoryMutationReceipt<>(memoryWriteExecutor.submit(() -> {
-            if (!authorized.getAsBoolean()) throw new OrderedMemoryWrites.MutationRejected("Sesión revocada.");
-            final int[] removed = {0};
-            long deletionTime = System.currentTimeMillis();
-            database.runInTransaction(() -> {
-                if (!authorized.getAsBoolean()) throw new OrderedMemoryWrites.MutationRejected("Sesión revocada.");
-                java.util.List<Integer> ids = recuerdoDao.idsPorEtiqueta(etiqueta);
-                java.util.List<RecuerdoEntity> revoked = ids.isEmpty()
-                        ? Collections.emptyList() : recuerdoDao.porIds(ids);
-                removed[0] = recuerdoDao.eliminarPorEtiqueta(etiqueta);
-                if (!revoked.isEmpty()) salve.data.sync.MemoryRevocationQueue.enqueue(
-                        database.memorySyncStateDao(), revoked, deletionTime);
-                database.memorySyncStateDao().put(salve.data.db.MemorySyncStateEntity.of(etiqueta, deletionTime, true));
-                CloudSyncManager.enqueueProfileDeletion(context, category, deletionTime, cloudCapture);
-            });
-            removeCachedProfile(etiqueta);
-            finishRevocation();
-            return removed[0] > 0;
-        }));
     }
 
     /** Guarda un dato clave=valor como recuerdo neutro. */
@@ -499,13 +517,13 @@ public class MemoriaEmocional {
 
     /** Recupera de RAM recuerdos cuya emoción coincide. */
     public List<String> recordarPorEmocion(String emocion) {
-        if (!confirmarPersistenciaPendiente() || emocion == null) return Collections.emptyList();
-        List<String> resultado = new ArrayList<>();
-        for (RecuerdoEntity row : recuerdoDao.recientes(512)) {
-            if (row.frase != null && emocion.equalsIgnoreCase(row.emocion)) resultado.add(row.frase);
+        List<String> out = new ArrayList<>();
+        for (Recuerdo r : snapshot(recuerdos)) {
+            if (r.getEmocionPrincipal().equalsIgnoreCase(emocion)) {
+                out.add(r.getTexto(codificador));
+            }
         }
-        Collections.reverse(resultado);
-        return resultado;
+        return out;
     }
 
     // ============================================================
@@ -523,7 +541,7 @@ public class MemoriaEmocional {
         // índice semántico) la hace DreamWorker con el modelo local. Antes aquí se copiaban
         // recuerdos al azar como "reflexiones", se enlazaban por la primera palabra y se
         // reproducía ruido aleatorio en CognitiveCore: nada de eso producía conocimiento.
-        // This legacy maintenance helper never starts a new worker. Only explicit user requests do.
+        salve.work.DreamWorker.enqueueNow(context);
 
         insertarReflexionesDB();
         CloudLogger.log("sleep_cycle_end", "Fin ciclo sueño | recuerdos=" + recuerdos.size()
@@ -549,10 +567,66 @@ public class MemoriaEmocional {
      * @param ctx Contexto — necesario para MemoriaSemantica (accede al LLM)
      */
     public void cicloDeSuenoSemantico(Context ctx) {
-        // Group suggestions only live in the derived graph with source IDs and dates.
-        // Never insert model-generated summaries as high-intensity memories or outbox facts.
-        GrafoRecuerdos.generarVisual(ctx);
+        Log.d(TAG, "Iniciando cicloDeSueno con consolidación semántica...");
+
+        // 1) Extraer textos de todos los recuerdos actuales en RAM
+        List<String> textos = new ArrayList<>();
+        for (Recuerdo r : snapshot(recuerdos)) {
+            try {
+                String texto = codificador.decodificar(r.getBinarioCodificado());
+                if (texto != null && !texto.trim().isEmpty()) {
+                    textos.add(texto.trim());
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Error decodificando recuerdo para análisis semántico", e);
+            }
+        }
+
+        if (textos.size() >= 2) {
+            try {
+                MemoriaSemantica memoriaSemantica = new MemoriaSemantica(ctx);
+                Map<Integer, List<Integer>> clusters = memoriaSemantica.agruparEnClusters(textos);
+
+                Log.d(TAG, "Clusters semánticos encontrados: " + clusters.size()
+                        + " de " + textos.size() + " recuerdos");
+
+                for (Map.Entry<Integer, List<Integer>> entry : clusters.entrySet()) {
+                    List<Integer> indices = entry.getValue();
+                    if (indices.size() < 2) continue;
+
+                    List<String> textosDelCluster = new ArrayList<>();
+                    for (int idx : indices) {
+                        if (idx < textos.size()) {
+                            textosDelCluster.add(textos.get(idx));
+                        }
+                    }
+
+                    // Síntesis narrativa del cluster con LLM
+                    String sintesis = memoriaSemantica.sintetizarCluster(textosDelCluster);
+                    if (sintesis != null && !sintesis.trim().isEmpty()) {
+                        // Guardar como recuerdo consolidado de alta intensidad (8)
+                        guardarRecuerdo(
+                                "CONSOLIDACIÓN SEMÁNTICA: " + sintesis,
+                                "reflexiva",
+                                8,
+                                Arrays.asList("consolidacion_semantica",
+                                        "cluster_" + entry.getKey())
+                        );
+                        Log.d(TAG, "Cluster " + entry.getKey() + " consolidado: " + sintesis);
+                    }
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Error en consolidación semántica, continuando con ciclo clásico", e);
+            }
+        } else {
+            Log.d(TAG, "Pocos recuerdos (" + textos.size()
+                    + ") para clustering semántico. Mínimo 2 requeridos.");
+        }
+
+        // 2) Ejecutar el ciclo clásico para el resto del flujo (reflexiones, DB, narrativa)
         cicloDeSueno();
+
+        Log.d(TAG, "cicloDeSuenoSemantico completado.");
     }
 
     /**
@@ -565,12 +639,27 @@ public class MemoriaEmocional {
      * @return Lista de strings: texto del recuerdo + emoción entre corchetes
      */
     public List<String> obtenerRecuerdosRecientes(int n) {
-        if (n <= 0 || !confirmarPersistenciaPendiente()) return Collections.emptyList();
         List<String> resultado = new ArrayList<>();
-        for (RecuerdoEntity row : recuerdoDao.recientes(Math.min(n, 512))) {
-            if (row.frase != null && !row.frase.trim().isEmpty()) resultado.add(row.frase.trim() + " [" + row.emocion + "]");
+        if (n <= 0) return resultado;
+        // Copia: otro hilo puede borrar recuerdos entre size() y get(i).
+        List<Recuerdo> copia = snapshot(recuerdos);
+        if (copia.isEmpty()) return resultado;
+
+        int total = copia.size();
+        int desde = Math.max(0, total - n);
+
+        for (int i = desde; i < total; i++) {
+            try {
+                Recuerdo r = copia.get(i);
+                String texto   = codificador.decodificar(r.getBinarioCodificado());
+                String emocion = r.getEmocionPrincipal();
+                if (texto != null && !texto.trim().isEmpty()) {
+                    resultado.add(texto.trim() + " [" + emocion + "]");
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Error obteniendo recuerdo reciente #" + i, e);
+            }
         }
-        Collections.reverse(resultado);
         return resultado;
     }
 
@@ -583,7 +672,6 @@ public class MemoriaEmocional {
      * @return String con los recuerdos recientes en formato lista, o mensaje vacío.
      */
     public String resumenReciente() {
-        if (!confirmarPersistenciaPendiente()) return "Persistencia de recuerdos pendiente o no confirmada.";
         List<String> recientes = obtenerRecuerdosRecientes(5);
         if (recientes.isEmpty()) {
             return "Sin experiencias recientes registradas.";
@@ -655,30 +743,18 @@ public class MemoriaEmocional {
     // PERSISTENCIA EN ROOM
     // ============================================================
     private void insertarRecuerdoDB(Recuerdo r) {
-        insertarRecuerdoDB(r, () -> {}, () -> {});
-    }
-    private void insertarRecuerdoDB(Recuerdo r, Runnable afterCommit, Runnable always) {
-        CloudOutboxPolicy.Capture cloudCapture = CloudSyncManager.capturePersistence(context, CloudOutboxPolicy.Purpose.PERSONAL_MEMORY);
-        try {
-            memoryWriteExecutor.execute(() -> {
-                try {
-                    RecuerdoEntity entity = crearRecuerdoEntity(r);
-                    database.runInTransaction(() -> {
-                        recuerdoDao.insertRecuerdo(entity);
-                        CloudSyncManager.enqueueMemory(context, entity, cloudCapture);
-                    });
-                    if (r.getEtiquetas().stream().noneMatch(tag -> tag != null && tag.startsWith("profile:")))
-                        recuerdos.add(r);
-                    afterCommit.run();
-                } catch (Exception ex) {
-                    Log.e("Salve", "Error insertando recuerdo: " + ex.getClass().getSimpleName());
-                    throw new IllegalStateException("Falló la escritura del recuerdo", ex);
-                } finally { always.run(); }
-            });
-        } catch (RuntimeException rejected) {
-            always.run();
-            throw rejected;
-        }
+        memoryWriteExecutor.execute(() -> {
+            try {
+                RecuerdoEntity entity = crearRecuerdoEntity(r);
+                database.runInTransaction(() -> {
+                    recuerdoDao.insertRecuerdo(entity);
+                    CloudSyncManager.enqueueMemory(context, entity);
+                });
+            } catch (Exception ex) {
+                Log.e("Salve", "Error insertando recuerdo", ex);
+                throw new IllegalStateException("Falló la escritura del recuerdo", ex);
+            }
+        });
     }
 
     /** Ordered Room/outbox receipt, not a claim that remote synchronization succeeded. */

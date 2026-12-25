@@ -2,49 +2,50 @@ package salve.core
 
 import android.os.StatFs
 import java.io.File
+import kotlin.math.max
 
 /**
- * Estimación para ZIP sin manifiesto y comprobación del tamaño declarado para importación.
- * -1 representa espacio desconocido; no debe interpretarse como capacidad ilimitada.
+ * Utilidad centralizada para calcular espacio libre y márgenes de seguridad.
+ *
+ * Regla: 2x tamaño del ZIP + margen adicional (50 MB o 5%).
  */
 object StorageSpaceUtil {
+    private const val MIN_MARGIN_BYTES: Long = 50L shl 20
+    private const val MARGIN_RATIO = 0.05
+
     data class SpaceRequirement(
         val zipSizeBytes: Long,
         val estimatedExtractBytes: Long,
         val marginBytes: Long,
         val requiredBytes: Long,
         val availableBytes: Long
-    ) {
-        val enough: Boolean get() = StorageSpacePolicy.enough(availableBytes, requiredBytes)
-    }
+    )
 
     fun calculateRequirement(zipSizeBytes: Long, targetDir: File): SpaceRequirement {
-        val estimated = StorageSpacePolicy.estimateExtractBytes(zipSizeBytes)
-        val margin = StorageSpacePolicy.margin(estimated)
-        val required = StorageSpacePolicy.required(estimated, margin)
-        return SpaceRequirement(zipSizeBytes, estimated, margin, required, getAvailableBytes(targetDir))
+        val estimatedExtractBytes = zipSizeBytes * 2
+        val marginBytes = max(MIN_MARGIN_BYTES, (estimatedExtractBytes * MARGIN_RATIO).toLong())
+        val requiredBytes = estimatedExtractBytes + marginBytes
+        val availableBytes = getAvailableBytes(targetDir)
+        return SpaceRequirement(
+            zipSizeBytes = zipSizeBytes,
+            estimatedExtractBytes = estimatedExtractBytes,
+            marginBytes = marginBytes,
+            requiredBytes = requiredBytes,
+            availableBytes = availableBytes
+        )
     }
 
-    fun hasEnoughSpace(zipSizeBytes: Long, targetDir: File): Boolean = try {
-        calculateRequirement(zipSizeBytes, targetDir).enough
-    } catch (e: IllegalArgumentException) {
-        false
-    }
-
-    fun requireImportSpace(uncompressedBytes: Long, parent: File) {
-        val required = StorageSpacePolicy.importRequired(uncompressedBytes)
-        val available = getAvailableBytes(parent)
-        check(available >= 0) { "No se pudo determinar el espacio libre. No se inició la extracción." }
-        check(StorageSpacePolicy.enough(available, required)) { "Espacio insuficiente para el tamaño descomprimido." }
+    fun hasEnoughSpace(zipSizeBytes: Long, targetDir: File): Boolean {
+        val requirement = calculateRequirement(zipSizeBytes, targetDir)
+        return requirement.availableBytes >= requirement.requiredBytes
     }
 
     private fun getAvailableBytes(path: File): Long {
         return try {
-            if (!path.isDirectory) return -1
             val stat = StatFs(path.absolutePath)
-            StorageSpacePolicy.available(stat.availableBlocksLong, stat.blockSizeLong)
-        } catch (e: RuntimeException) {
-            -1
+            stat.availableBlocksLong * stat.blockSizeLong
+        } catch (t: Throwable) {
+            Long.MAX_VALUE
         }
     }
 }

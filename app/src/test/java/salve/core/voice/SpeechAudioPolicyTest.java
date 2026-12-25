@@ -12,8 +12,7 @@ public class SpeechAudioPolicyTest {
 
     @Test public void outsideTheCarNothingChanges() {
         assertEquals("la voz sigue siendo multimedia", SpeechAudioPolicy.USAGE_MEDIA, SpeechAudioPolicy.speechUsage(false));
-        assertEquals("el foco coincide con la salida", SpeechAudioPolicy.USAGE_MEDIA, SpeechAudioPolicy.focusUsage(false));
-        assertEquals(SpeechAudioPolicy.USAGE_VOICE_COMMUNICATION, SpeechAudioPolicy.focusUsage(false,true));
+        assertEquals("el foco sigue siendo de asistente", SpeechAudioPolicy.USAGE_ASSISTANT, SpeechAudioPolicy.focusUsage(false));
     }
 
     @Test public void valuesMatchAndroidAudioAttributes() {
@@ -30,7 +29,7 @@ public class SpeechAudioPolicyTest {
         assertFalse(SpeechAudioPolicy.needsOwnFocus(false, true));
     }
 
-    @Test public void inHandsFreeRouteSelectionUsesCommunicationUsageWithoutClaimingEchoCancellation() {
+    @Test public void inHandsFreeHerVoiceGoesThroughTheCallChannelSoEchoIsCancelled() {
         assertEquals(SpeechAudioPolicy.USAGE_VOICE_COMMUNICATION, SpeechAudioPolicy.speechUsage(false, true));
         assertEquals(SpeechAudioPolicy.USAGE_MEDIA, SpeechAudioPolicy.speechUsage(false, false));
         assertEquals("en el coche manda la guía", SpeechAudioPolicy.USAGE_GUIDANCE, SpeechAudioPolicy.speechUsage(true, true));

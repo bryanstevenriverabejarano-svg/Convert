@@ -48,8 +48,6 @@ public final class AutonomousToolRuntime {
         this.inductiveFile = new File(stateFile.getParentFile(), "inductive-skills.json");
         this.proposedSkillFile = new File(stateFile.getParentFile(), "proposed-inductive-skill.json");
         this.suggestionCooldownFile = new File(stateFile.getParentFile(), "auto-skill-suggestion-cooldown.json");
-        if (appContext != null) paused.set(appContext.getSharedPreferences("salve_lab_control", Context.MODE_PRIVATE)
-                .getBoolean("paused", false));
     }
     public static AutonomousToolRuntime get(Context context) {
         if (instance == null) {
@@ -116,7 +114,7 @@ public final class AutonomousToolRuntime {
 
     /** Exact commands from the user channel, not inferred from quoted documents or memory. */
     private static int learningCommand(String input) {
-        if (input == null || input.length() > 160 || input.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c)==Character.FORMAT)) return 0;
+        if (input == null || input.length() > 160) return 0;
         String text = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(input.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD))).trim();
         switch (text) {
             case "estado aprendizaje experimental": return 1;
@@ -346,16 +344,8 @@ public final class AutonomousToolRuntime {
         cancellationEpoch.incrementAndGet();
         AutonomousToolLab current = laboratory;
         if (current != null) current.pause();
-        if (appContext != null) appContext.getSharedPreferences("salve_lab_control", Context.MODE_PRIVATE)
-                .edit().putBoolean("paused", true).commit();
     }
     public String respond(String input, BooleanSupplier stopped) {
-        if (isPauseCommand(input)) {
-            pause();
-            return "Laboratorio pausado; los cálculos cancelados no se reinician.";
-        }
-        if (appContext != null && !salve.core.identity.IdentityManager.get(appContext).privateAccess())
-            return "Necesito acceso privado verificado para el laboratorio.";
         int cloudSkill = cloudSkillCommand(input);
         if (cloudSkill != 0) {
             if (appContext == null || !salve.core.identity.IdentityManager.get(appContext).privateAccess())
@@ -420,7 +410,6 @@ public final class AutonomousToolRuntime {
         if (learning != 0) {
             if (Thread.currentThread().isInterrupted() || (stopped != null && stopped.getAsBoolean()))
                 return "Solicitud cancelada; no cambié la configuración experimental.";
-            if (learning == 2 && paused.get()) return "Laboratorio pausado; no cambié la configuración experimental.";
             try {
                 return learning == 1 ? lab().learningStatus() : lab().setExperimentalLearning(learning == 2);
             } catch (Exception unavailable) {
@@ -431,11 +420,9 @@ public final class AutonomousToolRuntime {
         if (command == null) return null;
         if (command.action == AutonomousToolCommand.Action.PAUSE) {
             pause();
-            return "Laboratorio pausado; he solicitado detener el cálculo activo.";
+            return "Laboratorio pausado; he solicitado detener el cálculo activo. La pausa dura durante esta sesión de la aplicación.";
         }
         if (command.action == AutonomousToolCommand.Action.RESUME) {
-            if (appContext != null && !appContext.getSharedPreferences("salve_lab_control", Context.MODE_PRIVATE)
-                    .edit().putBoolean("paused", false).commit()) return "No pude guardar la reanudación; el laboratorio sigue pausado.";
             paused.set(false);
             AutonomousToolLab current = laboratory;
             if (current != null) current.resume();
@@ -460,9 +447,6 @@ public final class AutonomousToolRuntime {
     }
     /** Called exclusively on a model-generated tool reply, never on user text or retrieved memories. */
     public String respondToModel(String reply, BooleanSupplier stopped) {
-        if (appContext != null && !salve.core.identity.IdentityManager.get(appContext).privateAccess())
-            return "Reto privado no autorizado.";
-        if (paused.get()) return "El laboratorio está pausado.";
         try {
             JsonObject call = AutonomousToolCommand.parseObject(reply);
             if (call.size() != 2 || !call.has("tool") || !call.get("tool").isJsonPrimitive()
@@ -474,7 +458,7 @@ public final class AutonomousToolRuntime {
             String interpreted = challenge.toString();
             if (interpreted.length() > 2048)
                 return "El reto interpretado es demasiado extenso para mostrarlo en esta respuesta. Usa resuelve reto: seguido del JSON explícito, hasta 64 KiB.";
-            return AutonomousToolReply.summarize(solveIsolated(challenge, stopped)) + "\nDatos interpretados: " + interpreted
+            return solve(challenge, stopped) + "\nDatos interpretados: " + interpreted
                     + "\nComprueba estos datos: el verificador comprueba el cálculo, no que el modelo haya interpretado correctamente tu petición.";
         } catch (IllegalArgumentException invalid) {
             return "El modelo propuso un reto inválido. No lo ejecuté. " + help();
@@ -486,20 +470,8 @@ public final class AutonomousToolRuntime {
     public JsonObject play(JsonObject challenge, BooleanSupplier stopped) throws Exception {
         long epoch = cancellationEpoch.get();
         if (paused.get()) return null;
-        return solveIsolated(challenge, stopped);
-    }
-
-    /** Model and sleep experiments may verify results, but cannot promote persistent programs. */
-    private JsonObject solveIsolated(JsonObject challenge, BooleanSupplier stopped) throws Exception {
-        long epoch = cancellationEpoch.get();
-        AutonomousToolLab preview = new AutonomousToolLab(new AutonomousToolLab.StateStore() {
-            @Override public String read() throws Exception { return new FileToolStateStore(stateFile).read(); }
-            @Override public void write(String json) { /* discard isolated candidate */ }
-        });
-        JsonObject report = preview.solve(challenge, () -> paused.get() || cancellationEpoch.get() != epoch
+        return lab().solve(challenge, () -> paused.get() || cancellationEpoch.get() != epoch
                 || Thread.currentThread().isInterrupted() || (stopped != null && stopped.getAsBoolean()));
-        report.addProperty("promoted", false);
-        return report;
     }
 
     private String solve(JsonObject challenge, BooleanSupplier stopped) throws Exception {
@@ -524,13 +496,11 @@ public final class AutonomousToolRuntime {
     /** Relevant verified program metadata only; never challenge data or autobiographical memory. */
     /** Read-only capability awareness; no user examples, model text or private memories. */
     public String learnedSkillsSummary() {
-        if (appContext != null && !salve.core.identity.IdentityManager.get(appContext).privateAccess()) return "";
         try { return skills().catalog(); }
         catch (Exception unavailable) { return "El catálogo inductivo no está disponible para leerlo."; }
     }
 
     public String proceduralContextFor(String input) {
-        if (appContext != null && !salve.core.identity.IdentityManager.get(appContext).privateAccess()) return "";
         String family = AutonomousToolCommand.offeredFamilyFor(input);
         if (family.isEmpty()) return "";
         try { return lab().proceduralContext(family); }

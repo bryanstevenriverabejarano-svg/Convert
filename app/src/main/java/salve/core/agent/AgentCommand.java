@@ -30,7 +30,6 @@ public final class AgentCommand {
     private AgentCommand(Action action, String argument, String event, boolean code, long interval) {
         this.action = action; this.argument = argument; this.event = event; this.code = code; this.interval = interval;
     }
-    public boolean requiresOwner() { return action != Action.CANCEL && action != Action.UNSUBSCRIBE; }
     public static AgentCommand parse(String input) {
         if (input == null || input.length() > 2400) return null;
         String original = Normalizer.normalize(input.trim(), Normalizer.Form.NFC);

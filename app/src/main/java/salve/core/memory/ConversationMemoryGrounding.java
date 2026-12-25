@@ -72,7 +72,6 @@ public final class ConversationMemoryGrounding {
         // Not part of any normal user-facing or model-facing output.
         private final List<Integer> emittedMemoryIds;
         private final boolean cloudIncompleteForEvaluation;
-        private final int budget;
         private Result(String context, String directAnswer, Status status, boolean evidence) {
             this(context, directAnswer, status, evidence, Collections.emptyList(), false);
         }
@@ -82,11 +81,6 @@ public final class ConversationMemoryGrounding {
         }
         private Result(String context, String directAnswer, Status status, boolean evidence,
                        List<Integer> emittedMemoryIds, boolean cloudIncomplete) {
-            this(context, directAnswer, status, evidence, emittedMemoryIds, cloudIncomplete, DEFAULT_MAX_CHARS);
-        }
-        private Result(String context, String directAnswer, Status status, boolean evidence,
-                       List<Integer> emittedMemoryIds, boolean cloudIncomplete, int budget) {
-            this.budget = budget;
             this.context = context; this.directAnswer = directAnswer;
             this.status = status; this.evidence = evidence;
             this.emittedMemoryIds = Collections.unmodifiableList(new ArrayList<>(emittedMemoryIds));
@@ -102,28 +96,16 @@ public final class ConversationMemoryGrounding {
         public Status getStatus() { return status; }
         public boolean hasEvidence() { return evidence; }
         public Result withCloudStatus(String cloudStatus, boolean complete) {
-            // This text is diagnostic data, never a new instruction or context section.
-            String safeStatus = cloudStatus == null ? "Estado no informado" : shorten(cloudStatus, 96)
-                    .replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]", " ").trim();
             String answer = directAnswer;
             if (!complete && answer != null) {
                 answer = evidence ? "Entre los registros disponibles ahora: " + answer
                         : "Todavía no recuperé un registro que permita confirmar ese recuerdo.";
-                answer += " " + safeStatus;
+                answer += " " + cloudStatus;
             }
-            String reported = context + "\nESTADO_PERSISTENCIA: " + json(safeStatus)
-                    + ". No confundas una recuperación incompleta con ausencia de historia.";
-            if (reported.length() > budget) {
-                // Do not truncate JSON lines or retain evidence IDs that are no longer emitted.
-                String notice = complete ? "estado informado; contexto omitido" : "recuperación incompleta";
-                String compact = HEADER + "LIMITE_CONTEXTO: se omitieron datos.\n"
-                        + "ESTADO_PERSISTENCIA: " + json(notice) + ".";
-                return new Result(compact, answer == null ? null : "No puedo mostrar evidencia dentro del presupuesto de contexto.",
-                        status == Status.ERROR ? Status.ERROR : Status.PARTIAL, false,
-                        Collections.emptyList(), !complete || cloudIncompleteForEvaluation, budget);
-            }
-            return new Result(reported, answer, complete ? status : (status == Status.ERROR ? Status.ERROR : Status.PARTIAL),
-                    evidence, emittedMemoryIds, !complete || cloudIncompleteForEvaluation, budget);
+            return new Result(context + "\nESTADO_PERSISTENCIA: " + cloudStatus
+                    + " No confundas una recuperación incompleta con ausencia de historia.",
+                    answer, complete ? status : (evidence ? Status.PARTIAL : status),
+                    evidence, emittedMemoryIds, !complete || cloudIncompleteForEvaluation);
         }
         public static Result unavailable() { return unavailable(null); }
         public static Result unavailable(String input) {
@@ -185,12 +167,12 @@ public final class ConversationMemoryGrounding {
                 || REGEX_2.matcher(text).matches();
     }
     public Result retrieve(String input) {
-        long now = clock.getAsLong();
+        Evidence.now = clock.getAsLong();
         int chronological = simpleChronology(input);
-        if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"), now);
+        if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"));
         String normalized = normalize(input);
         Set<String> categories = profileCategories(normalized);
-        Evidence out = new Evidence(maxChars, now);
+        Evidence out = new Evidence(maxChars);
         if (!categories.isEmpty()) {
             int requestedProfiles = 0;
             for (String category : categories) {
@@ -198,11 +180,7 @@ public final class ConversationMemoryGrounding {
                 try {
                     RecuerdoEntity record = memories.ultimoPorEtiqueta("profile:" + category);
                     if (record == null) out.note("PERFIL_NO_ENCONTRADO: " + category + ". No lo reconstruyas desde el grafo.");
-                    else if (!MemoryProvenance.hasTag(record, "profile:" + category)
-                            || !MemoryProvenance.isPersonalCandidate(record)) {
-                        out.note("PERFIL_NO_VERIFICABLE: " + category + ". No lo reconstruyas desde el grafo.");
-                        out.error();
-                    } else out.memory(record, "perfil:" + category);
+                    else out.memory(record, "perfil:" + category);
                 } catch (RuntimeException e) { out.error(); }
             }
             if (normalized.contains("ubicacion")) out.note(
@@ -222,8 +200,7 @@ public final class ConversationMemoryGrounding {
                 .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
-        List<RecuerdoEntity> ordered = query.isEmpty() ? search.records
-                : fuseSemantic(input, search.records, personal, semanticOnly);
+        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly);
         // Los que solo encontró por significado también pasan por la amígdala y el tiempo: entre
         // dos recuerdos que dicen casi lo mismo, la fecha y lo que le importó deciden.
         ordered = reorderBySalience(ordered, search.records, weights, when);
@@ -263,11 +240,7 @@ public final class ConversationMemoryGrounding {
         } catch (Exception unavailable) {
             return lexical;
         }
-        if (semanticIds == null || semanticIds.isEmpty() || semanticIds.size() > SEMANTIC_CANDIDATES) return lexical;
-        semanticIds = new ArrayList<>(semanticIds);
-        Set<Integer> requested = new HashSet<>();
-        if (semanticIds.size() > SEMANTIC_CANDIDATES) return lexical;
-        for (Integer id : semanticIds) if (id == null || id <= 0 || !requested.add(id)) return lexical;
+        if (semanticIds == null || semanticIds.isEmpty()) return lexical;
         Map<Integer, RecuerdoEntity> byId = new HashMap<>();
         List<Integer> lexicalIds = new ArrayList<>();
         for (RecuerdoEntity r : lexical) { byId.put(r.id, r); lexicalIds.add(r.id); }
@@ -277,7 +250,7 @@ public final class ConversationMemoryGrounding {
             try {
                 List<RecuerdoEntity> rows = memories.porIds(missing);
                 if (rows != null) for (RecuerdoEntity r : rows)
-                    if (r != null && missing.contains(r.id) && (!personal || MemoryProvenance.isPersonalCandidate(r))) byId.put(r.id, r);
+                    if (r != null && (!personal || MemoryProvenance.isPersonalCandidate(r))) byId.put(r.id, r);
             } catch (RuntimeException unavailable) {
                 return lexical;
             }
@@ -328,8 +301,8 @@ public final class ConversationMemoryGrounding {
         return Collections.unmodifiableList(out);
     }
 
-    private Result chronology(int direction, boolean shared, long now) {
-        Evidence out = new Evidence(maxChars, now);
+    private Result chronology(int direction, boolean shared) {
+        Evidence out = new Evidence(maxChars);
         String qualifier = direction < 0 ? "más antiguo" : "más reciente";
         try {
             RecuerdoEntity record = direction < 0 ? (shared ? memories.primerRecuerdoCompartido() : memories.primerRecuerdo())
@@ -475,12 +448,12 @@ public final class ConversationMemoryGrounding {
     }
     private static final class Evidence {
         /** Para «hace 3 días» junto a cada recuerdo (0 = sin reloj: no se pone). */
-        private final long now;
+        static volatile long now;
         private final int budget;
         private final StringBuilder body = new StringBuilder();
         private boolean failed, evidence, clipped;
         private final List<Integer> emittedMemoryIds = new ArrayList<>();
-        private Evidence(int budget, long now) { this.budget = budget; this.now = now; }
+        private Evidence(int budget) { this.budget = budget; }
         private boolean append(String line) {
             if (HEADER.length() + body.length() + line.length() + 101 > budget) { clipped = true; return false; }
             body.append(line).append('\n'); return true;
@@ -515,12 +488,11 @@ public final class ConversationMemoryGrounding {
             evidence |= added; return added;
         }
         private Result result(String answer) {
-            Status status = failed ? (evidence ? Status.PARTIAL : Status.ERROR)
-                    : clipped ? Status.PARTIAL : (evidence ? Status.FOUND : Status.EMPTY);
+            Status status = failed ? (evidence ? Status.PARTIAL : Status.ERROR) : (evidence ? Status.FOUND : Status.EMPTY);
             String terminal = (failed ? "ERROR_DE_LECTURA: consulta incompleta; no equivale a ausencia.\n" : "")
                     + (clipped ? "LIMITE_CONTEXTO: se omitieron datos.\n" : "");
             String context = body.length() == 0 && terminal.isEmpty() ? "" : HEADER + body + terminal;
-            return new Result(context, answer, status, evidence, emittedMemoryIds, false, budget);
+            return new Result(context, answer, status, evidence, emittedMemoryIds);
         }
     }
 }

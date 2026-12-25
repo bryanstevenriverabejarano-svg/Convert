@@ -12,14 +12,7 @@ public final class SketchExecutionNote {
     public static String fingerprint(SketchScene scene) {
         try {
             MessageDigest hash = MessageDigest.getInstance("SHA-256");
-            hash.update(scene.cacheKey.getBytes(StandardCharsets.UTF_8));
-            // Geometry alone cannot establish provenance. Keep the receipt
-            // linked to the exact scene and its recorded source.
-            for (SketchLibrary.Motif motif : scene.motifs) {
-                byte[] id = motif.id.getBytes(StandardCharsets.UTF_8);
-                byte[] src = motif.source.getBytes(StandardCharsets.UTF_8);
-                put(hash,id.length); hash.update(id); put(hash,src.length); hash.update(src);
-            }
+            hash.update(scene.key.getBytes(StandardCharsets.UTF_8));
             for (float[] stroke : scene.strokes) {
                 put(hash, stroke.length);
                 for (float value : stroke) put(hash, Float.floatToIntBits(value));
@@ -50,9 +43,7 @@ public final class SketchExecutionNote {
                     case "photo": origins.add("contornos de una foto proporcionada"); break;
                     case "hand": origins.add("trazos de un dibujo proporcionado a mano"); break;
                     case "model": origins.add("composición de formas generadas por el modelo"); break;
-                    case "builtin": origins.add("trazos del repertorio incluido en la aplicación"); break;
-                    case "icon": origins.add("trazos de icono incluido en la aplicación"); break;
-                    default: origins.add("procedencia no confirmada"); break;
+                    default: origins.add("trazos del repertorio incluido en la aplicación"); break;
                 }
             }
             out.append("Procedencia guardada: ").append(String.join("; ", origins))

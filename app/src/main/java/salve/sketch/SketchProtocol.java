@@ -19,8 +19,8 @@ public final class SketchProtocol {
 
     public static final int MAX_PER_MESSAGE = 6;
     /** Cualquier intento de marca (incluso mal formado) se retira de voz e historial. */
-    private static final Pattern ANY = Pattern.compile("(?i)\\[{1,2}\\s*salve[_\\s-]*draw\\b[^\\]\\n]{0,280}\\]{0,2}");
-    private static final Pattern VALID = Pattern.compile("(?iu)\\[\\[\\s*salve_draw\\s*:\\s*([a-z0-9ñáéíóú +]{2,240})\\]\\]");
+    private static final Pattern ANY = Pattern.compile("(?i)\\[{1,2}\\s*salve[_\\s-]*draw\\b[^\\]\\n]{0,160}\\]{0,2}");
+    private static final Pattern VALID = Pattern.compile("(?iu)\\[\\[\\s*salve_draw\\s*:\\s*([a-z0-9ñáéíóú +]{2,120})\\]\\]");
 
     private SketchProtocol() { }
 
@@ -49,7 +49,6 @@ public final class SketchProtocol {
 
     /** Display tool/source text without letting quoted protocol markers create another drawing. */
     public static String literalText(String text) {
-        if (text == null) return "";
         Matcher found = ANY.matcher(text);
         StringBuffer out = new StringBuffer();
         while (found.find()) found.appendReplacement(out, Matcher.quoteReplacement(
@@ -63,19 +62,9 @@ public final class SketchProtocol {
             "\\s*(\\(\\s*Dibuj[eé] con mis trazos de luz:[^)]*\\)|\\[\\s*dibujo mostrado:[^\\]]*\\])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
-    private static final Pattern QUOTED = Pattern.compile(
-            "(?s)```.*?(?:```|$)|~~~.*?(?:~~~|$)|`[^`\\n]*`|«[^»]*»|“[^”]*”|\"[^\"\\n]*\"|‘[^’]*’");
-    private static String literalQuotes(String text) {
-        Matcher m = QUOTED.matcher(text);
-        StringBuffer out = new StringBuffer();
-        while(m.find()) m.appendReplacement(out, Matcher.quoteReplacement(literalText(m.group())));
-        m.appendTail(out);
-        return out.toString();
-    }
-
     public static Extraction extract(String text, SketchLibrary library) {
         if (text == null) text = "";
-        text = ECHO.matcher(literalQuotes(text)).replaceAll("");
+        text = ECHO.matcher(text).replaceAll("");
         List<SketchScene> scenes = new ArrayList<>();
         StringBuilder clean = new StringBuilder(), display = new StringBuilder();
         Matcher any = ANY.matcher(text);
@@ -88,7 +77,7 @@ public final class SketchProtocol {
             dropNewline = (any.start() == 0 || text.charAt(any.start() - 1) == '\n')
                     && any.end() < text.length() && text.charAt(any.end()) == '\n';
             Matcher valid = VALID.matcher(any.group());
-            if (library != null && valid.matches() && scenes.size() < MAX_PER_MESSAGE) {
+            if (valid.matches() && scenes.size() < MAX_PER_MESSAGE) {
                 SketchScene scene = SketchScene.fromKey(library, valid.group(1).trim());
                 if (scene != null) {
                     scenes.add(scene);
@@ -115,7 +104,6 @@ public final class SketchProtocol {
     public static List<String[]> segments(String display) {
         List<String[]> out = new ArrayList<>();
         if (display == null) return out;
-        display = literalQuotes(display);
         Matcher m = VALID.matcher(display);
         int cursor = 0;
         while (m.find()) {

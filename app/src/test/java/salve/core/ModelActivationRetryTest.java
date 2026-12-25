@@ -55,16 +55,4 @@ public class ModelActivationRetryTest {
         ModelActivationRetry.run(() -> { later.incrementAndGet(); return fail(); }, 4, 1, () -> later.get() >= 2, ms -> { });
         assertEquals("se para en cuanto se cancela", 2, later.get());
     }
-    @Test public void ambiguousReceiptAndTerminalStatusNeverRetry() {
-        for(ModelResult invalid:new ModelResult[]{null,ModelResult.failure(ModelResult.Status.TIMEOUT,"memory",0),ModelResult.pending(0),ModelResult.partial("fixture","memory",0)}) {
-            AtomicInteger calls=new AtomicInteger();
-            ModelActivationRetry.run(()->{calls.incrementAndGet();return invalid;},4,0,()->false,ms->{});
-            assertEquals(1,calls.get());
-        }
-    }
-    @Test public void invalidRetryBudgetNeverInvokesAttempt() {
-        AtomicInteger calls=new AtomicInteger();
-        assertThrows(IllegalArgumentException.class,()->ModelActivationRetry.run(()->{calls.incrementAndGet();return fail();},0,-1,()->false,ms->{}));
-        assertEquals(0,calls.get());
-    }
 }

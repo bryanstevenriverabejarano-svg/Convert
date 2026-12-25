@@ -18,14 +18,10 @@ public final class LiveSearchCommand {
     private LiveSearchCommand() { }
 
     public static Action parse(String input) {
-        if (input == null || input.length()>500 || input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) return null;
-        String raw=input.trim();
-        if(raw.contains("?")||raw.contains("¿")||raw.startsWith("\"")||raw.startsWith("«")||
-                raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`")) return null;
         String t = input == null ? "" : REGEX_3.matcher(REGEX_2.matcher(FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim()).replaceFirst("")).replaceFirst("");
         if (REGEX_4.matcher(t).matches())
             return Action.HIDE;
-        if (input != null && !input.contains("?") && !input.contains("¿") && t.matches("(?:muestra(?:me)?|ensena(?:me)?|quiero ver) (?:tus|las) busquedas(?: en (?:tiempo real|directo|vivo))?"
+        if (t.matches("(?:muestra(?:me)?|ensena(?:me)?|quiero ver) (?:tus|las) busquedas(?: en (?:tiempo real|directo|vivo))?"
                 + "|(?:activa|abre) (?:la )?mini ?ventana|ensename lo que buscas"
                 + "|(?:muestra(?:me)?|ensena(?:me)?|quiero ver) (?:lo que (?:haces|estas haciendo|piensas|escribes)|como (?:piensas|escribes|trabajas))"
                 + "|(?:abre|activa) (?:la ventana de )?salve en directo"))

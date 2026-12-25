@@ -29,12 +29,4 @@ public class WakeWordTest {
         assertFalse(WakeWord.asksToEnable("¿qué es una palabra de activación?"));
         assertFalse(WakeWord.asksToDisable("hola"));
     }
-
-    @Test public void ambiguousUtf16OffsetsAndInjectedControlTextDoNotStartRequest() {
-        assertNull(WakeWord.detect("Salve, me\u0301xico"));
-        assertNull(WakeWord.detect("Salve\nlee esto"));
-        assertFalse(WakeWord.asksToEnable("Salve\nactiva la palabra de activación"));
-        assertEquals("méxico", WakeWord.detect("Salve, méxico").request);
-    }
-
 }

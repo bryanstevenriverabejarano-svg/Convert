@@ -37,10 +37,6 @@ public final class PCloudOAuth {
     }
 
     public void start(Context context, String clientId, Result result) throws Exception {
-        final long ownerGeneration = salve.core.identity.IdentityManager.get(context).session().generation();
-        final java.util.function.BooleanSupplier ownerCurrent = () -> !cancelled && CloudSyncManager.verifiedOwner(context)
-                && ownerGeneration == salve.core.identity.IdentityManager.get(context).session().generation();
-        if (!ownerCurrent.getAsBoolean()) throw new SecurityException("Verifica al propietario antes de conectar pCloud.");
         if (clientId == null || !REGEX_1.matcher(clientId).matches())
             throw new IllegalArgumentException("Client ID de pCloud no válido");
         server = new ServerSocket(PORT, 1, InetAddress.getByName("127.0.0.1"));
@@ -52,21 +48,18 @@ public final class PCloudOAuth {
         Thread receiver = new Thread(() -> {
             String error = "La conexión con pCloud caducó o fue cancelada";
             try (ServerSocket listener = server) {
-                long deadline = System.nanoTime() + 180_000_000_000L;
-                while (ownerCurrent.getAsBoolean() && System.nanoTime() < deadline) {
-                    listener.setSoTimeout((int)Math.max(1, (deadline-System.nanoTime())/1_000_000L));
+                listener.setSoTimeout(180000);
+                while (!cancelled) {
                     try (Socket socket = listener.accept()) {
-                        socket.setSoTimeout((int)Math.max(1, Math.min(8000, (deadline-System.nanoTime())/1_000_000L)));
+                        socket.setSoTimeout(8000);
                         BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-                        String request = boundedLine(reader, 4096, deadline);
+                        String request = reader.readLine();
                         if (request == null) continue;
                         String[] parts = request.split(" ");
                         String route = parts.length > 1 ? parts[1] : "";
                         int length = 0;
                         String line;
-                        int headerChars = 0;
-                        while ((line = boundedLine(reader, 4096, deadline)) != null && !line.isEmpty()) {
-                            if ((headerChars += line.length()) > 8192) throw new java.io.IOException("Cabeceras demasiado grandes");
+                        while ((line = reader.readLine()) != null && !line.isEmpty()) {
                             if (line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:"))
                                 length = Integer.parseInt(line.substring(15).trim());
                         }
@@ -78,23 +71,18 @@ public final class PCloudOAuth {
                             char[] chars = new char[length];
                             int count = 0;
                             while (count < length) {
-                                if (System.nanoTime() >= deadline) throw new java.io.IOException("Autorización caducada");
                                 int n = reader.read(chars, count, length - count);
                                 if (n < 0) break;
                                 count += n;
                             }
-                            if (count != length) throw new java.io.IOException("Autorización incompleta");
                             Map<String, String> values = parse(new String(chars, 0, count));
                             if (expected.equals(values.get("state")) && "bearer".equalsIgnoreCase(values.get("token_type"))
                                     && values.get("access_token") != null && !values.get("access_token").isEmpty()
                                     && values.get("hostname") != null) {
-                                if (!ownerCurrent.getAsBoolean() || System.nanoTime() >= deadline) throw new java.util.concurrent.CancellationException();
-                                CloudSyncManager.configurePCloud(context, values.get("access_token"), values.get("hostname"),
-                                        () -> !ownerCurrent.getAsBoolean() || System.nanoTime() >= deadline);
-                                if (!ownerCurrent.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-                                // Connection does not authorize synchronization.
+                                CloudSyncManager.configurePCloud(context, values.get("access_token"), values.get("hostname"), () -> cancelled);
+                                CloudSyncManager.setEnabled(context, true);
                                 error = null;
-                                html = "Cuenta conectada; sincronización en pausa hasta que autorices en Salve.";
+                                html = "Salve ya está conectada con pCloud. Puedes volver a la app.";
                             } else {
                                 html = "No se pudo verificar la autorización. Vuelve a Salve e inténtalo de nuevo.";
                             }
@@ -110,7 +98,7 @@ public final class PCloudOAuth {
             } catch (Exception e) {
                 if (!cancelled) error = e instanceof IllegalStateException ? e.getMessage() : "No se completó la conexión con pCloud";
             } finally {
-                if (ownerCurrent.getAsBoolean()) result.complete(error);
+                if (!cancelled) result.complete(error);
             }
         }, "salve-pcloud-oauth");
         receiver.start();
@@ -127,26 +115,12 @@ public final class PCloudOAuth {
         }
     }
 
-    private static String boundedLine(BufferedReader reader, int max, long deadline) throws java.io.IOException {
-        StringBuilder out = new StringBuilder();
-        while (out.length() < max && System.nanoTime() < deadline) {
-            int ch = reader.read();
-            if (ch == -1) return out.length() == 0 ? null : out.toString();
-            if (ch == '\n') return out.toString();
-            if (ch != '\r') out.append((char)ch);
-        }
-        throw new java.io.IOException("Solicitud local demasiado larga o caducada");
-    }
-
     static Map<String, String> parse(String form) throws Exception {
         Map<String, String> result = new HashMap<>();
         for (String pair : form.split("&")) {
             int equal = pair.indexOf('=');
-            if (equal > 0) {
-                String key = URLDecoder.decode(pair.substring(0, equal), "UTF-8");
-                if (result.containsKey(key)) throw new IllegalArgumentException("Campo OAuth repetido");
-                result.put(key, URLDecoder.decode(pair.substring(equal + 1), "UTF-8"));
-            }
+            if (equal > 0) result.put(URLDecoder.decode(pair.substring(0, equal), "UTF-8"),
+                    URLDecoder.decode(pair.substring(equal + 1), "UTF-8"));
         }
         return result;
     }

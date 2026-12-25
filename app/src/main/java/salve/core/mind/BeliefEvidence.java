@@ -18,7 +18,7 @@ final class BeliefEvidence {
     private BeliefEvidence() {}
 
     static Match creator(String raw, String subject) {
-        if (raw == null || raw.length() > 1400 || raw.matches("(?s).*[«»“”\"‘’`].*") || raw.codePoints().anyMatch(c->Character.isISOControl(c)&&c!='\n'||Character.getType(c)==Character.FORMAT)) return Match.UNCERTAIN;
+        if (raw == null || raw.length() > 1400 || raw.matches("(?s).*[«»“”\"].*")) return Match.UNCERTAIN;
         Match found = Match.NEUTRAL;
         for (String part : raw.split("(?<=\\?)\\s+|[.;!\\n]|(?i)\\bpero\\b")) {
             String text = Interlocutor.normalize(part);
@@ -51,7 +51,7 @@ final class BeliefEvidence {
     static Match classify(String statement, Episode e) {
         if (e == null || e.memoryNumber() <= 0 || !e.text.startsWith(USER)) return Match.UNCERTAIN;
         String raw = e.text.substring(USER.length()).trim();
-        if (raw.length() > 1400 || raw.matches("(?s).*[«»“”\"‘’`].*") || raw.codePoints().anyMatch(c->Character.isISOControl(c)&&c!='\n'||Character.getType(c)==Character.FORMAT)) return Match.UNCERTAIN;
+        if (raw.length() > 1400 || raw.matches("(?s).*[«»“”\"].*")) return Match.UNCERTAIN;
         String claim = Interlocutor.normalize(statement), text = Interlocutor.normalize(raw);
         Matcher owner = CLAIM.matcher(claim);
         if (owner.matches() && !owner.group(1).endsWith(" no")) {
@@ -80,15 +80,17 @@ final class BeliefEvidence {
             return Match.AGAINST;
         if (text.matches(".*\\b(no|nunca|jamas|tampoco|sin)\\b.*") || claim.matches(".*\\b(no|nunca|sin)\\b.*"))
             return Match.UNCERTAIN;
-        // Shared words do not establish that the statement is affirmed.
-        return Match.UNCERTAIN;
+        // Afinidad léxica para propuestas ordinarias, nunca para desmentir, atribuir roles o identidad.
+        if (claim.matches(".*\\b(creador|creadora|identidad|nombre|salve es|soy|llama)\\b.*")) return Match.UNCERTAIN;
+        java.util.Set<String> words = new java.util.HashSet<>(java.util.Arrays.asList(text.split(" ")));
+        int hits = 0;
+        for (String token : claim.split(" ")) if (token.length() >= 5 && words.remove(token)) hits++;
+        return hits >= 2 ? Match.SUPPORT : Match.UNCERTAIN;
     }
 
     static Episode find(String id, List<Episode> episodes) {
-        Episode match=null;
-        if(episodes==null||id==null)return null;
-        for(Episode e:episodes)if(e!=null&&id.equals(e.id)){if(match!=null)return null;match=e;}
-        return match;
+        for (Episode e : episodes) if (e.id.equals(id)) return e;
+        return null;
     }
 
     static void filter(MindPatch patch, List<Episode> episodes, List<SelfModel.Belief> current) {

@@ -6,11 +6,7 @@ public final class ResponseLimiter {
 
     public static String limit(String text, int maxChars) {
         if (text == null || text.length() <= maxChars) return text;
-        if (maxChars < 4) {
-            int safe = Math.max(0, maxChars);
-            if (safe > 0 && Character.isHighSurrogate(text.charAt(safe - 1))) safe--;
-            return text.substring(0, safe);
-        }
+        if (maxChars < 4) return text.substring(0, Math.max(0, maxChars));
 
         int searchFrom = Math.max(0, maxChars / 2);
         int boundary = -1;

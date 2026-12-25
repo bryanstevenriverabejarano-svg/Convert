@@ -69,20 +69,20 @@ public class GuidedPublicResearchTest {
         assertEquals(4,result.modelCalls); // Duplicate URLs from the second query are not analyzed twice.
     }
     @Test public void noisyPersonRequestBecomesNamedQueriesNotWholeConversation() {
-        String request = "busca en instagram a liria ejemplar informaxion, gustos preferencias coml crees qye ella es en personalidad ect";
+        String request = "busca en instagram a mireya prado informaxion, gustos preferencias coml crees qye ella es en personalidad ect";
         ResearchIntent fallback = ResearchIntent.fallback(request);
-        assertTrue(fallback.person); assertEquals("liria ejemplar", fallback.subject);
-        assertEquals("site:instagram.com \"liria ejemplar\"", fallback.queries.get(0));
+        assertTrue(fallback.person); assertEquals("mireya prado", fallback.subject);
+        assertEquals("site:instagram.com \"mireya prado\"", fallback.queries.get(0));
         assertFalse(fallback.queries.get(0).contains("personalidad"));
         assertTrue(fallback.goals.stream().anyMatch(goal -> goal.contains("gustos")));
     }
     @Test public void rejectsInventedNamesSitesDuplicateKeysAndExecutablePlans() {
-        String plan = "{\"objective\":\"Información pública\",\"subject\":\"Liria Ejemplar\",\"person\":true,"
-                + "\"goals\":[\"estudios\"],\"queries\":[\"site:instagram.com Liria Ejemplar estudios\"]}";
-        assertEquals("Liria Ejemplar", ResearchIntent.parse(plan,"Busca en Instagram a Liria Ejemplar estudios").subject);
-        for (String invalid : Arrays.asList(plan.replace("Liria", "Otra"), plan.replace("site:instagram.com", "https://inventada.org/"),
+        String plan = "{\"objective\":\"Información pública\",\"subject\":\"Mireya Prado\",\"person\":true,"
+                + "\"goals\":[\"estudios\"],\"queries\":[\"site:instagram.com Mireya Prado estudios\"]}";
+        assertEquals("Mireya Prado", ResearchIntent.parse(plan,"Busca en Instagram a Mireya Prado estudios").subject);
+        for (String invalid : Arrays.asList(plan.replace("Mireya", "Otra"), plan.replace("site:instagram.com", "https://inventada.org/"),
                 plan.replace("{\"objective\":", "{\"person\":false,\"objective\":"), "{\"action\":\"shell\"}")) {
-            try { ResearchIntent.parse(invalid,"Busca en Instagram a Liria Ejemplar estudios"); fail("Invalid plan accepted"); }
+            try { ResearchIntent.parse(invalid,"Busca en Instagram a Mireya Prado estudios"); fail("Invalid plan accepted"); }
             catch (IllegalArgumentException expected) { }
         }
     }
@@ -107,14 +107,14 @@ public class GuidedPublicResearchTest {
         assertEquals(Status.MODEL_FAILED,result.status); assertTrue(result.sources.isEmpty());
     }
     @Test public void ambiguousIdentityDoesNotProduceAPersonProfile() {
-        String plan = "{\"objective\":\"Información pública\",\"subject\":\"Liria Ejemplar\",\"person\":true,"
-                + "\"goals\":[\"estudios\"],\"queries\":[\"Liria Ejemplar estudios\"]}";
-        Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/perfil-ficticio", "Liria Ejemplar estudió música.")),
+        String plan = "{\"objective\":\"Información pública\",\"subject\":\"Mireya Prado\",\"person\":true,"
+                + "\"goals\":[\"estudios\"],\"queries\":[\"Mireya Prado estudios\"]}";
+        Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/mireya", "Mireya Prado estudió música.")),
                 (phase,prompt) -> {
                     if (phase == Phase.QUERY) return ok(plan);
                     assertEquals(Phase.ANALYZE,phase);
-                    return ok(evidence("Liria Ejemplar estudió música.").replace("not_applicable","unclear"));
-                }, 4000).runConversation("Busca información de Liria Ejemplar estudios", () -> false);
+                    return ok(evidence("Mireya Prado estudió música.").replace("not_applicable","unclear"));
+                }, 4000).runConversation("Busca información de Mireya Prado estudios", () -> false);
         assertEquals(Status.PARTIAL,result.status); assertTrue(result.answer.contains("@usuario"));
         assertFalse(result.answer.contains("estudió música"));
     }

@@ -105,20 +105,4 @@ public class LessonVocabularyTest {
         assertFalse(v.matchesCorrection("Corrige esto. Kaen significa casa. Kaen significa nube."));
         assertTrue(v.answer("¿Qué significa Kaen?").contains("camino"));
     }
-
-    @Test public void importedMalformedOrDerivedRowsCannotBecomeUserLessons() {
-        LessonVocabulary v = new LessonVocabulary();
-        RecuerdoEntity bad = row(1, ORIGINAL, LessonVocabulary.LESSON);
-        bad.etiquetas = "{\"value\":\"vocabulario_usuario\"}";
-        v.read(Arrays.asList(bad));
-        assertNull(v.answer("¿Qué significa Kaen?"));
-        bad.etiquetas = "[\"vocabulario_usuario\",\"sintesis_agente\"]";
-        v.read(Arrays.asList(bad));
-        assertNull(v.answer("¿Qué significa Kaen?"));
-        v.read(Arrays.asList(row(1, ORIGINAL, LessonVocabulary.LESSON),
-            row(2,"Corrige esto. Kaen significa mar y Uren significa ola.",LessonVocabulary.LESSON)));
-        assertTrue(v.answer("¿Qué significa Kaen?").contains("camino"));
-        assertFalse(v.answer("¿Qué significa Kaen?").contains("mar"));
-    }
-
 }

@@ -3,77 +3,78 @@ package salve.core;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
-/** Versioned reversible encoding for legacy memory fields, NOT encryption. */
 public class CodificadorBinario {
+
     private static final String PREFS_NAME = "salve_codigos_binarios";
-    private static final String PREFIX = "texto_v2:";
-    private static final Object LOCK = new Object();
-    private final SharedPreferences prefs;
+    private Map<String, String> diccionarioBinario;
+    private Map<String, String> diccionarioReverso;
+    private SharedPreferences prefs;
+    private Context context;
+    private int contadorBinario = 1;
 
     public CodificadorBinario(Context context) {
+        this.context = context;
         this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        this.diccionarioBinario = new HashMap<>();
+        this.diccionarioReverso = new HashMap<>();
+        cargarDiccionario();
     }
 
-    /** Legacy manual training remains supported, but never changes or aliases existing codes. */
+    private void cargarDiccionario() {
+        Map<String, ?> almacenado = prefs.getAll();
+        for (String palabra : almacenado.keySet()) {
+            String binario = (String) almacenado.get(palabra);
+            diccionarioBinario.put(palabra, binario);
+            diccionarioReverso.put(binario, palabra);
+        }
+        contadorBinario = diccionarioBinario.size() + 1;
+    }
+
     public void entrenar(String palabra, String binario) {
-        if (palabra == null || palabra.isEmpty() || binario == null || !binario.matches("[0-9]+"))
-            throw new IllegalArgumentException("Código legado inválido");
-        synchronized (LOCK) {
-            Map<String, ?> stored = prefs.getAll();
-            if (stored.containsKey(palabra)) {
-                if (!binario.equals(stored.get(palabra))) throw new IllegalArgumentException("Palabra ya codificada");
-                return;
+        palabra = palabra.toLowerCase();
+        if (!diccionarioBinario.containsKey(palabra)) {
+            diccionarioBinario.put(palabra, binario);
+            diccionarioReverso.put(binario, palabra);
+            prefs.edit().putString(palabra, binario).apply();
+        }
+    }
+
+    public String codificar(String frase) {
+        StringBuilder resultado = new StringBuilder();
+        String[] palabras = frase.toLowerCase().split(" ");
+        for (String palabra : palabras) {
+            String binario;
+            if (diccionarioBinario.containsKey(palabra)) {
+                binario = diccionarioBinario.get(palabra);
+            } else {
+                binario = generarNuevoCodigo();
+                entrenar(palabra, binario);
             }
-            if (stored.containsValue(binario)) throw new IllegalArgumentException("Código legado ocupado");
-            if (!prefs.edit().putString(palabra, binario).commit())
-                throw new IllegalStateException("No se pudo guardar el código legado");
+            resultado.append(binario).append("-");
         }
+        return resultado.toString();
     }
 
-    /** New memory fields preserve exact UTF-8 text without mutating a shared dictionary. */
-    public String codificar(String frase) { return encodeExact(frase); }
-
-    static String encodeExact(String phrase) {
-        if (phrase == null) throw new IllegalArgumentException("Texto ausente");
-        return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(phrase.getBytes(StandardCharsets.UTF_8));
+    public String decodificar(String binarioCodificado) {
+        StringBuilder resultado = new StringBuilder();
+        String[] bloques = binarioCodificado.split("-");
+        for (String bloque : bloques) {
+            if (diccionarioReverso.containsKey(bloque)) {
+                resultado.append(diccionarioReverso.get(bloque)).append(" ");
+            } else {
+                resultado.append("[desconocido] ");
+            }
+        }
+        return resultado.toString().trim();
     }
 
-    public String decodificar(String encoded) {
-        if (encoded == null) return "[texto no disponible]";
-        if (encoded.startsWith(PREFIX)) return decodeExact(encoded);
-        synchronized (LOCK) {
-            return decodeLegacy(encoded, prefs.getAll());
-        }
-    }
-
-    static String decodeExact(String encoded) {
-        try {
-            return new String(Base64.getUrlDecoder().decode(encoded.substring(PREFIX.length())), StandardCharsets.UTF_8);
-        } catch (RuntimeException invalid) { return "[texto no disponible]"; }
-    }
-
-    /** Old collisions cannot be recovered; mark ambiguity instead of inventing a word. */
-    static String decodeLegacy(String encoded, Map<String, ?> stored) {
-        Map<String, String> reverse = new HashMap<>();
-        Set<String> ambiguous = new HashSet<>();
-        for (Map.Entry<String, ?> entry : stored.entrySet()) {
-            if (!(entry.getValue() instanceof String)) continue;
-            String code = (String) entry.getValue();
-            String previous = reverse.putIfAbsent(code, entry.getKey());
-            if (previous != null && !previous.equals(entry.getKey())) ambiguous.add(code);
-        }
-        StringBuilder text = new StringBuilder();
-        for (String token : encoded.split("-")) {
-            if (text.length() > 0) text.append(' ');
-            text.append(ambiguous.contains(token) ? "[código ambiguo]" : reverse.getOrDefault(token, "[desconocido]"));
-        }
-        return text.toString();
+    private String generarNuevoCodigo() {
+        // Ejemplo: genera binarios tipo 0001, 0002, 0003...
+        String codigo = String.format("%04d", contadorBinario);
+        contadorBinario++;
+        return codigo;
     }
 }

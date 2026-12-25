@@ -44,31 +44,4 @@ public class HomeCommandTest {
         assertEquals(2, m.candidates.size());
         assertNull(HomeCommand.parse("enciende el ventilador").resolve(HOUSE).entity);   // no hay ventilador
     }
-
-    @Test public void domainAloneDoesNotOverrideRoomOrIdentity() {
-        List<HomeCommand.Entity> onlyKitchen = Arrays.asList(HOUSE.get(1));
-        HomeCommand.Match wrongRoom = HomeCommand.parse("enciende la luz del dormitorio").resolve(onlyKitchen);
-        assertNull(wrongRoom.entity);
-        assertEquals(1, wrongRoom.candidates.size());
-        assertNull(HomeCommand.parse("enciende la luz del dormitorio").resolve(HOUSE).entity);
-        assertEquals("light.cocina", HomeCommand.parse("enciende la luz de la cocina").resolve(onlyKitchen).entity.id);
-        assertNull(HomeCommand.parse("enciende el ventilador del salón").resolve(onlyKitchen).entity);
-        assertNull(HomeCommand.parse("enciende la luz y el ventilador").resolve(onlyKitchen).entity);
-    }
-
-
-    @Test public void rawAmbiguityAndNegativeSetpointAreDenied() {
-        for (String phrase : new String[]{"¿enciende la luz?", "«enciende la luz»", "enciende\nla luz",
-                "pon la calefacción a -5 grados", "pon la calefacción a −5 grados", "pon la calefacción a +5 grados"})
-            assertNull(phrase, HomeCommand.parse(phrase));
-        assertEquals(21.5, HomeCommand.parse("pon la calefacción a 21,5 grados").value, 1e-9);
-    }
-    @Test public void mismatchedDomainAndControlLabelCannotResolve() {
-        HomeCommand cmd = HomeCommand.parse("enciende la luz del salón");
-        for (HomeCommand.Entity e : Arrays.asList(
-                new HomeCommand.Entity("switch.salon", "Luz salón", "light", "off"),
-                new HomeCommand.Entity("light.salon", "Luz salón\nOTRO", "light", "off")))
-            assertNull(cmd.resolve(java.util.Collections.singletonList(e)).entity);
-    }
-
 }

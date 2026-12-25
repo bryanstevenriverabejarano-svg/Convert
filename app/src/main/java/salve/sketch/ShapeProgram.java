@@ -84,14 +84,9 @@ public final class ShapeProgram {
     public static Result parse(String text) {
         List<float[]> strokes = new ArrayList<>();
         int shapes = 0, rejected = 0;
-        if(text==null)return new Result(strokes,0,0,1);
-        if(text.length()>32768)return new Result(strokes,0,1,1);
-        String[] lines=text.split("\\r?\\n",-1);if(lines.length>240)return new Result(strokes,0,1,1);
+        if (text == null) return new Result(strokes, 0, 0, 1);
         List<String[]> headers = new ArrayList<>(); // {nombre, descripción, desdeTrazo}
-        for(String raw:lines){
-            SketchLimits.checkInterrupted();
-            if(raw.length()>1024){rejected++;continue;}
-            if(shapes>=MAX_SHAPES){if(!raw.trim().isEmpty())rejected=MAX_SHAPES+1;continue;}
+        for (String raw : text.split("\\r?\\n")) {
             Matcher h = HEADER.matcher(raw.replace("**", ""));
             if (h.matches() && !LINE.matcher(raw.trim().toLowerCase(Locale.ROOT)).matches()) {
                 headers.add(new String[]{h.group(1).trim().toLowerCase(Locale.ROOT), h.group(2) == null ? "" : h.group(2).trim(),
@@ -101,12 +96,12 @@ public final class ShapeProgram {
             String line = raw.trim().toLowerCase(Locale.ROOT).replace("rectángulo", "rectangulo").replace("círculo", "circulo")
                     .replace("línea", "linea").replace("polígono", "poligono");
             if (line.isEmpty() || line.startsWith("```") || line.startsWith("ahora") || line.startsWith("ejemplo")) continue;
-
+            if (shapes >= MAX_SHAPES) break;
             Matcher m = LINE.matcher(line);
             if (!m.matches()) { if (REGEX_2.matcher(line).matches()) rejected++; continue; }
             float[] v = numbers(m.group(2));
             float[] stroke = shape(m.group(1), v);
-            if(stroke==null||StrokeWeight.length(stroke)<.01f){rejected++;continue;}
+            if (stroke == null) { rejected++; continue; }
             strokes.add(stroke);
             shapes++;
         }
@@ -125,7 +120,6 @@ public final class ShapeProgram {
     /** Centra las líneas en el lienzo 0..1000 conservando la proporción. */
     static Result normalize(List<float[]> strokes, int shapes, int rejected) {
         float aspect = 1;
-        SketchLimits.strokes(strokes,2);
         if (!strokes.isEmpty()) {
             float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
             for (float[] s : strokes) for (int i = 0; i < s.length; i += 2) {
@@ -142,9 +136,7 @@ public final class ShapeProgram {
     }
 
     private static float[] numbers(String text) {
-        if(text.length()>1024)return null;
         String[] parts = text.trim().split("[\\s,]+");
-        if(parts.length>80)return null;
         List<Float> out = new ArrayList<>();
         for (String p : parts) {
             if (p.isEmpty()) continue;

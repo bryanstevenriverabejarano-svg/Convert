@@ -20,11 +20,17 @@ public final class VidaRuntime {
         Context app = context.getApplicationContext();
         instance = new VidaService(new File(app.getNoBackupFilesDir(), "vida/vida.tsv"), Clock.systemDefaultZone(),
                 new VidaService.Cloud() {
+                    // Una sola cola: una copia vieja nunca termina después de una nueva.
+                    private final ExecutorService uploads = Executors.newSingleThreadExecutor();
                     @Override public String fetch() throws java.io.IOException {
                         return salve.data.sync.CloudSyncManager.fetchVida(app);
                     }
-                    @Override public void push(String content){pushVerified(content);}
-                    @Override public boolean pushVerified(String content){return salve.data.sync.CloudSyncManager.uploadVida(app,content);}
+                    @Override public void push(String content) {
+                        uploads.execute(() -> {
+                            boolean ok = salve.data.sync.CloudSyncManager.uploadVida(app, content);
+                            Log.d("Salve/Vida", "Vida → pCloud: " + (ok ? "verificada" : "pendiente"));
+                        });
+                    }
                 });
         return instance;
     }

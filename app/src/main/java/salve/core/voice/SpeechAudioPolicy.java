@@ -34,8 +34,7 @@ public final class SpeechAudioPolicy {
     public static boolean handsFree() { return handsFree; }
 
     /** Uso con el que la conversación por voz pide el foco de audio. */
-    public static int focusUsage(boolean driving) { return focusUsage(driving,false); }
-    public static int focusUsage(boolean driving, boolean handsFree) { return speechUsage(driving,handsFree); }
+    public static int focusUsage(boolean driving) { return driving ? USAGE_GUIDANCE : USAGE_ASSISTANT; }
 
     /**
      * Sin conversación por voz abierta (respuesta a un mensaje escrito), en el coche hay que pedir un

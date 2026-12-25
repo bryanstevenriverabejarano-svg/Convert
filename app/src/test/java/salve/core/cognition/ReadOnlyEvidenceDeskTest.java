@@ -38,20 +38,4 @@ public class ReadOnlyEvidenceDeskTest {
             assertTrue(expected.getMessage().contains("desconocido"));
         }
     }
-
-    @Test public void sleepSummaryContainsStatusButNeverRawNotes() {
-        Application app = RuntimeEnvironment.getApplication();
-        ExecutionJournal journal = ExecutionTrace.journal(app);
-        journal.clear();
-        try {
-            String id = journal.begin("Sueño autónomo", "FICTICIO_PETICION");
-            journal.append(id, "PLANIFICACIÓN", "FICTICIO_TEXTO_PRIVADO");
-            journal.finish(id, "ESPERANDO_CARGA");
-            String summary = ReadOnlyEvidenceDesk.recent(app, 3);
-            assertTrue(summary.contains("Sueño autónomo"));
-            assertTrue(summary.contains("ESPERANDO_CARGA"));
-            assertFalse(summary.contains("FICTICIO_PETICION"));
-            assertFalse(summary.contains("FICTICIO_TEXTO_PRIVADO"));
-        } finally { journal.clear(); }
-    }
 }

@@ -10,6 +10,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import salve.core.trace.ExecutionJournal;
@@ -17,7 +19,7 @@ import salve.core.trace.ExecutionTrace;
 
 /**
  * Si Salve se cierra sola, al volver a abrirse apunta en su registro de ejecución por qué:
- * tipo de fallo de Java, categoría de fallo nativo, falta de
+ * fallo de Java (con la pila), fallo nativo del motor (el «tombstone» de Android), falta de
  * memoria o bloqueo. Así Bryan puede pasar el motivo exacto en vez de adivinarlo.
  */
 public final class CrashReport {
@@ -25,10 +27,7 @@ public final class CrashReport {
     private static final String FILE = "ultimo-cierre-java.txt";
     private static final String PREFS = "salve_cierres";
     private static final String SEEN = "ultimo_cierre_visto";
-    private static final int MAX_TRACE = 2_000;
-    private static final String FORMAT = "SALVE_DIAG_V2\n";
-    private static final String LEGACY_SEEN = "legacy_seen";
-
+    private static final int MAX_TRACE = 12_000;
 
     private CrashReport() { }
 
@@ -37,10 +36,11 @@ public final class CrashReport {
         final File target = new File(context.getNoBackupFilesDir(), FILE);
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(target.toPath(),
-                    java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.WRITE,
-                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                out.write((FORMAT + DiagnosticSummary.describe(error)).getBytes(StandardCharsets.UTF_8));
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                StringWriter stack = new StringWriter();
+                error.printStackTrace(new PrintWriter(stack));
+                String text = "Hilo: " + thread.getName() + "\n" + stack;
+                out.write(clip(text).getBytes(StandardCharsets.UTF_8));
             } catch (Throwable ignored) { }
             if (previous != null) previous.uncaughtException(thread, error);
         });
@@ -49,71 +49,73 @@ public final class CrashReport {
     /** Al arrancar: si la vez anterior acabó mal, lo deja en el registro de ejecución. */
     public static void recordPrevious(Context context) {
         try {
-            SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             StringBuilder report = new StringBuilder();
+            String why = null;
             File java = new File(context.getNoBackupFilesDir(), FILE);
-            boolean safeFile = false, legacy = false;
             if (java.isFile()) {
-                String safe = readSafe(java);
-                if (safe != null) { safeFile = true; report.append("FALLO DE JAVA\n").append(safe); }
-                else if (!prefs.getBoolean(LEGACY_SEEN, false)) {
-                    // Historical dumps may contain personal data. Do not read/copy them into journal or logcat.
-                    legacy = true; report.append("Existe un diagnóstico Java antiguo conservado localmente; su contenido no se copia.");
+                why = "FALLO DE JAVA";
+                report.append(read(java));
+                //noinspection ResultOfMethodCallIgnored
+                java.delete();
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                String exit = lastBadExit(context);
+                if (exit != null) {
+                    if (why == null) why = exit.substring(0, exit.indexOf('\n') < 0 ? exit.length() : exit.indexOf('\n'));
+                    if (report.length() > 0) report.append("\n\n");
+                    report.append(exit);
                 }
             }
-            ExitSummary exit = Build.VERSION.SDK_INT >= 30 ? lastBadExit(context) : null;
-            if (exit != null) {
-                if (report.length() > 0) report.append("\n\n");
-                report.append(exit.text);
-            }
-            if (report.length() == 0) return;
+            if (why == null) return;
             ExecutionJournal journal = ExecutionTrace.journal(context);
-            String id = journal.begin("CIERRE INESPERADO", "Salve se cerró anteriormente");
-            if (id == null) return;
-            journal.append(id, "DIAGNÓSTICO MÍNIMO", clip(report.toString()));
+            String id = journal.begin("CIERRE INESPERADO", "Salve se cerró sola la vez anterior");
+            journal.append(id, why, clip(report.toString()));
             journal.finish(id, "FALLO");
-            // Do not advance the receipt or remove a local report when journal persistence reported an error.
-            if (journal.notice().isEmpty()) {
-                if (safeFile) { /*noinspection ResultOfMethodCallIgnored*/ java.delete(); }
-                if (legacy) prefs.edit().putBoolean(LEGACY_SEEN, true).apply();
-                if (exit != null) prefs.edit().putLong(SEEN, exit.newest).apply();
-            }
-            Log.w(TAG, "Diagnóstico mínimo de cierre anterior procesado.");
+            Log.w(TAG, why + "\n" + report);
         } catch (RuntimeException unavailable) {
-            Log.w(TAG, "No se pudo leer el motivo del último cierre: " + unavailable.getClass().getSimpleName());
+            Log.w(TAG, "No se pudo leer el motivo del último cierre", unavailable);
         }
     }
 
-    private static final class ExitSummary {
-        final String text; final long newest;
-        ExitSummary(String text, long newest) { this.text = text; this.newest = newest; }
-    }
-
     @androidx.annotation.RequiresApi(30)
-    private static ExitSummary lastBadExit(Context context) {
+    private static String lastBadExit(Context context) {
         ActivityManager manager = context.getSystemService(ActivityManager.class);
         if (manager == null) return null;
         List<ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 5);
         if (exits == null || exits.isEmpty()) return null;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // La primera vez (recién instalada) se mira solo el último día: el cierre que hizo falta
+        // diagnosticar suele ser justo el anterior a instalar esta versión.
         long seen = prefs.getLong(SEEN, System.currentTimeMillis() - 24L * 60 * 60 * 1000);
-        long newest = Math.max(seen, exits.get(0).getTimestamp());
+        ApplicationExitInfo newest = exits.get(0);
+        prefs.edit().putLong(SEEN, Math.max(seen, newest.getTimestamp())).apply();
         for (ApplicationExitInfo exit : exits) {
             if (exit.getTimestamp() <= seen) break;
             String reason = reason(exit.getReason());
             if (reason == null) continue;
             StringBuilder text = new StringBuilder(reason).append('\n')
                     .append(ExecutionJournal.date(exit.getTimestamp()))
+                    .append(" · proceso ").append(exit.getProcessName())
                     .append(" · memoria usada ").append(exit.getPss() / 1024).append(" MB")
                     .append(" (residente ").append(exit.getRss() / 1024).append(" MB)");
-            if (exit.getReason() == ApplicationExitInfo.REASON_SIGNALED) {
+            String described = exit.getDescription();
+            if (described != null && !described.trim().isEmpty()) text.append("\nAndroid: ").append(described.trim());
+            if (exit.getReason() == ApplicationExitInfo.REASON_SIGNALED
+                    || exit.getReason() == ApplicationExitInfo.REASON_LOW_MEMORY) {
                 ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
                 manager.getMemoryInfo(memory);
                 text.append('\n').append(signalDetail(exit.getStatus(), exit.getImportance(), exit.getPss() / 1024,
                         memory.totalMem / (1024 * 1024), ActivityManager.isLowMemoryKillReportSupported()));
             }
-            // No process names, raw Android descriptions, tombstones or ANR traces.
-            return new ExitSummary(text.toString(), newest);
+            if (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE
+                    || exit.getReason() == ApplicationExitInfo.REASON_ANR) {
+                try (InputStream trace = exit.getTraceInputStream()) {
+                    if (trace != null) text.append("\n\n").append(readHead(trace));
+                } catch (Exception unreadable) {
+                    text.append("\n(no se pudo leer la traza: ").append(unreadable.getClass().getSimpleName()).append(')');
+                }
+            }
+            return text.toString();
         }
         return null;
     }
@@ -138,11 +140,37 @@ public final class CrashReport {
      * {@code importance}: 100 = en pantalla, 125 = servicio en primer plano; más alto = en segundo plano.
      */
     static String signalDetail(int signal, int importance, long usedMb, long totalMb, boolean lowMemoryReported) {
-        return DiagnosticSummary.signalDetail(signal, importance, usedMb, totalMb, lowMemoryReported);
+        String name = signal == 9 ? "SIGKILL: la mató el sistema, no falló su código"
+                : signal == 6 ? "SIGABRT: una librería nativa abortó"
+                : signal == 11 ? "SIGSEGV: acceso inválido a memoria en código nativo"
+                : signal == 15 ? "SIGTERM: se le pidió terminar" : "señal poco habitual";
+        String where = importance <= 100 ? "estaba en pantalla" : importance <= 125 ? "tenía un servicio en primer plano"
+                : "estaba en segundo plano";
+        StringBuilder out = new StringBuilder("Señal ").append(signal).append(" (").append(name).append("); Salve ")
+                .append(where).append(". Ocupaba ").append(usedMb).append(" MB de ").append(totalMb).append(" MB del teléfono");
+        if (totalMb > 0) out.append(" (").append(Math.round(usedMb * 100f / totalMb)).append(" %)");
+        out.append('.');
+        if (signal == 9) {
+            if (totalMb > 0 && usedMb * 4 >= totalMb) out.append(" Probable: Android la cerró para recuperar memoria"
+                    + (lowMemoryReported ? ", aunque este teléfono suele avisarlo como «falta de memoria»; también puede haber sido "
+                    + "el cuidado del dispositivo de Samsung." : " (este teléfono no distingue ese caso en su informe)."));
+            else out.append(" Con tan poca memoria en uso no parece falta de memoria: pudo ser el ahorro de batería o el "
+                    + "cuidado del dispositivo.");
+        }
+        return out.toString();
     }
 
-    private static String readSafe(File file) {
-        return DiagnosticSummary.readStored(file);
+    private static String read(File file) {
+        try (InputStream in = new java.io.FileInputStream(file)) { return readHead(in); }
+        catch (Exception unreadable) { return "(no se pudo leer)"; }
+    }
+
+    private static String readHead(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int n;
+        while (out.size() < MAX_TRACE && (n = in.read(buffer)) > 0) out.write(buffer, 0, Math.min(n, MAX_TRACE - out.size()));
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private static String clip(String text) {

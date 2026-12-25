@@ -15,10 +15,7 @@ import java.util.Locale;
  * diagonales, curvas, contornos cerrados, simetría) para que ella pueda hablar de lo que ve.
  */
 public final class ImageTracer {
-    public static final int MAX_SIDE=320;
-    private static final int MAX_POINTS=8192,MAX_CHAIN_POINTS=4096;
-    private static void interrupted(){if(Thread.currentThread().isInterrupted())throw new IllegalStateException("Calco cancelado");}
-    private static void dimensions(int w,int h,int length){if(w<8||h<8||w>MAX_SIDE||h>MAX_SIDE||(long)w*h!=length)throw new IllegalArgumentException("Dimensiones de calco fuera de presupuesto");}
+    public static final int MAX_SIDE = 320;
 
     public static final class Result {
         /** Trazos normalizados al lienzo 0..1000 (proporción conservada). */
@@ -26,7 +23,7 @@ public final class ImageTracer {
         public final float aspect;
         public final Geometry geometry;
         Result(List<float[]> strokes, float aspect, Geometry geometry) {
-            List<float[]> safe=new ArrayList<>();for(float[] s:strokes)safe.add(s.clone());this.strokes=Collections.unmodifiableList(safe);this.aspect=aspect;this.geometry=geometry;
+            this.strokes = Collections.unmodifiableList(strokes); this.aspect = aspect; this.geometry = geometry;
         }
         public boolean isUsable() { return strokes.size() >= 1 && geometry.lines + geometry.curves >= 2; }
     }
@@ -51,7 +48,7 @@ public final class ImageTracer {
             int straight = horizontal + vertical;
             if (lines > 4 && straight >= lines * .7f) b.append("; predominan ángulos rectos, formas rectangulares");
             else if (curves > lines) b.append("; predominan las curvas, formas orgánicas o redondeadas");
-            if(symmetry>.62f)b.append("; en la imagen de origen hay simetría lateral apreciable");
+            if (symmetry > .62f) b.append("; bastante simétrica de izquierda a derecha");
             b.append(String.format(Locale.ROOT, "; proporción %.2f (ancho/alto)", aspect));
             return b.append('.').toString();
         }
@@ -72,8 +69,8 @@ public final class ImageTracer {
      *                    de líneas principal, cerca del centro, y descarta horizontes y marcos del fondo.
      */
     public static Result trace(int[] argb, int width, int height, int pointBudget, boolean subjectOnly) {
-        if(argb==null)throw new IllegalArgumentException("Imagen vacía");dimensions(width,height,argb.length);
-        if(pointBudget<2||pointBudget>MAX_POINTS)throw new IllegalArgumentException("Presupuesto de puntos inválido");interrupted();
+        if (argb == null || width < 8 || height < 8 || argb.length < width * height)
+            throw new IllegalArgumentException("Imagen demasiado pequeña");
         float[] lum = luminance(argb, width, height);
         float[] gray = blur(lum, width, height);
         float[] mag = new float[width * height];
@@ -89,20 +86,14 @@ public final class ImageTracer {
         List<Chain> kept = select(chains, mag, width, diagonal);
         if (subjectOnly) kept = subject(kept, width, height);
         order(kept);
-        if(kept.size()>pointBudget/2)kept=new ArrayList<>(kept.subList(0,pointBudget/2));
-        interrupted();List<float[]> output=normalize(kept,width,height,pointBudget);
-        float aspect=aspectOf(output,width/(float)height);
-        Geometry measured=geometryForStrokes(output,aspect);
-        Geometry original=analyze(kept,edges,width,height);
-        Geometry geometry=new Geometry(measured.lines,measured.horizontal,measured.vertical,measured.diagonal,measured.curves,measured.closed,output.size(),original.symmetry,aspect);
-        return new Result(output,aspect,geometry);
+        Geometry geometry = analyze(kept, edges, width, height);
+        return new Result(normalize(kept, width, height, Math.max(200, pointBudget)), width / (float) height, geometry);
     }
 
     // ───── 1. luminancia y suavizado ─────
     static float[] luminance(int[] argb, int w, int h) {
-        if(argb==null)throw new IllegalArgumentException("Imagen vacía");dimensions(w,h,argb.length);
-        float[] out=new float[w*h];
-        for(int i=0;i<w*h;i++){if((i&4095)==0)interrupted();
+        float[] out = new float[w * h];
+        for (int i = 0; i < w * h; i++) {
             int c = argb[i];
             float a = ((c >>> 24) & 255) / 255f;
             float y = .299f * ((c >> 16) & 255) + .587f * ((c >> 8) & 255) + .114f * (c & 255);
@@ -213,9 +204,8 @@ public final class ImageTracer {
      * cercanos, para que el dibujo tenga contornos continuos en vez de rayas partidas.
      */
     static List<int[]> join(List<int[]> chains, float gap) {
-        if(chains==null||!Float.isFinite(gap)||gap<=0||gap>32)throw new IllegalArgumentException("Unión fuera de límites");
-        int n=chains.size();if(n<2||n>6000)return chains;
-        long work=0;
+        int n = chains.size();
+        if (n < 2 || n > 6000) return chains;
         int cell = Math.max(1, (int) Math.ceil(gap));
         java.util.Map<Long, List<Integer>> grid = new java.util.HashMap<>();
         boolean[] loop = new boolean[n];
@@ -231,8 +221,8 @@ public final class ImageTracer {
         boolean[] used = new boolean[n];
         List<int[]> out = new ArrayList<>();
         float gap2 = gap * gap;
-        for(int i=0;i<n;i++){
-            interrupted();if(used[i])continue;
+        for (int i = 0; i < n; i++) {
+            if (used[i]) continue;
             used[i] = true;
             int[] cur = chains.get(i);
             if (loop[i] || cur.length < 4) { out.add(cur); continue; }
@@ -244,7 +234,6 @@ public final class ImageTracer {
                         List<Integer> ends = grid.get(key(gx, gy));
                         if (ends == null) continue;
                         for (int e : ends) {
-                            if(++work>8_000_000L)throw new IllegalArgumentException("Presupuesto de uniones excedido");
                             if (used[e / 2]) continue;
                             int[] o = chains.get(e / 2);
                             int ox = o[e % 2 == 0 ? 0 : o.length - 2], oy = o[e % 2 == 0 ? 1 : o.length - 1];
@@ -255,7 +244,6 @@ public final class ImageTracer {
                     if (best < 0) break;
                     used[best / 2] = true;
                     int[] next = chains.get(best / 2);
-                    if((work+=cur.length+next.length)>8_000_000L)throw new IllegalArgumentException("Presupuesto de uniones excedido");
                     cur = concat(cur, best % 2 == 0 ? next : reverse(next));
                 }
                 cur = reverse(cur); // ahora alarga por el otro extremo
@@ -302,8 +290,7 @@ public final class ImageTracer {
     private static int[] walk(boolean[] edge, boolean[] used, int start, int w, int h) {
         int[] buf = new int[64];
         int n = 0, p = start, last = -1;
-        while(true){
-            if((n&1023)==0)interrupted();
+        while (true) {
             if (n * 2 + 2 > buf.length) buf = java.util.Arrays.copyOf(buf, buf.length * 2);
             buf[2 * n] = p % w; buf[2 * n + 1] = p / w; n++;
             used[p] = true;
@@ -334,8 +321,7 @@ public final class ImageTracer {
     // ───── dibujos de líneas: esqueleto en vez de bordes ─────
     /** Si la imagen es un dibujo de trazos finos sobre fondo liso, devuelve su esqueleto; si no, null. */
     static boolean[] lineArtSkeleton(float[] lum, int w, int h) {
-        if(lum==null)throw new IllegalArgumentException("Imagen vacía");dimensions(w,h,lum.length);interrupted();
-        float[] sorted=lum.clone();
+        float[] sorted = lum.clone();
         java.util.Arrays.sort(sorted);
         float background = sorted[sorted.length / 2];
         float spread = sorted[(int) (sorted.length * .75f)] - sorted[(int) (sorted.length * .25f)];
@@ -353,11 +339,10 @@ public final class ImageTracer {
 
     /** Adelgazamiento de Zhang–Suen. */
     static boolean[] thin(boolean[] src, int w, int h) {
-        if(src==null)throw new IllegalArgumentException("Imagen vacía");dimensions(w,h,src.length);
-        boolean[] img=src.clone();
+        boolean[] img = src.clone();
         List<Integer> remove = new ArrayList<>();
         boolean changed = true;
-        for (int iter = 0; changed && iter < 60; iter++) {interrupted();
+        for (int iter = 0; changed && iter < 60; iter++) {
             changed = false;
             for (int step = 0; step < 2; step++) {
                 remove.clear();
@@ -366,8 +351,9 @@ public final class ImageTracer {
                     if (!img[i]) continue;
                     boolean p2 = img[i - w], p3 = img[i - w + 1], p4 = img[i + 1], p5 = img[i + w + 1],
                             p6 = img[i + w], p7 = img[i + w - 1], p8 = img[i - 1], p9 = img[i - w - 1];
-                    int b=(p2?1:0)+(p3?1:0)+(p4?1:0)+(p5?1:0)+(p6?1:0)+(p7?1:0)+(p8?1:0)+(p9?1:0);
-                    int a=(!p2&&p3?1:0)+(!p3&&p4?1:0)+(!p4&&p5?1:0)+(!p5&&p6?1:0)+(!p6&&p7?1:0)+(!p7&&p8?1:0)+(!p8&&p9?1:0)+(!p9&&p2?1:0);
+                    boolean[] ring = {p2, p3, p4, p5, p6, p7, p8, p9, p2};
+                    int b = 0, a = 0;
+                    for (int k = 0; k < 8; k++) { if (ring[k]) b++; if (!ring[k] && ring[k + 1]) a++; }
                     if (b < 2 || b > 6 || a != 1) continue;
                     if (step == 0 ? (p2 && p4 && p6) || (p4 && p6 && p8) : (p2 && p4 && p8) || (p2 && p6 && p8)) continue;
                     remove.add(i);
@@ -414,11 +400,10 @@ public final class ImageTracer {
         for (int i = 0; i < n; i++) group[i] = i;
         float[][] box = new float[n][];
         for (int i = 0; i < n; i++) box[i] = bounds(candidates.get(i).pts);
-        long[] comparisons={0};
-        for(int i=0;i<n;i++){interrupted();for(int j=i+1;j<n;j++)
+        for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++)
             if (box[i][0] - gap <= box[j][2] && box[j][0] - gap <= box[i][2]
                     && box[i][1] - gap <= box[j][3] && box[j][1] - gap <= box[i][3]
-                    && near(candidates.get(i).pts,candidates.get(j).pts,gap,comparisons))union(group,i,j);}
+                    && near(candidates.get(i).pts, candidates.get(j).pts, gap)) union(group, i, j);
         java.util.Map<Integer, float[]> score = new java.util.HashMap<>(); // [peso, xmin, ymin, xmax, ymax]
         for (int i = 0; i < n; i++) {
             int g = find(group, i);
@@ -440,16 +425,15 @@ public final class ImageTracer {
         return out.isEmpty() ? chains : out;
     }
 
-    private static boolean near(float[] a,float[] b,float gap,long[] comparisons){
+    private static boolean near(float[] a, float[] b, float gap) {
         float g2 = gap * gap;
         for (int i = 0; i < a.length; i += 2) for (int j = 0; j < b.length; j += 2) {
-            if(++comparisons[0]>8_000_000L)throw new IllegalArgumentException("Presupuesto de geometría excedido");if((comparisons[0]&4095)==0)interrupted();
             float dx = a[i] - b[j], dy = a[i + 1] - b[j + 1];
             if (dx * dx + dy * dy <= g2) return true;
         }
         // Los extremos simplificados pueden quedar lejos aunque los tramos se crucen: prueba los cruces.
-        for(int i=2;i<a.length;i+=2)for(int j=2;j<b.length;j+=2){if(++comparisons[0]>8_000_000L)throw new IllegalArgumentException("Presupuesto de geometría excedido");if((comparisons[0]&4095)==0)interrupted();
-            if(cross(a[i-2],a[i-1],a[i],a[i+1],b[j-2],b[j-1],b[j],b[j+1]))return true;}
+        for (int i = 2; i < a.length; i += 2) for (int j = 2; j < b.length; j += 2)
+            if (cross(a[i - 2], a[i - 1], a[i], a[i + 1], b[j - 2], b[j - 1], b[j], b[j + 1])) return true;
         return false;
     }
 
@@ -491,7 +475,8 @@ public final class ImageTracer {
     private static List<Chain> select(List<int[]> chains, float[] mag, int w, float diagonal) {
         List<Chain> all = new ArrayList<>();
         float minLength = Math.max(8f, diagonal * .025f);
-        for(int[] c:chains){interrupted();int n=c.length/2;
+        for (int[] c : chains) {
+            int n = c.length / 2;
             if (n < 6) continue;
             float len = 0, s = 0;
             for (int i = 0; i < n; i++) {
@@ -502,8 +487,7 @@ public final class ImageTracer {
             float[] f = new float[c.length];
             for (int i = 0; i < c.length; i++) f[i] = c[i];
             boolean closed = n > 8 && c[0] == c[c.length - 2] && c[1] == c[c.length - 1];
-            if(n>MAX_CHAIN_POINTS)f=decimate(f,MAX_CHAIN_POINTS);
-            all.add(new Chain(simplify(f,1.1f),len,s/n,closed));
+            all.add(new Chain(simplify(f, 1.1f), len, s / n, closed));
         }
         all.sort((a, b) -> Float.compare(b.score(), a.score()));
         // Presupuesto de tinta: unas 9 diagonales de línea y como mucho 70 trazos.
@@ -520,18 +504,16 @@ public final class ImageTracer {
     }
 
     /** Douglas–Peucker iterativo. */
-    private static float[] decimate(float[] p,int max){int n=p.length/2;float[] out=new float[max*2];for(int i=0;i<max;i++){int j=(int)((long)i*(n-1)/(max-1));out[2*i]=p[2*j];out[2*i+1]=p[2*j+1];}return out;}
-    static float[] simplify(float[] p,float epsilon){
-        SketchLimits.points(p,2,MAX_CHAIN_POINTS);if(!Float.isFinite(epsilon)||epsilon<0)throw new IllegalArgumentException("Tolerancia inválida");
-        long work=0;int n=p.length/2;
+    static float[] simplify(float[] p, float epsilon) {
+        int n = p.length / 2;
         if (n <= 2) return p.clone();
         boolean[] keep = new boolean[n];
         keep[0] = keep[n - 1] = true;
         int[] stack = new int[2 * n];
         int top = 0;
         stack[top++] = 0; stack[top++] = n - 1;
-        while(top>0){interrupted();
-            int b=stack[--top],a=stack[--top];if((work+=b-a)>4_000_000L)throw new IllegalArgumentException("Presupuesto de simplificación excedido");
+        while (top > 0) {
+            int b = stack[--top], a = stack[--top];
             float ax = p[2 * a], ay = p[2 * a + 1], bx = p[2 * b], by = p[2 * b + 1];
             float dx = bx - ax, dy = by - ay, len = (float) Math.hypot(dx, dy);
             float worst = -1; int index = -1;
@@ -620,7 +602,7 @@ public final class ImageTracer {
             }
         }
         int match = 0, total = 0;
-        if(edge.length==(long)w*h)for (int y = 0; y < h; y++) for (int x = 0; x < w / 2; x++) {
+        for (int y = 0; y < h; y++) for (int x = 0; x < w / 2; x++) {
             if (!edge[y * w + x]) continue;
             total++;
             int mx = w - 1 - x;
@@ -649,45 +631,41 @@ public final class ImageTracer {
         }
         float scale = 1000f / Math.max(1f, Math.max(maxX - minX, maxY - minY));
         float ox = (1000 - (maxX - minX) * scale) / 2, oy = (1000 - (maxY - minY) * scale) / 2;
-        float spacing=Math.max(1.5f,total/pointBudget);
-        int remaining=pointBudget;
-        for(int k=0;k<chains.size();k++){
-            interrupted();Chain c=chains.get(k);
-            int reserve=2*(chains.size()-k-1);
-            int cap=Math.max(2,Math.min(remaining-reserve,Math.min(MAX_CHAIN_POINTS,(int)Math.ceil(c.length/spacing)+2)));
-            float[] r=resampleBounded(c.pts,spacing,cap);
-            for(int i=0;i<r.length;i+=2){r[i]=(r[i]-minX)*scale+ox;r[i+1]=(r[i+1]-minY)*scale+oy;}
-            out.add(r);remaining-=r.length/2;
+        float spacing = Math.max(1.5f, total / pointBudget);
+        for (Chain c : chains) {
+            float[] r = resample(c.pts, spacing);
+            for (int i = 0; i < r.length; i += 2) {
+                r[i] = (r[i] - minX) * scale + ox;
+                r[i + 1] = (r[i + 1] - minY) * scale + oy;
+            }
+            if (r.length >= 4) out.add(r);
         }
         return out;
     }
 
-    /** Finite, bounded arc-length sampling with both endpoints retained. */
-    static float[] resample(float[] p,float spacing){return resampleBounded(p,spacing,MAX_POINTS);}
-    private static float[] resampleBounded(float[] p,float spacing,int cap){
-        SketchLimits.points(p,2,MAX_CHAIN_POINTS);
-        if(!Float.isFinite(spacing)||spacing<=0||cap<2||cap>MAX_POINTS)throw new IllegalArgumentException("Remuestreo inválido");
-        double[] lengths=new double[p.length/2-1];double total=0;
-        for(int i=0;i<lengths.length;i++){lengths[i]=Math.hypot((double)p[2*i+2]-p[2*i],(double)p[2*i+3]-p[2*i+1]);total+=lengths[i];}
-        int count=(int)Math.min(cap,Math.max(2,Math.ceil(total/spacing)+1));float[] out=new float[count*2];
-        int i=0;double walked=0;
-        for(int j=0;j<count;j++){
-            if((j&255)==0)interrupted();double target=total*j/(count-1);
-            while(i<lengths.length-1&&walked+lengths[i]<target){walked+=lengths[i++];}
-            double t=lengths[i]<=0?0:Math.max(0,Math.min(1,(target-walked)/lengths[i]));
-            out[2*j]=(float)(p[2*i]+(p[2*i+2]-p[2*i])*t);out[2*j+1]=(float)(p[2*i+1]+(p[2*i+3]-p[2*i+1])*t);
+    /** Puntos equiespaciados a lo largo de la polilínea (el trazo de Fourier queda suave). */
+    static float[] resample(float[] p, float spacing) {
+        int n = p.length / 2;
+        List<Float> out = new ArrayList<>();
+        out.add(p[0]); out.add(p[1]);
+        float carry = 0;
+        for (int i = 1; i < n; i++) {
+            float x0 = p[2 * i - 2], y0 = p[2 * i - 1], x1 = p[2 * i], y1 = p[2 * i + 1];
+            float len = (float) Math.hypot(x1 - x0, y1 - y0);
+            if (len == 0) continue;
+            float pos = spacing - carry;
+            while (pos <= len) {
+                float t = pos / len;
+                out.add(x0 + (x1 - x0) * t); out.add(y0 + (y1 - y0) * t);
+                pos += spacing;
+            }
+            carry = len - (pos - spacing);
         }
-        out[out.length-2]=p[p.length-2];out[out.length-1]=p[p.length-1];return out;
-    }
-
-    static float aspectOf(List<float[]> kept,float fallback){if(kept.isEmpty())return fallback;float minX=Float.MAX_VALUE,minY=Float.MAX_VALUE,maxX=-Float.MAX_VALUE,maxY=-Float.MAX_VALUE;for(float[] p:kept)for(int i=0;i<p.length;i+=2){minX=Math.min(minX,p[i]);maxX=Math.max(maxX,p[i]);minY=Math.min(minY,p[i+1]);maxY=Math.max(maxY,p[i+1]);}return Math.max(.025f,Math.min(40f,Math.max(1f,maxX-minX)/Math.max(1f,maxY-minY)));}
-    /** Recount only retained geometry, without claiming symmetry from omitted pixels. */
-    static Geometry geometryForStrokes(List<float[]> kept,float aspect){
-        List<Chain> chains=new ArrayList<>();
-        for(float[] p:kept){SketchLimits.points(p,2,MAX_CHAIN_POINTS);float length=0;for(int i=2;i<p.length;i+=2)length+=(float)Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1]);
-            float[] simple=simplify(p,3f);chains.add(new Chain(simple,length,1,p.length>=6&&Math.hypot(p[0]-p[p.length-2],p[1]-p[p.length-1])<=1));}
-        Geometry counted=analyze(chains,new boolean[0],1000,1000);
-        return new Geometry(counted.lines,counted.horizontal,counted.vertical,counted.diagonal,counted.curves,counted.closed,kept.size(),0,aspect);
+        float lx = p[2 * n - 2], ly = p[2 * n - 1];
+        if (Math.hypot(out.get(out.size() - 2) - lx, out.get(out.size() - 1) - ly) > spacing * .25f) { out.add(lx); out.add(ly); }
+        float[] r = new float[out.size()];
+        for (int i = 0; i < r.length; i++) r[i] = out.get(i);
+        return r;
     }
 
     private static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }

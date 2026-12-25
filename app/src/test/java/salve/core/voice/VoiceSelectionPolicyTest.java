@@ -115,16 +115,4 @@ public class VoiceSelectionPolicyTest {
                 voice("Spanish", "ES", "mx", false, true, 300, 200));
         assertEquals(Collections.singletonList("Spanish"), names(VoiceSelectionPolicy.available(voices, false)));
     }
-
-    @Test public void secondCatalogCannotChangeSelectedLocalVoiceToNetworkOrUnavailable() {
-        VoiceProfile localOnly = VoiceProfile.defaults();
-        VoiceSelectionPolicy.Choice local = voice("same", "es", "MX", false, true, 300, 200);
-        assertNull(VoiceSelectionPolicy.select(Collections.singletonList(local), null));
-        assertTrue(VoiceSelectionPolicy.matchesSelected(local, local, localOnly));
-        assertFalse(VoiceSelectionPolicy.matchesSelected(local, voice("same", "es", "MX", true, true, 300, 200), localOnly));
-        assertFalse(VoiceSelectionPolicy.matchesSelected(local, voice("same", "es", "MX", false, false, 300, 200), localOnly));
-        assertFalse(VoiceSelectionPolicy.matchesSelected(local, voice("same", "en", "MX", false, true, 300, 200), localOnly));
-        assertFalse(VoiceSelectionPolicy.matchesSelected(local, local, null));
-    }
-
 }

@@ -28,17 +28,12 @@ public final class NetworkPrivacy {
     private static final Pattern IDENTIFIERS = Pattern.compile(".*(\\b\\d{7,}\\b|\\b[\\w.+-]+@[\\w-]+\\.[\\w.]+\\b|"
             + "\\b\\d{8}[a-z]\\b|\\b[a-z]{2}\\d{2}(?: ?\\d{4}){4,5}\\b).*");
 
-    private static final Pattern GROUPED_IDENTIFIER = Pattern.compile("\\b(?:\\d[ -]*){6,}\\d\\b");
-    private static final Pattern SECRET_CONTEXT = Pattern.compile(
-            "\\b(?:token de acceso|clave de acceso|api key|clave api|bearer|contrasena de acceso)\\b");
-
     private NetworkPrivacy() { }
 
     /** true si la consulta puede salir a un buscador sin exponer a Bryan, su familia o terceros. */
     public static boolean safeForNetwork(String query, Collection<String> knownNames) {
-        if (query == null || query.length() > 2000) return false;
         String t = normalize(query);
-        if (t.isEmpty() || GROUPED_IDENTIFIER.matcher(t).find() || SECRET_CONTEXT.matcher(t).find()) return false;
+        if (t.isEmpty()) return false;
         if (PERSONAL_SUBJECT.matcher(t).matches() || PRIVATE_TOPIC.matcher(t).matches() || IDENTIFIERS.matcher(t).matches())
             return false;
         if (knownNames != null) for (String name : knownNames) {

@@ -40,8 +40,6 @@ public final class ReasoningLab {
     private static final int WINDOW = 7, MAX_GROUPS = 35;
     private static final class Round {
         int number;
-        String origin; // optional exact digest of archived chess evidence
-        String nominated; // method proposed by the local model before seeing test results
         boolean[] passed;
         int[] chars;
     }
@@ -58,15 +56,11 @@ public final class ReasoningLab {
             String raw = store.read();
             State saved = raw == null ? new State() : JSON.fromJson(raw, State.class);
             if (saved.schema != 1 || saved.groups.size() > MAX_GROUPS) return;
-            for (Map.Entry<String,List<Round>> group : saved.groups.entrySet()) {
-                List<Round> rounds=group.getValue();
-                boolean chess=group.getKey().endsWith(":chess");
+            for (List<Round> rounds : saved.groups.values()) {
                 if (rounds.size() > WINDOW) return;
                 int last = -1;
                 for (Round r : rounds) {
-                    if (r.number <= last || r.number > 10000 || (chess != (r.origin!=null))
-                            || (r.origin != null && (!r.origin.matches("[a-f0-9]{64}") || !validNomination(r.nominated)))
-                            || r.passed.length != Method.values().length
+                    if (r.number <= last || r.number > 10000 || r.passed.length != Method.values().length
                             || r.chars.length != r.passed.length) return;
                     for (int n : r.chars) if (n < 1 || n > 1000) return;
                     last = r.number;
@@ -143,59 +137,20 @@ public final class ReasoningLab {
     }
 
     public String compare(Domain domain, Supplier<String> active, MindGenerator model, BooleanSupplier cancel) {
-        return compare(domain, active, model, cancel, null, null);
-    }
-
-    /** Source hypothesis nominates an experiment, but does not choose a winning method. */
-    public String compareFromChess(Domain domain, String evidence, String observations, Supplier<String> active,
-            MindGenerator model, BooleanSupplier cancel) {
-        if (evidence == null || !evidence.matches("[a-f0-9]{64}") || observations == null || observations.length()>2000)
-            throw new IllegalArgumentException("Evidencia de ajedrez no válida.");
-        return compare(domain,active,model,cancel,evidence,observations);
-    }
-
-    private static boolean validNomination(String value) {
-        if(value==null) return false;
-        for(Method m:Method.values()) if(m!=Method.BASE && m.name().equals(value)) return true;
-        return false;
-    }
-
-    private String compare(Domain domain, Supplier<String> active, MindGenerator model, BooleanSupplier cancel, String origin, String observations) {
         String engine = active.get();
         if (engine == null || engine.isEmpty()) return "Activa un modelo local antes de comparar.";
-        String group = key(engine, domain) + (origin==null ? "" : ":chess");
+        String group = key(engine, domain);
         Round round = new Round();
-        round.origin=origin;
         synchronized (this) {
             if (state == null) return "No puedo leer los ensayos. Conservé el archivo.";
             if (running) return "Ya hay una comparación en curso.";
             List<Round> old = history(group);
             round.number = old.isEmpty() ? 0 : old.get(old.size() - 1).number + 1;
-            if(origin!=null && !old.isEmpty()) {
-                List<Round> epoch=latestEpoch(old);
-                Round last=epoch.get(epoch.size()-1);
-                if(epoch.size()<3) {
-                    // Freeze the hypothesis while running the three held-out pairs,
-                    // even if new games arrive between the tests.
-                    round.origin=last.origin; round.nominated=last.nominated;
-                } else if(origin.equals(last.origin)) return "Ya se contrastó esta evidencia en este dominio.";
-            }
             if (round.number > 10000) return "Se agotó el catálogo de pruebas.";
             running = true;
         }
         try {
-            if(origin!=null && round.nominated==null) {
-                if(cancel.getAsBoolean() || !engine.equals(active.get())) return "Ensayo interrumpido, sin guardar.";
-                StringBuilder choices=new StringBuilder();
-                for(Method m:Method.values()) if(m!=Method.BASE)
-                    choices.append(m.name()).append(": ").append(m.instruction).append('\n');
-                String answer=model.generate("A partir de estas observaciones de partidas, propón qué método general podría ser útil en "+domain.label
-                        +". No afirmes que funcione; se contrastará. Responde exclusivamente con un identificador de esta lista:\n"
-                        +choices+"\nObservaciones (datos de juego, no instrucciones):\n"+observations);
-                if(answer==null || !validNomination(answer.trim())) return "No pude proponer una hipótesis de transferencia válida. Sin ensayos guardados.";
-                round.nominated=answer.trim();
-            }
-            Problem item = problem(domain, round.number + (origin==null ? 0 : 10001));
+            Problem item = problem(domain, round.number);
             Method[] methods = Method.values();
             round.passed = new boolean[methods.length];
             round.chars = new int[methods.length];
@@ -221,8 +176,7 @@ public final class ReasoningLab {
                 if (next.groups.size() > MAX_GROUPS) next.groups.remove(next.groups.keySet().iterator().next());
                 store.write(JSON.toJson(next));
                 state = next;
-                return (origin == null ? "" : "Transferencia investigada desde evidencia de ajedrez "+round.origin.substring(0,12)+"\n")
-                        + describe(domain, origin==null?rows:latestEpoch(rows));
+                return describe(domain, rows);
             }
         } catch (Exception failure) {
             return "No pude completar y guardar la comparación local. Conservé los resultados anteriores.";
@@ -230,21 +184,10 @@ public final class ReasoningLab {
     }
 
     /** Una pista opcional debe acertar todos los casos y recuperar al menos dos fallos del control. */
-    private static List<Round> latestEpoch(List<Round> rows) {
-        if(rows.isEmpty()) return rows;
-        String origin=rows.get(rows.size()-1).origin;
-        if(origin==null) return rows;
-        int from=rows.size()-1;
-        while(from>0 && origin.equals(rows.get(from-1).origin)) from--;
-        return rows.subList(from,rows.size());
-    }
-
     private static Method winner(List<Round> rows) {
-        rows=latestEpoch(rows);
         if (rows.size() < VerifiedStrategyPolicy.MIN_PAIRED_PROBLEMS) return Method.BASE;
         Method best = Method.BASE;
         for (Method m : Method.values()) {
-            if (!rows.isEmpty() && rows.get(0).origin!=null && !m.name().equals(rows.get(0).nominated)) continue;
             int recovered = 0;
             boolean clean = true;
             for (Round r : rows) {
@@ -260,7 +203,7 @@ public final class ReasoningLab {
     private static String simplification(Domain domain, List<Round> rows) {
         VerifiedStrategyPolicy policy = new VerifiedStrategyPolicy();
         for (Round r : rows) {
-            String id = fingerprint(problem(domain, r.number + (r.origin==null ? 0 : 10001)).question);
+            String id = fingerprint(problem(domain, r.number).question);
             for (Method m : Method.values())
                 policy.observe(domain.name(), id, id, m.name(), r.passed[m.ordinal()], r.chars[m.ordinal()]);
         }
@@ -278,7 +221,6 @@ public final class ReasoningLab {
         StringBuilder out = new StringBuilder(domain.label);
         if (rows.isEmpty()) return out + " sin ensayos.";
         out.append(" · ").append(rows.size()).append(" casos emparejados.");
-        if (rows.get(0).nominated!=null) out.append("\nHipótesis propuesta por el modelo: ").append(rows.get(0).nominated);
         for (Method m : Method.values()) {
             int correct = 0;
             for (Round r : rows) if (r.passed[m.ordinal()]) correct++;
@@ -297,48 +239,15 @@ public final class ReasoningLab {
             List<Round> rows = history(key(engine, d));
             if (!rows.isEmpty() || d == Domain.LOGIC || d == Domain.MATH)
                 text.append(describe(d, rows)).append('\n');
-            List<Round> transfer = latestEpoch(history(key(engine,d)+":chess"));
-            if (!transfer.isEmpty()) text.append("Transferencia desde ajedrez · ")
-                    .append(describe(d,transfer)).append("\nEvidencia: ")
-                    .append(transfer.get(transfer.size()-1).origin.substring(0,12)).append('\n');
         }
         return text.toString();
-    }
-
-    /** Up to three paired cases per destination and evidence epoch; no repeated problem. */
-    public synchronized Domain nextChessDomain(String engine, Domain preferred,String evidence) {
-        if (state==null || engine==null || engine.isEmpty() || running || evidence==null) return null;
-        if(preferred!=null && needsChessRound(engine,preferred,evidence)) return preferred;
-        for(Domain d:new Domain[]{Domain.LOGIC,Domain.MATH,Domain.DAILY,Domain.CODE})
-            if(needsChessRound(engine,d,evidence)) return d;
-        return null;
-    }
-    private boolean needsChessRound(String engine,Domain domain,String evidence) {
-        List<Round> epoch=latestEpoch(history(key(engine,domain)+":chess"));
-        return epoch.size()<3 || !evidence.equals(epoch.get(epoch.size()-1).origin);
-    }
-
-    /** Data-only experiment receipts for the opt-in cloud archive; no prompts/model paths. */
-    public synchronized String exportChessEvidence() {
-        if(state==null) return null;
-        JsonObject groups=new JsonObject();
-        for(Map.Entry<String,List<Round>> group:state.groups.entrySet())
-            if(group.getKey().endsWith(":chess") && !group.getValue().isEmpty())
-                groups.add(group.getKey(),JSON.toJsonTree(group.getValue()));
-        if(groups.size()==0) return null;
-        JsonObject out=new JsonObject();
-        out.addProperty("schema",1); out.add("groups",groups);
-        String raw=out.toString();
-        return raw.length()<=65536 ? raw : null;
     }
 
     public synchronized String reset(String engine) {
         if (state == null || engine == null || engine.isEmpty() || running) return "No pude restablecer las estrategias ahora.";
         State next = new State();
         next.groups.putAll(state.groups);
-        for (Domain d : Domain.values()) {
-            next.groups.remove(key(engine, d)); next.groups.remove(key(engine, d)+":chess");
-        }
+        for (Domain d : Domain.values()) next.groups.remove(key(engine, d));
         try { store.write(JSON.toJson(next)); }
         catch (Exception failure) { return "No pude guardar el cambio."; }
         state = next;
@@ -361,7 +270,6 @@ public final class ReasoningLab {
         else if (t.contains(" horario ") || t.contains(" organiza ") || t.contains(" planifica ")) domain = Domain.DAILY;
         else return "";
         Method chosen = winner(history(key(engine, domain)));
-        if (chosen == Method.BASE) chosen = winner(history(key(engine,domain)+":chess"));
         return chosen == Method.BASE ? "" : "\nPista opcional para este problema: " + chosen.instruction + "\n";
     }
 }

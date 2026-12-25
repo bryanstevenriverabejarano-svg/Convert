@@ -30,28 +30,68 @@ public class SyncWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        Context ctx = getApplicationContext();
-        String grant = getInputData().getString("grant_id");
-        if (grant == null || !grant.equals(CloudSyncManager.currentGrantId(ctx)) || isStopped()) return Result.success();
         try {
-            int sent = CloudSyncManager.flush(ctx, 10);
-            if (isStopped() || !grant.equals(CloudSyncManager.currentGrantId(ctx))) return Result.success();
-            boolean pending = CloudSyncManager.hasPending(ctx);
-            if (pending && sent > 0) schedule(ctx, grant, ExistingWorkPolicy.APPEND_OR_REPLACE);
-            return pending && sent == 0 && getRunAttemptCount() < 4 ? Result.retry() : Result.success();
-        } catch (RuntimeException unavailable) {
-            return !isStopped() && grant.equals(CloudSyncManager.currentGrantId(ctx))
-                    && getRunAttemptCount() < 4 ? Result.retry() : Result.success();
+            if (!CloudSyncManager.isEnabled(getApplicationContext()) || !CloudSyncManager.isPCloudConfigured(getApplicationContext()))
+                return Result.success();
+            android.content.SharedPreferences prefs = getApplicationContext()
+                    .getSharedPreferences(CloudAutoSync.PREFS, Context.MODE_PRIVATE);
+            prefs.edit().putLong("worker_run_at", System.currentTimeMillis()).apply();
+            CloudSyncManager.indexLocalJournal(getApplicationContext());
+            // Recover history before a slow upload queue consumes the whole worker window.
+            CloudSyncManager.RestoreBatch restored = CloudSyncManager.restoreMemoryBatch(getApplicationContext(), 200);
+            CloudAutoSync.noteRestored(getApplicationContext(), restored.restored);
+            CloudSyncManager.syncKnowledge(getApplicationContext());
+            boolean memoriesPending = CloudSyncManager.enqueueExistingMemories(getApplicationContext());
+            CloudSyncManager.enqueueExistingProfiles(getApplicationContext());
+            CloudSyncManager.enqueueArchivedPhotos(getApplicationContext());
+            CloudSyncManager.restoreMind(getApplicationContext(), false);
+            int enviados = CloudSyncManager.flush(getApplicationContext(), 10);
+            CloudSyncManager.uploadMind(getApplicationContext());
+            Log.d(TAG, "Flush completado. Enviados=" + enviados);
+            boolean outboxPending = CloudSyncManager.hasPending(getApplicationContext());
+            prefs.edit().putLong("worker_done_at", System.currentTimeMillis()).apply();
+            // Backoff is for network failures. Successful history pages continue immediately,
+            // otherwise thousands of old memories would take days as retry delays grow.
+            if (restored.retry || (outboxPending && enviados == 0)) return Result.retry();
+            if (restored.more || outboxPending || memoriesPending) enqueueNextBatch(getApplicationContext());
+            return Result.success();
+        } catch (Exception e) {
+            Log.e(TAG, "Error durante flush", e);
+            return Result.retry();
         }
     }
-    private static void schedule(Context ctx, String grant, ExistingWorkPolicy policy) {
-        if (grant == null || grant.isEmpty() || !grant.equals(CloudSyncManager.currentGrantId(ctx))) return;
+
+    private static void enqueueNextBatch(Context context) {
+        if (!CloudSyncManager.isEnabled(context)) return;
         Constraints constraints = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
-        WorkManager.getInstance(ctx).enqueueUniqueWork(UNIQUE_NAME, policy,
-                new OneTimeWorkRequest.Builder(SyncWorker.class).setConstraints(constraints)
-                        .setInputData(new androidx.work.Data.Builder().putString("grant_id", grant).build()).build());
+        WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE,
+                new OneTimeWorkRequest.Builder(SyncWorker.class).setConstraints(constraints).build());
     }
-    public static void restartNow(Context ctx) { schedule(ctx, CloudSyncManager.currentGrantId(ctx), ExistingWorkPolicy.REPLACE); }
-    public static void enqueueWhenOnline(Context ctx) { schedule(ctx, CloudSyncManager.currentGrantId(ctx), ExistingWorkPolicy.KEEP); }
-    public static void cancel(Context ctx) { WorkManager.getInstance(ctx).cancelUniqueWork(UNIQUE_NAME); }
+
+    /** Sustituye un trabajo pendiente (quizá en espera por reintentos) por uno inmediato. */
+    public static void restartNow(Context ctx) {
+        Constraints constraints = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+        WorkManager.getInstance(ctx).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.REPLACE,
+                new OneTimeWorkRequest.Builder(SyncWorker.class).setConstraints(constraints).build());
+    }
+
+    /**
+     * Programa un flush cuando haya Internet disponible.
+     * Usa enqueueUniqueWork para evitar trabajos duplicados.
+     */
+    public static void enqueueWhenOnline(Context ctx) {
+        Constraints constraints = new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build();
+
+        OneTimeWorkRequest req = new OneTimeWorkRequest.Builder(SyncWorker.class)
+                .setConstraints(constraints)
+                .build();
+
+        WorkManager.getInstance(ctx).enqueueUniqueWork(
+                UNIQUE_NAME,
+                ExistingWorkPolicy.KEEP, // mantiene el flush si ya está programado
+                req
+        );
+    }
 }

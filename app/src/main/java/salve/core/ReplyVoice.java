@@ -21,7 +21,7 @@ public final class ReplyVoice {
             "^(\\s*(?:\\[\\[[^\\]]*\\]\\]\\s*)*)"                              // marcas de dibujo delante
             + "((?:con gusto|claro|vale|de acuerdo|perfecto|genial|gracias|muchas gracias|hola|buenas|"
             + "buenos d[ií]as|buenas tardes|buenas noches|por supuesto|entendido|listo|venga|s[ií]))"
-            + "\\s*,?\\s+salve(?![\\p{L}\\p{N}_])\\s*([.,;:!?¡]?)",
+            + "\\s*,?\\s+salve\\s*([.,;:!?¡]?)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /** «…, Salve.» al final de una frase dirigida a Bryan. */
@@ -30,10 +30,6 @@ public final class ReplyVoice {
     /** Quita el vocativo «Salve» dirigido a Bryan; no toca «Salve» como sujeto («Salve dibujó…»). */
     public static String withoutSelfVocative(String text) {
         if (text == null || text.isEmpty()) return text;
-        // Never rewrite literal utterances, names or code that the user/model is quoting.
-        if (text.indexOf('"')>=0 || text.indexOf('«')>=0 || text.indexOf('»')>=0
-                || text.indexOf('“')>=0 || text.indexOf('”')>=0 || text.indexOf('‘')>=0
-                || text.indexOf('’')>=0 || text.indexOf('`')>=0) return text;
         String out = OPENING.matcher(text).replaceFirst("$1$2$3");
         out = CLOSING.matcher(out).replaceAll("$1");
         return out;
@@ -42,16 +38,13 @@ public final class ReplyVoice {
     /** ¿La marca de dibujo ([[salve_draw:…]]) es de este motivo? Sin motivo conocido, se da por bueno. */
     public static boolean sketchAbout(String tagged, String subject) {
         if (subject == null || subject.trim().isEmpty()) return true;
-        String want = salve.sketch.SketchLibrary.normalize(salve.sketch.SketchRequest.cleanName(subject)).replaceFirst("^(un|una|el|la|los|las)\\s+", "");
-        if(tagged==null)return false;
+        String want = REGEX_1.matcher(salve.sketch.SketchLibrary.normalize(subject)).replaceAll("");
         java.util.regex.Matcher m = DRAW_TAG_PATTERN.matcher(tagged);
         boolean any = false;
         while (m.find()) {
             any = true;
-            for(String raw : m.group(1).split("\\+")) {
-                String key = salve.sketch.SketchLibrary.normalize(raw).replaceFirst("\\s+\\d{1,3}\\s+\\d{1,3}\\s+\\d{1,3}\\s+\\d{1,3}$","");
-                if (!want.isEmpty() && key.equals(want)) return true;
-            }
+            String key = REGEX_1.matcher(salve.sketch.SketchLibrary.normalize(m.group(1))).replaceAll("");
+            if (!want.isEmpty() && (key.contains(want) || (key.length() >= 3 && want.contains(key)))) return true;
         }
         return !any;
     }

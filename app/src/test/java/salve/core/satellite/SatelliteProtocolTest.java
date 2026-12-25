@@ -31,14 +31,14 @@ public class SatelliteProtocolTest {
         assertEquals("hola", a.params.get("prompt").getAsString());
     }
 
-    @Test public void metadataFlagsDoNotAcceptDisabledCapability() {
+    @Test public void aTaskIsRefusedIfThatCapabilityIsOff() {
         SatelliteProtocol.Assignment sensors = SatelliteProtocol.parseAssignment(
                 json("{\"task\":{\"id\":\"t8\",\"kind\":\"sensors\"}}"));
         assertTrue(SatelliteProtocol.allowed(sensors, SatelliteCapabilities.all()));
         assertFalse(SatelliteProtocol.allowed(sensors, new SatelliteCapabilities(true, true, false)));
     }
 
-    @Test public void legacyPayloadDescribesComputeWithoutStartingIt() {
+    @Test public void ownerEnqueueCarriesComputeAndPrompt() {
         JsonObject e = SatelliteProtocol.enqueueCompute("hola");
         assertEquals("compute", e.get("kind").getAsString());
         assertEquals("hola", e.getAsJsonObject("params").get("prompt").getAsString());

@@ -66,15 +66,6 @@ public final class HomeCommand {
 
     public static HomeCommand parse(String input) {
         if (input == null || input.length() > 200) return null;
-        String raw = input.trim();
-        // Inspect before folding punctuation; otherwise a question, quote or
-        // negative setpoint can silently become an imperative or positive value.
-        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
-                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
-                || raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
-                || raw.matches("(?s).*[+\\-−]\\s*[0-9].*")
-                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT)) return null;
         String text = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(norm(input)).replaceFirst("")).replaceFirst("")).replaceAll("");
         Matcher m;
         if ((m = TEMPERATURE.matcher(text)).matches()) {
@@ -107,55 +98,22 @@ public final class HomeCommand {
      * La entidad más parecida a lo dicho, entre las compatibles. Si hay empate o nada se parece,
      * no se elige: se devuelven los candidatos para preguntar.
      */
-    private static boolean validEntity(Entity e) {
-        return e != null && e.domain != null && e.id != null && e.name != null
-                && e.id.matches(Pattern.quote(e.domain) + "\\.[a-z0-9_]{1,128}")
-                && !e.name.trim().isEmpty() && e.name.length() <= 160
-                && e.name.indexOf('«') < 0 && e.name.indexOf('»') < 0
-                && e.name.codePoints().noneMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT);
-    }
     public Match resolve(List<Entity> entities) {
-        Set<String> requested = canonicalWords(target);
-        Set<String> knownDeviceWords = new HashSet<>();
-        for (String domain : Arrays.asList("light", "switch", "fan", "cover", "climate", "scene"))
-            knownDeviceWords.addAll(domainWords(domain));
-        Set<String> requestedDevices = new HashSet<>(requested);
-        requestedDevices.retainAll(knownDeviceWords);
-        Set<String> qualifiers = new HashSet<>(requested);
-        qualifiers.removeAll(knownDeviceWords);
-
-        List<Entity> compatible = new ArrayList<>(), exact = new ArrayList<>();
-        if (entities == null) return new Match(null, java.util.Collections.emptyList());
+        Set<String> words = words(target);
+        List<Entity> best = new ArrayList<>(); int top = 0;
         for (Entity e : entities) {
-            if (!validEntity(e) || !fits(e.domain)) continue;
-            Set<String> type = domainWords(e.domain);
-            if (!requestedDevices.isEmpty()
-                    && requestedDevices.stream().noneMatch(type::contains)) continue;
-            compatible.add(e);
-            Set<String> actual = canonicalWords(e.name + " " + e.id.substring(e.id.indexOf('.') + 1).replace('_', ' '));
-            // The domain only proves the type. Every room/name qualifier must occur in the
-            // actual entity identity; an unrelated but unique device never auto-resolves.
-            if (!actual.containsAll(qualifiers) || !type.containsAll(requestedDevices)) continue;
-            if (qualifiers.isEmpty() && requestedDevices.isEmpty()) continue;
-            exact.add(e);
+            if (!fits(e.domain)) continue;
+            Set<String> name = words(e.name + " " + e.id.substring(e.id.indexOf('.') + 1).replace('_', ' '));
+            name.addAll(domainWords(e.domain));
+            int score = 0; for (String w : words) if (name.contains(w) || name.contains(singular(w))) score++;
+            if (score > top) { top = score; best.clear(); best.add(e); } else if (score == top && score > 0) best.add(e);
         }
-        List<Entity> candidates = exact.isEmpty() ? compatible : exact;
-        return new Match(exact.size() == 1 ? exact.get(0) : null,
-                java.util.Collections.unmodifiableList(new ArrayList<>(candidates)));
-    }
-
-    private static Set<String> canonicalWords(String value) {
-        Set<String> out = new HashSet<>();
-        for (String word : words(value)) {
-            String singular = singular(word);
-            // Common room names end in s (e.g. "pasillo" does not); use exact
-            // tokens except for recognized plural device names.
-            if (Arrays.asList("luces","lamparas","bombillas","leds","enchufes","ventiladores","persianas","cortinas","estores").contains(word))
-                out.add(singular);
-            else out.add(word);
+        if (top == 0) {
+            List<Entity> compatible = new ArrayList<>();
+            for (Entity e : entities) if (fits(e.domain)) compatible.add(e);
+            return new Match(compatible.size() == 1 ? compatible.get(0) : null, compatible);
         }
-        return out;
+        return new Match(best.size() == 1 ? best.get(0) : null, best);
     }
 
     /** Pregunta de confirmación, con el nombre exacto de la entidad. */

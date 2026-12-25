@@ -22,7 +22,7 @@ public class VoiceDiagnosticLogTest {
         diagnostic.event(3, VoiceDiagnosticLog.Event.TTS_STARTED, 0);
         diagnostic.event(3, VoiceDiagnosticLog.Event.INTERRUPT_AUTOMATIC, 1);
         diagnostic.event(3, VoiceDiagnosticLog.Event.TTS_STOPPED, 1);
-        diagnostic.metrics("voice_turn token=3 result=INTERRUPTED stop_reason=none asr_error=none asr_ready_ms=missing asr_finalize_ms=missing response_wait_ms=missing reply_to_tts_start_ms=missing submit_to_tts_start_ms=missing tts_duration_ms=200 turn_total_ms=250");
+        diagnostic.metrics("voice_turn token=3 result=INTERRUPTED stop_reason=none asr_error=none tts_duration_ms=200");
         diagnostic.finish(3);
         assertTrue(diagnostic.awaitWrittenForTests());
         assertEquals(1, ExecutionTrace.journal(app).recent().size());

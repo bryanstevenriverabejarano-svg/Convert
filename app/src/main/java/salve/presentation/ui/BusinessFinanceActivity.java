@@ -16,7 +16,6 @@ public final class BusinessFinanceActivity extends Activity {
     private TextView result;
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);setTitle("Finanzas del negocio");
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(20 * getResources().getDisplayMetrics().density);root.setPadding(pad,pad,pad,pad);scroll.addView(root);
@@ -45,7 +44,6 @@ public final class BusinessFinanceActivity extends Activity {
     }
     private EditText field(LinearLayout root,String label,boolean decimal,int limit,int id) {
         text(root,label,16);EditText field = new EditText(this);field.setId(id);field.setSingleLine(true);
-        field.setSaveEnabled(false);field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setContentDescription(label);field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
         field.setInputType(InputType.TYPE_CLASS_NUMBER | (decimal ? InputType.TYPE_NUMBER_FLAG_DECIMAL : 0));
         if (decimal) field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.,"));
@@ -70,6 +68,7 @@ public final class BusinessFinanceActivity extends Activity {
                     + (r.contributionPerUnit.signum()<0 ? "\nCada unidad adicional aumenta la pérdida con estos supuestos." : ""));
         } catch(IllegalArgumentException invalid) { result.setText(invalid.getMessage()); }
     }
-    // Financial input and derived scenario are transient; never persisted in Android activity state.
+    @Override protected void onRestoreInstanceState(Bundle state) {super.onRestoreInstanceState(state);result.setText(state.getString("analysis", "Introduce tus cifras para calcular el resultado."));}
+    @Override protected void onSaveInstanceState(Bundle state) {state.putString("analysis", result.getText().toString());super.onSaveInstanceState(state);}
     private static String money(BigDecimal value,String code) {int digits=Math.max(0,java.util.Currency.getInstance(code).getDefaultFractionDigits());return value.setScale(digits,RoundingMode.HALF_UP).toPlainString()+" "+code;}
 }

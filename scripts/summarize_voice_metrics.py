@@ -5,7 +5,6 @@ import argparse
 from collections import Counter
 import json
 import math
-import re
 import sys
 
 
@@ -14,39 +13,24 @@ METRICS = (
     "reply_to_tts_start_ms", "submit_to_tts_start_ms",
     "tts_duration_ms", "turn_total_ms",
 )
-OUTCOMES = {"COMPLETED", "CAPTURE_FRAGMENT", "INTERRUPTED", "RECOGNITION_ERROR", "STOPPED"}
-STOP_REASONS = {"none", "USER", "SESSION_LIMIT", "NO_SPEECH", "RECOGNIZER_ERROR",
-                "MICROPHONE_PERMISSION", "RECOGNIZER_UNAVAILABLE", "RESPONSE_TIMEOUT",
-                "RESPONSE_ERROR", "SPEECH_TIMEOUT", "AUDIO_UNAVAILABLE", "AUDIO_ERROR",
-                "AUDIO_FOCUS", "LIFECYCLE"}
-# Documented logcat -v brief, historical metrics tag, or explicit raw lines.
-# A matching string is not authentication of the logger, but arbitrary message prefixes are not evidence.
-LINE = re.compile(r"(?:I/Salve/Voice(?:Metrics)?(?:\( *[0-9]+\))?: +)?voice_turn (.+)")
+OUTCOMES = {"COMPLETED", "INTERRUPTED", "RECOGNITION_ERROR", "STOPPED"}
 FIELDS = {"token", "result", "stop_reason", "asr_error", *METRICS}
 
 
 def parse_attempt(line):
-    if len(line) > 4096:
-        return None
-    match = LINE.fullmatch(line.rstrip("\r\n"))
-    if match is None:
+    marker = "voice_turn "
+    start = line.find(marker)
+    if start < 0 or len(line) > 4096:
         return None
     fields = {}
-    for item in match.group(1).split():
+    for item in line[start + len(marker):].split():
         key, separator, value = item.partition("=")
         if not separator or key not in FIELDS or key in fields:
             return None
         fields[key] = value
     if fields.keys() != FIELDS or fields["result"] not in OUTCOMES:
         return None
-    token = fields["token"]
-    if not token.isascii() or not token.isdigit() or not 1 <= int(token) <= 2**63 - 1:
-        return None
-    if fields["stop_reason"] not in STOP_REASONS:
-        return None
-    error = fields["asr_error"]
-    if error != "none" and (not re.fullmatch(r"-?[0-9]+", error)
-                            or not -(2**31) <= int(error) <= 2**31 - 1):
+    if not fields["token"].isascii() or not fields["token"].isdigit() or int(fields["token"]) <= 0:
         return None
     durations = {}
     for key in METRICS:

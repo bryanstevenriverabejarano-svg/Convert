@@ -20,11 +20,7 @@ public final class AssistantControlCommand {
     private AssistantControlCommand(Type type, String argument) { this.type = type; this.argument = argument; }
 
     public static AssistantControlCommand parse(String input) {
-        if (input == null || input.length()>4000 || input.codePoints().anyMatch(c ->
-                Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) return null;
-        String raw=input.trim();
-        if(raw.startsWith("¿")||raw.endsWith("?")||raw.startsWith("\"")||raw.startsWith("«")||
-                raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`")) return null;
+        if (input == null) return null;
         String original = REGEX_1.matcher(input.trim()).replaceFirst("");
         String normalized = REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(original, Normalizer.Form.NFD)).toLowerCase(Locale.ROOT)).replaceAll("").trim();
         Type type;

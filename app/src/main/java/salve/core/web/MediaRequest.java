@@ -41,10 +41,6 @@ public final class MediaRequest {
                     + "(.+?)(?: (?:en|por|desde) youtube)?$");
 
     public static MediaRequest parse(String input) {
-        if (input == null || input.length()>500 || input.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT)) return null;
-        String raw=input.trim();
-        if(raw.contains("?")||raw.contains("¿")||raw.startsWith("\"")||raw.startsWith("«")||
-                raw.startsWith("“")||raw.startsWith("'")||raw.startsWith("`")) return null;
         String text = normalize(salve.core.devicecontrol.AppAliases.normalize(input));
         if (text.isEmpty()) return null;
         // «pon música en Spotify» (o «spoty fay» dictado) es de Spotify, no de YouTube.
@@ -85,23 +81,8 @@ public final class MediaRequest {
     /** Identificador de vídeo de un enlace /watch?v=… de YouTube, o null. */
     public static String videoId(String href) {
         if (href == null) return null;
-        try {
-            java.net.URI uri = java.net.URI.create(href);
-            if (uri.isAbsolute()) {
-                if (!salve.core.NetworkResourcePolicy.validateKnowledgeUrl(href).allowed) return null;
-                String host = uri.getHost().toLowerCase(Locale.ROOT);
-                if (!host.equals("www.youtube.com") && !host.equals("m.youtube.com") && !host.equals("youtube.com")) return null;
-            } else if (uri.getRawAuthority() != null || !href.startsWith("/watch?")) return null;
-            if (!"/watch".equals(uri.getPath())) return null;
-            String found = null;
-            if (uri.getRawQuery() == null) return null;
-            for (String part : uri.getRawQuery().split("&")) {
-                if (!part.startsWith("v=")) continue;
-                if (found != null || !part.substring(2).matches("[A-Za-z0-9_-]{11}")) return null;
-                found = part.substring(2);
-            }
-            return found;
-        } catch (RuntimeException invalid) { return null; }
+        Matcher m = YOUTUBE_ID_PATTERN.matcher(href);
+        return m.find() ? m.group(1) : null;
     }
 
     private static String clean(String value) {

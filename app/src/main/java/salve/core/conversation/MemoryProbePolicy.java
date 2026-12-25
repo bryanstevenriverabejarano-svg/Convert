@@ -22,11 +22,7 @@ public final class MemoryProbePolicy {
     /** Throws before reading memory when a proposed query is out of scope. */
     public static String scoped(String input, List<ChatMessage> history, String proposed) {
         String original = MemoryRecall.query(input, history);
-        if (proposed == null || proposed.isEmpty()) return original;
-        if (proposed.codePoints().anyMatch(c -> Character.isISOControl(c)
-                || Character.getType(c) == Character.FORMAT))
-            throw new IllegalArgumentException("Consulta de memoria con caracteres de control");
-        if (proposed.trim().isEmpty()) return original;
+        if (proposed == null || proposed.trim().isEmpty()) return original;
         String query = FastText.collapseSpaces(proposed.trim());
         if (query.length() < 3 || query.length() > 160
                 || proposed.indexOf('\n') >= 0 || proposed.indexOf('\r') >= 0
@@ -36,28 +32,17 @@ public final class MemoryProbePolicy {
         }
         Set<String> allowed = terms(original);
         allowed.addAll(terms(input));
-        // A new explicit topic does not authorize unrelated earlier turns.
-        // For a bare continuation, at most the nearest previous USER message
-        // supports the already-existing conversational scope.
-        String normalizedInput = norm(input);
-        String explicitScope = input;
-        if (history != null && normalizedInput.matches("^(?:y )?(?:despues|luego|entonces)$")) {
-            for (int i = history.size() - 1; i >= 0; i--) {
-                ChatMessage m = history.get(i);
-                if (m == null || m.getRole() != ChatMessage.Role.USER
-                        || norm(m.getContent()).equals(normalizedInput)) continue;
-                allowed.addAll(terms(m.getContent()));
-                explicitScope = m.getContent();
-                break;
+        // Recent USER turns belong to the same context; tool/page text does not.
+        if (history != null) {
+            int count = 0;
+            for (int i = history.size() - 1; i >= 0 && count < 3; i--) {
+                ChatMessage message = history.get(i);
+                if (message.getRole() != ChatMessage.Role.USER) continue;
+                allowed.addAll(terms(message.getContent()));
+                count++;
             }
         }
-        // Never introduce credential/financial/private identifiers by model refinement.
-        Set<String> explicitWords = new HashSet<>(java.util.Arrays.asList(norm(explicitScope).split(" ")));
-        for (String token : norm(query).split(" ")) {
-            if ((token.matches("(?:contrasen|password|passwd|secret|bancar|cuent|credencial|token|clave|iban|tarjet|pin|dni|pasaport|direccion|domicilio|telefono|correo).*")
-                    || token.matches("[0-9]+")) && !explicitWords.contains(token))
-                throw new IllegalArgumentException("Consulta añade datos sensibles no solicitados");
-        }
+        String normalizedInput = norm(input);
         if (REGEX_1.matcher(normalizedInput).matches()) {
             allowed.add("salve"); allowed.add("ident"); allowed.add("recue");
         }

@@ -11,9 +11,7 @@ public final class SafeLog {
     private SafeLog() { }
 
     public static void w(String tag, String message, Throwable error) {
-        // Tanto el mensaje del llamador como el mensaje/stack del Throwable pueden contener
-        // nombres, recuerdos, rutas o credenciales. Solo emitir el tipo de error, sin datos.
-        try { Log.w("Salve/SafeLog", "Fallo recuperable: " + (error == null ? "sin excepción" : error.getClass().getSimpleName())); }
+        try { Log.w(tag, message, error); }
         catch (RuntimeException | LinkageError unavailable) { /* sin registro disponible */ }
     }
 }

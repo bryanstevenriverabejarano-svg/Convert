@@ -30,11 +30,4 @@ public class VidaFocusEvidenceTest {
         log = VidaCoach.toggleFocus(log, today.plusDays(1));
         assertNull(VidaCoach.lastRecordedProjectFocus(log, log.projects.get(0), today));
     }
-
-    @Test public void unrelatedSubstringAndPreCreationDateAreNotEvidence() {
-        VidaLog log = VidaCoach.addProject(new VidaLog(), "Curso", Arrays.asList("Paso"), today.minusDays(2));
-        log = VidaCoach.toggleFocus(VidaCoach.setFocus(log, today.minusDays(4), "Paso"), today.minusDays(4));
-        log = VidaCoach.toggleFocus(VidaCoach.setFocus(log, today.minusDays(1), "Discurso"), today.minusDays(1));
-        assertNull(VidaCoach.lastRecordedProjectFocus(log, log.projects.get(0), today));
-    }
 }

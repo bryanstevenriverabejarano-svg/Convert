@@ -51,30 +51,9 @@ public final class CognitiveTurn {
             receipt.addProperty("status", "handoff");
             receipt.addProperty("data", "Pendiente de resultado externo.");
             receipts.add(receipt);
-            return new Outcome(ModelResult.pending(0), true, receipts);
+            return new Outcome(ModelResult.success("", 0), true, receipts);
         }
     }
-    /** A style revision has immutable previous receipts and no tools or action retries. */
-    public static Outcome reviseText(Model model, Outcome original, BooleanSupplier cancelled) {
-        if (original == null || original.handedOff || !original.result.isSuccess())
-            throw new IllegalArgumentException("La revisión exige una respuesta previa");
-        JsonArray receipts = original.receipts();
-        if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted())
-            return stopped(ModelResult.Status.CANCELLED, "Revisión cancelada", receipts);
-        try {
-            ModelResult revised = model.generate(receipts.deepCopy(), true, 0);
-            if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted())
-                return stopped(ModelResult.Status.CANCELLED, "Revisión cancelada", receipts);
-            if (!revised.isSuccess()) return new Outcome(revised, false, receipts);
-            CognitiveReply reply = CognitiveReply.parseForConversation(revised.getText());
-            if (reply.name != null) return stopped(ModelResult.Status.ERROR,
-                    "La revisión de texto no puede invocar herramientas", receipts);
-            return new Outcome(revised.withDisplayText(reply.message), false, receipts);
-        } catch (RuntimeException invalid) {
-            return stopped(ModelResult.Status.ERROR, "La revisión no devolvió texto válido", receipts);
-        }
-    }
-
     private CognitiveTurn() { }
     public static Outcome run(Model model, Map<String, Tool> available, BooleanSupplier cancelled) {
         return run(model, available, cancelled, null);
@@ -106,13 +85,6 @@ public final class CognitiveTurn {
             try { last = model.generate(receipts.deepCopy(), repair, toolsClosed ? 0 : MAX_TOOLS - actions); }
             catch (RuntimeException unavailable) { return stopped(ModelResult.Status.ERROR, "Mi modelo no pudo terminar de pensar esta respuesta", receipts); }
             if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) return stopped(ModelResult.Status.CANCELLED, "Turno cancelado", receipts);
-            // Empty output is invalid, but it is repairable once. Unlike a timeout,
-            // cancelled generation or runtime failure, it does not imply a broken model.
-            if (last.getStatus() == ModelResult.Status.EMPTY && !repaired && call < MAX_INFERENCES - 1) {
-                repaired = true;
-                repair = true;
-                continue;
-            }
             if (!last.isSuccess()) return new Outcome(last, false, receipts);
             CognitiveReply reply;
             try { reply = CognitiveReply.parseForConversation(last.getText()); }
@@ -186,7 +158,7 @@ public final class CognitiveTurn {
                     receipt.addProperty("status", "handoff");
                     receipt.addProperty("data", "Pendiente de aprobación o resultado externo.");
                     receipts.add(receipt);
-                    return new Outcome(ModelResult.pending(last.getLatencyMillis()), true, receipts);
+                    return new Outcome(ModelResult.success("", last.getLatencyMillis()), true, receipts);
                 }
                 receipt.addProperty("status", "completed");
                 receipt.addProperty("data", result.data);

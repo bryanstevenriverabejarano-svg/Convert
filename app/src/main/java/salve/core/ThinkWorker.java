@@ -57,8 +57,8 @@ public class ThinkWorker extends Worker {
             // Pensamiento interno a partir de lo vivido: no requiere notas de Bryan ni aprobación,
             // porque no produce efectos fuera de Salve. Queda en su modelo de sí misma.
             try {
-                MindRuntime.get(getApplicationContext()).reflectIfDue(this::isStopped);
-                Log.i(TAG, "Comprobación de reflexión completada.");
+                String reflection = MindRuntime.get(getApplicationContext()).reflectIfDue(this::isStopped);
+                Log.i(TAG, "Reflexión: " + (reflection.length() > 120 ? reflection.substring(0, 120) : reflection));
             } catch (RuntimeException reflectionFailure) {
                 Log.w(TAG, "Reflexión fallida: " + reflectionFailure.getClass().getSimpleName());
             }

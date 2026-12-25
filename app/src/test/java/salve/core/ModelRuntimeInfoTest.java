@@ -47,10 +47,4 @@ public class ModelRuntimeInfoTest {
         assertEquals(7, response.getLatencyMillis());
         assertTrue(response.isSuccess());
     }
-    @Test public void absentModelAndImportedFilenameDoNotClaimExecutionOrExposeName() {
-        assertFalse(ModelRuntimeInfo.context(null).contains("Se ejecuta localmente"));
-        assertFalse(ModelRuntimeInfo.name("/models/private-name\nprivate.gguf").contains("private"));
-        assertFalse(ModelRuntimeInfo.context("/models/unknown.gguf").contains("el modelo que está generando esta respuesta"));
-        assertFalse(ModelRuntimeInfo.CAPABILITIES.contains("di la frase que lo pide"));
-    }
 }

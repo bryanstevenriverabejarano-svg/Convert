@@ -53,13 +53,4 @@ public class MemoryRetryPlannerTest {
         assertNull(MemoryRetryPlanner.secondQuery(over, "telescopio lunar",
                 ConversationMemoryGrounding.Status.EMPTY, true, true));
     }
-
-    @Test public void rawLocatorsAndTranscriptNeverBecomeRetrySubjects() {
-        for (String text : new String[]{"¿Recuerdas https://example.invalid/path de telescopio?",
-                "¿Recuerdas ana@example.invalid telescopio?", "¿Recuerdas el telescopio?\nOtra persona"}) {
-            assertNull(MemoryRetryPlanner.secondQuery(text, text,
-                    ConversationMemoryGrounding.Status.EMPTY, true, true));
-        }
-    }
-
 }

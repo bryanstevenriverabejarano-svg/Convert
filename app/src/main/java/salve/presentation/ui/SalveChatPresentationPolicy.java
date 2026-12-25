@@ -6,6 +6,6 @@ final class SalveChatPresentationPolicy {
 
     /** Las sugerencias solo aparecen antes de que empiece el primer intercambio real. */
     static boolean showSuggestions(int completedMessages, boolean isStreamingReply) {
-        return completedMessages == 0 && !isStreamingReply;
+        return completedMessages <= 0 && !isStreamingReply;
     }
 }

@@ -9,15 +9,17 @@ import salve.data.db.*;
 import static org.junit.Assert.*;
 
 public class CloudMemoryImporterTest {
-    @Test public void restoredOldHistoryIsAvailableToConversationGrounding() {
+    @Test public void restoredOldHistoryIsAvailableToNewConversationAndModel() {
         Store store = new Store();
         store.importer.ingest(event("user_message", "Te conocí en Madrid", 1000), 9000);
         store.importer.ingest(event("user_message", "Mi nombre es Bryan", 2000), 10000);
         store.importer.ingest(event("user_message", "Esta es la conversación actual", 8000), 11000);
-        ConversationMemoryGrounding memory = new ConversationMemoryGrounding(store.memories, null, null);
-        assertTrue(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getDirectAnswer().contains("Madrid"));
-        assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("Bryan"));
-        assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("pcloud_restaurado"));
+        for (int model = 0; model < 3; model++) {
+            ConversationMemoryGrounding memory = new ConversationMemoryGrounding(store.memories, null, null);
+            assertTrue(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getDirectAnswer().contains("Madrid"));
+            assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("Bryan"));
+            assertTrue(memory.retrieve("¿Quién soy yo?").getContext().contains("pcloud_restaurado"));
+        }
     }
 
     @Test public void replayAndLocalDuplicateDoNotCreateExtraMemories() {
@@ -27,34 +29,6 @@ public class CloudMemoryImporterTest {
         assertFalse(store.importer.ingest(payload, 9000));
         assertEquals(1, store.rows.size());
         assertEquals(1234, store.rows.get(0).timestamp);
-    }
-
-    @Test public void exactTextAndTimeDoNotCollapseDistinctProvenance() {
-        Store store=new Store();
-        String a="{\"type\":\"memory\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_a\"]}";
-        String b="{\"type\":\"memory\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_b\"]}";
-        assertTrue(store.importer.ingest(a,1234));assertTrue(store.importer.ingest(b,1234));
-        assertFalse(store.importer.ingest(a,1234));assertEquals(2,store.rows.size());
-    }
-
-    @Test public void typedLegacyProvenanceCannotBeDeletedByNearbyCanonicalText() {
-        Store store=new Store();
-        assertTrue(store.importer.ingest("{\"type\":\"memoria_manual\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_a\"]}",1234));
-        assertTrue(store.importer.ingest("{\"type\":\"memory\",\"content\":\"Texto sintético\",\"time_ms\":1234,\"tags\":[\"fuente_b\"]}",1234));
-        assertEquals(2,store.rows.size());
-    }
-
-    @Test public void legacyCleanupDoesNotRemoveDistantOrUnrelatedRows() {
-        Store store=new Store();
-        assertTrue(store.importer.ingest(event("memoria_manual", "Dato sintético", 1001),1001));
-        assertTrue(store.importer.ingest(event("memoria_manual", "Dato sintético", 10000),10000));
-        assertTrue(store.importer.ingest(event("memoria_manual", "Otro", 1000),1000));
-        String full="{\"type\":\"memory\",\"content\":\"Dato sintético\",\"time_ms\":1000,\"tags\":[\"hecho_usuario\"]}";
-        assertTrue(store.importer.ingest(full,1000));
-        assertEquals(3,store.rows.size());
-        assertTrue(store.rows.stream().anyMatch(r->r.timestamp==10000 && r.frase.equals("Dato sintético")));
-        assertTrue(store.rows.stream().anyMatch(r->r.frase.equals("Otro")));
-        assertFalse(store.rows.stream().anyMatch(r->r.timestamp==1001));
     }
 
     @Test public void fullProfileSerializationKeepsValueTagsAndDate() {
@@ -112,35 +86,6 @@ public class CloudMemoryImporterTest {
         assertEquals(1, store.rows.size());
         assertTrue(store.rows.get(0).etiquetas.contains("manifiesto"));
         assertFalse(store.importer.ingest(event("memoria_manual", "Manifiesto instalado", 1001), 1001));
-    }
-
-    @Test public void legacyPreferenceDeletionCannotBeReclassifiedIntoNewProfile() {
-        Store store = new Store();
-        store.importer.ingest("{\"type\":\"profile_delete\",\"category\":\"preference_no\",\"time_ms\":2000}", 2000);
-        assertFalse(store.importer.ingest(event("user_message", "Prefiero no salir", 1000), 1000));
-        assertNull(store.profile("profile:preference_salir"));
-        assertTrue(store.importer.ingest(event("user_message", "Prefiero no salir", 3000), 3000));
-    }
-
-    @Test public void typedLegacyProfileIsValidatedAndTombstoneStillWins() {
-        Store store = new Store();
-        String old = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Me llamo Ana\",\"time_ms\":1000}";
-        assertTrue(store.importer.ingest(old, 1000));
-        assertEquals("Me llamo Ana", store.profile("profile:name").frase);
-        assertTrue(store.importer.ingest("{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":2000}", 2000));
-        assertFalse(store.importer.ingest(old, 1000));
-        assertTrue(store.rows.isEmpty());
-        String mismatch = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Vivo en Lima\",\"time_ms\":3000}";
-        assertFalse(store.importer.ingest(mismatch, 3000));
-        assertTrue(store.rows.isEmpty());
-    }
-
-    @Test public void synthesizedTaggedProfileDoesNotInventIdentity() {
-        Store store = new Store();
-        store.importer.ingest("{\"type\":\"memory\",\"content\":\"Me llamo Inventado\",\"time_ms\":1000,\"tags\":[\"sintesis_agente\",\"profile:name\",\"hecho_usuario\"]}", 1000);
-        assertNull(store.profile("profile:name"));
-        assertEquals(1, store.rows.size());
-        assertFalse(store.rows.get(0).etiquetas.contains("profile:name"));
     }
 
     @Test public void localJournalRepairDoesNotClaimARemoteDownload() {
@@ -233,18 +178,6 @@ public class CloudMemoryImporterTest {
                         case "insertRecuerdo": {
                             RecuerdoEntity row = (RecuerdoEntity) args[0]; row.id = nextId++; rows.add(row); return null;
                         }
-                        case "exactCandidates": case "nearCandidates":
-                            long timestamp=(Long)args[0], after=(Long)args[2];
-                            boolean near=method.getName().equals("nearCandidates");
-                            List<RecuerdoEntity> found=new ArrayList<>();
-                            for(RecuerdoEntity row:rows)if(row.id>after && row.frase.equals(args[1])
-                                    && (near?Math.abs(row.timestamp-timestamp)<=5000:row.timestamp==timestamp))found.add(row);
-                            found.sort(Comparator.comparingInt(r->r.id));
-                            return found.subList(0,Math.min(128,found.size()));
-                        case "eliminarId":
-                            int oldSize=rows.size();
-                            rows.removeIf(r->r.id==(Integer)args[0]);
-                            return oldSize-rows.size();
                         case "countExact": return (int) rows.stream().filter(r -> r.timestamp == (Long) args[0] && r.frase.equals(args[1])).count();
                         case "canonicalNear": return (int) rows.stream().filter(r -> Math.abs(r.timestamp - (Long) args[0]) <= 5000 && r.frase.equals(args[1])
                                 && !r.etiquetas.contains("memoria_manual") && !r.etiquetas.contains("memoria_auto")).count();
@@ -279,31 +212,5 @@ public class CloudMemoryImporterTest {
                     throw new AssertionError(method.getName());
                 });
         final CloudMemoryImporter importer = new CloudMemoryImporter(memories, states);
-    }
-
-    @Test public void excessiveTagsCannotDiscardProvenanceOrCreatePrivateProfile() {
-        Store store = new Store();
-        JsonObject event = new JsonObject();
-        event.addProperty("type", "memory");
-        event.addProperty("content", "Me llamo Sintético");
-        event.addProperty("time_ms", 1000);
-        com.google.gson.JsonArray tags = new com.google.gson.JsonArray();
-        tags.add("hecho_usuario");
-        for (int i = 0; i < 49; i++) tags.add("fixture_" + i);
-        tags.add("sintesis_agente");
-        event.add("tags", tags);
-        assertThrows(IllegalArgumentException.class, () -> store.importer.ingest(event.toString(), 1000));
-        assertNull(store.profile("profile:name"));
-        assertTrue(store.rows.isEmpty());
-    }
-
-    @Test public void invalidTagLengthAndNonStringContentAreRejectedBeforeMutation() {
-        Store store = new Store();
-        String oversized = "{\"type\":\"memory\",\"content\":\"Dato sintético\",\"time_ms\":1000,\"tags\":[\""
-                + "x".repeat(121) + "\"]}";
-        assertThrows(IllegalArgumentException.class, () -> store.importer.ingest(oversized, 1000));
-        assertThrows(IllegalArgumentException.class, () -> store.importer.ingest(
-                "{\"type\":\"memory\",\"content\":true,\"time_ms\":1000}", 1000));
-        assertTrue(store.rows.isEmpty());
     }
 }

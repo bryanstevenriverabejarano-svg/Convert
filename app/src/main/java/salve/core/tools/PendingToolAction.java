@@ -18,7 +18,6 @@ public final class PendingToolAction {
     private final String payload;
     private final long createdAtMillis;
     private final String target;
-    private boolean expired;
 
     private PendingToolAction(Type type, int firstNumber, int secondNumber,
                               String payload, long createdAtMillis) {
@@ -27,8 +26,6 @@ public final class PendingToolAction {
 
     private PendingToolAction(Type type, int firstNumber, int secondNumber,
                               String payload, String target, long createdAtMillis) {
-        if(target!=null && target.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))
-            throw new IllegalArgumentException("Etiqueta no válida");
         this.target = target == null ? "" : target.trim();
         this.type = type;
         this.firstNumber = firstNumber;
@@ -38,12 +35,11 @@ public final class PendingToolAction {
     }
 
     public static PendingToolAction tap(int x, int y, long now) {
-        return new PendingToolAction(Type.TAP, coordinate(x), coordinate(y), "", now);
+        return new PendingToolAction(Type.TAP, clamp(x), clamp(y), "", now);
     }
 
     public static PendingToolAction tapNode(int nodeId, long now) {
-        if (nodeId <= 0) throw new IllegalArgumentException("Elemento no válido");
-        return new PendingToolAction(Type.TAP_NODE, nodeId, 0, "", now);
+        return new PendingToolAction(Type.TAP_NODE, Math.max(0, nodeId), 0, "", now);
     }
 
     public static PendingToolAction writeText(String text, long now) {
@@ -56,7 +52,6 @@ public final class PendingToolAction {
 
     /** {@code target}: el elemento tal como lo nombró Bryan. */
     public static PendingToolAction tapTarget(String target, long now) {
-        if (target == null || target.trim().isEmpty()) throw new IllegalArgumentException("Falta objetivo");
         return new PendingToolAction(Type.TAP_TARGET, 0, 0, "", limit(target, MAX_TARGET_CHARS), now);
     }
 
@@ -66,21 +61,15 @@ public final class PendingToolAction {
                 limit(field, MAX_TARGET_CHARS), now);
     }
 
-    private static int coordinate(int value) {
-        if (value < 0 || value > 10_000) throw new IllegalArgumentException("Coordenada fuera de límites");
-        return value;
-    }
+    private static int clamp(int value) { return Math.max(0, Math.min(10_000, value)); }
 
     private static String limit(String value, int maxChars) {
         if (value == null) return "";
-        if (value.length() > maxChars || value.indexOf('\0') >= 0)
-            throw new IllegalArgumentException("Contenido fuera de límites; no se ha recortado");
-        return value;
+        return value.length() <= maxChars ? value : value.substring(0, maxChars);
     }
 
-    public synchronized boolean isExpired(long now, long ttlMillis) {
-        expired = expired || ttlMillis < 0 || createdAtMillis < 0 || now < createdAtMillis || now - createdAtMillis > ttlMillis;
-        return expired;
+    public boolean isExpired(long now, long ttlMillis) {
+        return ttlMillis < 0 || now - createdAtMillis > ttlMillis;
     }
 
     public String describe() {
@@ -91,7 +80,7 @@ public final class PendingToolAction {
             case TAP_TARGET: return "tocar «" + target + "»";
             case WRITE_TARGET: return "escribir " + payload.length() + " caracteres en "
                     + (target.isEmpty() ? "el campo de texto" : "«" + target + "»");
-            case DEPLOY_WEB: return "guardar un borrador HTML local de " + payload.length() + " caracteres";
+            case DEPLOY_WEB: return "publicar una página web de " + payload.length() + " caracteres";
             default: return "usar una herramienta";
         }
     }

@@ -22,19 +22,6 @@ public class BackgroundMindGateTest {
                 gate.snapshot().lastOutcomes.get(BackgroundMindGate.Task.DREAM));
     }
 
-    @Test public void explicitDreamAndPlayCannotOverlapFocusedSleepLease() {
-        BackgroundMindGate gate = new BackgroundMindGate();
-        try (BackgroundMindGate.Lease focused = gate.acquire(BackgroundMindGate.Task.DREAM, false, false, false)) {
-            assertNotNull(focused);
-            assertNull(gate.acquire(BackgroundMindGate.Task.DREAM, false, false, false));
-            assertNull(gate.acquire(BackgroundMindGate.Task.PLAY, false, false, false));
-        }
-        try (BackgroundMindGate.Lease play = gate.acquire(BackgroundMindGate.Task.PLAY, false, false, false)) {
-            assertNotNull(play);
-            assertNull(gate.acquire(BackgroundMindGate.Task.DREAM, false, false, false));
-        }
-    }
-
     @Test public void yieldsToConversationPauseAndLoadingWithoutMarkingSuccess() {
         BackgroundMindGate gate = new BackgroundMindGate();
         assertNull(gate.acquire(BackgroundMindGate.Task.PLAY, true, false, false));

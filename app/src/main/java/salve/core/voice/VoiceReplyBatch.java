@@ -8,7 +8,6 @@ public final class VoiceReplyBatch<T> {
     private final Consumer<T> finalReply;
     private int pending = 1;
     private T latest;
-    public synchronized void cancel() { pending = 0; latest = null; }
 
     public VoiceReplyBatch(Consumer<T> finalReply) {
         this.finalReply = Objects.requireNonNull(finalReply, "finalReply");
@@ -16,7 +15,7 @@ public final class VoiceReplyBatch<T> {
 
     /** Retain before scheduling a continuation; every successful retain needs one complete. */
     public synchronized boolean retain() {
-        if (pending == 0 || pending >= 1024) return false;
+        if (pending == 0) return false;
         pending++;
         return true;
     }

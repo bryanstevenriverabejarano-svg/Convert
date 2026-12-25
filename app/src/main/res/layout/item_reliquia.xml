@@ -10,8 +10,7 @@
         android:id="@+id/reliquia_icon"
         android:layout_width="56dp"
         android:layout_height="56dp"
-        android:contentDescription="@null"
-        android:importantForAccessibility="no"
+        android:contentDescription="@string/app_name"
         android:scaleType="centerInside" />
 
     <LinearLayout
@@ -25,7 +24,7 @@
             android:id="@+id/reliquia_titulo"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textColor="@android:color/black"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -34,7 +33,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textColor="@android:color/darker_gray"
             android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>

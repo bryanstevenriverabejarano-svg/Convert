@@ -34,7 +34,6 @@ public final class AvatarState {
         pattern = decoration;
     }
     public void walkTo(float destination) {
-        if(!Float.isFinite(destination))return;
         targetX = clamp(destination, x);
         sleepAfterWalk = false;
         pose = Math.abs(targetX - x) < .001f ? Pose.IDLE : Pose.WALKING;
@@ -55,7 +54,6 @@ public final class AvatarState {
         wake(); pose = value;
     }
     public void moveByUser(float horizontal, float vertical) {
-        if(!Float.isFinite(horizontal)||!Float.isFinite(vertical))return;
         wake();
         x = targetX = clamp(horizontal, x);
         overlayY = clamp(vertical, overlayY);

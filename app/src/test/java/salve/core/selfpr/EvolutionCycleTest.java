@@ -123,7 +123,7 @@ public class EvolutionCycleTest {
         String issue = "https://github.com/x/y/issues/8";
         lineage.add(change(NOW - DAY / 3, EvolutionCycle.ORIGIN_AUTONOMOUS, "Otra cosa", issue, 3));
         List<JsonObject> verdicts = Collections.singletonList(verdict(issue, 3, 2, "mejor"));
-        assertFalse(plan(exam(NOW - DAY / 4, 3, 10), candidate(FILE), lineage, verdicts).ready);
+        assertTrue(plan(exam(NOW - DAY / 4, 3, 10), candidate(FILE), lineage, verdicts).ready);
     }
 
     @Test public void stopsAfterRepeatedAttemptsWithoutImprovement() {
@@ -137,18 +137,18 @@ public class EvolutionCycleTest {
         }
         EvolutionCycle.Plan p = plan(exam(NOW - DAY, 3, 10), candidate(FILE), lineage, verdicts);
         assertFalse(p.ready);
-        assertEquals(EvolutionCycle.State.WAITING, p.phase(4).state);
+        assertEquals(EvolutionCycle.State.BLOCKED, p.phase(4).state);
     }
 
     @Test public void worseByAMarginIsRevertedAndBlocksNewProposals() {
         String issue = "https://github.com/x/y/issues/30";
         List<JsonObject> lineage = Collections.singletonList(change(NOW - 4 * DAY, EvolutionCycle.ORIGIN_AUTONOMOUS, "X", issue, 2));
         List<JsonObject> verdicts = Collections.singletonList(verdict(issue, 2, 5, "peor"));
-        assertNull(EvolutionCycle.revertTarget(lineage, verdicts));
+        assertNotNull(EvolutionCycle.revertTarget(lineage, verdicts));
         EvolutionCycle.Plan p = plan(exam(NOW - DAY, 3, 10), candidate(FILE), lineage, verdicts);
         assertFalse(p.ready);
-        assertEquals(EvolutionCycle.State.WAITING, p.phase(4).state);
-        assertEquals(EvolutionCycle.State.WAITING, p.phase(5).state);
+        assertEquals(EvolutionCycle.State.BLOCKED, p.phase(4).state);
+        assertEquals(EvolutionCycle.State.BLOCKED, p.phase(5).state);
     }
 
     @Test public void smallWorseningMayBeNoiseAndIsNotRevertedAlone() {

@@ -52,7 +52,7 @@ public final class ImageReferenceSearch {
             this(title, imageUrl, pageUrl, drawing, sourceOf(title, imageUrl), null, -1);
         }
         private Candidate(String title, String imageUrl, String pageUrl, boolean drawing, String source, byte[] bytes, int screenIndex) {
-            this.title=safeTitle(title);this.imageUrl=imageUrl;this.pageUrl=publicHttps(pageUrl)?pageUrl:""; this.drawing = drawing;
+            this.title = title; this.imageUrl = imageUrl; this.pageUrl = pageUrl; this.drawing = drawing;
             this.source = source; this.bytes = bytes; this.screenIndex = screenIndex;
         }
         /**
@@ -61,8 +61,8 @@ public final class ImageReferenceSearch {
          * @param alt texto alternativo que Google da a la miniatura
          */
         public static Candidate fromScreen(String alt, byte[] bytes, String pageUrl, int screenIndex) {
-            if(bytes==null||bytes.length==0||bytes.length>MAX_BYTES||screenIndex<0||screenIndex>1024)throw new IllegalArgumentException("Miniatura fuera de presupuesto");
-            String title = alt == null || alt.trim().isEmpty() ? "miniatura " + (screenIndex + 1) : safeTitle(alt);
+            if (bytes == null || bytes.length == 0) throw new IllegalArgumentException("Miniatura vacía");
+            String title = alt == null || alt.trim().isEmpty() ? "miniatura " + (screenIndex + 1) : alt.trim();
             boolean drawing = title.toLowerCase(Locale.ROOT).matches(".*" + DRAWING_WORDS + ".*");
             return new Candidate(title, "google-imagenes:" + fingerprint(bytes), pageUrl == null ? "" : pageUrl, drawing,
                     "Google Imágenes", bytes.clone(), screenIndex);
@@ -102,20 +102,7 @@ public final class ImageReferenceSearch {
     private static final String UNSUITABLE = "(?i).*\\b(map|mapa|flag|bandera|coat of arms|escudo|logo\\w*|logotip\\w*|wordmark|brand(?:ing)?|trademark|"
             + "diagram|diagrama|chart|gr[aá]fico|locator|blank|template|plantilla|stamp|sello|text|signature|firma|qr|seal|emblem)\\b.*";
 
-    private static final int MAX_BYTES=3_000_000,MAX_RESULTS=20,MAX_JSON=400_000;
     private final Http http;
-    private final ThreadLocal<java.util.concurrent.atomic.AtomicBoolean> searchActive=new ThreadLocal<>();
-    private byte[] boundedGet(String url,int max)throws IOException{
-        java.util.concurrent.atomic.AtomicBoolean active=searchActive.get();
-        if(Thread.currentThread().isInterrupted()||(active!=null&&!active.get()))throw new IOException("Consulta cancelada");
-        if(!publicHttps(url)||max<1||max>MAX_BYTES)throw new IOException("Solicitud fuera de límites");
-        byte[] body=http.get(url,max);
-        if(Thread.currentThread().isInterrupted()||(active!=null&&!active.get()))throw new IOException("Consulta cancelada");
-        if(body==null||body.length>max)throw new IOException("Respuesta fuera de presupuesto");
-        return body;
-    }
-    private static String safeTitle(String value){if(value==null)return "";return value.substring(0,Math.min(256,value.length())).replaceAll("[\\p{Cntrl}]+"," ").trim();}
-
 
     public ImageReferenceSearch(Http http) { this.http = http; }
 
@@ -138,17 +125,17 @@ public final class ImageReferenceSearch {
      * @param englishHint nombre en inglés que ella pensó (si Wikipedia no da traducción)
      * @param exclude URLs ya usadas para este objeto: al mejorar un dibujo no repite la misma referencia
      */
-    public synchronized List<Candidate> search(String subject, String englishHint, int max, java.util.Collection<String> exclude)
+    public List<Candidate> search(String subject, String englishHint, int max, java.util.Collection<String> exclude)
             throws IOException {
-        log.clear();if(max<=0||Thread.currentThread().isInterrupted())return new ArrayList<>();max=Math.min(max,MAX_RESULTS);
-        String es=withoutRequestWords(clean(subject));if(!queryTerm(es))return new ArrayList<>();
+        String es = withoutRequestWords(clean(subject));
+        if (es.isEmpty()) return new ArrayList<>();
+        log.clear();
         // «improved gorilla»: la petición («mejóralo») no es parte del objeto y estropea la búsqueda.
         String hint = englishHint == null ? "" : withoutRequestWords(clean(englishHint));
-        String main=queryTerm(hint)?hint:es;
+        String main = hint.isEmpty() ? es : hint;
         Set<String> seen = new java.util.HashSet<>();
-        if(exclude!=null){int count=0;for(String item:exclude){if(count++>=1000)break;if(item!=null&&item.length()<=2048)seen.add(item);}}
-        long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(budgetMs);
-        java.util.concurrent.atomic.AtomicBoolean active=new java.util.concurrent.atomic.AtomicBoolean(true);
+        if (exclude != null) seen.addAll(exclude);
+        long deadline = System.currentTimeMillis() + budgetMs;
         // Todas las fuentes a la vez: una que tarda o no responde ya no bloquea a las demás.
         List<Query> wave = new ArrayList<>();
         wave.add(new Query("es→en", () -> {
@@ -174,25 +161,27 @@ public final class ImageReferenceSearch {
         IOException last = null;
         List<Candidate> out = new ArrayList<>();
         try {
-            for(Query q:wave)q.future=pool.submit(()->{searchActive.set(active);try{if(!active.get()||Thread.currentThread().isInterrupted())throw new IOException("Consulta cancelada");return q.call.call();}finally{searchActive.remove();}});
+            for (Query q : wave) q.future = pool.submit(q.call);
             for (Query q : order) {
-                long left=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime());
+                long left = deadline - System.currentTimeMillis();
                 try {
                     List<Candidate> found = left <= 0 && !q.future.isDone() ? null
                             : q.future.get(Math.max(1, left), java.util.concurrent.TimeUnit.MILLISECONDS);
-                    if (found == null) { note(q.name + ": sin tiempo"); continue; }
+                    if (found == null) { log.add(q.name + ": sin tiempo"); continue; }
                     addAll(out, seen, found, max);
                 } catch (java.util.concurrent.TimeoutException slow) {
-                    note(q.name + ": no respondió en " + (budgetMs / 1000) + " s");
+                    log.add(q.name + ": no respondió en " + (budgetMs / 1000) + " s");
                     last = new IOException("las fuentes de imágenes no respondieron a tiempo");
                 } catch (java.util.concurrent.ExecutionException failed) {
                     Throwable cause = failed.getCause();
-                    note(q.name+": respuesta no disponible");last=new IOException("Una fuente no respondió con datos utilizables");
+                    log.add(q.name + ": " + (cause == null ? "error" : cause.getClass().getSimpleName() + " " + cause.getMessage()));
+                    last = cause instanceof IOException ? (IOException) cause : new IOException(String.valueOf(cause));
                 } catch (InterruptedException stop) {
-                    Thread.currentThread().interrupt();throw new IOException("Consulta cancelada");
+                    Thread.currentThread().interrupt();
+                    break;
                 }
             }
-        } finally {active.set(false);for(Query q:wave)if(q.future!=null)q.future.cancel(true);pool.shutdownNow();}
+        } finally { pool.shutdownNow(); }
         if (out.isEmpty() && last != null) throw last; // sin red o todo caído: que se sepa
         return out;
     }
@@ -202,7 +191,7 @@ public final class ImageReferenceSearch {
     private volatile long budgetMs = 28_000;
 
     /** Para pruebas o redes muy lentas. */
-    public ImageReferenceSearch budget(long ms) { budgetMs=Math.max(1000,Math.min(28_000,ms)); return this; }
+    public ImageReferenceSearch budget(long ms) { budgetMs = Math.max(1000, ms); return this; }
 
     private interface Source { List<Candidate> get() throws IOException; }
 
@@ -222,16 +211,12 @@ public final class ImageReferenceSearch {
 
     /** Descarga la imagen de una referencia, de cualquier servidor público por HTTPS. */
     public byte[] download(Candidate c, int maxBytes) throws IOException {
-        if(Thread.currentThread().isInterrupted())throw new IOException("Consulta cancelada");
-        if(maxBytes<=0||maxBytes>MAX_BYTES)throw new IOException("Presupuesto inválido");
-        if(c!=null&&c.bytes!=null){
+        if (c != null && c.bytes != null) {
             if (c.bytes.length > maxBytes) throw new IOException("Demasiado grande");
-            byte[] copy=c.bytes.clone();
-            if(Thread.currentThread().isInterrupted())throw new IOException("Consulta cancelada");
-            return copy; // ya la vio en la ventana: no pide nada a nadie
+            return c.bytes.clone(); // ya la vio en la ventana: no pide nada a nadie
         }
         if (c == null || !allowedImage(c.imageUrl)) throw new IOException("Origen no permitido");
-        return boundedGet(c.imageUrl,maxBytes);
+        return http.get(c.imageUrl, maxBytes);
     }
 
     /** Miniatura de Commons por nombre de archivo: redirige a upload.wikimedia.org. */
@@ -243,11 +228,9 @@ public final class ImageReferenceSearch {
      * direcciones de la red de casa o del propio móvil, que una respuesta ajena no debe poder tocar.
      */
     static boolean allowedImage(String url) {
-        if(!publicHttps(url))return false;
-        try{java.net.URI uri=new java.net.URI(url);if("commons.wikimedia.org".equalsIgnoreCase(uri.getHost())&&uri.getPath().startsWith("/wiki/Special:FilePath/")){
-            String name=uri.getPath().substring("/wiki/Special:FilePath/".length());
-            return !name.isEmpty()&&name.length()<=200&&!name.equals(".")&&!name.equals("..")&&!name.contains("/")&&!name.contains("\\")&&!name.contains("%")&&!name.matches(".*[\\p{Cntrl}].*")&&"width=480".equals(uri.getQuery());
-        }return true;}catch(java.net.URISyntaxException bad){return false;}
+        if (url == null) return false;
+        if (url.startsWith(FILE_PATH)) return !url.substring(FILE_PATH.length()).contains("/");
+        return publicHttps(url);
     }
 
     /** HTTPS a un nombre de dominio público: ni IPs escritas a mano, ni localhost, ni nombres de red local. */
@@ -256,27 +239,20 @@ public final class ImageReferenceSearch {
         try {
             java.net.URI uri = new java.net.URI(url);
             String host = uri.getHost();
-            if(!"https".equalsIgnoreCase(uri.getScheme())||host==null||uri.getUserInfo()!=null||uri.getFragment()!=null||(uri.getPort()!=-1&&uri.getPort()!=443))return false;
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null || uri.getUserInfo() != null) return false;
             host = host.toLowerCase(Locale.ROOT);
-            if(host.endsWith(".")||host.startsWith("[")||REGEX_3.matcher(host).matches()||!host.contains(".")||host.length()>253)return false; // IPs y nombres sueltos
+            if (host.startsWith("[") || REGEX_3.matcher(host).matches() || !host.contains(".")) return false; // IPs y nombres sueltos
             return !REGEX_4.matcher(host).matches();
         } catch (java.net.URISyntaxException bad) { return false; }
     }
 
     /** ¿Esta dirección IP es de la red de casa o del propio móvil? (para filtrar lo que resuelve el DNS) */
     public static boolean privateAddress(java.net.InetAddress address) {
-        if(address==null||address.isLoopbackAddress()||address.isSiteLocalAddress()||address.isLinkLocalAddress()||address.isAnyLocalAddress()||address.isMulticastAddress())return true;
-        byte[] b=address.getAddress();
-        if(b.length==4){
-            int x=b[0]&255,y=b[1]&255,z=b[2]&255;
-            return x==0||x>=224||(x==100&&(y&0xc0)==64)||(x==192&&((y==0&&z<=2)||(y==88&&z==99)))
-                ||(x==198&&(y==18||y==19||(y==51&&z==100)))||(x==203&&y==0&&z==113);
-        }
-        if(b.length==16){
-            int x=b[0]&255,y=b[1]&255,z=b[2]&255,w=b[3]&255;
-            return (x&0xe0)!=0x20||(x==0x20&&y==2)||(x==0x20&&y==1&&((z==0&&w==0)||(z==0x0d&&w==0xb8)));
-        }
-        return true;
+        return address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isLinkLocalAddress()
+                || address.isAnyLocalAddress() || address.isMulticastAddress()
+                || (address instanceof java.net.Inet6Address && (address.getAddress()[0] & 0xfe) == 0xfc) // fc00::/7
+                || (address instanceof java.net.Inet4Address && (address.getAddress()[0] & 0xff) == 100
+                        && (address.getAddress()[1] & 0xc0) == 64); // 100.64.0.0/10
     }
 
     /**
@@ -294,66 +270,65 @@ public final class ImageReferenceSearch {
     /** «File:Gorilla silhouette.svg» → su miniatura de 480 px, sin depender de que la API traiga {@code thumburl}. */
     static String filePathThumb(String title) {
         String name = title == null ? "" : REGEX_5.matcher(title).replaceFirst("").trim().replace(' ', '_');
-        if(name.isEmpty()||name.length()>200||name.contains("/")||name.contains("\\")||name.contains("%")||name.matches(".*[\\p{Cntrl}].*"))return null;
+        if (name.isEmpty() || name.contains("/")) return null;
         return FILE_PATH + encode(name).replace("+", "%20") + "?width=480";
     }
 
     /** Nombre del artículo de Wikipedia en inglés para el término español (Commons está sobre todo en inglés). */
     String englishTerm(String es) throws IOException {
-        String json = text(boundedGet(esWikipediaUrl(es), 200_000));
+        String json = text(http.get(esWikipediaUrl(es), 200_000));
         return parseEnglishTitle(json);
     }
 
     List<Candidate> commons(String query, int limit) throws IOException {
         try {
-            String body = text(boundedGet(commonsUrl(query, limit), 400_000));
+            String body = text(http.get(commonsUrl(query, limit), 400_000));
             StringBuilder why = new StringBuilder();
             List<Candidate> found = parseCommons(body, why);
-            note("«" + query.replace(" filetype:", " ·") + "»: " + found.size() + why
+            log.add("«" + query.replace(" filetype:", " ·") + "»: " + found.size() + why
                     + (found.isEmpty() && why.length() == 0 ? snippet(body) : ""));
             return found;
         } catch (IOException error) {
-            note("«" + query.replace(" filetype:", " ·") + "»: error de consulta");
+            log.add("«" + query.replace(" filetype:", " ·") + "»: error " + error.getMessage());
             throw error;
         }
     }
 
     private final List<String> log = java.util.Collections.synchronizedList(new ArrayList<>());
-    private void note(String message){java.util.concurrent.atomic.AtomicBoolean active=searchActive.get();if(active!=null&&!active.get())return;synchronized(log){if(log.size()<64)log.add(safeTitle(message));}}
 
     /** Principio de una respuesta vacía: dice si fue un error, un límite o de verdad nada. */
     static String snippet(String body) {
-        String t=body==null?"":body.trim();
+        String t = body == null ? "" : FastText.collapseSpaces(body).trim();
         if (t.isEmpty()) return " (respuesta vacía)";
         if (t.startsWith("{\"batchcomplete\"") && t.length() < 40) return "";
-        if(t.toLowerCase(Locale.ROOT).contains("too many requests"))return " (límite de solicitudes)";return " (respuesta sin resultados utilizables)";
+        return " (" + (t.length() > 90 ? t.substring(0, 90) + "…" : t) + ")";
     }
 
     /** Commons en dos pasos (lista de archivos y luego sus miniaturas), por si la búsqueda combinada falla. */
     List<Candidate> commonsList(String term, int limit) throws IOException {
-        String body = text(boundedGet(COMMONS + "?action=query&format=json&formatversion=2&list=search&srnamespace=6&srlimit="
+        String body = text(http.get(COMMONS + "?action=query&format=json&formatversion=2&list=search&srnamespace=6&srlimit="
                 + limit + "&srsearch=" + encode(term), 300_000));
         List<String> titles = new ArrayList<>();
         try {
             JsonObject q = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("query");
-            if(q!=null)for(JsonElement e:q.getAsJsonArray("search")){if(titles.size()>=20)break;String title=e.getAsJsonObject().get("title").getAsString();if(title.length()<=200&&title.startsWith("File:"))titles.add(title);}
+            if (q != null) for (JsonElement e : q.getAsJsonArray("search")) titles.add(e.getAsJsonObject().get("title").getAsString());
         } catch (RuntimeException malformed) { /* sin resultados */ }
-        if (titles.isEmpty()) { note("Commons lista «" + term + "»: 0" + snippet(body)); return new ArrayList<>(); }
+        if (titles.isEmpty()) { log.add("Commons lista «" + term + "»: 0" + snippet(body)); return new ArrayList<>(); }
         StringBuilder why = new StringBuilder();
-        List<Candidate> found = parseCommons(text(boundedGet(COMMONS + "?action=query&format=json&formatversion=2"
+        List<Candidate> found = parseCommons(text(http.get(COMMONS + "?action=query&format=json&formatversion=2"
                 + "&prop=imageinfo&iiprop=url%7Cmime&iiurlwidth=480&titles=" + encode(String.join("|", titles)), 300_000)), why);
-        note("Commons lista «" + term + "»: " + found.size() + why);
+        log.add("Commons lista «" + term + "»: " + found.size() + why);
         return found;
     }
 
     /** La imagen principal del artículo de Wikipedia («Gorilla» → su foto). */
     List<Candidate> wikipediaImage(String lang, String term) throws IOException {
-        String body = text(boundedGet("https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&formatversion=2"
+        String body = text(http.get("https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&formatversion=2"
                 + "&prop=pageimages&piprop=thumbnail&pithumbsize=480&redirects=1&titles=" + encode(term), 200_000));
         List<Candidate> out = new ArrayList<>();
         try {
             JsonObject q = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("query");
-            if(q!=null)for(JsonElement p:q.getAsJsonArray("pages")){if(out.size()>=MAX_RESULTS)break;
+            if (q != null) for (JsonElement p : q.getAsJsonArray("pages")) {
                 JsonObject page = p.getAsJsonObject();
                 if (!page.has("thumbnail")) continue;
                 String url = page.getAsJsonObject("thumbnail").get("source").getAsString();
@@ -363,17 +338,17 @@ public final class ImageReferenceSearch {
                         url.toLowerCase(Locale.ROOT).contains(".svg")));
             }
         } catch (RuntimeException malformed) { /* sin imagen */ }
-        note("Wikipedia " + lang + " «" + term + "»: " + out.size() + (out.isEmpty() ? snippet(body) : ""));
+        log.add("Wikipedia " + lang + " «" + term + "»: " + out.size() + (out.isEmpty() ? snippet(body) : ""));
         return out;
     }
 
     /** Openverse: buscador de imágenes con licencia libre (sin clave). Sólo usa sus miniaturas. */
     List<Candidate> openverse(String term, int limit) throws IOException {
-        String body = text(boundedGet("https://api.openverse.org/v1/images/?page_size=" + limit + "&q=" + encode(term), 300_000));
+        String body = text(http.get("https://api.openverse.org/v1/images/?page_size=" + limit + "&q=" + encode(term), 300_000));
         List<Candidate> out = new ArrayList<>();
         try {
             JsonArray results = JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("results");
-            if(results!=null)for(JsonElement e:results){if(out.size()>=MAX_RESULTS)break;
+            if (results != null) for (JsonElement e : results) {
                 JsonObject r = e.getAsJsonObject();
                 String thumb = r.has("thumbnail") && !r.get("thumbnail").isJsonNull() ? r.get("thumbnail").getAsString() : null;
                 if (!allowedImage(thumb)) continue;
@@ -384,7 +359,7 @@ public final class ImageReferenceSearch {
                 out.add(new Candidate("Openverse: " + title, thumb, page, false));
             }
         } catch (RuntimeException malformed) { /* sin resultados */ }
-        note("Openverse «" + term + "»: " + out.size() + (out.isEmpty() ? snippet(body) : ""));
+        log.add("Openverse «" + term + "»: " + out.size() + (out.isEmpty() ? snippet(body) : ""));
         return out;
     }
 
@@ -402,8 +377,7 @@ public final class ImageReferenceSearch {
     }
 
     static String parseEnglishTitle(String json) {
-        if(json==null||json.length()>MAX_JSON)return null;
-        try{
+        try {
             JsonObject query = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("query");
             if (query == null) return null;
             for (JsonElement p : query.getAsJsonArray("pages")) {
@@ -412,7 +386,7 @@ public final class ImageReferenceSearch {
                 for (JsonElement l : links) {
                     JsonObject link = l.getAsJsonObject();
                     if ("en".equals(link.get("lang").getAsString()) && link.has("title"))
-                        {String translated=clean(REGEX_6.matcher(link.get("title").getAsString()).replaceAll(""));return queryTerm(translated)?translated:null;}
+                        return clean(REGEX_6.matcher(link.get("title").getAsString()).replaceAll(""));
                 }
             }
         } catch (RuntimeException malformed) { /* respuesta inesperada: sin traducción */ }
@@ -429,7 +403,6 @@ public final class ImageReferenceSearch {
      */
     static List<Candidate> parseCommons(String json, StringBuilder why) {
         List<Candidate> out = new ArrayList<>();
-        if(json==null||json.length()>MAX_JSON)return out;
         java.util.Map<String, Integer> dropped = new java.util.LinkedHashMap<>();
         int recovered = 0, foreign = 0;
         try {
@@ -441,7 +414,7 @@ public final class ImageReferenceSearch {
             else if (all != null && all.isJsonObject()) for (java.util.Map.Entry<String, JsonElement> p : all.getAsJsonObject().entrySet())
                 if (p.getValue().isJsonObject()) pages.add(p.getValue().getAsJsonObject()); // formatversion=1
             pages.sort((a, b) -> Integer.compare(index(a), index(b)));
-            for(JsonObject page:pages){if(out.size()>=MAX_RESULTS)break;
+            for (JsonObject page : pages) {
                 try {
                     String title = text(page, "title");
                     if (title.isEmpty() || page.has("missing")) { count(dropped, "sin archivo"); continue; }
@@ -456,7 +429,7 @@ public final class ImageReferenceSearch {
                     boolean svg = mime.startsWith("image/svg") || (mime.isEmpty() && lower.endsWith(".svg"));
                     boolean raster = mime.equals("image/png") || mime.equals("image/jpeg")
                             || (mime.isEmpty() && REGEX_7.matcher(lower).matches());
-                    if (!svg && !raster) { count(dropped,"formato no permitido"); continue; }
+                    if (!svg && !raster) { count(dropped, "formato " + (mime.isEmpty() ? "desconocido" : mime)); continue; }
                     String given = thumb;
                     thumb = wikimediaThumb(thumb);
                     if (thumb != null && !thumb.startsWith("https://upload.wikimedia.org/")) foreign++;
@@ -496,7 +469,7 @@ public final class ImageReferenceSearch {
      * vectoriales ganan a las fotos. 0 = no sirve.
      */
     public static float score(Candidate candidate, ImageTracer.Result traced) {
-        if(candidate==null||traced==null||!traced.isUsable())return 0;
+        if (traced == null || !traced.isUsable()) return 0;
         int strokes = traced.strokes.size();
         if (strokes > 220) return 0; // casi todo ruido o texto
         float s = Math.min(strokes, 25) / 25f + Math.min(1f, (traced.geometry.lines + traced.geometry.curves) / 20f);
@@ -514,15 +487,19 @@ public final class ImageReferenceSearch {
      * foto de un gorila da cientos de bordes de pelo; su silueta está en los más largos.
      */
     public static ImageTracer.Result focus(ImageTracer.Result traced, int maxStrokes) {
-        if(traced==null)return null;if(maxStrokes<1||maxStrokes>220)throw new IllegalArgumentException("Límite de trazos inválido");if(traced.strokes.size()<=maxStrokes)return traced;
+        if (traced == null || traced.strokes.size() <= maxStrokes) return traced;
         List<float[]> sorted = new ArrayList<>(traced.strokes);
         sorted.sort((a, b) -> Float.compare(length(b), length(a)));
         java.util.Set<float[]> keep = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         keep.addAll(sorted.subList(0, maxStrokes));
         List<float[]> kept = new ArrayList<>();
         for (float[] s : traced.strokes) if (keep.contains(s)) kept.add(s); // conserva el orden de trazado
-        float aspect=ImageTracer.aspectOf(kept,traced.aspect);
-        return new ImageTracer.Result(kept,aspect,ImageTracer.geometryForStrokes(kept,aspect));
+        ImageTracer.Geometry g = traced.geometry;
+        float share = maxStrokes / (float) traced.strokes.size();
+        ImageTracer.Geometry focused = new ImageTracer.Geometry(Math.round(g.lines * share), Math.round(g.horizontal * share),
+                Math.round(g.vertical * share), Math.round(g.diagonal * share), Math.round(g.curves * share),
+                Math.min(g.closed, maxStrokes), kept.size(), g.symmetry, g.aspect);
+        return new ImageTracer.Result(kept, traced.aspect, focused);
     }
 
     private static float length(float[] s) {
@@ -543,9 +520,8 @@ public final class ImageReferenceSearch {
         return t.isEmpty() ? term.trim() : t; // si no queda nada, mejor la palabra original que nada
     }
 
-    private static boolean queryTerm(String term){return term!=null&&term.length()>=1&&term.length()<=60&&term.matches("[\\p{L}][\\p{L} \\x27-]{0,59}");}
     static String clean(String subject) {
-        if(subject==null||subject.length()>256)return "";
+        if (subject == null) return "";
         String s = REGEX_12.matcher(REGEX_11.matcher(subject).replaceAll(" ").trim()).replaceFirst("").trim();
         s = s.length() > 60 ? s.substring(0, 60).trim() : s;
         return s.toLowerCase(Locale.ROOT);

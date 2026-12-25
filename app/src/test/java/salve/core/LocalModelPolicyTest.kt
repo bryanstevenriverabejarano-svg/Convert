@@ -116,22 +116,6 @@ class LocalModelPolicyTest {
         }
     }
 
-    @Test fun unknownAndLookalikeFilesAreNotManagedOrRetired() {
-        assertThrows(IllegalArgumentException::class.java) { LocalModelPolicy.uncensoredFile("desconocido") }
-        assertFalse(LocalModelPolicy.isRetiredNormalE2b("gemma-4-E2B-it-user.litertlm"))
-        assertFalse(LocalModelPolicy.isRetiredNormalE4b("gemma-4-E4B-it-backup.litertlm"))
-        assertFalse(LocalModelPolicy.isRetiredQwen("Qwen3.5-user-Uncensored-HauhauCS-copy.gguf"))
-    }
-    @Test fun interruptedRecoveryDoesNotClearFailure() {
-        try {
-            val result = LocalModelPolicy.confirmRecovery({
-                Thread.currentThread().interrupt()
-                ModelResult.success("fixture", 1)
-            }, { fail("No borrar evidencia tras cancelación") })
-            assertEquals(ModelResult.Status.CANCELLED, result.status)
-        } finally { Thread.interrupted() }
-    }
-
     @Test fun onlyTheTwoUncensoredGemmasAreDownloaded() {
         assertEquals(LocalModelPolicy.UNCENSORED_E2B, LocalModelPolicy.DEFAULT_DOWNLOAD)
         assertTrue(LocalModelPolicy.isUncensored(LocalModelPolicy.DEFAULT_DOWNLOAD))

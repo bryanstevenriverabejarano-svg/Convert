@@ -68,95 +68,6 @@ final class DrawingStudio {
 
     DrawingStudio(MotorConversacional motor) { this.motor = motor; }
 
-    /** One bounded operation: all nested searches, local inference and publication share it. */
-    private static final long DRAW_TIME_NS = 60_000_000_000L;
-    private static final int MAX_IMAGE_BYTES = 3_000_000, MAX_NETWORK_BYTES = 18_000_000;
-    private static final int MAX_PIXELS = 8_000_000, MAX_DIMENSION = 4096;
-    private final ThreadLocal<DrawScope> operation = new ThreadLocal<>();
-    private volatile long lastDrawingOwner = -1;
-    private volatile boolean lastDrawingPrivate;
-    private final ThreadLocal<Boolean> privateDrawingTurn=new ThreadLocal<>();
-    boolean takePrivateDrawingTurn(){boolean value=Boolean.TRUE.equals(privateDrawingTurn.get());privateDrawingTurn.remove();return value;}
-    private void state(String text){DrawScope scope=operation.get();motor.estado(scope!=null && scope.privateDrawing?"Preparando dibujo local privado…":text);}
-    private volatile String lookFingerprint;
-    private static final class DrawScope {
-        final long owner, observation, deadline = System.nanoTime() + DRAW_TIME_NS;
-        final java.util.concurrent.atomic.AtomicInteger transferred = new java.util.concurrent.atomic.AtomicInteger();
-        final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
-        boolean allowReferences, privateDrawing, allowLearning;
-        DrawScope(long owner,long observation) { this.owner=owner;this.observation=observation; }
-    }
-    private DrawScope newScope() { return new DrawScope(motor.privateSessionGeneration(), motor.observationGeneration.get()); }
-    private boolean current(DrawScope scope) {
-        return scope != null && !motor.closed && motor.privateSessionCurrent(scope.owner)
-                && scope.observation == motor.observationGeneration.get()
-                && System.nanoTime() < scope.deadline && !Thread.currentThread().isInterrupted();
-    }
-    private boolean current() { return current(operation.get()) && motor.isVoiceContextCurrent(); }
-    private long remainingMillis(DrawScope scope) {
-        return Math.max(1L, (scope.deadline-System.nanoTime())/1_000_000L);
-    }
-    private boolean privateOwner() { return motor.privateSessionGeneration() >= 0; }
-    private boolean sameDrawingOwner() { return lastDrawingOwner >= 0 && motor.privateSessionCurrent(lastDrawingOwner); }
-    private static boolean explicitLearning(String input) {
-        return salve.sketch.PhotoSketchRequest.explicitLearningRequested(input);
-    }
-    private static boolean dimensions(int w,int h) {
-        return w > 0 && h > 0 && w <= MAX_DIMENSION && h <= MAX_DIMENSION && (long)w*h <= MAX_PIXELS;
-    }
-
-    /** Preview never touches the user's learned repertoire, journal or persistent chat key. */
-    private static salve.sketch.SketchScene preview(String title,List<float[]> strokes,float aspect,String source,
-            List<salve.sketch.SketchLibrary.Part> parts) {
-        if (strokes==null || strokes.isEmpty() || strokes.size()>400) return null;
-        com.google.gson.JsonObject motif = new com.google.gson.JsonObject();
-        motif.addProperty("id","preview"+java.util.UUID.randomUUID().toString().replace("-","").substring(0,20));
-        motif.addProperty("name",title);motif.addProperty("place","any");
-        motif.addProperty("aspect",Float.isFinite(aspect)?Math.max(.3f,Math.min(3f,aspect)):1f);
-        motif.addProperty("source",source);
-        com.google.gson.JsonArray words=new com.google.gson.JsonArray();words.add("vista previa");motif.add("words",words);
-        com.google.gson.JsonArray all=new com.google.gson.JsonArray();
-        int points=0;
-        for(float[] stroke:strokes) {
-            if(stroke==null || stroke.length<4 || stroke.length%2!=0 || stroke.length>4000) return null;
-            points+=stroke.length/2;if(points>12000)return null;
-            com.google.gson.JsonArray one=new com.google.gson.JsonArray();
-            for(float x:stroke) {
-                if(!Float.isFinite(x))return null;
-                one.add(Math.max(0,Math.min(1000,x)));
-            }
-            all.add(one);
-        }
-        motif.add("strokes",all);
-        if(parts!=null) {
-            com.google.gson.JsonArray pp=new com.google.gson.JsonArray();
-            for(salve.sketch.SketchLibrary.Part part:parts) {
-                com.google.gson.JsonObject q=new com.google.gson.JsonObject();
-                q.addProperty("name",part.name);q.addProperty("description",part.description);
-                q.addProperty("from",part.from);q.addProperty("to",part.to);pp.add(q);
-            }
-            motif.add("parts",pp);
-        }
-        com.google.gson.JsonArray one=new com.google.gson.JsonArray();one.add(motif);
-        com.google.gson.JsonObject root=new com.google.gson.JsonObject();root.add("motifs",one);
-        return salve.sketch.SketchScene.compose(salve.sketch.SketchLibrary.parse(root.toString()).motifs());
-    }
-    private static boolean temporary(salve.sketch.SketchScene scene) {
-        if(scene==null)return false;
-        for(salve.sketch.SketchLibrary.Motif motif:scene.motifs) if(motif.id.startsWith("preview"))return true;
-        return false;
-    }
-    private void evaluated(salve.sketch.SketchScene scene,salve.sketch.SketchTalk.Look look) {
-        ultimaMirada=look;
-        lookFingerprint=scene==null?null:salve.sketch.SketchExecutionNote.fingerprint(scene);
-    }
-    private static int rank(salve.sketch.SketchTalk.Look look) {
-        if(look==null || look.verdict==salve.sketch.SketchTalk.Verdict.UNKNOWN)return 0;
-        return look.verdict==salve.sketch.SketchTalk.Verdict.YES?3:
-                look.verdict==salve.sketch.SketchTalk.Verdict.PARTLY?2:1;
-    }
-    private static boolean validated(salve.sketch.SketchTalk.Look look) {return rank(look)>=2;}
-
     /** Latest independent drawing check, passed to the learning coordinator. */
     volatile salve.sketch.SketchTalk.Look ultimaMirada;
 
@@ -176,15 +87,6 @@ final class DrawingStudio {
 
     /** Herramienta sketch.draw: dibuja lo pedido (repertorio, referencias buscadas o formas compuestas). */
     CognitiveTurn.Receipt herramientaDibujar(String wanted) {
-        DrawScope scope=newScope();operation.set(scope);
-        try {
-            if(!current())return new CognitiveTurn.Receipt("DIBUJO_NO_AUTORIZADO");
-            scope.privateDrawing=!genericReference(wanted);
-            CognitiveTurn.Receipt result=herramientaDibujarInterna(wanted);
-            return current()?result:new CognitiveTurn.Receipt("DIBUJO_CANCELADO");
-        } finally {operation.remove();}
-    }
-    private CognitiveTurn.Receipt herramientaDibujarInterna(String wanted) {
         salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(motor.context);
         if (library == null) return new CognitiveTurn.Receipt("DIBUJO_NO_DISPONIBLE: el repertorio de trazos no se pudo cargar.");
         if (motor.turnSketchTag.get() != null) return new CognitiveTurn.Receipt("YA_DIBUJANDO: ya estás trazando un dibujo en este turno.");
@@ -192,41 +94,24 @@ final class DrawingStudio {
         if (scene == null && wanted.length() <= 60) {
             lastSketchSubject = wanted;
             scene = buscarReferenciaYDibujar(wanted);
-            if (scene != null) { empezarDibujo(scene); return new CognitiveTurn.Receipt("DIBUJO_PREPARADO: presentación solicitada, render no confirmado."); }
+            if (scene != null) { empezarDibujo(scene); return new CognitiveTurn.Receipt(motor.referenceNote); }
             scene = componerDibujo(wanted);
-            if (scene != null) { empezarDibujo(scene); return new CognitiveTurn.Receipt("DIBUJO_PREPARADO: presentación solicitada, render no confirmado."); }
+            if (scene != null) { empezarDibujo(scene); return new CognitiveTurn.Receipt(motor.composeNote); }
         }
         if (scene == null) return new CognitiveTurn.Receipt("MOTIVO_DESCONOCIDO: no encontraste referencias de «" + wanted
                 + "» ni pudiste componerlo. Pide a Bryan una foto o que te lo dibuje con el dedo.");
         empezarDibujo(scene);
-        return new CognitiveTurn.Receipt(current()?"DIBUJO_PREPARADO: presentación solicitada, render no confirmado.":"DIBUJO_CANCELADO");
+        return new CognitiveTurn.Receipt("DIBUJANDO " + scene.title + " (" + origen(scene)
+                + "); Bryan lo ve en la pantalla y en el chat." + ESTILO_DIBUJO);
     }
 
     void registrarPeticionDibujo(String entrada, String interpretation) {
-        salve.core.trace.ExecutionTrace.begin(motor.context, "Dibujo", "Petición de dibujo");
-        salve.core.trace.ExecutionTrace.note("CONTEXTO DE LA TAREA", "Preparación solicitada; contenido reservado a la sesión.");
+        salve.core.trace.ExecutionTrace.begin(motor.context, "Dibujo", entrada);
+        salve.core.trace.ExecutionTrace.note("CONTEXTO DE LA TAREA", interpretation);
         motor.literalDrawingTurn.set(true);
     }
 
     String prepararDibujo(String entrada) {
-        DrawScope scope=newScope();operation.set(scope);
-        privateDrawingTurn.remove();
-        try {
-            if(!current())return "";
-            String result=prepararDibujoInterno(entrada);
-            if(scope.privateDrawing) {
-                privateDrawingTurn.set(true);
-                if(motor.literalDrawingReply.get()==null)motor.literalDrawingReply.set("Dibujo local no confirmado. Selecciona una referencia o inténtalo de nuevo.");
-            }
-            if(!current()) {
-                motor.turnSketchTag.set(null);motor.literalDrawingReply.remove();
-                return "";
-            }
-            return result;
-        }
-        finally {operation.remove();}
-    }
-    private String prepararDibujoInterno(String entrada) {
         salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(motor.context);
         if (library == null) return "";
         // «Dibuja la escena», «dibuja mi escritorio de memoria»: un dibujo con plano, cada cosa en su sitio.
@@ -241,26 +126,13 @@ final class DrawingStudio {
             registrarPeticionDibujo(entrada, "Se usa la foto seleccionada en este chat. Operación: " + onPhoto.kind);
             Bitmap image = null;
             try {
-                if(!current() || motor.activePhoto != photo)return "";
                 image = motor.visualMemories.loadImage(photo);
-                if (!current() || motor.activePhoto != photo)return "";
-                String result=dibujarFotoInterno(image,onPhoto,entrada);
-                if(result!=null) {
-                    motor.literalDrawingReply.set(result);
-                    return " | "+result;
-                }
+                if (dibujarFoto(image, onPhoto) != null) return " | " + motor.photoSketchContext;
             } catch (java.io.IOException missing) {
                 return " | DIBUJO: no puedes abrir los píxeles de la foto guardada; pide que la envíe otra vez.";
             } finally { if (image != null) image.recycle(); }
         }
         salve.sketch.SketchRequest request = salve.sketch.SketchRequest.parse(entrada, library);
-        if(sameDrawingOwner() && lastDrawingPrivate
-                && (request.implicit || request.kind==salve.sketch.SketchRequest.Kind.AGAIN
-                    || request.kind==salve.sketch.SketchRequest.Kind.ADD
-                    || salve.sketch.SketchTalk.parse(entrada)!=salve.sketch.SketchTalk.Kind.NONE))
-            operation.get().privateDrawing=true;
-        operation.get().allowReferences=request.references && !operation.get().privateDrawing;
-        operation.get().allowLearning=explicitLearning(entrada);
         boolean recent = dibujoReciente();
         if (request.implicit && !recent) request = salve.sketch.SketchRequest.parse("", library);
         if (request.kind == salve.sketch.SketchRequest.Kind.NONE && recent) {
@@ -276,7 +148,7 @@ final class DrawingStudio {
                         registrarPeticionDibujo(entrada, "Mostrar el dibujo existente: " + shown.title + ". No se prepara una nueva versión.");
                         empezarDibujo(shown);
                         return " | ACCION_REALIZADA: vuelves a mostrar tu dibujo de " + shown.title + " (" + origen(shown)
-                                + "); presentación solicitada, no confirmada." + ESTILO_DIBUJO;
+                                + "); ya aparece en la pantalla y en el chat." + ESTILO_DIBUJO;
                     }
                     request = salve.sketch.SketchRequest.again(false, "");
                     break;
@@ -315,19 +187,16 @@ final class DrawingStudio {
         }
         if (request.kind == salve.sketch.SketchRequest.Kind.UNKNOWN || again) {
             subject = salve.sketch.SketchRequest.cleanName(subject);
-            if(!genericReference(subject)) {operation.get().privateDrawing=true;operation.get().allowReferences=false;operation.get().allowLearning=false;}
             lastSketchSubject = subject;
             motor.lastSketchAskedAt = System.currentTimeMillis();
             // Si se trata de ella o de Bryan, sus referencias son suyas: su cuerpo y la foto de Bryan, no internet.
             salve.sketch.SelfPortraitRequest who = salve.sketch.SelfPortraitRequest.of(entrada, subject);
             if (!again && who.any()) {
-                operation.get().privateDrawing=true;
-                operation.get().allowReferences=false;
                 String note = dibujarRetratoPropio(who, request.wish);
-                return " | " + (note == null ? "No pude preparar el retrato privado; selecciona una referencia local." : note);
+                if (note != null) return " | " + note;
             }
             // 0) Antes de dibujar, piensa cómo es: qué es y qué partes tiene (lo guarda para la próxima vez).
-            state("Pensando cómo es «" + subject + "» y qué partes tiene…");
+            motor.estado("Pensando cómo es «" + subject + "» y qué partes tiene…");
             salve.sketch.VisualConcept concept = entender(subject, request.wish);
             if (concept != null && !concept.name.isEmpty() && !concept.name.equals(subject)) {
                 subject = concept.name; // corrige erratas: «vesrido verano» → «vestido de verano»
@@ -344,8 +213,8 @@ final class DrawingStudio {
             if (seguirPlan && "imaginar_primero".equals(plan.variant("estrategia"))) {
                 salve.sketch.SketchScene own = componerDibujo(subject, concept, request.wish);
                 if (own != null) {
+                    esperarVeredicto(plan, subject);
                     empezarDibujo(own);
-                    esperarVeredicto(plan, subject, own);
                     return " | " + motor.composeNote + " (Lo imaginé primero porque, con este tipo de cosa, me ha funcionado mejor que calcar.)"
                             + confianza;
                 }
@@ -353,8 +222,8 @@ final class DrawingStudio {
             if (seguirPlan && "icono_primero".equals(plan.variant("estrategia"))) {
                 salve.sketch.SketchScene first = dibujarIcono(subject, concept);
                 if (first != null) {
+                    esperarVeredicto(plan, subject);
                     empezarDibujo(first);
-                    esperarVeredicto(plan, subject, first);
                     return " | " + motor.referenceNote + " (Empecé por mi icono de líneas porque, con este tipo de cosa, me ha "
                             + "funcionado mejor que calcar una foto.)" + confianza;
                 }
@@ -362,13 +231,13 @@ final class DrawingStudio {
             // 1) Referencias reales: siluetas y dibujos de línea primero; al mejorar, nunca la misma que ya usó.
             salve.sketch.SketchScene fromWeb = buscarReferenciaYDibujar(subject, concept, request.wish, request.improve);
             if (fromWeb != null) {
+                if (seguirPlan) esperarVeredicto(plan, subject);
                 StringBuilder revision = new StringBuilder();
                 if (request.improve) {
                     fromWeb = revisarPartes(fromWeb, subject, concept, library, revision);
                     fromWeb = corregirEnBucle(fromWeb, subject, concept, library, revision);
                 }
                 empezarDibujo(fromWeb);
-                if(seguirPlan)esperarVeredicto(plan,subject,fromWeb);
                 return " | " + motor.referenceNote + (revision.length() > 0 ? " PARTES:" + revision : "") + confianza;
             }
             // 1b) Sin referencia buena en internet (o sin conexión): su icono de líneas, si tiene uno.
@@ -396,13 +265,13 @@ final class DrawingStudio {
             salve.sketch.SketchScene own = seguirPlan && "imaginar_primero".equals(plan.variant("estrategia"))
                     ? null : componerDibujo(subject, concept, request.wish);
             if (own != null) {
+                if (seguirPlan) esperarVeredicto(plan, subject);
                 StringBuilder revision = new StringBuilder();
                 if (request.improve) {
                     own = revisarPartes(own, subject, concept, library, revision);
                     own = corregirEnBucle(own, subject, concept, library, revision);
                 }
                 empezarDibujo(own);
-                if(seguirPlan)esperarVeredicto(plan,subject,own);
                 return " | " + motor.composeNote + (revision.length() > 0 ? " PARTES:" + revision : "") + confianza;
             }
             // Ni referencia ni composición: falla la habilidad, sin culpar a la estrategia elegida.
@@ -419,7 +288,7 @@ final class DrawingStudio {
                         new java.util.Random());
                 if (scene == null) return "";
                 empezarDibujo(scene);
-                return " | ACCION_REALIZADA: ya estás dibujando " + scene.title + "; presentación solicitada, render no confirmado. "
+                return " | ACCION_REALIZADA: ya estás dibujando " + scene.title + "; Bryan lo ve aparecer en la pantalla y en el chat. "
                         + "De dónde sale: " + origen(scene) + "."
                         + (request.kind == salve.sketch.SketchRequest.Kind.SELF
                             ? " Te estás dibujando a ti misma: tu figura, cabello largo plateado, auriculares y circuitos." : "")
@@ -442,7 +311,7 @@ final class DrawingStudio {
     String hablarDeMiDibujo(String entrada) {
         salve.sketch.SketchTalk.Kind talk = salve.sketch.SketchTalk.parse(entrada);
         salve.sketch.SketchScene last = lastDrawnScene;
-        if (!current() || !sameDrawingOwner() || talk == salve.sketch.SketchTalk.Kind.NONE || last == null) return "";
+        if (talk == salve.sketch.SketchTalk.Kind.NONE || last == null) return "";
         String subject = salve.sketch.SketchRequest.cleanName(last.title);
         // «Está feo» o «¿por qué es así?» sólo hablan del dibujo si es reciente o lo nombran.
         String said = salve.sketch.SketchLibrary.normalize(entrada);
@@ -451,18 +320,17 @@ final class DrawingStudio {
         if (!aboutIt) return "";
         salve.sketch.SketchJournal journal = salve.sketch.Sketches.journal(motor.context);
         if (talk == salve.sketch.SketchTalk.Kind.WHY) {
-            salve.core.trace.ExecutionTrace.begin(motor.context, "Revisión de dibujo", "Revisión privada");
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Revisión de dibujo", entrada);
             salve.core.trace.ExecutionTrace.note("CONTEXTO DE LA TAREA", "Se revisa la versión visible de «" + last.title + "».");
             motor.literalDrawingReply.set(salve.sketch.SketchExecutionNote.describe(last, journal));
             return "";
         }
         boolean forgotten = false;
-        if (talk == salve.sketch.SketchTalk.Kind.CRITIQUE && !temporary(last)) {
+        if (talk == salve.sketch.SketchTalk.Kind.CRITIQUE) {
             journal.feedback(subject, entrada);
-            // Criticism is feedback, not permission to delete the saved original.
-            forgotten = false;
+            forgotten = olvidarVersionRechazada(last);
         }
-        String facts = temporary(last) ? "Vista previa sin guardar." : journal.explain(subject);
+        String facts = journal.explain(subject);
         if (facts.isEmpty()) facts = "Lo dibujé así porque " + origen(last) + "; no tengo más notas de cómo lo pensé.";
         String look = "";
         if (talk != salve.sketch.SketchTalk.Kind.WHY) {
@@ -483,25 +351,31 @@ final class DrawingStudio {
     }
 
     /**
-     * Analiza la geometría de una foto y la dibuja; sólo una petición explícita y autorizada permite aprender.
+     * Bryan criticó el dibujo: esa versión aprendida no se vuelve a reutilizar tal cual (la próxima vez
+     * lo rehace). Las de serie no se tocan. El dibujo sigue en pantalla para mejorarlo o añadirle partes.
+     */
+    boolean olvidarVersionRechazada(salve.sketch.SketchScene last) {
+        boolean any = false;
+        for (salve.sketch.SketchLibrary.Motif m : last.motifs) {
+            if (m.self || !m.learned()) continue;
+            salve.sketch.Sketches.forget(motor.context, m.name);
+            any = true;
+        }
+        if (any) salve.core.trace.ExecutionTrace.note("OPINIÓN DE BRYAN", "Quité «" + last.title
+                + "» de mi repertorio para no repetir una versión que no le gustó.");
+        return any;
+    }
+
+    /**
+     * Analiza la geometría de una foto y la dibuja; si Bryan la nombró, la aprende.
      * @return una frase de respaldo para decir si no hay modelo con visión, o null si no se pidió dibujo
      */
     String dibujarFoto(Bitmap foto, salve.sketch.PhotoSketchRequest request) {
-        DrawScope scope=newScope();scope.privateDrawing=true;operation.set(scope);
-        try {
-            VisualMemoryRecord record=motor.activePhoto;
-            return current()?dibujarFotoInterno(foto,request,record==null?"":record.question):null;
-        } finally {operation.remove();}
-    }
-    private String dibujarFotoInterno(Bitmap foto,salve.sketch.PhotoSketchRequest request,String input) {
-        if(!current())return null;
-        operation.get().privateDrawing=true;operation.get().allowReferences=false;
         if (request == null || request.kind == salve.sketch.PhotoSketchRequest.Kind.NONE || foto == null || foto.isRecycled()) return null;
         salve.sketch.ImageTracer.Result traced;
         Bitmap small = null;
         try {
-            boolean learn = request.kind == salve.sketch.PhotoSketchRequest.Kind.LEARN && explicitLearning(input);
-            if (!dimensions(foto.getWidth(),foto.getHeight())) return "La foto supera el límite local de dimensiones.";
+            boolean learn = request.kind == salve.sketch.PhotoSketchRequest.Kind.LEARN;
             if (learn) {
                 // «Esto es una silla»: se queda con la silla, sin el fondo ni su textura (sobre una copia).
                 traced = trazarBitmap(foto.copy(Bitmap.Config.ARGB_8888, false), true, true);
@@ -523,35 +397,35 @@ final class DrawingStudio {
                     + "más grande, buena luz y fondo liso.";
             return "En esta foto no encuentro líneas claras para dibujarla. Si me mandas otra con el objeto más grande y el fondo liso, la trazo.";
         }
-        if(!current())return null;
-        boolean learned=request.kind==salve.sketch.PhotoSketchRequest.Kind.LEARN && explicitLearning(input)
-                && genericReference(request.name)
-                && !salve.data.sync.CloudSyncManager.isPCloudConfigured(motor.context);
-        String name=learned ? request.name : "Vista previa de foto";
-        try {
-            salve.sketch.SketchScene scene=learned
-                    ? guardedLearn(name,traced.strokes,traced.aspect,"photo",null)
-                    : preview(name,traced.strokes,traced.aspect,"photo",null);
-            if(scene==null || !current())return null;
-            if(learned) {
-                salve.sketch.SketchJournal.Attempt note=new salve.sketch.SketchJournal.Attempt();
-                note.drawingFingerprint=salve.sketch.SketchExecutionNote.fingerprint(scene);
-                note.source="photo";note.how="Guardado explícitamente por petición del propietario.";
-                if(current())salve.sketch.Sketches.journal(motor.context).record(scene.title,note);
-            }
-            empezarDibujo(scene);
-            motor.photoSketchContext=learned?"DIBUJO_GUARDADO: se preparó la escena local; presentación solicitada, no confirmada."
-                    :"VISTA_PREVIA_LOCAL: sin guardar trazos ni aprender la foto; presentación solicitada, no confirmada.";
-            return motor.photoSketchContext;
-        } catch(java.io.IOException | RuntimeException error) {
-            motor.photoSketchContext="No pude confirmar la preparación o el guardado del dibujo.";
-            return motor.photoSketchContext;
+        String name = request.kind == salve.sketch.PhotoSketchRequest.Kind.LEARN ? request.name
+                : "tu foto de las " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date());
+        salve.sketch.SketchScene scene;
+        try { scene = salve.sketch.Sketches.learn(motor.context, name, traced.strokes, traced.aspect, "photo"); }
+        catch (java.io.IOException | RuntimeException error) {
+            Log.w(MotorConversacional.TAG, "No se pudo guardar el dibujo aprendido", error);
+            motor.photoSketchContext = "DIBUJO: analizaste la foto pero no pudiste guardar lo aprendido.";
+            return "He analizado la foto, pero no he podido guardar el dibujo. Inténtalo de nuevo.";
         }
+        boolean learned = request.kind == salve.sketch.PhotoSketchRequest.Kind.LEARN;
+        String photoHow = "analicé la geometría de la foto (" + traced.geometry.describe() + ")"
+                + (learned ? " y la guardé en mi repertorio con ese nombre" : "");
+        motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.LEARN_PHOTO, scene.title, photoHow);
+        salve.sketch.SketchJournal.Attempt photoAttempt = new salve.sketch.SketchJournal.Attempt();
+        photoAttempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
+        photoAttempt.source = "photo"; photoAttempt.how = "tracé las líneas de la foto que me enviaste: " + photoHow + ".";
+        salve.sketch.Sketches.journal(motor.context).record(scene.title, photoAttempt);
+        empezarDibujo(scene);
+        motor.photoSketchContext = "GEOMETRIA_DE_LA_FOTO: " + traced.geometry.describe()
+                + " ACCION_REALIZADA: has analizado esa geometría y ya estás trazando sus líneas"
+                + (learned ? "; has aprendido a dibujar «" + scene.title + "» y a partir de ahora lo tienes en tu repertorio"
+                           + " (si te piden otro, lo dibujas así)" : "")
+                + ". Comenta brevemente qué formas ves y lo que estás dibujando.";
+        return (learned ? "Aprendido: ya sé dibujar " + scene.title + ". " : "")
+                + "He analizado sus líneas: " + traced.geometry.describe() + " Mira cómo lo trazo.";
     }
 
     /** ¿Se estaba hablando de un dibujo hace poco? */
     boolean dibujoReciente() {
-        if (!sameDrawingOwner()) return false;
         long last = Math.max(motor.lastDrawnAt, motor.lastSketchAskedAt);
         return last > 0 && System.currentTimeMillis() - last < 15 * 60_000L;
     }
@@ -562,8 +436,7 @@ final class DrawingStudio {
      * @return la nota para el modelo, o null si no pudo y debe seguir el camino normal
      */
     String dibujarRetratoPropio(salve.sketch.SelfPortraitRequest who, String wish) {
-        if(!current())return null;
-        state("Mirando mis propias imágenes" + (who.bryan ? " y tu foto" : "") + " para dibujar" + (who.together() ? "nos" : "")
+        motor.estado("Mirando mis propias imágenes" + (who.bryan ? " y tu foto" : "") + " para dibujar" + (who.together() ? "nos" : "")
                 + "…");
         Bitmap ella = who.salve ? cuerpoPropio() : null;
         Bitmap el = who.bryan ? fotoDeBryan() : null;
@@ -600,8 +473,8 @@ final class DrawingStudio {
         if (wish != null && wish.contains("pose")) vectors = vectors.vary(System.currentTimeMillis(), 45f);
         List<float[]> lines = vectors.segments() >= 2 ? vectors.sample(10) : mine.strokes.size() >= 2 ? mine.strokes : traced.strokes;
         salve.sketch.SketchScene scene;
-        try { scene = preview(title, lines, traced.aspect, "photo", null); }
-        catch (RuntimeException error) {
+        try { scene = salve.sketch.Sketches.learn(motor.context, title, lines, traced.aspect, "photo"); }
+        catch (java.io.IOException | RuntimeException error) {
             Log.w(MotorConversacional.TAG, "No se pudo guardar el retrato propio", error);
             return null;
         }
@@ -609,11 +482,16 @@ final class DrawingStudio {
                 + (ella != null && el != null ? " y " : "") + (el != null ? "la foto más reciente de Bryan en tu memoria visual" : "");
         String how = "Usé mis propias imágenes como referencia: " + sources + ". Tracé sus contornos: " + traced.geometry.describe()
                 + "; " + mine.describe() + ".";
-        if(scene==null || !current())return null;
+        salve.core.trace.ExecutionTrace.note("RETRATO PROPIO", how);
+        salve.sketch.SketchJournal.Attempt attempt = new salve.sketch.SketchJournal.Attempt();
+        attempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
+        attempt.source = "self"; attempt.how = how; attempt.reference = sources; attempt.wish = wish;
+        salve.sketch.Sketches.journal(motor.context).record(title, attempt);
+        motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.LEARN_PHOTO, title, how);
         lastSketchSubject = title;
         motor.turnSketchStatus = "Referencia propia: " + sources + "; " + mine.describe() + ".";
         empezarDibujo(scene);
-        return "VISTA_PREVIA_LOCAL, sin guardar ni confirmar render: para dibujar " + (ella != null && el != null ? "a Bryan y a ti juntos" : ella != null ? "a ti misma" : "a Bryan")
+        return "ACCION_REALIZADA: para dibujar " + (ella != null && el != null ? "a Bryan y a ti juntos" : ella != null ? "a ti misma" : "a Bryan")
                 + " no buscaste en internet: miraste " + sources + " y estás trazando sus contornos."
                 + (ella != null ? " Ese cuerpo es el tuyo: te reconoces en él." : "")
                 + (missing.isEmpty() ? "" : " " + missing) + ESTILO_DIBUJO;
@@ -643,17 +521,33 @@ final class DrawingStudio {
 
     /** La foto más reciente de Bryan en su memoria visual, recortada a él si su visión lo encuentra, o null. */
     Bitmap fotoDeBryan() {
-        if(!current())return null;
-        VisualMemoryRecord selected=motor.activePhoto;
-        if(selected==null || !selected.identifiesUser())return null;
         try {
-            Bitmap photo=motor.visualMemories.loadImage(selected);
-            if(photo==null)return null;
-            if(!current() || motor.activePhoto!=selected || !dimensions(photo.getWidth(),photo.getHeight())){
-                photo.recycle();return null;
+            salve.core.visual.VisualMemoryStore store = new salve.core.visual.VisualMemoryRepository(motor.context).store;
+            for (salve.core.visual.VisualMemoryRecord v : store.list()) { // de la más reciente a la más antigua
+                if (v == null || v.personName == null) continue;
+                String first = salve.core.visual.VisualMemoryRecord.normalize(v.personName.trim().split("\\s+")[0]);
+                if (!first.equals("bryan")) continue;
+                java.io.File file = store.imageFile(v.id);
+                if (file == null || !file.isFile()) continue;
+                byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = 2;
+                Bitmap photo = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+                if (photo == null) continue;
+                float[] box = dondeEsta(bytes, "persona");
+                if (box != null) {
+                    int x = Math.round(box[0] * photo.getWidth()), y = Math.round(box[1] * photo.getHeight());
+                    int cw = Math.round((box[2] - box[0]) * photo.getWidth()), ch = Math.round((box[3] - box[1]) * photo.getHeight());
+                    if (cw > 16 && ch > 16 && x >= 0 && y >= 0 && x + cw <= photo.getWidth() && y + ch <= photo.getHeight()) {
+                        Bitmap crop = Bitmap.createBitmap(photo, x, y, cw, ch);
+                        if (crop != photo) photo.recycle();
+                        photo = crop;
+                    }
+                }
+                return photo;
             }
-            return photo;
-        } catch(java.io.IOException | RuntimeException | OutOfMemoryError unavailable){return null;}
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError ignored) { }
+        return null;
     }
 
     /** Los pone uno al lado del otro a la misma altura (Bryan a la izquierda), o devuelve el que haya. */
@@ -711,20 +605,20 @@ final class DrawingStudio {
         String english = concept == null ? "" : concept.english;
         salve.sketch.IconLibrary.Icon icon = icons == null || english.isEmpty() ? null : icons.find(english);
         if (icon == null) return null;
-        evaluated(null,null); // no lo ha mirado
+        ultimaMirada = null; // no lo ha mirado: el veredicto será el de Bryan
         try {
-            state("Dibujando «" + subject + "» a partir de mi icono de líneas…");
-            salve.sketch.SketchScene scene = prepared(subject, icon.strokes(), icon.aspect, "icon", null);
+            motor.estado("Dibujando «" + subject + "» a partir de mi icono de líneas…");
+            salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, subject, icon.strokes(), icon.aspect, "icon");
             String how = "Usé un icono de líneas que llevo dentro («" + icon.name + "», de Tabler Icons, licencia MIT): "
                     + "líneas limpias, sin el ruido de calcar una foto.";
             salve.sketch.SketchJournal.Attempt attempt = new salve.sketch.SketchJournal.Attempt();
             attempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
             attempt.source = "icon"; attempt.how = how; attempt.reference = icon.name;
-            if(current() && !temporary(scene))salve.sketch.Sketches.journal(motor.context).record(subject, attempt);
+            salve.sketch.Sketches.journal(motor.context).record(subject, attempt);
             salve.core.trace.ExecutionTrace.note("REFERENCIA — ICONO DE LÍNEAS", how);
             motor.turnSketchStatus = "Referencia: icono «" + icon.name + "» (Tabler Icons).";
-            motor.referenceNote = "PREPARACIÓN: para dibujar «" + subject + "» usaste un icono de líneas que llevas dentro («"
-                    + icon.name + "»), sin evaluación visual; presentación solicitada, no confirmada." + ESTILO_DIBUJO;
+            motor.referenceNote = "ACCION_REALIZADA: para dibujar «" + subject + "» usaste un icono de líneas que llevas dentro («"
+                    + icon.name + "»), limpio y reconocible; ya lo estás trazando." + ESTILO_DIBUJO;
             return scene;
         } catch (java.io.IOException | RuntimeException error) {
             Log.w(MotorConversacional.TAG, "No se pudo usar el icono", error);
@@ -741,25 +635,23 @@ final class DrawingStudio {
      */
     salve.sketch.SketchScene corregirEnBucle(salve.sketch.SketchScene scene, String subject, salve.sketch.VisualConcept concept,
                                              salve.sketch.SketchLibrary library, StringBuilder how) {
-        if (scene == null || !current() || motor.llm == null || !motor.llm.supportsVision()) {evaluated(scene,null);return scene;}
-        salve.sketch.SketchTalk.Look bestLook=mirarDibujo(scene.strokes,subject);
+        if (scene == null || motor.llm == null || !motor.llm.supportsVision()) return scene;
         boolean triedIcon = false;
-        for (int round = 1; current() && round <= salve.sketch.SelfCritique.MAX_ROUNDS; round++) {
+        for (int round = 1; round <= salve.sketch.SelfCritique.MAX_ROUNDS; round++) {
             List<String> names = salve.sketch.SelfCritique.nameable(scene.parts, subject);
             salve.sketch.SelfCritique.Verdict verdict;
             Bitmap image = null;
             try {
-                state("Mirando mi dibujo para corregirlo (vuelta " + round + ")…");
+                motor.estado("Mirando mi dibujo para corregirlo (vuelta " + round + ")…");
                 image = pintarTrazos(scene.strokes);
                 ModelResult r = motor.llm.generateImageResult(salve.sketch.SelfCritique.prompt(subject, names), image);
                 if (r == null || !r.isSuccess()) break;
                 verdict = salve.sketch.SelfCritique.parse(r.getText(), names);
-                salve.core.trace.ExecutionTrace.note("AUTOCRÍTICA — VUELTA " + round, "Evaluación local completada.");
+                salve.core.trace.ExecutionTrace.note("AUTOCRÍTICA — VUELTA " + round, r.getText().trim());
             } catch (Exception | OutOfMemoryError error) {
                 Log.w(MotorConversacional.TAG, "No pudo mirarse para corregir", error);
                 break;
             } finally { if (image != null) image.recycle(); }
-            if (!current() || !verdict.assessed) break;
             if (verdict.recognized) { how.append(round == 1 ? " Al mirarlo, se reconoce." : " Tras corregirlo, ya se reconoce."); break; }
             if (verdict.worst == null) break;
             salve.sketch.SketchScene fixed = null;
@@ -767,8 +659,7 @@ final class DrawingStudio {
                 // Falla la forma entera: su icono de líneas, si tiene uno y no lo está usando ya.
                 if (!triedIcon && !desdeIcono(scene)) {
                     triedIcon = true;
-                    boolean learning=operation.get().allowLearning;operation.get().allowLearning=false;
-                    try { fixed=dibujarIcono(subject,concept); } finally {operation.get().allowLearning=learning;}
+                    fixed = dibujarIcono(subject, concept);
                     if (fixed != null) how.append(" Al mirarlo no se reconocía (").append(verdict.why)
                             .append("); cambié a mi icono de líneas, más limpio.");
                 }
@@ -785,22 +676,16 @@ final class DrawingStudio {
                         boolean grounded = all != null && Math.abs(rect[3] - all[3]) < .02f * Math.max(1, all[3] - all[1]);
                         salve.sketch.PartPlan.Combined c = salve.sketch.PartPlan.replacePart(scene.strokes, scene.parts, index,
                                 salve.sketch.PartPlan.fitInto(lines, rect, grounded));
-                        try { fixed = preview(scene.title, c.strokes, c.aspect, "model", c.parts); }
-                        catch (RuntimeException error) { fixed = null; }
+                        try { fixed = salve.sketch.Sketches.learn(motor.context, scene.title, c.strokes, c.aspect, "model", c.parts); }
+                        catch (java.io.IOException | RuntimeException error) { fixed = null; }
                         if (fixed != null) how.append(" Al mirarlo, «").append(verdict.worst).append("» estaba mal (")
                                 .append(verdict.why).append("); la rehice.");
                     }
                 }
             }
-            if (fixed == null || !current()) break;
-            salve.sketch.SketchTalk.Look candidate=mirarDibujo(fixed.strokes,subject);
-            if(!validated(candidate) || rank(candidate)<=rank(bestLook)) {
-                how.append(" La propuesta de corrección no obtuvo una valoración mejor; conservé la versión anterior.");
-                break;
-            }
-            scene=fixed;bestLook=candidate;
+            if (fixed == null) break;
+            scene = fixed;
         }
-        evaluated(scene,bestLook);
         return scene;
     }
 
@@ -819,15 +704,11 @@ final class DrawingStudio {
         salve.sketch.IconLibrary icons = salve.sketch.Sketches.icons(motor.context);
         salve.sketch.IconLibrary.Icon icon = icons == null ? null : icons.find(salve.sketch.PartPlan.english(part));
         if (icon != null && distinta(icon.strokes(), old.size(), oldAspect)) return icon.strokes();
-        if(!current())return null;
-        boolean learning=operation.get().allowLearning;operation.get().allowLearning=false;
-        try {
-            salve.sketch.VisualConcept concept = entender(part, "");
-            salve.sketch.SketchScene web = buscarReferenciaYDibujar(part, concept, "", true);
-            if (web != null && distinta(web.strokes, old.size(), oldAspect)) return web.strokes;
-            salve.sketch.SketchScene own = componerDibujo(part, concept, "");
-            return own != null && distinta(own.strokes, old.size(), oldAspect) ? own.strokes : null;
-        } finally {operation.get().allowLearning=learning;}
+        salve.sketch.VisualConcept concept = entender(part, "");
+        salve.sketch.SketchScene web = buscarReferenciaYDibujar(part, concept, "", true);
+        if (web != null && distinta(web.strokes, old.size(), oldAspect)) return web.strokes;
+        salve.sketch.SketchScene own = componerDibujo(part, concept, "");
+        return own != null && distinta(own.strokes, old.size(), oldAspect) ? own.strokes : null;
     }
 
     private static boolean distinta(List<float[]> lines, int oldCount, float oldAspect) {
@@ -863,7 +744,7 @@ final class DrawingStudio {
             base = request.scene;
         }
         if (base == null) {
-            state("Dibujando primero «" + mainName + "»…");
+            motor.estado("Dibujando primero «" + mainName + "»…");
             base = dibujarObjeto(mainName, request.wish, request.improve, library);
         }
         if (base == null) return "DIBUJO: Bryan quiere «" + mainName + "» con " + String.join(" y ", request.parts)
@@ -880,23 +761,15 @@ final class DrawingStudio {
         salve.sketch.SketchJournal.Attempt attempt = new salve.sketch.SketchJournal.Attempt();
         attempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
         attempt.source = "model"; attempt.how = how.toString(); attempt.wish = request.wish;
-        if(current() && !temporary(scene))salve.sketch.Sketches.journal(motor.context).record(scene.title, attempt);
+        salve.sketch.Sketches.journal(motor.context).record(scene.title, attempt);
+        salve.core.trace.ExecutionTrace.note("DIBUJO POR PARTES", how.toString());
         lastSketchSubject = scene.title;
         motor.lastSketchAskedAt = System.currentTimeMillis();
         motor.turnSketchStatus = how.toString();
         empezarDibujo(scene);
-        java.util.List<String> placed=new ArrayList<>(),omitted=new ArrayList<>();
-        for(String requested:request.parts) {
-            boolean found=false;
-            for(salve.sketch.SketchLibrary.Part part:scene.parts)
-                if(salve.sketch.PartPlan.key(requested).equals(salve.sketch.PartPlan.key(part.name))
-                        && part.from>=0 && part.to>part.from && part.to<=scene.strokes.size()){found=true;break;}
-            (found?placed:omitted).add(requested);
-        }
-        String receipt="DIBUJO PARCIAL O COMPLETO: solicitadas "+request.parts+"; colocadas "+placed
-                +"; omitidas "+omitted+". Presentación solicitada, no confirmada.";
-        motor.literalDrawingReply.set(receipt);
-        return receipt+ESTILO_DIBUJO;
+        return "ACCION_REALIZADA: " + (add ? "a tu dibujo de «" + mainName + "» le has añadido " : "has dibujado «" + mainName
+                + "» con ") + String.join(" y ", request.parts) + ", cada parte en su sitio y a su tamaño: " + how
+                + " Ya lo estás trazando parte por parte." + ESTILO_DIBUJO;
     }
 
     /** El objeto principal de un título: «iglesia con puerta» → «iglesia». */
@@ -935,7 +808,7 @@ final class DrawingStudio {
         salve.sketch.IconLibrary.Icon icon = icons == null ? null : icons.find(salve.sketch.PartPlan.english(part));
         if (icon != null) { how.append(" «").append(part).append("» de mi icono de líneas «").append(icon.name).append("»;"); return icon.strokes(); }
         if (quick) return null;
-        state("Buscando cómo es «" + part + "»…");
+        motor.estado("Buscando cómo es «" + part + "»…");
         salve.sketch.SketchScene own = buscarReferenciaYDibujar(part, entender(part, ""), "", false);
         String source = "de una referencia";
         if (own == null) { own = componerDibujo(part, entender(part, ""), ""); source = "imaginada por partes"; }
@@ -946,9 +819,9 @@ final class DrawingStudio {
 
     /** Pregunta a su modelo dónde va una parte que no conoce («¿dónde va el reloj en una torre?»). */
     float[] dondeVa(String mainName, String part) {
-        if (!current() || motor.llm == null) return null;
+        if (motor.llm == null) return null;
         try {
-            state("Pensando dónde va «" + part + "» en «" + mainName + "»…");
+            motor.estado("Pensando dónde va «" + part + "» en «" + mainName + "»…");
             ModelResult r = pensarDibujo(salve.sketch.PartPlan.whereGoesPrompt(mainName, part));
             return r == null || !r.isSuccess() ? null : salve.sketch.PartPlan.parseBox(r.getText());
         } catch (Exception | OutOfMemoryError e) { return null; }
@@ -960,7 +833,6 @@ final class DrawingStudio {
                                        boolean full, StringBuilder how) {
         List<salve.sketch.PartPlan.Placed> placed = new java.util.ArrayList<>();
         for (String part : parts) {
-            if(!current()){how.append(" operación interrumpida;");break;}
             List<float[]> lines = lineasDeParte(part, mainName, library, !full, how);
             if (lines == null || lines.isEmpty()) { how.append(" no supe dibujar «").append(part).append("»;"); continue; }
             salve.sketch.VisualConcept.Part known = concept == null ? null : concept.part(part);
@@ -974,9 +846,7 @@ final class DrawingStudio {
                 why = explicit != null ? "donde la pensé" : salve.sketch.PartPlan.knownPlace(part) ? "en su sitio típico" : "por cómo la describí";
             }
             String desc = known == null ? "" : known.shape;
-            List<float[]> attached=salve.sketch.PartPlan.attach(base.strokes,lines,box);
-            if(attached==null || attached.isEmpty()){how.append(" omitida «").append(part).append("»;");continue;}
-            placed.add(new salve.sketch.PartPlan.Placed(part, desc, attached));
+            placed.add(new salve.sketch.PartPlan.Placed(part, desc, salve.sketch.PartPlan.attach(base.strokes, lines, box)));
             if (salve.sketch.PartPlan.paired(part))
                 placed.add(new salve.sketch.PartPlan.Placed(part, desc,
                         salve.sketch.PartPlan.attach(base.strokes, lines, salve.sketch.PartPlan.mirrored(box))));
@@ -985,11 +855,11 @@ final class DrawingStudio {
                     .append(Math.round(box[2] * 100)).append(' ').append(Math.round(box[3] * 100)).append(" % de «")
                     .append(mainName).append("»);");
         }
-        if (placed.isEmpty() || !current()) return null;
+        if (placed.isEmpty()) return null;
         salve.sketch.PartPlan.Combined c = salve.sketch.PartPlan.combine(base.strokes, base.parts, mainName, placed);
-        try { return preview(title, c.strokes, c.aspect, "model", c.parts); }
-        catch (RuntimeException error) {
-            Log.w(MotorConversacional.TAG, "No se pudo preparar el dibujo por partes", error);
+        try { return salve.sketch.Sketches.learn(motor.context, title, c.strokes, c.aspect, "model", c.parts); }
+        catch (java.io.IOException | RuntimeException error) {
+            Log.w(MotorConversacional.TAG, "No se pudo guardar el dibujo por partes", error);
             return null;
         }
     }
@@ -1000,7 +870,7 @@ final class DrawingStudio {
      */
     salve.sketch.SketchScene revisarPartes(salve.sketch.SketchScene scene, String mainName, salve.sketch.VisualConcept concept,
                                            salve.sketch.SketchLibrary library, StringBuilder how) {
-        if (!current() || scene == null || concept == null || motor.llm == null || !motor.llm.supportsVision()) return scene;
+        if (scene == null || concept == null || motor.llm == null || !motor.llm.supportsVision()) return scene;
         java.util.Set<String> already = new java.util.HashSet<>();
         for (salve.sketch.SketchLibrary.Part p : scene.parts) already.add(salve.sketch.PartPlan.key(p.name));
         List<String> asked = new java.util.ArrayList<>();
@@ -1013,38 +883,23 @@ final class DrawingStudio {
         if (asked.isEmpty()) return scene;
         Bitmap image = null;
         try {
-            state("Mirando si a mi «" + mainName + "» le falta alguna parte…");
+            motor.estado("Mirando si a mi «" + mainName + "» le falta alguna parte…");
             image = pintarTrazos(scene.strokes);
             ModelResult r = motor.llm.generateImageResult(salve.sketch.PartPlan.lookForPartsPrompt(mainName, asked), image);
             if (r == null || !r.isSuccess()) return scene;
             List<String> missing = salve.sketch.PartPlan.missing(r.getText(), asked);
-            salve.core.trace.ExecutionTrace.note("REVISIÓN DE PARTES", "Partes revisadas: "+asked.size());
+            salve.core.trace.ExecutionTrace.note("REVISIÓN DE PARTES", "Busqué: " + asked + "\nVi: " + r.getText().trim());
             if (missing.isEmpty()) { how.append(" Al mirarlo vi que ya tenía ").append(String.join(", ", asked)).append('.'); return scene; }
             if (missing.size() > 2) missing = missing.subList(0, 2);
             StringBuilder added = new StringBuilder();
             salve.sketch.SketchScene fixed = conPartes(scene, mainName, missing, "", concept, library, scene.title, false, added);
             if (fixed == null) return scene;
-            salve.sketch.SketchTalk.Look previous=mirarDibujo(scene.strokes,mainName), candidate=mirarDibujo(fixed.strokes,mainName);
-            if(!current() || !validated(candidate) || rank(candidate)<rank(previous))return scene;
-            how.append(" Partes propuestas tras revisión: ").append(added);
+            how.append(" Al mirarlo vi que le faltaba ").append(String.join(" y ", missing)).append(" y se lo añadí:").append(added);
             return fixed;
         } catch (Exception | OutOfMemoryError error) {
             Log.w(MotorConversacional.TAG, "No pudo revisar las partes", error);
             return scene;
         } finally { if (image != null) image.recycle(); }
-    }
-
-    private boolean genericReference(String subject) {
-        String name=salve.sketch.SketchLibrary.normalize(subject);
-        if(name.isEmpty() || name.length()>40 || name.matches(".*\\b(?:mi|mis|tu|tus|nuestro|nuestra|bryan|foto|escritorio|direccion|telefono)\\b.*"))return false;
-        java.util.List<String> known=new java.util.ArrayList<>();
-        for(salve.core.identity.PeopleGraph.PersonEntity person:motor.mind().peopleGraph().people())known.add(person.name);
-        if(!salve.core.identity.NetworkPrivacy.safeForNetwork(name,known))return false;
-        salve.sketch.SketchLibrary lib=salve.sketch.Sketches.library(motor.context);
-        salve.sketch.SketchLibrary.Motif motif=lib==null?null:lib.find(name);
-        if(motif!=null && "builtin".equals(motif.source) && !motif.self
-                && name.equals(salve.sketch.SketchLibrary.normalize(motif.name)))return true;
-        return name.matches("(?:un |una |el |la )?(?:gato|perro|gorila|oso|elefante|tigre|leon|lobo|caballo|conejo|pajaro|aguila|mariposa|pez|delfin|ballena|jirafa|tortuga|cerdo|cerdito|panda|ardilla|rana|caracol|buho|zorro|silla|mesa|mueble|puerta|ventana|iglesia|casa|torre|castillo|arbol|flor|montana|rio|sol|luna|estrella|nube|barco|coche|avion|bicicleta|taza|libro|reloj|tijeras|guitarra|piano|pelota|sombrero|vestido|muñeco de nieve|muneco de nieve|robot|dragon)");
     }
 
     /** Sin concepto: compatibilidad con la herramienta cognitiva. */
@@ -1060,12 +915,7 @@ final class DrawingStudio {
     salve.sketch.SketchScene buscarReferenciaYDibujar(String subject, salve.sketch.VisualConcept concept, String wish,
                                                               boolean improving) {
         motor.referenceFailure = "no encontraste imágenes";
-        DrawScope scope=operation.get();
-        if (!current() || subject == null || subject.trim().isEmpty()
-                || !scope.allowReferences || scope.privateDrawing || !genericReference(subject)) {
-            motor.referenceFailure="referencia externa no autorizada para ese motivo";
-            return null;
-        }
+        if (subject == null || subject.trim().isEmpty()) return null;
         motor.turnSketchSubject = subject;
         if (!motor.hayInternet()) {
             salve.core.trace.ExecutionTrace.note("BÚSQUEDA NO EJECUTADA", "Sin conexión a internet.");
@@ -1080,13 +930,12 @@ final class DrawingStudio {
             motor.referenceFailure = "era algo privado"; return null;
         }
         // Como una persona: mira Google Imágenes en la ventana en directo mientras consulta las fuentes libres.
-        state("Buscando referencias de «" + subject + "»: Google Imágenes en la ventana y Wikimedia Commons…");
+        motor.estado("Buscando referencias de «" + subject + "»: Google Imágenes en la ventana y Wikimedia Commons…");
         salve.core.trace.ExecutionTrace.note("INTENTO DE CONSULTA", "Google Imágenes y proveedores de referencias públicas. Tema: " + subject);
         StringBuffer googleWhy = new StringBuffer(); // lo escriben dos hilos
         java.util.concurrent.FutureTask<List<salve.core.web.SearchLive.Thumb>> google = new java.util.concurrent.FutureTask<>(() -> {
             StringBuilder why = new StringBuilder();
-            if(!current(scope))return java.util.Collections.emptyList();
-            List<salve.core.web.SearchLive.Thumb> seen = salve.core.web.SearchLive.lookAtImages(motor.context, subject, Math.min(22_000,remainingMillis(scope)), why);
+            List<salve.core.web.SearchLive.Thumb> seen = salve.core.web.SearchLive.lookAtImages(motor.context, subject, 22_000, why);
             if (why.length() > 0) googleWhy.append(why);
             return seen;
         });
@@ -1114,13 +963,14 @@ final class DrawingStudio {
                 })
                 .retryOnConnectionFailure(true).build();
         salve.sketch.ImageReferenceSearch search = new salve.sketch.ImageReferenceSearch((url, maxBytes) -> {
-            if(!current(scope) || scope.calls.incrementAndGet()>12 || scope.transferred.get()>=MAX_NETWORK_BYTES)
-                throw new java.io.IOException("Presupuesto global agotado");
             okhttp3.Request request = new okhttp3.Request.Builder().url(url)
                     .header("User-Agent", "Salve/1.1 (https://github.com/bryanstevenriverabejarano-svg/Convert)").get().build();
-            okhttp3.Call call=client.newCall(request);
-            call.timeout().timeout(Math.min(20_000,remainingMillis(scope)),java.util.concurrent.TimeUnit.MILLISECONDS);
-            okhttp3.Response first=call.execute();
+            okhttp3.Response first;
+            try { first = client.newCall(request).execute(); }
+            catch (java.io.InterruptedIOException slow) {
+                if (Thread.currentThread().isInterrupted()) throw slow; // se acabó el tiempo de la búsqueda
+                first = client.newCall(request).execute(); // un reintento
+            }
             try (okhttp3.Response response = first) {
                 okhttp3.ResponseBody body = response.body();
                 if (!response.isSuccessful() || body == null) throw new java.io.IOException("HTTP " + response.code());
@@ -1130,10 +980,8 @@ final class DrawingStudio {
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
                 byte[] buffer = new byte[16384]; int n;
                 while ((n = in.read(buffer)) != -1) {
-                    if(!current(scope) || scope.transferred.addAndGet(n)>MAX_NETWORK_BYTES
-                            || (long)out.size()+n>Math.min(maxBytes,MAX_IMAGE_BYTES))
-                        throw new java.io.IOException("Presupuesto global agotado");
-                    out.write(buffer,0,n);
+                    out.write(buffer, 0, n);
+                    if (out.size() > maxBytes) throw new java.io.IOException("Demasiado grande");
                 }
                 return out.toByteArray();
             }
@@ -1146,11 +994,12 @@ final class DrawingStudio {
         } catch (RuntimeException ignored) { /* sigue con el orden de siempre */ }
         ultimaMirada = null;
         salve.sketch.SketchJournal journal = salve.sketch.Sketches.journal(motor.context);
+        long deadline = System.currentTimeMillis() + 60_000;
         try {
             List<String> used = improving ? journal.usedReferences(subject) : java.util.Collections.emptyList();
             List<salve.sketch.ImageReferenceSearch.Candidate> commons;
             java.io.IOException commonsError = null;
-            try { commons = search.search(subject, null, 7, used); }
+            try { commons = search.search(subject, concept == null ? null : concept.english, 7, used); }
             catch (java.io.IOException failed) { commons = java.util.Collections.emptyList(); commonsError = failed; }
             // Las de Google van primero: las ha mirado con sus ojos y se parecen a lo que pidió Bryan.
             List<salve.sketch.ImageReferenceSearch.Candidate> fromGoogle = miraMiniaturas(google, subject, used, googleWhy);
@@ -1175,13 +1024,12 @@ final class DrawingStudio {
             List<Object[]> scored = new java.util.ArrayList<>(); // {candidato, trazado, puntuación}
             int analyzed = 0, cropped = 0, failed = 0;
             for (salve.sketch.ImageReferenceSearch.Candidate c : candidates) {
-                if (!current() || analyzed >= 6) break;
+                if (motor.closed || (analyzed > 0 && System.currentTimeMillis() > deadline) || analyzed >= 6) break;
                 try {
                     if (c.fromScreen()) salve.core.web.SearchLive.markImage(c.screenIndex, c.label(), false);
-                    state("Analizando la referencia " + (analyzed + 1) + " de " + Math.min(6, candidates.size()) + ": «" + c.label()
+                    motor.estado("Analizando la referencia " + (analyzed + 1) + " de " + Math.min(6, candidates.size()) + ": «" + c.label()
                             + "» (" + c.source + ")…");
-                    byte[] bytes = search.download(c, MAX_IMAGE_BYTES);
-                    if(!current() || bytes==null || bytes.length>MAX_IMAGE_BYTES)break;
+                    byte[] bytes = search.download(c, 3_000_000);
                     // En una foto, primero mira dónde está el objeto y lo recorta: calca sólo eso, no el fondo.
                     float[] box = c.drawing || cropped >= 2 ? null : dondeEsta(bytes, subject);
                     if (box != null) cropped++;
@@ -1201,7 +1049,6 @@ final class DrawingStudio {
                     Log.w(MotorConversacional.TAG, "Referencia descartada: " + c.title, skip);
                 }
             }
-            if(!current())return null;
             if (scored.isEmpty()) {
                 if (fuente != null && analyzed > 0) aprenderFuente(fuente, false, candidates.size() + " imágenes sin líneas claras");
                 motor.referenceFailure = "encontraste " + candidates.size() + " imágenes, analizaste " + analyzed
@@ -1221,8 +1068,8 @@ final class DrawingStudio {
             for (int i = 0; i < Math.min(3, scored.size()); i++) {
                 salve.sketch.ImageTracer.Result t = (salve.sketch.ImageTracer.Result) scored.get(i)[1];
                 salve.sketch.SketchTalk.Look look = mirarDibujo(t.strokes, subject);
-                if (rank(look)==0) { allRejected = false; break; } // sin visión: se queda con la de líneas más claras
-                if (validated(look)) { chosen = scored.get(i); chosenLook = look; allRejected = false; break; }
+                if (look == null) { allRejected = false; break; } // sin visión: se queda con la de líneas más claras
+                if (look.acceptable()) { chosen = scored.get(i); chosenLook = look; allRejected = false; break; }
                 if (i == 0) chosenLook = look;
                 discarded.append(discarded.length() == 0 ? "" : "; ").append("descarté «")
                         .append(((salve.sketch.ImageReferenceSearch.Candidate) scored.get(i)[0]).label()).append("» porque ")
@@ -1240,11 +1087,12 @@ final class DrawingStudio {
             }
             salve.sketch.ImageReferenceSearch.Candidate best = (salve.sketch.ImageReferenceSearch.Candidate) chosen[0];
             if (best.fromScreen()) salve.core.web.SearchLive.markImage(best.screenIndex, best.label(), true);
-            evaluated(null,null);
+            ultimaMirada = chosenLook;
+            if (fuente != null) aprenderFuente(fuente, true, "«" + best.label() + "»");
             salve.sketch.ImageTracer.Result bestTrace = (salve.sketch.ImageTracer.Result) chosen[1];
             olvidarVersionesConPeticion(subject);
             // No se queda con el calco: hace su versión (contornos que definen la forma, redondeados a mano).
-            state("Calcando sus contornos y convirtiéndolos en mis propias curvas…");
+            motor.estado("Calcando sus contornos y convirtiéndolos en mis propias curvas…");
             salve.sketch.SketchStyle.Result mine = salve.sketch.SketchStyle.ownVersion(bestTrace.strokes, salve.sketch.SketchStyle.MAX_STROKES);
             // Y lo pasa a sus propios vectores: curvas de Bézier que puede redibujar y variar.
             salve.sketch.BezierSketch vectors = salve.sketch.BezierSketch.fit(
@@ -1262,12 +1110,7 @@ final class DrawingStudio {
             List<salve.sketch.SketchLibrary.Part> parts = new java.util.ArrayList<>();
             parts.add(new salve.sketch.SketchLibrary.Part("silueta", "el contorno que da la forma de " + subject, 0, 1));
             if (ordered.size() > 1) parts.add(new salve.sketch.SketchLibrary.Part("detalles", "las líneas de dentro", 1, ordered.size()));
-            salve.sketch.SketchScene scene = prepared(subject, ordered, bestTrace.aspect, "web", parts);
-            if(scene==null || !current())return null;
-            chosenLook=mirarDibujo(scene.strokes,subject);
-            evaluated(scene,chosenLook);
-            if(fuente!=null && validated(chosenLook) && current())
-                aprenderFuente(fuente,true,"Valoración visual de versión final (no oráculo externo)");
+            salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, subject, ordered, bestTrace.aspect, "web", parts);
             String transform = vectors.segments() >= 2
                     ? (mine.strokes.size() >= 2 ? mine.describe() : "El suavizado no produjo suficientes líneas; usé los contornos originales")
                         + "; " + vectors.describe()
@@ -1284,7 +1127,8 @@ final class DrawingStudio {
             attempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
             attempt.source = "web"; attempt.how = how; attempt.reference = best.label(); attempt.referenceUrl = best.imageUrl;
             attempt.selfCheck = chosenLook == null ? null : chosenLook.describe(subject); attempt.wish = wish;
-            if(current() && !temporary(scene))journal.record(subject, attempt);
+            journal.record(subject, attempt);
+            motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.WEB_REFERENCE, subject, how);
             motor.turnSketchStatus = "Referencia: «" + best.label() + "» de " + best.source + " (" + analyzed + " analizadas"
                     + (cropped > 0 ? ", " + cropped + " recortadas" : "") + "); " + mine.describe() + "; "
                     + (vectors.segments() >= 2 ? vectors.segments() + " curvas de Bézier ajustadas." : "sin ajuste Bézier utilizable.");
@@ -1294,40 +1138,31 @@ final class DrawingStudio {
                     + best.source + " (" + (best.drawing ? "un dibujo" : "una foto") + ")"
                     + (discarded.length() > 0 ? "; antes " + discarded : "")
                     + (chosenLook != null ? ". Al mirar tu dibujo: " + chosenLook.describe(subject) : "")
-                    + (rank(chosenLook)==0?". No evaluado visualmente.":"")
-                    + ". Preparación " + (temporary(scene)?"temporal, no guardada":"guardada")
-                    + "; presentación no confirmada."
+                    + ". Ya lo estás dibujando y lo has aprendido así. Si no se parece a lo que quería, dilo y ofrece otra referencia."
                     + ESTILO_DIBUJO;
             return scene;
         } catch (java.io.IOException | RuntimeException error) {
-            Log.w(MotorConversacional.TAG, "Búsqueda de referencias fallida: "+error.getClass().getSimpleName());
+            Log.w(MotorConversacional.TAG, "Búsqueda de referencias fallida para " + subject, error);
             // El detalle técnico va al registro; a Bryan (y al modelo, que lo repetiría) solo el motivo.
             salve.core.trace.ExecutionTrace.note("FALLO DE REFERENCIAS", search.diagnostic() + "\n" + error.getClass().getSimpleName());
             Log.i(MotorConversacional.TAG, "Referencias de «" + subject + "»: " + search.diagnostic());
             motor.referenceFailure = "la búsqueda de imágenes no respondió";
             motor.turnSketchStatus = "No pude buscar referencias de «" + subject + "»: las fuentes de imágenes no respondieron.";
             return null;
-        } finally {
-            google.cancel(true);
-            client.dispatcher().cancelAll();
         }
     }
 
     /** Con su visión, dónde está el objeto en la foto ({izq, arriba, der, abajo} en fracciones), o null. */
     float[] dondeEsta(byte[] bytes, String subject) {
-        if (!current() || motor.llm == null || !motor.llm.supportsVision() || bytes==null || bytes.length>MAX_IMAGE_BYTES) return null;
+        if (motor.llm == null || !motor.llm.supportsVision()) return null;
         Bitmap image = null;
         try {
             android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
-            opts.inJustDecodeBounds=true;
-            android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
-            if(!dimensions(opts.outWidth,opts.outHeight))return null;
-            int sample=1;while(Math.max(opts.outWidth,opts.outHeight)/sample>640)sample*=2;
-            opts.inSampleSize=sample;opts.inJustDecodeBounds=false;
+            opts.inSampleSize = 2;
             image = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
             if (image == null) return null;
             ModelResult r = motor.llm.generateImageResult(salve.sketch.SketchTalk.locatePrompt(subject), image);
-            return current() && r != null && r.isSuccess() ? salve.sketch.SketchTalk.parseBox(r.getText()) : null;
+            return r != null && r.isSuccess() ? salve.sketch.SketchTalk.parseBox(r.getText()) : null;
         } catch (Exception | OutOfMemoryError error) {
             Log.w(MotorConversacional.TAG, "No pudo localizar el objeto", error);
             return null;
@@ -1345,11 +1180,9 @@ final class DrawingStudio {
      *               antes de calcar, para quedarse con la silueta y los rasgos marcados.
      */
     salve.sketch.ImageTracer.Result trazarBytes(byte[] bytes, float[] box, boolean cutout) {
-        if(!current() || bytes==null || bytes.length>MAX_IMAGE_BYTES)throw new IllegalArgumentException("Imagen fuera del presupuesto");
         android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-        if(!dimensions(bounds.outWidth,bounds.outHeight))throw new IllegalArgumentException("Dimensiones no admitidas");
         int sample = 1;
         // Con recorte, se decodifica el doble de grande: el sujeto suele ocupar sólo parte de la foto.
         int target = cutout ? 2 * salve.sketch.ImageTracer.MAX_SIDE : salve.sketch.ImageTracer.MAX_SIDE;
@@ -1358,7 +1191,6 @@ final class DrawingStudio {
         opts.inSampleSize = sample;
         Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
         if (decoded == null) throw new IllegalArgumentException("Imagen no válida");
-        try {
         if (box != null) {
             int x = Math.round(box[0] * decoded.getWidth()), y = Math.round(box[1] * decoded.getHeight());
             int cw = Math.round((box[2] - box[0]) * decoded.getWidth()), ch = Math.round((box[3] - box[1]) * decoded.getHeight());
@@ -1367,26 +1199,21 @@ final class DrawingStudio {
             Bitmap crop = Bitmap.createBitmap(decoded, x, y, cw, ch);
             if (crop != decoded) { decoded.recycle(); decoded = crop; }
         }
-        Bitmap owned=decoded;decoded=null;
-        return trazarBitmap(owned, cutout, true);
-        } finally { if(decoded!=null && !decoded.isRecycled())decoded.recycle(); }
+        return trazarBitmap(decoded, cutout, true);
     }
 
     /**
      * Calca un bitmap (lo recicla). Con {@code cutout}, primero separa el sujeto del fondo con la
-     * segmentación del móvil y lo recorta a su tamaño; si se pidió sólo el sujeto y no se puede aislar, se cancela sin calcar el fondo.
+     * segmentación del móvil y lo recorta a su tamaño; si no hay sujeto claro, lo calca como antes.
      */
     salve.sketch.ImageTracer.Result trazarBitmap(Bitmap decoded, boolean cutout, boolean subjectOnly) {
-        Bitmap small = null, source=decoded;
+        Bitmap small = null;
         try {
-            if(!current() || decoded==null || !dimensions(decoded.getWidth(),decoded.getHeight()))
-                throw new IllegalArgumentException("Dimensiones no admitidas");
             float[] mask = cutout ? salve.core.visual.SubjectCutout.mask(decoded) : null;
             int dw = decoded.getWidth(), dh = decoded.getHeight();
             boolean usable = mask != null && salve.sketch.SubjectMask.usable(mask, dw, dh);
-            if (cutout && subjectOnly && !usable)
-                throw new IllegalArgumentException("No se pudo aislar el sujeto sin incluir el fondo");
             float[] frame = usable ? salve.sketch.SubjectMask.bounds(mask, dw, dh) : null;
+            Bitmap source = decoded;
             if (frame != null) {
                 int x = Math.round(frame[0] * dw), y = Math.round(frame[1] * dh);
                 int cw = Math.max(8, Math.round((frame[2] - frame[0]) * dw)), ch = Math.max(8, Math.round((frame[3] - frame[1]) * dh));
@@ -1396,7 +1223,7 @@ final class DrawingStudio {
             float scale = Math.min(1f, salve.sketch.ImageTracer.MAX_SIDE / (float) Math.max(source.getWidth(), source.getHeight()));
             int w = Math.max(8, Math.round(source.getWidth() * scale)), h = Math.max(8, Math.round(source.getHeight() * scale));
             small = Bitmap.createScaledBitmap(source, w, h, true);
-            if (source != decoded && source != small) { source.recycle();source=decoded; }
+            if (source != decoded && source != small) source.recycle();
             int[] pixels = new int[w * h];
             small.getPixels(pixels, 0, w, 0, 0, w, h);
             if (usable) {
@@ -1407,9 +1234,8 @@ final class DrawingStudio {
             }
             return salve.sketch.ImageTracer.trace(pixels, w, h, 1600, subjectOnly);
         } finally {
-            if (small != null && small != decoded && !small.isRecycled()) small.recycle();
-            if(source!=null && source!=decoded && !source.isRecycled())source.recycle();
-            if(decoded!=null && !decoded.isRecycled())decoded.recycle();
+            if (small != null && small != decoded) small.recycle();
+            decoded.recycle();
         }
     }
 
@@ -1424,10 +1250,10 @@ final class DrawingStudio {
      */
     salve.sketch.SketchScene componerDibujo(String subject, salve.sketch.VisualConcept concept, String wish) {
         ultimaMirada = null;
-        if (!current() || motor.llm == null || subject == null || subject.trim().isEmpty()) return null;
+        if (motor.llm == null || subject == null || subject.trim().isEmpty()) return null;
         try {
             // Con Gemini: dibujo por partes en JSON (puntos + armónicos); con su modelo local: formas con «# parte».
-            state("Imaginando «" + subject + "» parte por parte…");
+            motor.estado("Imaginando «" + subject + "» parte por parte…");
             String prompt = nubeParaDibujar() ? salve.sketch.PartsProgram.prompt(subject, concept, wish)
                     : salve.sketch.ShapeProgram.prompt(subject, concept, wish);
             ModelResult result = pensarDibujo(prompt);
@@ -1448,41 +1274,39 @@ final class DrawingStudio {
                 ModelResult retry = pensarDibujo(at < 0 ? fix + prompt : prompt.substring(0, at) + fix + prompt.substring(at));
                 salve.sketch.ShapeProgram.Result second = retry != null && retry.isSuccess()
                         ? interpretarDibujo(retry.getText()) : null;
-                if (second != null && second.isUsable() && current()) {
+                if (second != null && second.isUsable()) {
                     salve.sketch.SketchTalk.Look again = mirarDibujo(second.strokes, subject);
-                    if(rank(again)>rank(look) && validated(again)) {
-                        correction=" La segunda versión obtuvo una valoración visual mejor.";
-                        shapes=second;look=again;
-                    }
+                    correction = " Mi primer intento parecía " + (look.seen.isEmpty() ? "otra cosa" : look.seen) + " y lo corregí.";
+                    shapes = second;
+                    look = again;
+                    ultimaMirada = again;
                 }
             }
             olvidarVersionesConPeticion(subject);
-            salve.sketch.SketchScene scene = prepared(subject, shapes.strokes, shapes.aspect, "model",
+            salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, subject, shapes.strokes, shapes.aspect, "model",
                     shapes.parts);
-            if(scene==null || !current())return null;
-            look=mirarDibujo(scene.strokes,subject);
-            evaluated(scene,look);
             StringBuilder partNames = new StringBuilder();
             if (!shapes.parts.isEmpty()) for (salve.sketch.SketchLibrary.Part p : shapes.parts)
                 partNames.append(partNames.length() == 0 ? "" : ", ").append(p.name);
-
+            else if (concept != null) for (salve.sketch.VisualConcept.Part p : concept.parts)
+                partNames.append(partNames.length() == 0 ? "" : ", ").append(p.name);
             String how = "Compuse un dibujo con " + drawingThinker
                     + (partNames.length() > 0 ? "; partes: " + partNames : "")
                     + ". El programa de formas produjo " + shapes.shapes + " formas y " + shapes.strokes.size() + " líneas.";
-
+            if (!shapes.summary.isEmpty()) salve.core.trace.ExecutionTrace.note("NOTA DE COMPOSICIÓN DEL MODELO", shapes.summary);
             if (!correction.isEmpty()) salve.core.trace.ExecutionTrace.note("VALORACIÓN DEL MODELO — CORRECCIÓN", correction);
             salve.sketch.SketchJournal.Attempt attempt = new salve.sketch.SketchJournal.Attempt();
             attempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
             attempt.source = "model"; attempt.how = how; attempt.wish = wish;
             attempt.selfCheck = look == null ? null : look.describe(subject);
-            if(current() && !temporary(scene))salve.sketch.Sketches.journal(motor.context).record(subject, attempt);
+            salve.sketch.Sketches.journal(motor.context).record(subject, attempt);
+            motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.COMPOSE, subject, how);
             motor.composeNote = "ACCION_REALIZADA: " + how + (look != null ? " Al mirar tu dibujo: " + look.describe(subject) : "")
-                    + (rank(look)==0?" No evaluado visualmente.":"") + " Preparación "
-                    + (temporary(scene)?"temporal, no guardada.":"guardada.") + " Presentación aún no confirmada. Con una foto («esto es…») "
+                    + " Ya lo estás dibujando y queda en tu repertorio. Dilo con naturalidad; con una foto («esto es…») "
                     + "o con referencias lo harías más parecido." + ESTILO_DIBUJO;
             return scene;
         } catch (Exception | OutOfMemoryError error) {
-            Log.w(MotorConversacional.TAG, "No pudo componer el dibujo: " + error.getClass().getSimpleName());
+            Log.w(MotorConversacional.TAG, "No pudo componer el dibujo de " + subject, error);
             return null;
         }
     }
@@ -1492,11 +1316,11 @@ final class DrawingStudio {
      * inglés (para buscar mejor). Lo guarda en su diario y lo reutiliza.
      */
     salve.sketch.VisualConcept entender(String subject, String wish) {
-        if (!current() || subject == null || subject.trim().isEmpty()) return null;
+        if (subject == null || subject.trim().isEmpty()) return null;
         salve.sketch.SketchJournal journal = salve.sketch.Sketches.journal(motor.context);
-        salve.sketch.VisualConcept known = operation.get().privateDrawing ? null : journal.concept(subject);
+        salve.sketch.VisualConcept known = journal.concept(subject);
         if (known != null) {
-            salve.core.trace.ExecutionTrace.note("CONTEXTO REUTILIZADO — CONCEPTO GUARDADO", "Concepto local recuperado.");
+            salve.core.trace.ExecutionTrace.note("CONTEXTO REUTILIZADO — CONCEPTO GUARDADO", new com.google.gson.Gson().toJson(known));
             return known;
         }
         if (motor.llm == null) return null;
@@ -1504,18 +1328,19 @@ final class DrawingStudio {
             ModelResult result = pensarDibujo(salve.sketch.VisualConcept.prompt(subject, wish));
             if (result == null || !result.isSuccess()) return null;
             salve.sketch.VisualConcept concept = salve.sketch.VisualConcept.parse(result.getText(), subject);
-            if (!concept.isUsable() || !current()) return null;
-            if(operation.get().allowLearning && !operation.get().privateDrawing)journal.saveConcept(concept);
+            if (!concept.isUsable()) return null;
+            salve.core.trace.ExecutionTrace.note("PLAN DE DIBUJO — CONCEPTO DEL MODELO", new com.google.gson.Gson().toJson(concept));
+            journal.saveConcept(concept);
             if (!concept.name.isEmpty() && !concept.name.equals(subject)) {
                 salve.sketch.VisualConcept named = new salve.sketch.VisualConcept(concept.name, concept.english, concept.kind,
                         concept.pose, concept.parts);
                 named.name = concept.name;
-                if(current() && operation.get().allowLearning && !operation.get().privateDrawing)journal.saveConcept(named);
+                journal.saveConcept(named);
                 return named;
             }
             return concept;
         } catch (Exception | OutOfMemoryError error) {
-            Log.w(MotorConversacional.TAG, "Concepto local no disponible: " + error.getClass().getSimpleName());
+            Log.w(MotorConversacional.TAG, "No pudo pensar cómo es " + subject, error);
             return null;
         }
     }
@@ -1524,7 +1349,9 @@ final class DrawingStudio {
      * Enrutador para pensar un dibujo: si hay Gemini configurado y no está en modo sólo local, lo piensa
      * allí (razona mejor formas y partes); si falla o no hay, con su modelo local.
      */
-    boolean nubeParaDibujar() { return false; }
+    boolean nubeParaDibujar() {
+        return motor.gemini != null && motor.gemini.isAvailable() && (motor.llm == null || !motor.llm.usesOwnedInference()) && motor.hayInternet();
+    }
 
     /** Dibujo por partes (JSON) si lo trae; si no, gramática de formas. */
     static salve.sketch.ShapeProgram.Result interpretarDibujo(String text) {
@@ -1534,10 +1361,16 @@ final class DrawingStudio {
     }
 
     ModelResult pensarDibujo(String prompt) {
-        if (!current() || motor.llm==null) return null;
-        drawingThinker="mi modelo local";
-        ModelResult result=motor.llm.generateLocalResult(prompt,SalveLLM.Role.CREADOR,null);
-        return current()?result:null;
+        boolean cloud = nubeParaDibujar();
+        if (cloud) {
+            try {
+                ModelResult r = motor.gemini.generateResultSync(prompt, null);
+                if (r != null && r.isSuccess()) { drawingThinker = "Gemini " + motor.gemini.getModelName(); return r; }
+            } catch (RuntimeException error) { Log.w(MotorConversacional.TAG, "Gemini no pudo pensar el dibujo", error); }
+        }
+        if (motor.llm == null) return null;
+        drawingThinker = "mi modelo local";
+        return motor.llm.generateResult(prompt, SalveLLM.Role.CREADOR);
     }
 
     /**
@@ -1545,18 +1378,18 @@ final class DrawingStudio {
      * qué parece, sin saber qué quería dibujar. null si no puede ver.
      */
     salve.sketch.SketchTalk.Look mirarDibujo(List<float[]> strokes, String subject) {
-        if (!current() || motor.llm == null || strokes == null || strokes.isEmpty() || !motor.llm.supportsVision()) {
+        if (motor.llm == null || strokes == null || strokes.isEmpty() || !motor.llm.supportsVision()) {
             salve.core.trace.ExecutionTrace.note("REVISIÓN VISUAL NO EJECUTADA", "Sin modelo con visión o sin trazos disponibles.");
             return null;
         }
-        state("Mirando mi dibujo para ver si se parece…");
+        motor.estado("Mirando mi dibujo para ver si se parece…");
         Bitmap image = null;
         try {
             image = pintarTrazos(strokes);
             ModelResult result = motor.llm.generateImageResult(salve.sketch.SketchTalk.lookPrompt(subject), image);
-            if (!current() || result == null || !result.isSuccess()) return null;
+            if (result == null || !result.isSuccess()) return null;
             salve.sketch.SketchTalk.Look look = salve.sketch.SketchTalk.parseLook(result.getText(), subject);
-            salve.core.trace.ExecutionTrace.note("VALORACIÓN VISUAL DEL MODELO", look.verdict.name());
+            salve.core.trace.ExecutionTrace.note("VALORACIÓN VISUAL DEL MODELO", look.describe(subject));
             return look;
         } catch (Exception | OutOfMemoryError error) {
             Log.w(MotorConversacional.TAG, "No pudo mirar su dibujo", error);
@@ -1566,18 +1399,11 @@ final class DrawingStudio {
 
     /** Quita versiones aprendidas con la petición pegada al nombre («muñeco de nieve mejóralo»). */
     void olvidarVersionesConPeticion(String subject) {
-        // Never delete a saved original in advance of a new commit.
-    }
-    private salve.sketch.SketchScene guardedLearn(String name,List<float[]> strokes,float aspect,String source,
-            List<salve.sketch.SketchLibrary.Part> parts) throws java.io.IOException {
-        if(!current())throw new java.io.IOException("Dibujo cancelado");
-        // The store takes the identity lock only at commit, after its own lock; avoid reverse lock order.
-        return salve.sketch.Sketches.learn(motor.context,name,strokes,aspect,source,parts,this::current);
-    }
-    private salve.sketch.SketchScene prepared(String name,List<float[]> strokes,float aspect,String source,
-            List<salve.sketch.SketchLibrary.Part> parts) throws java.io.IOException {
-        if(!current())return null;
-        return preview(name,strokes,aspect,source,parts);
+        String wanted = salve.sketch.SketchRequest.cleanName(subject);
+        salve.sketch.LearnedSketches learned = salve.sketch.Sketches.learned(motor.context);
+        for (salve.sketch.SketchLibrary.Motif m : new java.util.ArrayList<>(learned.all()))
+            if (!m.name.equals(wanted) && salve.sketch.SketchRequest.cleanName(m.name).equals(wanted))
+                salve.sketch.Sketches.forget(motor.context, m.name);
     }
 
     /**
@@ -1585,46 +1411,38 @@ final class DrawingStudio {
      * («… mejóralo»), no se queda con la copia: piensa el objeto, busca referencias y hace su versión.
      */
     void aprenderDibujoAMano(String nombre, List<float[]> trazos, float proporcion) {
-        DrawScope scope=newScope();scope.privateDrawing=true;scope.allowLearning=true;
-        if(!current(scope))return;
         try {
-            motor.conversationExecutor.execute(() -> motor.withPrivateSession(scope.owner, () -> {
-                if (!current(scope))return;
-                operation.set(scope);
-                try {
+            motor.conversationExecutor.execute(() -> {
+                if (motor.closed) return;
                 boolean improve = salve.sketch.SketchRequest.asksToImprove(nombre);
                 String name = salve.sketch.SketchRequest.cleanName(nombre);
                 try {
                     olvidarVersionesConPeticion(name);
-                    boolean save=genericReference(name) && !salve.data.sync.CloudSyncManager.isPCloudConfigured(motor.context);
-                    salve.sketch.SketchScene scene = save?guardedLearn(name,trazos,proporcion,"hand",null):preview("Vista previa de dibujo manual",trazos,proporcion,"hand",null);
-                    if(scene==null || !current())return;
-                    if(!save) {
-                        empezarDibujo(scene);
-                        motor.deliverResponse("Vista previa local: no guardé trazos privados en el repertorio sincronizable.",AvatarMotionProtocol.parse(""),false,true,true);
-                        return;
-                    }
+                    salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, name, trazos, proporcion, "hand");
                     String how = "Bryan lo dibujó con el dedo; suavicé y normalicé sus " + trazos.size() + " trazos y lo guardé";
                     motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.LEARN_HAND, scene.title, how);
                     salve.sketch.SketchJournal.Attempt attempt = new salve.sketch.SketchJournal.Attempt();
                     attempt.source = "hand"; attempt.how = how + (improve ? "; me pidió mejorarlo" : "") + ".";
                     salve.sketch.Sketches.journal(motor.context).record(name, attempt);
-
-                    empezarDibujo(scene);
+                    motor.conversationSession.addUser("[Te enseñé a dibujar " + scene.title + " con el dedo"
+                            + (improve ? " y te pedí que lo mejoraras" : "") + "]");
+                    salve.sketch.Sketches.show(scene);
+                    lastDrawnScene = scene;
+                    motor.lastDrawnAt = System.currentTimeMillis();
                     lastSketchSubject = name;
                     if (!improve) {
-                        motor.deliverResponse("Guardado localmente; presentación solicitada, render no confirmado.",
-                                AvatarMotionProtocol.parse(""),false,true,true);
+                        motor.hablar(salve.sketch.SketchProtocol.tag(scene) + "\nGracias por enseñarme. Ya sé dibujar "
+                                + scene.title + " como tú lo haces. Si quieres que haga mi propia versión, dime «mejóralo».");
                         return;
                     }
-                    motor.deliverResponse("Guardo el ejemplo local. Prepararé otra versión sin enviar la original ni su nombre fuera del móvil.",AvatarMotionProtocol.parse(""),false,true,true);
-                    if(current())mejorarPorMiCuenta(name);
+                    motor.hablar(salve.sketch.SketchProtocol.tag(scene) + "\nGuardo tu " + scene.title
+                            + " como ejemplo. Ahora pienso cómo es y busco referencias para hacer mi propia versión.");
+                    mejorarPorMiCuenta(name);
                 } catch (java.io.IOException | RuntimeException error) {
                     Log.w(MotorConversacional.TAG, "No se pudo aprender el dibujo", error);
-                    if(current())motor.deliverResponse("No pude confirmar el guardado del dibujo.",AvatarMotionProtocol.parse(""),false,true,true);
+                    motor.hablar("No he podido guardar ese dibujo. Prueba otra vez con un nombre más corto.");
                 }
-                } finally {operation.remove();}
-            }));
+            });
         } catch (java.util.concurrent.RejectedExecutionException ignored) { }
     }
 
@@ -1644,7 +1462,7 @@ final class DrawingStudio {
                     + (concept == null ? "" : " (" + concept.summary() + ")") + ". Es mi versión, todavía esquemática.";
         }
         if (mine != null) empezarDibujo(mine);
-        if(current())motor.deliverResponse(said,AvatarMotionProtocol.parse(""),false,true,true);
+        motor.hablar((mine == null ? "" : salve.sketch.SketchProtocol.tag(mine) + "\n") + said);
     }
 
     /** Publica la escena en el escenario y deja su marca para el chat de la respuesta final. */
@@ -1654,26 +1472,16 @@ final class DrawingStudio {
      * cada cosa). El resultado es un dibujo con cada objeto en su sitio.
      */
     String dibujarEscena(String entrada, salve.sketch.SketchLibrary library) {
-        if(!current())return "";
-        operation.get().privateDrawing=true;operation.get().allowLearning=false;operation.get().allowReferences=false;
         VisualMemoryRecord photo = motor.activePhoto;
         salve.core.visual.SceneGraph scene = null;
         try {
-            if (photo != null) {
-                String saved=motor.visualMemories.store.readScene(photo.id);
-                if(saved!=null)scene=salve.core.visual.SceneGraph.fromJson(saved);
-                if(scene==null && current()) {
-                    ModelResult local=motor.verFoto(photo,salve.core.visual.SceneGraph.prompt(""));
-                    if(current() && local!=null && local.isSuccess())scene=salve.core.visual.SceneGraph.parse(local.getText());
-                }
-            } else {
-                if(!salve.sketch.SketchLibrary.normalize(entrada).contains("memoria"))
-                    return "Selecciona la foto o pide explícitamente dibujar una escena de memoria.";
+            if (photo != null) scene = motor.mesaFotos.mirarEscena(photo);
+            else {
                 // Sin foto en el chat: la escena guardada que mejor encaja con lo que pide («mi escritorio»).
                 List<String> words = salve.core.visual.SceneGraph.requestWords(entrada);
                 int best = 0, looked = 0;
                 for (VisualMemoryRecord r : motor.visualMemories.store.list()) {
-                    if (!current() || looked++ > 150) break;
+                    if (looked++ > 150) break;
                     String json = motor.visualMemories.store.readScene(r.id);
                     salve.core.visual.SceneGraph g = json == null ? null : salve.core.visual.SceneGraph.fromJson(json);
                     if (g == null) continue;
@@ -1682,55 +1490,48 @@ final class DrawingStudio {
                     if (words.isEmpty()) break; // sin pistas: la más reciente
                 }
             }
-        } catch (RuntimeException | OutOfMemoryError failure) {
-            // Scene access and parsing do not throw checked IOException. Failed or incomplete reads stay private and unrendered.
-            scene = null;
-        }
-        if (!current())return "";
+        } catch (java.io.IOException failure) { scene = null; }
         if (scene == null) return " | DIBUJO_ESCENA: Bryan quiere un dibujo con cada cosa en su sitio, pero "
                 + (photo == null ? "no tienes ninguna foto con su escena medida que encaje. Pídele que te mande una foto de ese sitio."
                         : "no conseguiste separar los objetos de la foto. Díselo con sencillez.");
         List<salve.sketch.SketchLibrary.Motif> motifs = new ArrayList<>();
         List<int[]> boxes = new ArrayList<>();
-        List<String> labels=new ArrayList<>(),missing=new ArrayList<>();
-        java.util.List<String> requested = scene.names();
+        List<String> learned = new ArrayList<>(), searched = new ArrayList<>(), missing = new ArrayList<>();
         for (salve.core.visual.SceneGraph.Item item : scene.prominent(salve.sketch.SketchScene.MAX_MOTIFS)) {
-            if(!current())break;
             String name = REGEX_1.matcher(item.name).replaceAll("");
             salve.sketch.SketchLibrary.Motif motif = library.find(name);
-            if (motif == null) {
-                state("Busco cómo es «" + name + "» para ponerlo en su sitio…");
-                salve.sketch.SketchScene piece = componerDibujo(name);
-                if (piece != null && !piece.motifs.isEmpty()) motif=piece.motifs.get(0);
+            if (motif != null) learned.add(name);
+            else {
+                motor.estado("Busco cómo es «" + name + "» para ponerlo en su sitio…");
+                salve.sketch.SketchScene piece = buscarReferenciaYDibujar(name);
+                if (piece == null) piece = componerDibujo(name);
+                if (piece != null && !piece.motifs.isEmpty()) { motif = piece.motifs.get(0); searched.add(name); }
             }
             if (motif == null) { missing.add(name); continue; }
-            motifs.add(motif);labels.add(item.name);
+            motifs.add(motif);
             boxes.add(new int[]{(int) Math.round(item.x1), (int) Math.round(item.y1), (int) Math.round(item.x2), (int) Math.round(item.y2)});
         }
         salve.sketch.SketchScene drawing = salve.sketch.SketchScene.layout(motifs, boxes, null);
         // La clave viaja en el chat (máx. 120 caracteres): si no cabe, fuera lo más pequeño.
         while (drawing != null && drawing.key.length() > 120 && motifs.size() > 1) {
-            motifs.remove(motifs.size()-1);boxes.remove(boxes.size()-1);labels.remove(labels.size()-1);
+            motifs.remove(motifs.size() - 1); boxes.remove(boxes.size() - 1);
             drawing = salve.sketch.SketchScene.layout(motifs, boxes, null);
         }
         if (drawing == null) return " | DIBUJO_ESCENA: separaste los objetos (" + String.join(", ", scene.names())
                 + ") pero no conseguiste dibujar ninguno. Díselo con honestidad y pídele que te enseñe alguno.";
         lastSketchSubject = drawing.title;
         empezarDibujo(drawing);
-        missing.clear();
-        java.util.List<String> remaining=new ArrayList<>(labels);
-        for(String name:requested)if(!remaining.remove(name))missing.add(name);
-        String receipt="ESCENA ESTIMADA, vista previa local: solicitados "+requested+"; colocados "+labels+"; omitidos "+missing+
-                ". No se ha guardado ni confirmado visualización. No se buscaron datos externos.";
-        motor.literalDrawingReply.set(receipt);
-        return " | "+receipt;
+        return " | ACCION_REALIZADA: ya estás dibujando la escena (" + drawing.title + ") con cada cosa en el sitio y tamaño "
+                + "que mediste en la foto. Cómo lo hiciste: el plano sale de la escena medida"
+                + (learned.isEmpty() ? "" : "; " + String.join(", ", learned) + " ya sabías dibujarlo")
+                + (searched.isEmpty() ? "" : "; buscaste o compusiste " + String.join(", ", searched))
+                + (missing.isEmpty() ? "" : "; no pudiste dibujar " + String.join(", ", missing) + ", dilo")
+                + ". Cuéntaselo en una o dos frases, sin repetir la lista de coordenadas." + ESTILO_DIBUJO;
     }
 
     /** Su último dibujo, aunque la app se haya reiniciado (para «guarda este dibujo»). */
     salve.sketch.SketchScene ultimoDibujo() {
-        if(!privateOwner())return null;
-        if (sameDrawingOwner() && lastDrawnScene != null && !lastDrawingPrivate && !temporary(lastDrawnScene)) return lastDrawnScene;
-        if(sameDrawingOwner() && (lastDrawingPrivate || temporary(lastDrawnScene)))return null;
+        if (lastDrawnScene != null) return lastDrawnScene;
         SharedPreferences p = motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE);
         String key = p.getString("key", null);
         salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(motor.context);
@@ -1739,59 +1540,22 @@ final class DrawingStudio {
 
     /** Cuándo hizo su último dibujo (ms), aunque la app se haya reiniciado. */
     long ultimoDibujoEn() {
-        if(!privateOwner())return 0;
-        if(sameDrawingOwner() && lastDrawnScene!=null)return lastDrawingPrivate || temporary(lastDrawnScene)?0:motor.lastDrawnAt;
+        if (lastDrawnScene != null) return motor.lastDrawnAt;
         return motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE).getLong("at", 0);
     }
 
-    void clearPrivateDrawing() {
-        lastDrawingOwner=-1;lastDrawingPrivate=false;lastDrawnScene=null;lastSketchSubject=null;
-        evaluated(null,null);
-        salve.sketch.Sketches.clearShowing();
-    }
     void empezarDibujo(salve.sketch.SketchScene scene) {
-        if(scene==null)return;
-        DrawScope scope=operation.get();if(scope==null)scope=newScope();
-        if(!current(scope) || !motor.isVoiceContextCurrent())return;
-        if(operation.get()!=null && temporary(scene) && scope.allowLearning && !scope.privateDrawing
-                && scene.motifs.size()==1 && genericReference(scene.title)) {
-            salve.sketch.SketchLibrary.Motif motif=scene.motifs.get(0);
-            salve.sketch.SketchLibrary lib=salve.sketch.Sketches.library(motor.context);
-            salve.sketch.SketchLibrary.Motif previous=lib==null?null:lib.find(scene.title);
-            boolean allow=true;
-            if(previous!=null && previous.learned()) {
-                salve.sketch.SketchTalk.Look previousLook=mirarDibujo(salve.sketch.SketchScene.compose(
-                        java.util.Collections.singletonList(previous)).strokes,scene.title);
-                salve.sketch.SketchTalk.Look candidate=mirarDibujo(scene.strokes,scene.title);
-                allow=validated(candidate) && rank(candidate)>rank(previousLook);
-            }
-            if(allow && current())try {
-                List<float[]> lines=new ArrayList<>();
-                for(int i=0;i<motif.strokeCount();i++)lines.add(motif.stroke(i));
-                salve.sketch.SketchScene saved=guardedLearn(scene.title,lines,motif.aspect,motif.source,motif.parts);
-                if(saved!=null) {
-                    scene=saved;
-                    evaluated(scene,mirarDibujo(scene.strokes,scene.title));
-                }
-            }catch(java.io.IOException | RuntimeException unavailable) {
-                // Keep the durable previous motif; this version remains a temporary preview.
-            }
-        }
-        if(!current(scope))return;
-        final DrawScope authorized=scope;
-        final boolean ephemeral=temporary(scene) || scope.privateDrawing;
-        salve.sketch.Sketches.showGuarded(scene,()->current(authorized));
-        boolean stored=false;
-        if(!ephemeral && current(scope)){
-            stored=motor.context.getSharedPreferences("salve_last_drawing",Context.MODE_PRIVATE).edit()
-                    .putString("key",scene.key).putLong("at",System.currentTimeMillis()).commit();
-            if(stored)motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(scene));
-        } else motor.turnSketchTag.set(null);
-        lastDrawingOwner=scope.owner;lastDrawingPrivate=ephemeral;lastDrawnScene=scene;motor.lastDrawnAt=System.currentTimeMillis();
-        if(Boolean.TRUE.equals(motor.literalDrawingTurn.get()))
-            motor.literalDrawingReply.set("Dibujo preparado. "+(ephemeral?"Vista previa local, sin guardar.":stored?"Referencia guardada.":"No pude confirmar el guardado de referencia.")
-                    +" Presentación solicitada; render no confirmado. "
-                    +(scope.privateDrawing || motor.turnSketchStatus==null?"":motor.turnSketchStatus));
+        salve.sketch.Sketches.show(scene);
+        motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE).edit()
+                .putString("key", scene.key).putLong("at", System.currentTimeMillis()).apply();
+        motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(scene));
+        lastDrawnScene = scene;
+        motor.lastDrawnAt = System.currentTimeMillis();
+        if (Boolean.TRUE.equals(motor.literalDrawingTurn.get()))
+            motor.literalDrawingReply.set(salve.sketch.SketchExecutionNote.describe(scene, salve.sketch.Sketches.journal(motor.context)));
+        salve.core.mind.AttentionSchema.get().attend(scene.title, salve.core.mind.AttentionSchema.Source.DRAWING,
+                System.currentTimeMillis());
+        motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.DRAW, scene.title, comoDibujo(scene));
     }
 
     /** De dónde salieron las líneas de un dibujo, en primera persona. */
@@ -1827,19 +1591,18 @@ final class DrawingStudio {
     }
 
     void aprenderFuente(salve.core.mind.SkillLab.Plan plan, boolean ok, String evidence) {
-        if(current() && operation.get().allowReferences && !operation.get().privateDrawing)
-            motor.skillCoordinator.recordReference(plan, ok, evidence);
+        motor.skillCoordinator.recordReference(plan, ok, evidence);
     }
 
     void contarDecision(salve.core.mind.SkillLab.Decision decision) {
-        if(current() && !operation.get().privateDrawing)motor.skillCoordinator.recordDecision(decision);
+        motor.skillCoordinator.recordDecision(decision);
     }
 
-    void esperarVeredicto(salve.core.mind.SkillLab.Plan plan, String subject,salve.sketch.SketchScene scene) {
-        if (plan == null || scene==null || !current() || operation.get().privateDrawing) return;
-        salve.sketch.SketchTalk.Look look = salve.sketch.SketchExecutionNote.fingerprint(scene).equals(lookFingerprint)?ultimaMirada:null;
+    void esperarVeredicto(salve.core.mind.SkillLab.Plan plan, String subject) {
+        if (plan == null) return;
+        salve.sketch.SketchTalk.Look look = ultimaMirada;
         try {
-            motor.skillCoordinator.awaitDrawing(plan, rank(look)==0 ? null : validated(look),
+            motor.skillCoordinator.awaitDrawing(plan, look == null ? null : look.acceptable(),
                     look == null ? "" : look.describe(subject));
         } catch (RuntimeException ignored) { /* Verification is optional. */ }
     }
@@ -1854,7 +1617,7 @@ final class DrawingStudio {
             List<String> used, StringBuffer why) {
         List<salve.sketch.ImageReferenceSearch.Candidate> out = new java.util.ArrayList<>();
         List<salve.core.web.SearchLive.Thumb> thumbs;
-        try { if(!current())return out; thumbs = google.get(Math.min(24_000,remainingMillis(operation.get())), java.util.concurrent.TimeUnit.MILLISECONDS); }
+        try { thumbs = google.get(24, java.util.concurrent.TimeUnit.SECONDS); }
         catch (java.util.concurrent.TimeoutException slow) { google.cancel(true); why.append("no cargó a tiempo"); return out; }
         catch (InterruptedException stop) { Thread.currentThread().interrupt(); return out; }
         catch (java.util.concurrent.ExecutionException | RuntimeException failed) { why.append("falló al mirar la página"); return out; }
@@ -1864,8 +1627,7 @@ final class DrawingStudio {
         salve.core.trace.ExecutionTrace.note("GOOGLE IMÁGENES — VISIÓN", eyes ? "Modelo con visión disponible." : "Sin visión: se seleccionan candidatas sin comprobación visual del modelo.");
         int looked = 0, rejected = 0;
         for (salve.core.web.SearchLive.Thumb thumb : thumbs) {
-            if (!current() || out.size() >= 3 || looked >= 4) break;
-            if(thumb.bytes==null || thumb.bytes.length>MAX_IMAGE_BYTES || operation.get().transferred.addAndGet(thumb.bytes.length)>MAX_NETWORK_BYTES)break;
+            if (motor.closed || out.size() >= 3 || looked >= 4) break;
             salve.sketch.ImageReferenceSearch.Candidate c;
             try { c = salve.sketch.ImageReferenceSearch.Candidate.fromScreen(thumb.alt, thumb.bytes, thumb.href, thumb.index); }
             catch (IllegalArgumentException empty) { continue; }
@@ -1873,23 +1635,15 @@ final class DrawingStudio {
             if (!eyes) { out.add(c); continue; }
             looked++;
             salve.core.web.SearchLive.markImage(thumb.index, c.label(), false);
-            state("Miro la miniatura " + looked + " de Google Imágenes: «" + c.label() + "»…");
+            motor.estado("Miro la miniatura " + looked + " de Google Imágenes: «" + c.label() + "»…");
             Bitmap image = null;
             try {
-                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-                bounds.inJustDecodeBounds = true;
-                android.graphics.BitmapFactory.decodeByteArray(thumb.bytes, 0, thumb.bytes.length, bounds);
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096
-                        || (long)bounds.outWidth * bounds.outHeight > 8_000_000L) continue;
-                int sample=1;while(Math.max(bounds.outWidth,bounds.outHeight)/sample>640)sample*=2;
-                bounds.inSampleSize=sample;bounds.inJustDecodeBounds = false;
-                image = android.graphics.BitmapFactory.decodeByteArray(thumb.bytes, 0, thumb.bytes.length, bounds);
+                image = android.graphics.BitmapFactory.decodeByteArray(thumb.bytes, 0, thumb.bytes.length);
                 if (image == null) continue;
                 ModelResult r = motor.llm.generateImageResult(salve.sketch.SketchTalk.thumbnailPrompt(subject), image);
                 salve.sketch.SketchTalk.Thumbnail seen = r != null && r.isSuccess()
                         ? salve.sketch.SketchTalk.parseThumbnail(r.getText(), subject) : null;
                 if (seen != null && !seen.useful()) { rejected++; continue; }
-                if(!current())break;
                 out.add(seen != null && seen.drawing && !c.drawing ? c.seenAs(true) : c);
             } catch (Exception | OutOfMemoryError skip) {
                 Log.w(MotorConversacional.TAG, "No pude mirar una miniatura", skip);

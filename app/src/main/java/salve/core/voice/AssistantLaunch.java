@@ -24,16 +24,10 @@ public final class AssistantLaunch {
 
     /** «Hazte mi asistente», «quiero que seas el asistente del móvil»… */
     public static boolean asksToBecomeAssistant(String input) {
-        if (input == null || input.length() > 160 || input.contains("?") || input.contains("¿")) return false;
+        if (input == null || input.length() > 160) return false;
         String t = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
-        return t.matches("(?:salve )?(?:hazte|ponte como|configurate como|conviertete en|quiero que seas|se) "
+        return t.matches("(?:salve )?(?:hazte|ponte como|configurate como|conviertete en|quiero que seas|puedes ser|se|como te pongo de|como te hago) "
                 + "(?:mi |el |la )?(?:asistente|asistenta)(?: digital| del (?:movil|telefono)| predeterminad[oa]| por defecto| de voz)*(?: del (?:movil|telefono))?");
-    }
-
-    public static boolean asksHowTo(String input) {
-        if (input == null || input.length()>160) return false;
-        String t = FastText.foldWords(input, REGEX_1);
-        return t.matches("^(?:salve )?como te (?:pongo|hago) de asistente(?: digital| del movil| del telefono| predeterminado| por defecto)*$");
     }
 
     public static final String HOW_TO = "Para que te abra al mantener pulsado el botón lateral: te abro los ajustes de "

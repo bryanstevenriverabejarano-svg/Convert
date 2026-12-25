@@ -121,14 +121,10 @@ public final class GgufLlm {
             contextTokens = selected;
             // Con 2048 tokens el inventario completo de capacidades no deja sitio: va el corto.
             byte[] identity = ModelRuntimeInfo.forContext(instructions, selected).getBytes(StandardCharsets.UTF_8);
-            // A template can begin in thought with no opening marker in its output.
-            // Never speak unclassified prefixes; SalveLLM emits the filtered final answer.
-            LiveText live = null;
+            LiveText live = onChunk == null || cognitive || media != null ? null : new LiveText(onChunk);
             try {
-                String publicText = ThinkingFilter.strip(new String(infer(model, input, identity, grammar, selected,
+                return ThinkingFilter.strip(new String(infer(model, input, identity, grammar, selected,
                         repair, eyes, media, stop, live), StandardCharsets.UTF_8).trim());
-                if (lastStats().contains("; parcial:")) throw new ModelResult.Incomplete(publicText, "Generación GGUF incompleta");
-                return publicText;
             } finally {
                 String measured = lastStats();
                 stats = measured == null ? "" : measured;
@@ -213,7 +209,6 @@ public final class GgufLlm {
         npuActive = false;
         adapterPath = null;
         contextTokens = GgufContextPolicy.STANDARD;
-        stats = "";
     }
     private static native long load(byte[] path, boolean allowNpu, boolean allowGpu,
                                     byte[] kernelCache, byte[] nativeLibDir, boolean acceleratorOnly, BooleanSupplier cancelled);

@@ -40,7 +40,7 @@ public final class VidaReminders {
         alarms.cancel(pending);
         if (!enabled(app)) return;
         try {
-            VidaLog log=VidaRuntime.get(app).readLocal();
+            VidaLog log = VidaRuntime.get(app).read();
             LocalTime m = null;
             try { m = LocalTime.parse(morning(app)); } catch (RuntimeException ignored) { }
             VidaCoach.Reminder next = VidaCoach.nextReminder(log, LocalDateTime.now(), m, lead(app));
@@ -52,7 +52,7 @@ public final class VidaReminders {
 
     private static PendingIntent pending(Context app, VidaCoach.Reminder r) {
         Intent i = new Intent(app, Receiver.class).setAction("salve.vida.AVISO");
-        if(r!=null)i.putExtra("title",r.title).putExtra("text",r.text).putExtra("at",r.at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
+        if (r != null) i.putExtra("title", r.title).putExtra("text", r.text);
         return PendingIntent.getBroadcast(app, 7101, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -69,7 +69,7 @@ public final class VidaReminders {
         PendingIntent tap = PendingIntent.getActivity(app, 7102, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         android.app.Notification n = new android.app.Notification.Builder(app, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setVisibility(android.app.Notification.VISIBILITY_SECRET).setContentTitle(title).setContentText(text)
+                .setContentTitle(title).setContentText(text)
                 .setStyle(new android.app.Notification.BigTextStyle().bigText(text))
                 .setContentIntent(tap).setAutoCancel(true).build();
         try { nm.notify((int) (System.currentTimeMillis() % 100000), n); }
@@ -83,15 +83,8 @@ public final class VidaReminders {
             Context app = context.getApplicationContext();
             new Thread(() -> {
                 try {
-                    if("salve.vida.AVISO".equals(intent.getAction())&&enabled(app)){
-                        long at=intent.getLongExtra("at",0L);
-                        if(at>0)try{
-                            LocalDateTime target=LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(at),ZoneId.systemDefault());
-                            LocalTime m=null;try{m=LocalTime.parse(morning(app));}catch(RuntimeException ignored){}
-                            VidaCoach.Reminder expected=VidaCoach.nextReminder(VidaRuntime.get(app).readLocal(),target.minusSeconds(1),m,lead(app));
-                            if(expected!=null&&expected.at.equals(target)&&expected.title.equals(intent.getStringExtra("title"))&&expected.text.equals(intent.getStringExtra("text")))VidaReminders.notify(app,expected.title,expected.text);
-                        }catch(Exception invalid){Log.w("Salve/Vida","Aviso obsoleto o sin verificar");}
-                    }
+                    if ("salve.vida.AVISO".equals(intent.getAction()))
+                        VidaReminders.notify(app, intent.getStringExtra("title"), intent.getStringExtra("text"));
                     schedule(app);
                 } finally { result.finish(); }
             }).start();

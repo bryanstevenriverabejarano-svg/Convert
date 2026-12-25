@@ -16,9 +16,7 @@ public enum InstallRole {
     /** La Salve del dueño: funciona completa, con su memoria, su identidad y sus nodos. */
     DUENO,
     /** Orbita y sirve a la Salve de un dueño; no lleva una Salve independiente. El valor por defecto. */
-    SATELITE,
-    /** Local data suggests migration, not verified identity. */
-    MIGRACION_PENDIENTE;
+    SATELITE;
 
     /**
      * Decide el rol al arrancar, sin tocar nada y sin preguntar. Por defecto, satélite: solo es
@@ -30,7 +28,7 @@ public enum InstallRole {
      * @param hasExistingData hay memoria, recuerdos o una verificación previa de un uso anterior
      */
     public static InstallRole decide(boolean claimedOwner, boolean hasExistingData) {
-        return claimedOwner?DUENO:hasExistingData?MIGRACION_PENDIENTE:SATELITE;
+        return claimedOwner || hasExistingData ? DUENO : SATELITE;
     }
 
     public boolean fullSalve() { return this == DUENO; }

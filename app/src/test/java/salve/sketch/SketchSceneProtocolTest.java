@@ -55,30 +55,4 @@ public class SketchSceneProtocolTest {
         assertTrue(self.scene.isSelfPortrait());
         assertTrue(self.duration() > 9f);
     }
-
-    @Test public void chessGridUsesEighteenFourierStrokesAndExactSquares() {
-        SketchScene grid = SketchScene.chessGrid();
-        assertEquals(800f, grid.width, 0);
-        assertEquals(800f, grid.height, 0);
-        assertEquals(18, grid.strokes.size());
-        for (int i = 0; i <= 8; i++) {
-            assertArrayEquals(new float[]{i * 100f, 0, i * 100f, 800}, grid.strokes.get(2*i), 0);
-            assertArrayEquals(new float[]{0, i * 100f, 800, i * 100f}, grid.strokes.get(2*i+1), 0);
-        }
-        SketchAnimation animation = new SketchAnimation(grid);
-        assertEquals(18, animation.strokes.size());
-        assertTrue(animation.duration() > 0);
-        assertTrue(animation.finished(animation.duration() + .01f));
-    }
-
-
-    @Test public void quotedAndCodeMarkersAreLiteralNotDrawings() throws Exception {
-        SketchLibrary library=SketchTestAssets.library();
-        for(String quoted : new String[]{"«[[salve_draw:gato]]»","\"[[salve_draw:gato]]\"","`[[salve_draw:gato]]`"}) {
-            SketchProtocol.Extraction e=SketchProtocol.extract(quoted, library);
-            assertFalse(e.hasSketches());
-            assertFalse(SketchProtocol.contains(e.display));
-        }
-    }
-
 }

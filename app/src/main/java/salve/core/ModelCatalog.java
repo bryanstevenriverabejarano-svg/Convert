@@ -32,8 +32,7 @@ public final class ModelCatalog {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]{0,140}\\.(?:litertlm|gguf|onnx)");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[a-f0-9]{64}");
 
-    public enum Capability { TEXT, VISION, AUDIO }
-    public enum ArtifactKind { LANGUAGE_MODEL, VISION_COMPANION, VOICE }
+    public enum Capability { TEXT, VISION }
     private static final Pattern PINNED_URL = Pattern.compile(
             "https://huggingface\\.co/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/resolve/([a-f0-9]{40})/[A-Za-z0-9_.-]+\\.(?:litertlm|gguf|onnx)(?:\\?download=true)?");
     private final List<Entry> entries;
@@ -60,20 +59,8 @@ public final class ModelCatalog {
 
     /** Selection does not download or activate anything. Only verified adapters may be routed a turn. */
     public Entry selectReady(Set<Capability> required, Map<String, Set<Capability>> verifiedCapabilities, String preferredId) {
-        if (required == null || required.isEmpty()) throw invalid("Indica la capacidad requerida");
-        if (verifiedCapabilities == null) return null;
-        Entry first = null;
-        for (Entry entry : entries) {
-            if (entry.artifactKind != ArtifactKind.LANGUAGE_MODEL || !verifiedCapabilities.containsKey(entry.id)
-                    || verifiedCapabilities.get(entry.id) == null || !verifiedCapabilities.get(entry.id).containsAll(required)) continue;
-            Entry companion = findById(entry.id + " · visión");
-            boolean paired = companion != null && companion.artifactKind == ArtifactKind.VISION_COMPANION;
-            if (!entry.declaredCapabilities.containsAll(required) && !(paired &&
-                    EnumSet.of(Capability.TEXT, Capability.VISION, Capability.AUDIO).containsAll(required))) continue;
-            if (entry.id.equals(preferredId)) return entry;
-            if (first == null) first = entry;
-        }
-        return first;
+        return select(required, preferredId, entry -> verifiedCapabilities.containsKey(entry.id)
+                && verifiedCapabilities.get(entry.id).containsAll(required));
     }
 
     /** Select one artifact explicitly; extending the catalog must never trigger a bulk download. */
@@ -106,7 +93,7 @@ public final class ModelCatalog {
                 buffer.write(chunk, 0, count);
             }
             byte[] bytes = buffer.toByteArray();
-            try (JsonReader reader = new JsonReader(new StringReader(StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString()))) {
+            try (JsonReader reader = new JsonReader(new StringReader(new String(bytes, StandardCharsets.UTF_8)))) {
                 reader.setStrictness(Strictness.STRICT);
                 JsonElement root = readValue(reader, 0);
                 if (reader.peek() != JsonToken.END_DOCUMENT || !root.isJsonObject()) throw invalid("Catálogo inválido");
@@ -161,7 +148,6 @@ public final class ModelCatalog {
         public final String id, name, url, filename, sha256, revision;
         public final long sizeBytes;
         public final boolean supportsVision;
-        public final ArtifactKind artifactKind;
         public final Set<Capability> declaredCapabilities;
         /** Null means the catalog does not establish this fact. No hardware or quality is inferred from size. */
         public final String version, provider, location, license, modelCard, cpu, gpu;
@@ -178,8 +164,7 @@ public final class ModelCatalog {
             if (!REGEX_1.matcher(filename).matches()) throw invalid("Nombre o formato de modelo inválido");
             url = string(item, "url", true);
             Matcher pinned = PINNED_URL.matcher(url);
-            if (!NetworkResourcePolicy.validateModelUrl(url).allowed || !pinned.matches()
-                    || !java.net.URI.create(url).normalize().toString().equals(url)) {
+            if (!NetworkResourcePolicy.validateModelUrl(url).allowed || !pinned.matches()) {
                 throw invalid("El enlace debe fijar una revisión de Hugging Face y un archivo LiteRT-LM o GGUF");
             }
             revision = pinned.group(1);
@@ -194,14 +179,9 @@ public final class ModelCatalog {
             if (vision != null && (!vision.isJsonPrimitive() || !vision.getAsJsonPrimitive().isBoolean())) {
                 throw invalid("supportsVision debe ser booleano");
             }
-            artifactKind = filename.endsWith(".onnx") ? ArtifactKind.VOICE
-                    : filename.toLowerCase(Locale.ROOT).startsWith("mmproj-") ? ArtifactKind.VISION_COMPANION
-                    : ArtifactKind.LANGUAGE_MODEL;
             supportsVision = vision != null && vision.getAsBoolean();
-            if (artifactKind != ArtifactKind.LANGUAGE_MODEL && supportsVision) throw invalid("Un archivo auxiliar no es un modelo de lenguaje");
             if (supportsVision && filename.endsWith(".gguf")) throw invalid("El motor GGUF instalado solo admite texto");
-            declaredCapabilities = Collections.unmodifiableSet(artifactKind != ArtifactKind.LANGUAGE_MODEL
-                    ? EnumSet.noneOf(Capability.class) : supportsVision
+            declaredCapabilities = Collections.unmodifiableSet(supportsVision
                     ? EnumSet.of(Capability.TEXT, Capability.VISION) : EnumSet.of(Capability.TEXT));
             version = string(item, "version", false); provider = string(item, "provider", false);
             location = string(item, "location", false); license = string(item, "license", false);
@@ -222,7 +202,7 @@ public final class ModelCatalog {
         }
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) throw invalid(field + " debe ser texto");
         String text = value.getAsString();
-        if (text.isEmpty() || text.length() > 2048 || !text.equals(text.trim()) || text.codePoints().anyMatch(c -> Character.isISOControl(c)||Character.getType(c)==Character.FORMAT||Character.getType(c)==Character.SURROGATE||Character.getType(c)==Character.LINE_SEPARATOR||Character.getType(c)==Character.PARAGRAPH_SEPARATOR||c==0x034f)) {
+        if (text.isEmpty() || text.length() > 2048 || !text.equals(text.trim()) || text.chars().anyMatch(Character::isISOControl)) {
             throw invalid("Texto inválido en " + field);
         }
         return text;

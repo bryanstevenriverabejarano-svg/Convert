@@ -23,7 +23,6 @@ public final class VoiceConversationLoop {
     public static final long FRAGMENT_REARM_MS = 350L;
     public static final int MAX_HELD_FRAGMENTS = 2;
     public static final int MAX_HELD_CHARACTERS = 360;
-    public static final int MAX_TRANSCRIPT_CHARACTERS = 4000;
     /** Manos libres: sesión larga y paciencia con el silencio, para hablar sin mirar ni tocar la pantalla. */
     public static final long HANDS_FREE_SESSION_LIMIT_MS = 30 * 60 * 1000L;
     public static final long HANDS_FREE_SILENCE_PATIENCE_MS = 3 * 60 * 1000L;
@@ -70,7 +69,6 @@ public final class VoiceConversationLoop {
     private long tokenSequence;
     private long activeToken;
     private long sessionDeadline;
-    private long lastNow = -1L;
     private long phaseDeadline;
     private int silenceRetries;
     private int transientRetries;
@@ -92,7 +90,7 @@ public final class VoiceConversationLoop {
     }
 
     public Step start(long now) {
-        if (isActive() || !advanceClock(now)) return none();
+        if (isActive()) return none();
         sessionDeadline = now + (handsFree ? HANDS_FREE_SESSION_LIMIT_MS : SESSION_LIMIT_MS);
         silenceRetries = transientRetries = 0;
         silentSince = -1L;
@@ -102,11 +100,8 @@ public final class VoiceConversationLoop {
 
     public Step recognized(long token, String transcript, long now) {
         if (!accepts(token, State.LISTENING)) return none();
-        if (!advanceClock(now)) return stop(StopReason.LIFECYCLE);
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);
         if (now >= phaseDeadline) return recognitionFailed(token, RecognitionFailure.SILENCE, now);
-        if (transcript != null && transcript.length() > MAX_TRANSCRIPT_CHARACTERS)
-            return stop(StopReason.RESPONSE_ERROR);
         String text = transcript == null ? "" : transcript.trim();
         if (text.isEmpty()) return recognitionFailed(token, RecognitionFailure.SILENCE, now);
         // "Adiós, Salve" must stop even when a preceding clause was held.
@@ -114,7 +109,6 @@ public final class VoiceConversationLoop {
         silenceRetries = transientRetries = 0;
         silentSince = -1L;
         String combined = heldSpeech.isEmpty() ? text : heldSpeech + " " + text;
-        if (combined.length() > MAX_TRANSCRIPT_CHARACTERS) return stop(StopReason.RESPONSE_ERROR);
         if (heldFragments < MAX_HELD_FRAGMENTS
                 && combined.length() <= MAX_HELD_CHARACTERS
                 && looksIncomplete(combined)) {
@@ -167,7 +161,6 @@ public final class VoiceConversationLoop {
 
     public Step recognitionFailed(long token, RecognitionFailure failure, long now) {
         if (!accepts(token, State.LISTENING)) return none();
-        if (!advanceClock(now)) return stop(StopReason.LIFECYCLE);
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);
         switch (failure) {
             case SILENCE:
@@ -191,7 +184,6 @@ public final class VoiceConversationLoop {
     /** A reply without playable audio ends this voice session, while the adapter keeps its text. */
     public Step replied(long token, boolean audioQueued, long now) {
         if (!acceptsResponse(token)) return none();
-        if (!advanceClock(now)) return stop(StopReason.LIFECYCLE);
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);
         if (now >= phaseDeadline) return stop(state == State.THINKING
                 ? StopReason.RESPONSE_TIMEOUT : StopReason.SPEECH_TIMEOUT);
@@ -210,7 +202,6 @@ public final class VoiceConversationLoop {
 
     public Step speechFinished(long token, boolean completed, long now) {
         if (!acceptsResponse(token)) return none();
-        if (!advanceClock(now)) return stop(StopReason.LIFECYCLE);
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);
         if (now >= phaseDeadline) return stop(state == State.THINKING
                 ? StopReason.RESPONSE_TIMEOUT : StopReason.SPEECH_TIMEOUT);
@@ -221,7 +212,6 @@ public final class VoiceConversationLoop {
     /** Invalidate immediately, then leave time for the stopped speaker's acoustic tail. */
     public Step interrupt(long now) {
         if (!isActive() || state == State.LISTENING) return none();
-        if (!advanceClock(now)) return stop(StopReason.LIFECYCLE);
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);
         silenceRetries = transientRetries = 0;
         clearHeldSpeech();
@@ -231,7 +221,6 @@ public final class VoiceConversationLoop {
 
     public Step tick(long now) {
         if (!isActive()) return none();
-        if (!advanceClock(now)) return stop(StopReason.LIFECYCLE);
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);
         if (now < phaseDeadline) return none();
         switch (state) {
@@ -263,13 +252,6 @@ public final class VoiceConversationLoop {
         state = State.COOLDOWN;
         phaseDeadline = deadline;
         return step(Action.WAIT, "", null);
-    }
-
-    private boolean advanceClock(long now) {
-        // The adapter uses elapsed realtime. A malformed clock must never open or extend capture.
-        if (now < 0 || now < lastNow || now > Long.MAX_VALUE - HANDS_FREE_SESSION_LIMIT_MS) return false;
-        lastNow = now;
-        return true;
     }
 
     private boolean accepts(long token, State expected) {

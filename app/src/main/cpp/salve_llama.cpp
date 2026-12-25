@@ -357,8 +357,6 @@ extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_releaseVision(JNIEnv *
 extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray systemInput, jbyteArray grammarInput, jint contextSize, jboolean repair,
         jlong visionHandle, jbyteArray mediaInput, jobject cancelled, jobject sink) {
-    // Diagnostic measurements belong to this invocation, not the previous model/turn.
-    last_stats.clear();
     try {
         auto *vision = reinterpret_cast<mtmd_context *>(visionHandle);
         const bool withMedia = vision && mediaInput;
@@ -609,13 +607,12 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         };
         std::string output;
         bool truncated = false;
-        bool ended = false;
         for (int i = 0; i < outputTokens; ++i) {
             if (request.cancelled()) throw Cancelled();
             // Sin tiempo pero con texto: se entrega lo escrito en vez de tirarlo todo.
             if (request.expired()) { truncated = true; break; }
             llama_token token = sample();
-            if (llama_vocab_is_eog(vocab, token)) { ended = true; break; }
+            if (llama_vocab_is_eog(vocab, token)) break;
             char local[256];
             // special=true: así se ven las marcas de «pensamiento» (<|channel>…<channel|> en Gemma 4)
             // y ThinkingFilter puede quitar ese bloque entero en vez de dejar su texto suelto.
@@ -644,7 +641,6 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
             }
         }
         stats();
-        if (truncated || !ended) last_stats += truncated ? "; parcial: tiempo" : "; parcial: tokens";
         if (truncated && output.empty())
             throw std::runtime_error("El modelo local agotó el tiempo de respuesta (" + last_stats + ")");
         session.ok = true;

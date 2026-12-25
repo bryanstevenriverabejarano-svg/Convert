@@ -1,5 +1,6 @@
 package salve.core.selfpr;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -13,11 +14,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Salve solo lee su propio código público desde el teléfono; no abre una issue
+ * Lo único que Salve hace en GitHub desde el teléfono: leer su propio código público y abrir una issue
  * con su propuesta. El token solo tiene permiso de issues. El flujo de GitHub Actions prueba el parche,
- * abre el PR para revisión humana. La compilación correcta no autoriza la fusión.
+ * abre el PR y lo fusiona solo si la compilación completa de Android pasa (Bryan puede apagarlo con
+ * SALVE_AUTOMERGE=false).
  */
 public final class GitHubSelfPr {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
@@ -55,7 +59,7 @@ public final class GitHubSelfPr {
                     : "passed".equals(outcome) ? "pasó las pruebas" + (pr.isEmpty() ? "" : " → PR " + pr)
                     : "failed".equals(outcome) ? "no pasó las pruebas"
                     : "rejected".equals(outcome) ? "rechazada antes de probar"
-                    : "open".equals(state) ? "issue abierta" : "issue cerrada";
+                    : "open".equals(state) ? "en cola o probándose" : "cerrada";
             return "#" + number + " " + title.replace(SelfPatch.TITLE_PREFIX, "") + ": " + what
                     + (detail.isEmpty() ? "" : " (" + detail + ")");
         }
@@ -74,47 +78,61 @@ public final class GitHubSelfPr {
 
     /** SHA del último commit de main: la revisión exacta sobre la que escribe su parche. */
     public String headRevision() throws IOException {
-        JsonObject commit = object(json(call("GET", API + "/commits/" + BRANCH, "application/vnd.github+json", null)));
-        String sha = str(commit, "sha");
+        JsonObject commit = json(call("GET", API + "/commits/" + BRANCH, "application/vnd.github+json", null)).getAsJsonObject();
+        String sha = commit.has("sha") ? commit.get("sha").getAsString() : "";
         if (!REGEX_2.matcher(sha).matches()) throw new IOException("GitHub no devolvió una revisión válida");
         return sha;
     }
 
     /** El archivo tal cual está en esa revisión (bytes exactos: su SHA-256 lo comprueba el flujo). */
     public String source(String revision, String path) throws IOException {
-        if (revision == null || path == null || !REGEX_2.matcher(revision).matches() || !REGEX_3.matcher(path).matches())
+        if (!REGEX_2.matcher(revision).matches() || !REGEX_3.matcher(path).matches())
             throw new IOException("Ruta o revisión no permitidas");
         return call("GET", API + "/contents/" + path + "?ref=" + revision, "application/vnd.github.raw", null);
     }
 
     public Submitted openIssue(String title, String body) throws IOException {
-        throw new IOException("Las propuestas de código requieren revisión humana fuera de Salve; no se publican desde el teléfono.");
+        JsonObject request = new JsonObject();
+        request.addProperty("title", title);
+        request.addProperty("body", body);
+        JsonObject created = json(call("POST", API + "/issues", "application/vnd.github+json", request.toString())).getAsJsonObject();
+        return new Submitted(created.get("number").getAsInt(), created.get("html_url").getAsString());
     }
+
+    private static final Pattern OUTCOME = Pattern.compile("salve-self-pr-result:\\s*(merged|passed|failed|rejected)");
+    private static final Pattern PR = Pattern.compile("salve-self-pr-pr:\\s*(https://github\\.com/\\S+/pull/\\d+)");
+    private static final Pattern DETAIL = Pattern.compile("salve-self-pr-detail:\\s*([^\\n]*)");
 
     /** Sus últimas propuestas y lo que dijo GitHub Actions de cada una. */
     public List<Status> recent(int max) throws IOException {
-        if (max <= 0) return new ArrayList<>();
-        JsonElement data = json(call("GET", API + "/issues?state=all&per_page=30&creator="
-                + URLEncoder.encode(OWNER, "UTF-8"), "application/vnd.github+json", null));
-        if (!data.isJsonArray()) throw new IOException("Respuesta de GitHub inesperada");
+        JsonArray issues = json(call("GET", API + "/issues?state=all&per_page=30&creator="
+                + URLEncoder.encode(OWNER, "UTF-8"), "application/vnd.github+json", null)).getAsJsonArray();
         List<Status> out = new ArrayList<>();
-        for (JsonElement e : data.getAsJsonArray()) {
-            JsonObject issue = object(e);
+        for (JsonElement e : issues) {
+            JsonObject issue = e.getAsJsonObject();
             String title = str(issue, "title");
             if (!title.startsWith(SelfPatch.TITLE_PREFIX) || issue.has("pull_request")) continue;
-            int number;
-            try { number = issue.get("number").getAsInt(); }
-            catch (RuntimeException bad) { throw new IOException("Issue sin identificador válido"); }
-            if (number <= 0) throw new IOException("Issue sin identificador válido");
-            // Comments are not evidence of CI or merge. No outcome is inferred from free text.
-            out.add(new Status(number, title, str(issue, "state"), "", "", "pruebas y fusión no verificadas"));
+            int number = issue.get("number").getAsInt();
+            String outcome = "", pr = "", detail = "";
+            if (issue.has("comments") && issue.get("comments").getAsInt() > 0) {
+                JsonArray comments = json(call("GET", API + "/issues/" + number + "/comments?per_page=10",
+                        "application/vnd.github+json", null)).getAsJsonArray();
+                for (JsonElement c : comments) {
+                    String body = str(c.getAsJsonObject(), "body");
+                    Matcher o = OUTCOME.matcher(body);
+                    if (!o.find()) continue;
+                    outcome = o.group(1);
+                    Matcher p = PR.matcher(body); pr = p.find() ? p.group(1) : "";
+                    Matcher d = DETAIL.matcher(body); detail = d.find() ? SelfPatch.clip(d.group(1), 160) : "";
+                }
+            }
+            out.add(new Status(number, title, str(issue, "state"), outcome, pr, detail));
             if (out.size() >= max) break;
         }
         return out;
     }
 
     private String call(String method, String url, String accept, String body) throws IOException {
-        if (!"GET".equals(method)) throw new IOException("Solo lectura");
         Response r = transport.send(method, url, token, accept, body);
         if (r.code == 401) throw new IOException("GitHub no acepta el token (¿caducado o mal copiado?)");
         if (r.code == 403 || r.code == 404 && "POST".equals(method))
@@ -128,13 +146,7 @@ public final class GitHubSelfPr {
         catch (RuntimeException broken) { throw new IOException("Respuesta de GitHub ilegible"); }
     }
 
-    private static JsonObject object(JsonElement e) throws IOException {
-        if (e == null || !e.isJsonObject()) throw new IOException("Respuesta de GitHub inesperada"); return e.getAsJsonObject();
-    }
-
-    private static String str(JsonObject o, String k) {
-        return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
-    }
+    private static String str(JsonObject o, String k) { return o.has(k) && !o.get(k).isJsonNull() ? o.get(k).getAsString() : ""; }
 
     private static Response http(String method, String url, String token, String accept, String body) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();

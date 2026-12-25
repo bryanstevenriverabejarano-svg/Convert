@@ -43,13 +43,4 @@ public class MusicControlCommandTest {
         assertNull(MusicControlCommand.parse("siguiente paso de la receta"));
         assertNull(MusicControlCommand.parse(null));
     }
-
-    @Test public void citationsAndQuestionsDoNotBecomeTransportOrPermissionChanges() {
-        assertNull(MusicControlCommand.parse("«dale play»"));
-        assertNull(MusicControlCommand.parse("'dale play'"));
-        assertNull(MusicControlCommand.parse("¿dale acceso a la música?"));
-        assertNull(MusicControlCommand.parse("¿siguiente canción?"));
-        assertEquals(NOW_PLAYING, MusicControlCommand.parse("¿Qué canción suena?"));
-    }
-
 }

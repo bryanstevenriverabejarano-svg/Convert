@@ -60,7 +60,7 @@ public final class VidaPlanner {
 
     public static boolean checked(VidaLog log, String habitId, LocalDate day) {
         String d = day.toString();
-        for (VidaLog.HabitCheck k : log.checks) if((k.habitId.equals(habitId)||k.habitId.equals("auto:"+habitId))&&k.date.equals(d))return true;
+        for (VidaLog.HabitCheck k : log.checks) if (k.habitId.equals(habitId) && k.date.equals(d)) return true;
         return false;
     }
 
@@ -75,41 +75,53 @@ public final class VidaPlanner {
         return log.withChecks(next);
     }
 
-    /** Veces cumplido desde el lunes hasta {@code day}, nunca fechas futuras. */
+    /** Veces cumplido en la semana (lunes–domingo) que contiene {@code day}. */
     public static int doneThisWeek(VidaLog log, String habitId, LocalDate day) {
         LocalDate monday = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        Set<String> dates=new HashSet<>();
-        for(VidaLog.HabitCheck k:log.checks){
-            if(!k.habitId.equals(habitId)&&!k.habitId.equals("auto:"+habitId))continue;
-            LocalDate d=LocalDate.parse(k.date);
-            if(!d.isBefore(monday)&&!d.isAfter(day))dates.add(k.date);
+        int n = 0;
+        for (VidaLog.HabitCheck k : log.checks) {
+            if (!k.habitId.equals(habitId)) continue;
+            LocalDate d = LocalDate.parse(k.date);
+            if (!d.isBefore(monday) && !d.isAfter(monday.plusDays(6))) n++;
         }
-        return dates.size();
+        return n;
     }
 
     /** Semanas seguidas (hacia atrás, sin contar la actual si aún no está cumplida) que llegaron a la meta. */
     public static int weekStreak(VidaLog log, VidaLog.Habit h, LocalDate today) {
-        int streak = doneThisWeek(log, h.id, today) >= h.perWeek ? 1 : 0;
-        LocalDate week = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusDays(1);
+        int streak = 0;
+        LocalDate week = today;
+        if (doneThisWeek(log, h.id, week) < h.perWeek) week = week.minusWeeks(1);
         while (doneThisWeek(log, h.id, week) >= h.perWeek && streak < 520) { streak++; week = week.minusWeeks(1); }
         return streak;
     }
 
     /** El gym cuenta solo: un día con series registradas marca el hábito «gym». */
-    public static VidaLog syncGymHabit(VidaLog log){
-        Set<String> observed=new HashSet<>();for(VidaLog.GymSet s:log.sets)observed.add(s.date);return derive(log,"gym",observed);
+    public static VidaLog syncGymHabit(VidaLog log) {
+        Set<String> have = new HashSet<>();
+        for (VidaLog.HabitCheck k : log.checks) if (k.habitId.equals("gym")) have.add(k.date);
+        boolean exists = false;
+        for (VidaLog.Habit h : log.habits) if (h.id.equals("gym")) exists = true;
+        if (!exists) return log;
+        List<VidaLog.HabitCheck> next = new ArrayList<>(log.checks);
+        boolean changed = false;
+        for (VidaLog.GymSet s : log.sets) if (have.add(s.date)) { next.add(new VidaLog.HabitCheck("gym", s.date)); changed = true; }
+        return changed ? log.withChecks(next) : log;
     }
-    public static VidaLog syncSleepHabit(VidaLog log){
-        Set<String> observed=new HashSet<>();for(VidaLog.SleepEntry e:log.sleep)if(e.minutes>=420)observed.add(e.date);return derive(log,"sueno",observed);
+
+    /** Igual con el sueño: una noche de 7 h o más marca «sueno». */
+    public static VidaLog syncSleepHabit(VidaLog log) {
+        Set<String> have = new HashSet<>();
+        for (VidaLog.HabitCheck k : log.checks) if (k.habitId.equals("sueno")) have.add(k.date);
+        boolean exists = false;
+        for (VidaLog.Habit h : log.habits) if (h.id.equals("sueno")) exists = true;
+        if (!exists) return log;
+        List<VidaLog.HabitCheck> next = new ArrayList<>(log.checks);
+        boolean changed = false;
+        for (VidaLog.SleepEntry e : log.sleep) if (e.minutes >= 7 * 60 && have.add(e.date)) { next.add(new VidaLog.HabitCheck("sueno", e.date)); changed = true; }
+        return changed ? log.withChecks(next) : log;
     }
-    private static VidaLog derive(VidaLog log,String id,Set<String> observed){
-        boolean exists=false;for(VidaLog.Habit h:log.habits)if(h.id.equals(id))exists=true;if(!exists)return log;
-        String derived="auto:"+id;List<VidaLog.HabitCheck> next=new ArrayList<>();Set<String> previous=new HashSet<>();
-        for(VidaLog.HabitCheck k:log.checks)if(derived.equals(k.habitId))previous.add(k.date);else next.add(k);
-        if(previous.equals(observed))return log;
-        for(String d:new java.util.TreeSet<>(observed))next.add(new VidaLog.HabitCheck(derived,d));
-        return log.withChecks(next);
-    }
+
     public static VidaLog addHabit(VidaLog log, String name, int perWeek) {
         List<VidaLog.Habit> next = new ArrayList<>(log.habits);
         next.add(new VidaLog.Habit(newId(), name, perWeek));
@@ -120,7 +132,7 @@ public final class VidaPlanner {
         List<VidaLog.Habit> next = new ArrayList<>();
         for (VidaLog.Habit h : log.habits) if (!h.id.equals(id)) next.add(h);
         List<VidaLog.HabitCheck> checks = new ArrayList<>();
-        for (VidaLog.HabitCheck k : log.checks) if(!k.habitId.equals(id)&&!k.habitId.equals("auto:"+id))checks.add(k);
+        for (VidaLog.HabitCheck k : log.checks) if (!k.habitId.equals(id)) checks.add(k);
         return log.withHabits(next).withChecks(checks);
     }
 
@@ -133,8 +145,6 @@ public final class VidaPlanner {
 
     /** Texto vacío = quitar la comida del plan. */
     public static VidaLog setPlanned(VidaLog log, int day, String kind, String text) {
-        if (day < 1 || day > 7 || !java.util.Arrays.asList(MEAL_KINDS).contains(kind))
-            throw new IllegalArgumentException("Día o comida no válidos.");
         List<VidaLog.PlannedMeal> next = new ArrayList<>();
         for (VidaLog.PlannedMeal p : log.plan) if (!(p.day == day && p.kind.equals(kind))) next.add(p);
         if (text != null && !text.trim().isEmpty()) next.add(new VidaLog.PlannedMeal(day, kind, text.trim()));
@@ -144,7 +154,6 @@ public final class VidaPlanner {
 
     /** Copia el plan de un día a otro (p. ej. repetir el lunes el martes). */
     public static VidaLog copyDay(VidaLog log, int from, int to) {
-        if (from < 1 || from > 7 || to < 1 || to > 7) throw new IllegalArgumentException("Día no válido.");
         VidaLog out = log;
         for (String kind : MEAL_KINDS) out = setPlanned(out, to, kind, planned(log, from, kind));
         return out;
@@ -355,10 +364,11 @@ public final class VidaPlanner {
     public static int[] weekCompliance(VidaLog log, LocalDate today) {
         LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         int planned = 0, done = 0;
-        for(LocalDate date=monday;!date.isAfter(today);date=date.plusDays(1))
-            for(VidaLog.Block b:blocksOn(log,date)){
-                if(kind(b.title)==Kind.DESCANSO)continue;planned++;if(blockDone(log,b,date))done++;
-            }
+        for (VidaLog.Block b : log.blocks) {
+            if (b.day > today.getDayOfWeek().getValue() || kind(b.title) == Kind.DESCANSO) continue;
+            planned++;
+            if (blockDone(log, b, monday.plusDays(b.day - 1))) done++;
+        }
         return new int[]{done, planned};
     }
 
@@ -399,13 +409,12 @@ public final class VidaPlanner {
             if (block.day != date.getDayOfWeek().getValue()) continue;
             boolean overridden = false;
             for (VidaLog.DayOverride override : log.dayOverrides)
-                if (override.standaloneMinutes==0&&override.originalDate.equals(date.toString()) && override.title.equals(block.title)
+                if (override.originalDate.equals(date.toString()) && override.title.equals(block.title)
                         && override.originalTime.equals(block.time)) { overridden = true; break; }
             if (!overridden) out.add(block);
         }
         for (VidaLog.DayOverride override : log.dayOverrides)
             if (override.targetDate.equals(date.toString())) {
-                if(override.standaloneMinutes>0){out.add(new VidaLog.Block(override.title,date.getDayOfWeek().getValue(),override.targetTime,override.standaloneMinutes));continue;}
                 VidaLog.Block original = null;
                 for (VidaLog.Block block : log.blocks)
                     if (block.title.equals(override.title) && block.time.equals(override.originalTime)
@@ -421,17 +430,8 @@ public final class VidaPlanner {
     /** Solo cambia esta ocurrencia semanal; no edita la plantilla ni las semanas futuras. */
     public static VidaLog moveOccurrence(VidaLog log, VidaLog.Block displayed, LocalDate from,
                                          LocalDate to, String time) {
-        if (from == null || to == null || displayed == null || displayed.minutes <= 0)
-            throw new IllegalArgumentException("Actividad no válida.");
-        int matches = 0;
-        for (VidaLog.Block current : blocksOn(log, from)) if (sameBlockIdentity(current, displayed)) {
-            if (current.minutes != displayed.minutes) throw new IllegalArgumentException("La actividad cambió.");
-            matches++;
-        }
-        if (matches != 1) throw new IllegalArgumentException("La actividad cambió o ya no existe.");
         int start = minutes(time);
-        time = hm(start);
-        if ((long) start + displayed.minutes > 1440) throw new IllegalArgumentException("La actividad termina después de medianoche.");
+        if (start + displayed.minutes > 1440) throw new IllegalArgumentException("La actividad termina después de medianoche.");
         for (VidaLog.Block other : blocksOn(log, to)) {
             if (from.equals(to) && other.title.equals(displayed.title) && other.time.equals(displayed.time)) continue;
             int o = minutes(other.time);
@@ -439,19 +439,19 @@ public final class VidaPlanner {
                 throw new IllegalArgumentException("Hay otra actividad en ese horario.");
         }
         List<VidaLog.DayOverride> overrides = new ArrayList<>(log.dayOverrides);
-        String originalDate = from.toString(), originalTime = displayed.time;int standalone=0;
+        String originalDate = from.toString(), originalTime = displayed.time;
         for (VidaLog.DayOverride o : overrides) {
             if (o.targetDate.equals(from.toString()) && o.targetTime.equals(displayed.time)
                     && o.title.equals(displayed.title)) {
-                originalDate = o.originalDate; originalTime = o.originalTime;standalone=o.standaloneMinutes;
+                originalDate = o.originalDate; originalTime = o.originalTime;
                 break;
             }
         }
         final String sourceDate = originalDate, sourceTime = originalTime;
         overrides.removeIf(o -> o.originalDate.equals(sourceDate) && o.originalTime.equals(sourceTime)
                 && o.title.equals(displayed.title));
-        if(standalone>0||!(sourceDate.equals(to.toString())&&sourceTime.equals(time)))
-            overrides.add(new VidaLog.DayOverride(sourceDate,displayed.title,sourceTime,to.toString(),time,standalone));
+        if (!(sourceDate.equals(to.toString()) && sourceTime.equals(time)))
+            overrides.add(new VidaLog.DayOverride(sourceDate, displayed.title, sourceTime, to.toString(), time));
         List<VidaLog.HabitCheck> checks = new ArrayList<>();
         boolean done = false;
         for (VidaLog.HabitCheck check : log.checks) {
@@ -463,38 +463,30 @@ public final class VidaPlanner {
         return log.withDayOverrides(overrides).withChecks(checks);
     }
 
-    public static boolean standalone(VidaLog log,VidaLog.Block b,LocalDate d){
-        for(VidaLog.DayOverride o:log.dayOverrides)if(o.standaloneMinutes>0&&o.targetDate.equals(d.toString())&&o.title.equals(b.title)&&o.targetTime.equals(b.time))return true;return false;
-    }
-    public static VidaLog removeStandalone(VidaLog log,VidaLog.Block b,LocalDate d){
-        List<VidaLog.DayOverride> next=new ArrayList<>(log.dayOverrides);
-        next.removeIf(o->o.standaloneMinutes>0&&o.targetDate.equals(d.toString())&&o.title.equals(b.title)&&o.targetTime.equals(b.time));return log.withDayOverrides(next);
-    }
     /** Reprograma un bloque y conserva su marca de hecho en la semana seleccionada. */
     public static VidaLog rescheduleBlock(VidaLog log, VidaLog.Block target, int newDay,
                                           String newTime, LocalDate weekMonday) {
-        if (newDay < 1 || newDay > 7 || target == null || target.minutes <= 0
-                || weekMonday == null || weekMonday.getDayOfWeek() != DayOfWeek.MONDAY)
-            throw new IllegalArgumentException("Día o actividad no válidos.");
-        List<VidaLog.Block> blocks = new ArrayList<>(log.blocks);
-        int index = -1;
-        for (int i = 0; i < blocks.size(); i++) if (sameBlockIdentity(blocks.get(i), target)) {
-            if (blocks.get(i).minutes != target.minutes) throw new IllegalArgumentException("La actividad cambió.");
-            if (index >= 0) throw new IllegalArgumentException("Actividad ambigua.");
-            index = i;
-        }
-        if (index < 0) throw new IllegalArgumentException("La actividad cambió o ya no existe.");
+        if (newDay < 1 || newDay > 7) throw new IllegalArgumentException("Día no válido.");
         int start = minutes(newTime);
-        newTime = hm(start);
-        if ((long) start + target.minutes > 24 * 60)
+        if (start + target.minutes > 24 * 60)
             throw new IllegalArgumentException("La actividad debe terminar antes de medianoche.");
-        for (int i = 0; i < blocks.size(); i++) {
-            VidaLog.Block other = blocks.get(i);
-            if (i == index || other.day != newDay) continue;
+        for (VidaLog.Block other : log.blocks) {
+            if (other == target || other.day != newDay) continue;
             int otherStart = minutes(other.time);
-            if (start < (long) otherStart + other.minutes && otherStart < (long) start + target.minutes)
+            if (start < otherStart + other.minutes && otherStart < start + target.minutes)
                 throw new IllegalArgumentException("Ese horario ya tiene otra actividad.");
         }
+        List<VidaLog.Block> blocks = new ArrayList<>(log.blocks);
+        int index = blocks.indexOf(target);
+        if (index < 0) {
+            for (int i = 0; i < blocks.size(); i++) {
+                VidaLog.Block b = blocks.get(i);
+                if (b.day == target.day && b.time.equals(target.time) && b.title.equals(target.title)) {
+                    index = i; break;
+                }
+            }
+        }
+        if (index < 0) throw new IllegalArgumentException("Actividad no encontrada.");
         VidaLog.Block moved = new VidaLog.Block(target.title, newDay, newTime, target.minutes);
         blocks.set(index, moved);
         LocalDate oldDate = weekMonday.plusDays(target.day - 1);
@@ -516,12 +508,7 @@ public final class VidaPlanner {
 
     public static String newId() { return UUID.randomUUID().toString().substring(0, 8); }
 
-    private static boolean sameBlockIdentity(VidaLog.Block a, VidaLog.Block b) {
-        return a.day == b.day && a.time.equals(b.time) && a.title.equals(b.title);
-    }
     public static int minutes(String hhmm) {
-        if (hhmm == null || !hhmm.trim().matches("[0-9]{1,2}(?:[:.][0-9]{2})?"))
-            throw new IllegalArgumentException("Hora no válida.");
         String[] p = hhmm.trim().split("[:.]");
         int h = Integer.parseInt(p[0]), m = p.length > 1 ? Integer.parseInt(p[1]) : 0;
         if (h < 0 || h > 23 || m < 0 || m > 59) throw new IllegalArgumentException("Hora no válida: " + hhmm);

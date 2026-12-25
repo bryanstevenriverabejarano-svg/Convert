@@ -42,65 +42,51 @@ final class RealisticSpriteRenderer {
     private static final List<Runnable> LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final Map<String, Assets> LOADED = new HashMap<>();
     private static boolean versionHooked;
-    private static final ExecutorService DECODE=Executors.newSingleThreadExecutor();
-    private static final long MAX_ATLAS_BYTES=110L*1024*1024;
 
-    private static void notifyChanged() { for (Runnable listener : LISTENERS)try{listener.run();}catch(RuntimeException ignored){} }
+    private static void notifyChanged() { for (Runnable listener : LISTENERS) listener.run(); }
 
     private static final class Assets {
         final String folder;
         volatile Map<String, Sheet> sheets;
-        volatile boolean retired,failed;
-        volatile String inheritedFrom="";
         /** Capa viva del cuerpo astral (opcional: sin ella se dibuja el PNG tal cual). */
         volatile Astral astral;
         Assets(Context context, String folder) {
             this.folder = folder;
             Handler main = new Handler(Looper.getMainLooper());
-            DECODE.execute(() -> {
-                if(retired)return;
+            ExecutorService worker = Executors.newSingleThreadExecutor();
+            worker.execute(() -> {
                 Map<String, Sheet> ready = new HashMap<>();
                 try {
                     JSONObject root = readJson(context, "avatar/" + folder + "/manifest.json");
                     JSONObject manifest = root.getJSONObject("sheets");
                     if (!manifest.has("base")) throw new java.io.IOException("Sprite base ausente en " + folder);
-                    loadSheets(context,folder,manifest,ready,this);
+                    loadSheets(context, folder, manifest, ready);
                     // Una variante (otro pecho, otra base) toma el resto de hojas de su cuerpo principal.
                     String parent = root.optString("extends", "");
-                    if (REGEX_1.matcher(parent).matches() && AvatarBodyVersions.find(parent)!=null && !parent.equals(folder)){
-                        inheritedFrom=parent;loadSheets(context,parent,readJson(context,"avatar/"+parent+"/manifest.json").getJSONObject("sheets"),ready,this);
-                    }
-                    if(retired)throw new java.io.IOException("Carga cancelada");
+                    if (REGEX_1.matcher(parent).matches() && !parent.equals(folder))
+                        loadSheets(context, parent, readJson(context, "avatar/" + parent + "/manifest.json")
+                                .getJSONObject("sheets"), ready);
                     Astral living = loadAstral(context, folder, ready.get("base"));
-                    main.post(()->{if(retired){release(ready,living);return;}sheets=ready;astral=living;notifyChanged();});
+                    main.post(() -> { sheets = ready; astral = living; notifyChanged(); });
                 } catch (Exception | OutOfMemoryError error) {
-                    release(ready,null);
-                    main.post(()->{if(!retired){failed=true;notifyChanged();}});
+                    for (Sheet sheet : ready.values()) sheet.bitmap.recycle();
                     Log.e("SalveSprites", "No se pudieron cargar los sprites; se conserva el respaldo ilustrado", error);
-                }
+                } finally { worker.shutdown(); }
             });
         }
-        void retire(){retired=true;Runnable task=()->{/* Published bitmaps may still belong to a hardware display list. Drop references; never recycle these textures manually. */sheets=null;astral=null;};if(Looper.myLooper()==Looper.getMainLooper())task.run();else new Handler(Looper.getMainLooper()).post(task);}
     }
-    private static void release(Map<String,Sheet> sheets,Astral astral){
-        if(sheets!=null)for(Sheet sheet:sheets.values())if(!sheet.bitmap.isRecycled())sheet.bitmap.recycle();
-        if(astral!=null){recycle(astral.eyes);recycle(astral.glow);recycle(astral.mouth);}
-    }
-    private static void recycle(Bitmap b){if(b!=null&&!b.isRecycled())b.recycle();}
     private static JSONObject readJson(Context context, String path) throws Exception {
         try (InputStream input = context.getAssets().open(path)) {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
             byte[] buffer = new byte[4096]; int count;
-            while ((count = input.read(buffer)) != -1){if(bytes.size()+count>1024*1024)throw new java.io.IOException("Manifiesto demasiado grande");bytes.write(buffer,0,count);}
+            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
             return new JSONObject(bytes.toString("UTF-8"));
         }
     }
 
     /** Carga las hojas del manifiesto de {@code folder} que aún no estén en {@code ready}. */
-    private static void loadSheets(Context context,String folder,JSONObject manifest,Map<String,Sheet> ready,Assets owner)throws Exception{
-        if(manifest.length()>14)throw new java.io.IOException("Demasiadas hojas");
+    private static void loadSheets(Context context, String folder, JSONObject manifest, Map<String, Sheet> ready) throws Exception {
         for (java.util.Iterator<String> names = manifest.keys(); names.hasNext(); ) {
-            if(owner.retired)throw new java.io.IOException("Carga cancelada");
             String name = names.next();
             if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
@@ -108,21 +94,24 @@ final class RealisticSpriteRenderer {
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle
             // para Canvas y evita gastar 24 MiB de RAM en solo cuatro giros.
             int sample = name.startsWith("turn_g") ? 2 : 1;
-            int width=spec.getInt("width"),height=spec.getInt("height");
-            long bytes=AvatarRasterLimits.argbBytes(width,height,sample);
-            long allocated=0;for(Sheet sheet:ready.values())allocated+=sheet.bitmap.getAllocationByteCount();
-            if(bytes>MAX_ATLAS_BYTES-allocated)throw new java.io.IOException("Presupuesto de atlas excedido");
-            JSONArray regions=spec.getJSONArray("frames");
-            if(regions.length()!=AvatarRasterLimits.frames(name)||spec.getJSONArray("frameHeights").length()!=regions.length())
-                throw new java.io.IOException("Número de fotogramas incorrecto: "+name);
-            Rect[] frames=new Rect[regions.length()];float[] referenceHeights=new float[regions.length()];
-            Bitmap bitmap=decode(context,"avatar/"+folder+"/"+name+".png",sample,width,height);
-            ready.put(name,new Sheet(bitmap,frames,referenceHeights));
-            if(!bitmap.hasAlpha())throw new java.io.IOException("Sprite sin transparencia");
+            Bitmap bitmap;
+            try (InputStream file = context.getAssets().open("avatar/" + folder + "/" + name + ".png")) {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inScaled = false;
+                options.inSampleSize = sample;
+                bitmap = BitmapFactory.decodeStream(file, null, options);
+            }
+            if (bitmap == null) throw new java.io.IOException("Missing sprite " + name);
+            // Add immediately so any validation failure also releases this bitmap.
+            JSONArray regions = spec.getJSONArray("frames");
+            Rect[] frames = new Rect[regions.length()];
+            float[] referenceHeights = new float[regions.length()];
+            ready.put(name, new Sheet(bitmap, frames, referenceHeights));
+            if (bitmap.getWidth() != spec.getInt("width") / sample
+                    || bitmap.getHeight() != spec.getInt("height") / sample
+                    || !bitmap.hasAlpha()) throw new java.io.IOException("Invalid sprite " + name);
             for (int i = 0; i < frames.length; i++) {
                 JSONArray r = regions.getJSONArray(i);
-                if(r.length()!=4)throw new java.io.IOException("Región incompleta");
-                AvatarRasterLimits.region(r.getInt(0),r.getInt(1),r.getInt(2),r.getInt(3),width,height);
                 frames[i] = new Rect(r.getInt(0) / sample, r.getInt(1) / sample,
                         r.getInt(2) / sample, r.getInt(3) / sample);
                 referenceHeights[i] = (float)spec.getJSONArray("frameHeights").getDouble(i) / sample;
@@ -145,37 +134,37 @@ final class RealisticSpriteRenderer {
         }
     }
 
-    private static Astral loadAstral(Context context,String folder,Sheet base){
-        if(base==null)return null;
-        Bitmap eyes=null,glow=null,mouth=null;boolean success=false;
-        try {
-            JSONObject json=readJson(context,"avatar/"+folder+"/astral.json");
-            AstralBodyRig rig=AstralBodyRig.parse(json.toString());
-            if(rig.width!=base.bitmap.getWidth()||rig.height!=base.bitmap.getHeight())return null;
-            int eyeWidth=rig.eyeRight-rig.eyeLeft,eyeHeight=rig.eyeBottom-rig.eyeTop;
-            eyes=decode(context,"avatar/"+folder+"/astral_eyes.png",1,eyeWidth,eyeHeight*2);
-            glow=decode(context,"avatar/"+folder+"/astral_glow.png",1,rig.width,rig.height);
-            if(rig.mouthFrames>0)try{
-                mouth=decode(context,"avatar/"+folder+(rig.mouthFrames==3?"/astral_mouth_h123.png":"/astral_mouth.png"),1,
-                    rig.mouthRight-rig.mouthLeft,(rig.mouthBottom-rig.mouthTop)*rig.mouthFrames);
-            }catch(java.io.IOException missing){mouth=null;}
-            success=true;return new Astral(rig,eyes,glow,mouth);
-        }catch(Exception|OutOfMemoryError failure){
-            Log.w("SalveSprites","Capa viva no disponible; se conserva ilustración fija");
+    private static Astral loadAstral(Context context, String folder, Sheet base) {
+        if (base == null) return null;
+        try (InputStream input = context.getAssets().open("avatar/" + folder + "/astral.json")) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            AstralBodyRig rig = AstralBodyRig.parse(bytes.toString("UTF-8"));
+            if (rig.width != base.bitmap.getWidth() || rig.height != base.bitmap.getHeight()) return null;
+            Bitmap eyes = decode(context, "avatar/" + folder + "/astral_eyes.png");
+            Bitmap glow = decode(context, "avatar/" + folder + "/astral_glow.png");
+            if (eyes == null || glow == null) return null;
+            Bitmap mouth = null;
+            if (rig.mouthFrames > 0) {
+                try { mouth = decode(context, "avatar/" + folder + (rig.mouthFrames == 3 ? "/astral_mouth_h123.png" : "/astral_mouth.png")); }
+                catch (java.io.IOException missing) { mouth = null; }
+                int frameHeight = rig.mouthBottom - rig.mouthTop;
+                if (mouth != null && (mouth.getWidth() != rig.mouthRight - rig.mouthLeft
+                        || mouth.getHeight() != frameHeight * rig.mouthFrames)) mouth = null;
+            }
+            return new Astral(rig, eyes, glow, mouth);
+        } catch (Exception | OutOfMemoryError error) {
+            Log.w("SalveSprites", "Cuerpo astral sin capa viva; se dibuja la ilustración fija", error);
             return null;
-        }finally{if(!success){recycle(eyes);recycle(glow);recycle(mouth);}}
+        }
     }
 
-    private static Bitmap decode(Context context,String path,int sample,int width,int height)throws java.io.IOException{
-        AvatarRasterLimits.argbBytes(width,height,sample);
-        BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;bounds.inScaled=false;
-        try(InputStream in=context.getAssets().open(path)){BitmapFactory.decodeStream(in,null,bounds);}
-        if(bounds.outWidth!=width||bounds.outHeight!=height||!"image/png".equals(bounds.outMimeType))
-            throw new java.io.IOException("Dimensiones o formato no válidos");
-        BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;options.inSampleSize=sample;options.inPreferredConfig=Bitmap.Config.ARGB_8888;
-        Bitmap b;try(InputStream in=context.getAssets().open(path)){b=BitmapFactory.decodeStream(in,null,options);}
-        if(b==null||b.getWidth()!=width/sample||b.getHeight()!=height/sample){recycle(b);throw new java.io.IOException("Decodificación inválida");}
-        return b;
+    private static Bitmap decode(Context context, String path) throws java.io.IOException {
+        try (InputStream file = context.getAssets().open(path)) {
+            BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false;
+            return BitmapFactory.decodeStream(file, null, options);
+        }
     }
 
     private final Context context;
@@ -183,7 +172,6 @@ final class RealisticSpriteRenderer {
     private final PoseTransition transition = new PoseTransition();
     /** Desde cuándo duerme y cuándo se despertó (uptime en ms; −1 si no). */
     private long sleepSince = -1, wakeAt = -1;
-    private int lastSleepingFrame;
     private final Paint fadePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint eyePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint mouthPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -230,7 +218,7 @@ final class RealisticSpriteRenderer {
         synchronized (RealisticSpriteRenderer.class) {
             Assets current = LOADED.get(folder);
             if (current == null) {
-                for(Assets old:LOADED.values())old.retire();LOADED.clear();
+                LOADED.clear(); // sin recycle(): otra vista aún podría estar dibujando el anterior
                 current = new Assets(context, folder);
                 LOADED.put(folder, current);
             }
@@ -252,18 +240,15 @@ final class RealisticSpriteRenderer {
     boolean drawView(Canvas canvas, int index, float width, float height) {
         Map<String, Sheet> sheets = assets().sheets;
         if (sheets == null || width <= 0 || height <= 0) return false;
-        if(index<0||index>=8)return false;
-        Sheet sheet=sheets.get(index==0?"base":"views");
-        if(!validFrame(sheet,index))return false;
-        Rect source=sheet.frames[index];
+        Sheet sheet = sheets.get(index == 0 ? "base" : "views");
+        if (sheet == null) { sheet = sheets.get("base"); index = 0; } // versión sin vistas giradas
+        Rect source = sheet.frames[index == 0 ? 0 : Math.max(0, Math.min(sheet.frames.length - 1, index))];
         float scale = Math.min(width / source.width(), height / source.height()) * .94f;
         float w = source.width() * scale, h = source.height() * scale;
         destination.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2);
         canvas.drawBitmap(sheet.bitmap, source, destination, paint);
         return true;
     }
-    String viewStatus(int index){Assets a=assets();if(a.failed)return "No se pudieron cargar las ilustraciones.";if(a.sheets==null)return "Cargando ilustraciones…";if(!validFrame(a.sheets.get(index==0?"base":"views"),index))return "Vista no disponible para esta versión.";return index>0&&!a.inheritedFrom.isEmpty()?"Vista heredada de la versión principal.":"";}
-    private static boolean validFrame(Sheet sheet,int index){return sheet!=null&&index>=0&&index<sheet.frames.length&&sheet.frames[index]!=null&&sheet.referenceHeights[index]>0;}
     boolean draw(Canvas canvas, AvatarState state, AvatarMotion.Snapshot motion, float height,
                  float gaitPhase, float time, boolean sleeping) {
         return draw(canvas, state, motion, null, height, gaitPhase, time, sleeping);
@@ -273,7 +258,7 @@ final class RealisticSpriteRenderer {
                  float gaitPhase, float time, boolean sleeping) {
         Assets assets = assets();
         Map<String, Sheet> sheets = assets.sheets;
-        if(sheets==null||state==null||motion==null||!Float.isFinite(height)||height<=0)return false;
+        if (sheets == null) return false;
         talking = motion != null && motion.speaking;
         mouthOpen = motion == null ? 0 : motion.mouthOpen;
         talkClock = time;
@@ -330,7 +315,7 @@ final class RealisticSpriteRenderer {
                 sheet = legacy;
             }
         }
-        if (!validFrame(sheet,selected.index)) {
+        if (sheet == null) {
             // Esta versión no tiene esa hoja (pasos, baile, posturas): su cuerpo vivo lo hace todo.
             Astral living = assets.astral;
             Sheet base = sheets.get("base");
@@ -342,7 +327,6 @@ final class RealisticSpriteRenderer {
                 return true;
             }
         }
-        if(!validFrame(sheet,selected.index))return false;
         Rect source = sheet.frames[selected.index];
         float drawnHeight = height * selected.heightScale;
         // All walk frames use one scale even where the measured source regions differ in width.
@@ -380,7 +364,6 @@ final class RealisticSpriteRenderer {
             float slept = (now - sleepSince) / 1000f;
             SleepWakeAnimation.Lying lying = SleepWakeAnimation.lying(slept);
             float breath = 1 + .008f * (float) Math.sin(slept * 1.4f);
-            lastSleepingFrame=lying.mix>=.5f?lying.to:lying.from;
             drawInBed(canvas, sleep, lying.from, 1 - lying.mix, breath, false);
             if (lying.mix > 0) drawInBed(canvas, sleep, lying.to, lying.mix, breath, false);
             return true;
@@ -412,7 +395,7 @@ final class RealisticSpriteRenderer {
         float elapsed = (android.os.SystemClock.uptimeMillis() - wakeAt) / 1000f;
         // Medio segundo de fundido desde la última postura dormida.
         float mix = Math.max(0, Math.min(1, elapsed / .5f));
-        if (mix < 1) drawInBed(canvas,sleep,lastSleepingFrame,1-mix,1,false);
+        if (mix < 1) drawInBed(canvas, sleep, 0, 1 - mix, 1, false);
         drawInBed(canvas, sleep, 3, mix, 1, false);
         return true;
     }
@@ -435,7 +418,7 @@ final class RealisticSpriteRenderer {
      * superficie ≈ y −30). El cuerpo apoya en el colchón y el pelo cae por detrás.
      */
     private void drawInBed(Canvas canvas, Sheet sheet, int index, float alpha, float breath, boolean mirror) {
-        if (alpha<=0||!validFrame(sheet,index))return;
+        if (alpha <= 0) return;
         Rect source = sheet.frames[index];
         float width = 186f, height = width * source.height() / source.width();
         float bottom = -30f + height * .18f;

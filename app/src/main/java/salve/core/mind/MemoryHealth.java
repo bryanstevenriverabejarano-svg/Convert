@@ -31,7 +31,6 @@ public final class MemoryHealth {
      * @param closest nombres de las personas más habituales (de más a menos), puede estar vacío
      */
     public static String describe(int memories, int withVector, Semantic semantic, String detail, List<String> closest) {
-        if(memories<0||withVector<0||withVector>memories||semantic==null)return "No puedo confirmar un estado coherente de memoria ahora.";
         StringBuilder b = new StringBuilder("Tengo ").append(memories).append(memories == 1 ? " recuerdo guardado. " : " recuerdos guardados. ");
         switch (semantic) {
             case READY:
@@ -39,13 +38,13 @@ public final class MemoryHealth {
                 if (memories > 0) {
                     int pct = (int) Math.round(100.0 * Math.min(withVector, memories) / memories);
                     b.append(": ").append(withVector).append(" de ").append(memories).append(" ya tienen su vector (").append(pct).append(" %)");
-                    if (withVector < memories) b.append("; aún faltan vectores");
+                    if (withVector < memories) b.append(" y sigo con los demás en segundo plano");
                 }
-                b.append(". La calibración indica disponibilidad, no que cada búsqueda encuentre lo correcto.");
+                b.append(". Así encuentro un recuerdo aunque me lo digas con otras palabras.");
                 break;
             case DOWNLOADING:
                 b.append("Ahora solo puedo buscarlos por palabras: me falta el modelo que entiende el significado. ")
-                        .append("Puedes solicitar una descarga de unos 123 MB por Wi-Fi desde IA y cámara; no se inicia automáticamente. Estado: ").append(clean(detail)).append('.');
+                        .append("Se descarga solo cuando estés con Wi-Fi (unos 123 MB, una vez). Estado: ").append(clean(detail)).append('.');
                 break;
             case LOADING:
                 b.append("Estoy preparando la búsqueda por significado; mientras tanto busco por palabras.");
@@ -67,7 +66,7 @@ public final class MemoryHealth {
     public static String extra(boolean indexing, String indexError, String cloudStatus, boolean cloudComplete) {
         StringBuilder b = new StringBuilder();
         if (indexing) b.append(" Ahora mismo estoy creando los vectores que faltan; pregúntamelo en un par de minutos.");
-        else if (indexError != null && !indexError.isEmpty()) b.append(" La última vez que creé vectores falló (").append(clean(indexError)).append(").");
+        else if (indexError != null && !indexError.isEmpty()) b.append(" La última vez que creé vectores falló (").append(indexError).append(").");
         if (cloudStatus != null && !cloudStatus.trim().isEmpty()) {
             if (cloudComplete) b.append(" Mi copia de pCloud está entera en este móvil.");
             else b.append(" Todavía estoy trayendo recuerdos de pCloud, así que puede que me falten: ").append(clean(cloudStatus)).append('.');
@@ -78,6 +77,6 @@ public final class MemoryHealth {
     private static String clean(String s) {
         String t = s == null ? "" : s.trim();
         if (t.endsWith(".")) t = t.substring(0, t.length() - 1);
-        return t.matches("Esperando Wi-Fi|Pendiente|ok|no distingue el español|OutOfMemoryError|Completa|Recuperados [0-9]{1,9} de [0-9]{1,9}") ? t : "sin detalle público confirmado";
+        return t.isEmpty() ? "sin datos" : t;
     }
 }

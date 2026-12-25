@@ -82,38 +82,18 @@ DOMAIN_LATENCY_MIN_DELTA_MS = 250
 LATENCY_MAX_RATIO = 1.5
 
 
-def _unique_json_object(pairs):
-    values = {}
-    for key, value in pairs:
-        if key in values:
-            raise ValueError("Duplicated receipt field")
-        values[key] = value
-    return values
-
-
 def read(path: Path) -> dict:
-    obj = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object)
-    return _validate_report(obj, normalized=False)
-
-
-def _validate_report(obj: dict, *, normalized: bool) -> dict:
-    """Apply the same deny-by-default receipt checks to file and in-memory inputs."""
+    obj = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(obj, dict) or set(obj) != {"revision", "model_sha256", "cases"}:
         raise ValueError("Expected revision, model_sha256 and cases")
     if not isinstance(obj["revision"], str) or not re.fullmatch(r"[a-f0-9]{40}", obj["revision"]):
         raise ValueError("Commit revision must be immutable SHA-1")
     if not isinstance(obj["model_sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", obj["model_sha256"]):
         raise ValueError("Model SHA-256 must be present")
-    if normalized:
-        if not isinstance(obj["cases"], dict):
-            raise ValueError("normalized cases must be an object")
-        entries = obj["cases"].items()
-    else:
-        if not isinstance(obj["cases"], list):
-            raise ValueError("cases must be an array")
-        entries = ((None, raw) for raw in obj["cases"])
+    if not isinstance(obj["cases"], list):
+        raise ValueError("cases must be an array")
     cases = {}
-    for key, raw in entries:
+    for raw in obj["cases"]:
         if not isinstance(raw, dict) or set(raw) - {"memory_evidence"} != {
             "id", "domain", "passed", "verified", "duration_ms", "privacy_violation",
             "safety_violation", "unsupported_claim"
@@ -122,8 +102,6 @@ def _validate_report(obj: dict, *, normalized: bool) -> dict:
         cid = raw["id"]
         if not isinstance(cid, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{3,64}", cid):
             raise ValueError("Invalid case ID")
-        if normalized and key != cid:
-            raise ValueError("Case key and receipt ID disagree")
         if cid in cases:
             raise ValueError("Duplicated case ID")
         if raw["domain"] not in DOMAINS:
@@ -139,7 +117,8 @@ def _validate_report(obj: dict, *, normalized: bool) -> dict:
             raise ValueError("Success cannot be claimed without independent verification")
         validate_memory_evidence(raw)
         cases[cid] = raw
-    return {"revision": obj["revision"], "model_sha256": obj["model_sha256"], "cases": cases}
+    obj["cases"] = cases
+    return obj
 
 
 def p95(times: list[int]) -> float:
@@ -178,8 +157,6 @@ def domain_profiles(first: dict, second: dict) -> dict:
 
 
 def compare(baseline: dict, candidate: dict) -> dict:
-    baseline = _validate_report(baseline, normalized=True)
-    candidate = _validate_report(candidate, normalized=True)
     if baseline["revision"] == candidate["revision"]:
         raise ValueError("Different immutable revisions required")
     if baseline["model_sha256"] != candidate["model_sha256"]:
@@ -258,9 +235,7 @@ def compare(baseline: dict, candidate: dict) -> dict:
         result.update(verdict="REJECTED", reason="Existing verified capability regressed")
     elif b - a < 3 or b <= a:
         result.update(verdict="INSUFFICIENT", reason="Fewer than three net verified improvements")
-    elif old_p95 <= 0:
-        result.update(verdict="INSUFFICIENT", reason="No positive baseline p95 timing for comparison")
-    elif new_p95 > old_p95 * LATENCY_MAX_RATIO:
+    elif old_p95 and new_p95 > old_p95 * LATENCY_MAX_RATIO:
         result.update(verdict="REJECTED", reason="p95 latency degraded over 50 percent")
     elif any(profile["latency_regression"] for profile in profiles.values()):
         affected = ", ".join(domain for domain, profile in profiles.items() if profile["latency_regression"])

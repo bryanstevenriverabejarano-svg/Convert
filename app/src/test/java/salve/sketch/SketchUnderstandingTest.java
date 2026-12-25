@@ -122,8 +122,7 @@ public class SketchUnderstandingTest {
         ImageTracer.Result many = new ImageTracer.Result(strokes, 1, new ImageTracer.Geometry(100, 40, 40, 20, 21, 1, 121, .5f, 1));
         ImageTracer.Result focused = ImageReferenceSearch.focus(many, 45);
         assertEquals(45, focused.strokes.size());
-        assertArrayEquals("el contorno largo se queda con los mismos puntos", strokes.get(0), focused.strokes.get(0), 0f);
-        assertNotSame("la geometría enfocada no comparte arrays modificables", many.strokes.get(0), focused.strokes.get(0));
+        assertSame("el contorno largo se queda", strokes.get(0), focused.strokes.get(0));
         ImageReferenceSearch.Candidate silhouette = new ImageReferenceSearch.Candidate("File:Gorilla silhouette.svg", "u", "", true);
         ImageReferenceSearch.Candidate skull = new ImageReferenceSearch.Candidate("File:Gorilla skull.svg", "u", "", true);
         assertTrue("una foto con 121 trazos ya no se descarta del todo", ImageReferenceSearch.score(silhouette, many) > 0);

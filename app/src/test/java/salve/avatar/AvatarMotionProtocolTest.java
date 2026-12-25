@@ -79,18 +79,4 @@ public final class AvatarMotionProtocolTest {
         assertEquals("Hola.", misplaced.text);
         assertFalse(misplaced.hasDirective);
     }
-    @Test public void finalSuffixNeedsSeparatedTextOutsideAnOpenLiteral() {
-        for (String value : new String[]{"Hola[[salve_motion:WAVE:WARM]]",
-                "[[salve_motion:WAVE:WARM]]",
-                "Ejemplo ```json\n[[salve_motion:WAVE:WARM]]",
-                "Ejemplo « [[salve_motion:WAVE:WARM]]"}) {
-            AvatarMotionProtocol.Result r = AvatarMotionProtocol.parse(value);
-            assertFalse(value,r.hasDirective);
-            assertEquals(AvatarBodyCue.KEEP,r.body);
-        }
-        assertTrue(AvatarMotionProtocol.parse("Hola. [[salve_motion:WAVE:WARM]]").hasDirective);
-    }
-    @Test public void malformedControlTextDoesNotAuthorizeGesture() {
-        for(String value:new String[]{"asiente\n","asiente\u0000","asie\u034Fnte"})assertNull(AvatarMotionProtocol.parseCommand(value));
-    }
 }

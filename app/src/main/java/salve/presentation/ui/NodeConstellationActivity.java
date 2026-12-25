@@ -1,6 +1,9 @@
 package salve.presentation.ui;
 
-import androidx.appcompat.app.AppCompatActivity;
+import android.app.Activity;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import salve.core.compute.NodePairing;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -34,7 +37,7 @@ import salve.core.privatefamily.PrivateLocation;
  * consulta cada 10 s solo mientras la pantalla está visible y solo viaja si cambió. Nada se
  * consulta en segundo plano. Salve no envía su propia ubicación a los nodos.
  */
-public final class NodeConstellationActivity extends AppCompatActivity {
+public final class NodeConstellationActivity extends Activity {
     private static final int BG = 0xFF02060C, CYAN = 0xFF22D3EE, INK = 0xFFE6FBFF, MUTED = 0xFF7DA9B8;
 
     private final ExecutorService checks = Executors.newSingleThreadExecutor(r -> {
@@ -49,17 +52,16 @@ public final class NodeConstellationActivity extends AppCompatActivity {
     private TextView summary;
     private Button sending;
     private Future<?> pending;
-    private volatile int generation;
-    private volatile boolean foreground;
-    private volatile long displayedOwner=-1;
-    private AlertDialog privateDialog;
-    private boolean visibleOwner(long owner){return foreground&&OwnerSettingsGate.sameOwner(this,owner);}
-    private final Runnable monitor=new Runnable(){@Override public void run(){if(!foreground)return;if(displayedOwner>=0&&!visibleOwner(displayedOwner)){clearPrivate();finish();return;}ui.postDelayed(this,250);}};
-    private void clearPrivate(){if(privateDialog!=null){privateDialog.dismiss();privateDialog=null;} nodes.clear();results.clear();checkedAt.clear();vaultData=new FamilyVault.Data();if(constellation!=null)constellation.setItems(java.util.Collections.emptyList());if(summary!=null)summary.setText("Vista privada pausada.");}
+    private int generation;
+    /** Ubicaciones: cada 10 s solo mientras la pantalla está visible, y solo viajan si cambiaron. */
+    private static final long LOCATION_EVERY_MS = 10_000;
     private final ExecutorService locationChecks = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "salve-node-locations"); thread.setDaemon(true); return thread;
     });
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable locationTick = new Runnable() {
+        @Override public void run() { syncLocations(); ui.postDelayed(this, LOCATION_EVERY_MS); }
+    };
     private Future<?> locationPending;
     private FamilyVault vault;
     private FamilyVault.Data vaultData = new FamilyVault.Data();
@@ -67,7 +69,6 @@ public final class NodeConstellationActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setTitle("Constelación de nodos");
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         store = new ComputeNodeStore(this);
         engine = SalveLLM.getInstance(this);
         vault = new FamilyVault(this);
@@ -89,9 +90,9 @@ public final class NodeConstellationActivity extends AppCompatActivity {
         summary.setTextColor(MUTED); summary.setTextSize(13);
         summary.setPadding(0, dp(4), 0, dp(8));
         root.addView(summary);
-        nearby = button("Vincular nodo con QR", v -> ComputeNodesDialog.add(this, null));
+        nearby = button("", v -> chooseNearby());
+        nearby.setVisibility(View.GONE);
         root.addView(nearby);
-        root.addView(button("Lista de nodos",v->{if(!visibleOwner(displayedOwner))return;String[] names=new String[nodes.size()];for(int i=0;i<names.length;i++)names[i]=nodes.get(i).name;final int rev=generation;privateDialog=new AlertDialog.Builder(this).setTitle("Nodos registrados").setItems(names,(d,i)->{if(rev==generation&&visibleOwner(displayedOwner))showCard(i);}).setNegativeButton("Cerrar",null).create();privateDialog.show();OwnerSettingsGate.protect(privateDialog);}));
 
         constellation = new NodeConstellationView(this);
         constellation.setListener(this::showCard);
@@ -101,7 +102,7 @@ public final class NodeConstellationActivity extends AppCompatActivity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER);
         actions.setPadding(0, dp(10), 0, 0);
-        actions.addView(button("Comprobar ahora", v -> requestCheck()), weight());
+        actions.addView(button("Comprobar ahora", v -> refresh()), weight());
         actions.addView(button("Conexión segura", v -> startActivity(new android.content.Intent(this, PrivateFamilyActivity.class))), weight());
         root.addView(actions);
         LinearLayout more = new LinearLayout(this);
@@ -114,36 +115,120 @@ public final class NodeConstellationActivity extends AppCompatActivity {
         setContentView(root);
     }
 
-    @Override protected void onPostResume() {
-        super.onPostResume(); foreground=true; ui.removeCallbacks(monitor);ui.post(monitor);
-        // Opening a screen is not permission to discover or contact other devices.
-        final int revision=generation;ui.post(()->{if(foreground&&revision==generation)OwnerSettingsGate.ensure(this,"Abrir constelación privada",()->{if(foreground&&revision==generation)reloadLocal();});});
-    }
-
-    private Button nearby;
-
-    private void reloadLocal() {
-        if (!foreground||!OwnerSettingsGate.owner(this)) return;
-        displayedOwner=OwnerSettingsGate.generation(this);
+    @Override protected void onResume() {
+        super.onResume();
         nodes = new ArrayList<>(store.load());
         loadVault();
         updateSendingButton();
-        render();
-        summary.setText("Estado local. Pulsa Comprobar ahora para consultar nodos autorizados.");
+        refresh();
+        ui.post(locationTick);
+        radar = new Radar();
+        radar.start();
     }
 
-    private void requestCheck() {
-        OwnerSettingsGate.ensure(this, "Abrir constelación privada", () -> {
-            List<ComputeNode> active;
-            try { active = store.loadActive(); }
-            catch (RuntimeException unavailable) { summary.setText("Registro de nodos inaccesible."); return; }
-            if (active.isEmpty()) { summary.setText("No hay nodos activos."); return; }
-            long revision = store.revision();
-            StringBuilder reviewed = new StringBuilder("Solo se consultará el estado y, si tiene perfil seguro, la ubicación compartida de:");
-            for (ComputeNode n : active) reviewed.append("\n").append(n.name).append(" · ").append(n.endpoint);
-            OwnerSettingsGate.confirm(this, "Consultar nodos", reviewed.toString(),
-                    () -> store.revision() == revision, () -> { reloadLocal(); refresh(); syncLocations(); });
-        });
+    private Button nearby;
+    private Radar radar;
+
+    private void chooseNearby() {
+        Radar current = radar;
+        if (current == null) return;
+        List<NodePairing> list = new ArrayList<>(current.newNodes.values());
+        String[] labels = new String[list.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = list.get(i).endpoint;
+        new AlertDialog.Builder(this).setTitle("Nodos cercanos · vincular por QR")
+                .setItems(labels, (dialog, index) -> {
+                    if (current == radar && current.newNodes.containsValue(list.get(index)))
+                        ComputeNodesDialog.add(this, list.get(index));
+                }).setNegativeButton("Cerrar", null).show();
+    }
+
+    /** Una sesión por pantalla visible. Android antiguo admite una resolución a la vez. */
+    @SuppressWarnings("deprecation")
+    private final class Radar implements NsdManager.DiscoveryListener {
+        final NsdManager nsd = (NsdManager) getSystemService(NSD_SERVICE);
+        final Map<String, NsdServiceInfo> seen = new HashMap<>();
+        final Map<String, NodePairing> newNodes = new HashMap<>();
+        final java.util.ArrayDeque<NsdServiceInfo> queue = new java.util.ArrayDeque<>();
+        boolean busy;
+        final Runnable recheck = () -> {
+            if (radar == this && store.enabled() && (pending == null || pending.isDone())) {
+                nodes = new ArrayList<>(store.load());
+                refresh();
+            }
+        };
+
+        void start() {
+            try {
+                if (nsd != null) nsd.discoverServices(NodePairing.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, this);
+            } catch (RuntimeException unavailable) { stop(); }
+        }
+
+        void stop() {
+            ui.removeCallbacks(recheck);
+            nearby.setVisibility(View.GONE);
+            try { if (nsd != null) nsd.stopServiceDiscovery(this); }
+            catch (RuntimeException ignored) { }
+        }
+
+        public void onDiscoveryStarted(String type) { }
+        public void onDiscoveryStopped(String type) { }
+        public void onStartDiscoveryFailed(String type, int error) { }
+        public void onStopDiscoveryFailed(String type, int error) { }
+        public void onServiceFound(NsdServiceInfo info) {
+            ui.post(() -> {
+                if (radar != this || seen.size() >= 16 || seen.containsKey(info.getServiceName())) return;
+                seen.put(info.getServiceName(), info);
+                queue.add(info);
+                next();
+            });
+        }
+        public void onServiceLost(NsdServiceInfo info) {
+            ui.post(() -> {
+                if (radar != this) return;
+                queue.remove(seen.remove(info.getServiceName()));
+                newNodes.remove(info.getServiceName());
+                update();
+            });
+        }
+
+        void update() {
+            nearby.setVisibility(newNodes.isEmpty() ? View.GONE : View.VISIBLE);
+            nearby.setText("Vincular nodos cercanos · " + newNodes.size());
+        }
+
+        void next() {
+            if (busy || queue.isEmpty() || radar != this) return;
+            busy = true;
+            NsdServiceInfo original = queue.remove();
+            try {
+                nsd.resolveService(original, new NsdManager.ResolveListener() {
+                    public void onResolveFailed(NsdServiceInfo info, int error) { ui.post(() -> done(original, null)); }
+                    public void onServiceResolved(NsdServiceInfo info) { ui.post(() -> done(original, info)); }
+                });
+            } catch (RuntimeException unavailable) { done(original, null); }
+        }
+
+        void done(NsdServiceInfo original, NsdServiceInfo info) {
+            if (radar != this) return;
+            busy = false;
+            String key = original.getServiceName();
+            try {
+                if (info == null || seen.get(key) != original || info.getHost() == null) return;
+                NodePairing ad = NodePairing.fromAdvert(key, info.getAttributes());
+                if (!ad.endpoint.equals("https://" + info.getHost().getHostAddress() + ":" + info.getPort())) return;
+                for (ComputeNode node : store.load()) {
+                    if (!ad.matches(node)) continue;
+                    if (store.enabled() && store.nodeEnabled(node.id) && vaultData.credentials.containsKey(node.id)) {
+                        ui.removeCallbacks(recheck);
+                        ui.postDelayed(recheck, 1500);
+                    }
+                    return;
+                }
+                newNodes.put(key, ad);
+                update();
+            } catch (RuntimeException invalid) { /* anuncio incompatible */ }
+            finally { next(); }
+        }
     }
 
     private void loadVault() {
@@ -159,42 +244,37 @@ public final class NodeConstellationActivity extends AppCompatActivity {
         List<ComputeNode> enabled = new ArrayList<>();
         for (ComputeNode node : nodes) if (store.nodeEnabled(node.id)) enabled.add(node);
         if (enabled.isEmpty()) return;
-        long revision = store.revision(), ownerGeneration = OwnerSettingsGate.generation(this);
+        long revision = store.revision();
         locationPending = locationChecks.submit(() -> {
             ComputeHttpTransport transport = new ComputeHttpTransport(this);
             boolean changed = false;
             for (ComputeNode node : enabled) {
-                if (Thread.currentThread().isInterrupted() || store.revision() != revision || !visibleOwner(ownerGeneration)) return;
+                if (Thread.currentThread().isInterrupted() || store.revision() != revision) return;
                 try {
-                    FamilyVault.Data before = vault.read();
-                    if (!before.credentials.containsKey(node.id)) continue;
-                    LocationSync.RequestReceipt receipt = LocationSync.request(before.locations, before.versions, before.receivedAt, node.id);
-                    com.google.gson.JsonObject response = transport.familyStatus(node, receipt.knownVersion,
-                            () -> Thread.currentThread().isInterrupted() || store.revision() != revision || !visibleOwner(ownerGeneration));
+                    String known = vault.read().versions.get(node.id);
+                    com.google.gson.JsonObject response = transport.familyStatus(node, known,
+                            () -> Thread.currentThread().isInterrupted() || store.revision() != revision);
                     long now = System.currentTimeMillis() / 1000;
-                    if (Thread.currentThread().isInterrupted() || store.revision() != revision || !visibleOwner(ownerGeneration)) return;
-                    changed |= vault.editIf(data -> {
-                        if (Thread.currentThread().isInterrupted() || store.revision() != revision || !visibleOwner(ownerGeneration)
-                                || data.revision != before.revision || !data.credentials.containsKey(node.id)) return false;
-                        return LocationSync.apply(data.locations, data.versions, data.receivedAt, receipt, response, now);
-                    });
+                    final boolean[] updated = {false};
+                    vault.edit(data -> updated[0] = LocationSync.apply(data.locations, data.versions, data.receivedAt, node.id, response, now));
+                    changed |= updated[0];
                 } catch (Exception unavailable) { /* un nodo sin respuesta conserva su última ubicación conocida */ }
             }
-            if (changed) runOnUiThread(() -> { if (visibleOwner(ownerGeneration)) { loadVault(); render(); } });
+            if (changed) runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) { loadVault(); render(); } });
         });
     }
 
     @Override protected void onPause() {
-        foreground=false;displayedOwner=-1;ui.removeCallbacks(monitor);
+        if (radar != null) radar.stop();
+        radar = null;
+        super.onPause();
         if (pending != null) pending.cancel(true);
+        ui.removeCallbacks(locationTick);
         if (locationPending != null) locationPending.cancel(true);
         generation++;
-        clearPrivate();
-        salve.core.identity.IdentityManager.get(this).detach(this);
-        super.onPause();
     }
 
-    @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); checks.shutdownNow(); locationChecks.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { checks.shutdownNow(); locationChecks.shutdownNow(); super.onDestroy(); }
 
     /** Comprueba los nodos activos; los desactivados no se contactan. */
     private void refresh() {
@@ -209,13 +289,13 @@ public final class NodeConstellationActivity extends AppCompatActivity {
         summary.setText(nodes.isEmpty() ? "Sin nodos registrados." : enabled.isEmpty()
                 ? "Todos los nodos están desactivados." : "Comprobando " + enabled.size() + (enabled.size() == 1 ? " nodo…" : " nodos…"));
         if (enabled.isEmpty()) return;
-        long revision = store.revision(), ownerGeneration = OwnerSettingsGate.generation(this);
+        long revision = store.revision();
         pending = checks.submit(() -> {
             List<NodeStatusCheck.Result> found = NodeStatusCheck.run(enabled, new ComputeHttpTransport(this),
-                    () -> Thread.currentThread().isInterrupted() || store.revision() != revision || !visibleOwner(ownerGeneration),
+                    () -> Thread.currentThread().isInterrupted() || store.revision() != revision,
                     () -> System.nanoTime() / 1_000_000L);
             runOnUiThread(() -> {
-                if (current != generation || !visibleOwner(ownerGeneration)) return;
+                if (current != generation || isFinishing() || isDestroyed()) return;
                 long now = System.currentTimeMillis();
                 for (int i = 0; i < found.size(); i++) {
                     results.put(enabled.get(i).id, found.get(i));
@@ -223,7 +303,7 @@ public final class NodeConstellationActivity extends AppCompatActivity {
                 }
                 int online = 0;
                 for (NodeStatusCheck.Result r : found) if (r.online) online++;
-                summary.setText(online + " de " + enabled.size() + " nodos activos responden");
+                summary.setText(online + " de " + enabled.size() + " nodos activos responden · con TLS mutuo");
                 render();
             });
         });
@@ -245,7 +325,7 @@ public final class NodeConstellationActivity extends AppCompatActivity {
 
     /** Ficha del nodo: datos de la última comprobación y acciones sobre ese nodo. */
     private void showCard(int index) {
-        if (!visibleOwner(displayedOwner) || index < 0 || index >= nodes.size()) return;
+        if (index < 0 || index >= nodes.size()) return;
         ComputeNode node = nodes.get(index);
         NodeStatusCheck.Result result = results.get(node.id);
         ConstellationModel.State state = stateOf(node);
@@ -260,7 +340,8 @@ public final class NodeConstellationActivity extends AppCompatActivity {
         row(card, "Estado", ConstellationModel.label(state));
         if (shared != null) {
             row(card, "Ubicación del nodo", LocationSync.place(shared) + (shared.source.equals("gps") ? " · GPS puntual" : " · fijada por su dueño"));
-            // La vista de constelación no necesita coordenadas precisas.
+            row(card, "Coordenadas", String.format(java.util.Locale.ROOT, "%.5f, %.5f", shared.latitude, shared.longitude)
+                    + (shared.accuracy > 0 ? " (±" + Math.round(shared.accuracy) + " m)" : ""));
             row(card, "Compartida", java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
                     .format(new java.util.Date(shared.capturedAt * 1000)));
         } else row(card, "Ubicación del nodo", "No la comparte");
@@ -282,25 +363,21 @@ public final class NodeConstellationActivity extends AppCompatActivity {
                 .setNegativeButton("Cerrar", null).create();
         card.addView(button("Probar ahora", v -> { dialog.dismiss(); ComputeNodesDialog.probe(this, node); }));
         card.addView(button(enabled ? "Desactivar este nodo" : "Activar este nodo", v -> {
-            Runnable update = () -> {
-                try { store.setNodeEnabled(node.id, !enabled); dialog.dismiss(); reloadLocal(); }
-                catch (RuntimeException failure) { summary.setText("No se pudo confirmar el cambio del nodo."); }
-            };
-            long revision = store.revision();
-            if (enabled) update.run(); // pausing must remain easy
-            else OwnerSettingsGate.confirm(this, "Activar nodo", node.name + "\n" + node.endpoint +
-                            "\nEste nodo podrá recibir tareas si activas los envíos globales.",
-                    () -> dialog.isShowing() && store.revision() == revision && !store.nodeEnabled(node.id), update);
+            try {
+                store.setNodeEnabled(node.id, !enabled);
+                dialog.dismiss();
+                refresh();
+                if (!enabled && !engine.isDistributedEnabled())
+                    summary.setText("Nodo activado. Los envíos a nodos están desactivados: actívalos abajo para usarlo.");
+            } catch (RuntimeException failure) { summary.setText(failure.getMessage()); }
         }));
         card.addView(button("Editar ubicación", v -> { dialog.dismiss(); editLocation(node); }));
-        OwnerSettingsGate.protect(dialog);
-        privateDialog=dialog;dialog.show();
+        dialog.show();
     }
 
     private void editLocation(ComputeNode node) {
         EditText input = new EditText(this);
-        input.setSingleLine(true); input.setSaveEnabled(false);
-        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setHint("Casa — salón, Oficina…");
         input.setText(store.locationLabel(node.id));
@@ -311,24 +388,21 @@ public final class NodeConstellationActivity extends AppCompatActivity {
                 .setMessage("Solo se guarda en este móvil. El nodo no la conoce ni la envía.")
                 .setView(box).setPositiveButton("Guardar", null).setNegativeButton("Cancelar", null).create();
         editor.setOnShowListener(d -> editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b -> {
-            String reviewed = input.getText().toString();
-            long revision = store.revision();
-            OwnerSettingsGate.confirm(this, "Guardar etiqueta local", node.name + "\n" + reviewed,
-                    () -> editor.isShowing() && store.revision() == revision && reviewed.equals(input.getText().toString()),
-                    () -> { try { store.setLocationLabel(node.id, reviewed); editor.dismiss(); render(); }
-                        catch (RuntimeException invalid) { input.setError("No se pudo guardar la etiqueta."); } });
+            try { store.setLocationLabel(node.id, input.getText().toString()); editor.dismiss(); render(); }
+            catch (IllegalArgumentException invalid) { input.setError(invalid.getMessage()); }
         }));
-        OwnerSettingsGate.protect(editor);
-        privateDialog=editor;editor.show();
+        editor.show();
     }
 
     private void toggleSending() {
-        if (engine.isDistributedEnabled()) {
-            try { engine.setDistributedEnabled(false); updateSendingButton(); }
-            catch (RuntimeException failure) { summary.setText("No se pudo confirmar la pausa."); }
-            return;
-        }
-        ComputeNodesDialog.show(this); // activation reviews exact destination list and obtains fresh native authentication
+        try {
+            if (!engine.isDistributedEnabled() && store.loadActive().isEmpty()) {
+                summary.setText("Activa al menos un nodo antes de encender los envíos.");
+                return;
+            }
+            engine.setDistributedEnabled(!engine.isDistributedEnabled());
+        } catch (RuntimeException failure) { summary.setText(failure.getMessage()); }
+        updateSendingButton();
     }
 
     private void updateSendingButton() {

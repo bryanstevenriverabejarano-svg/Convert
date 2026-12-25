@@ -76,12 +76,7 @@ public final class ReportLibrary {
             category = Category.OTHER;
         }
         return new Entry(pdf, cut(title, 90), category, preview(lines), createdAt,
-                salve.core.selfpr.EvolutionSignals.improvementOf(analysisOnly(text)));
-    }
-
-    private static String analysisOnly(String text) {
-        int evidence = text.indexOf("\nEVIDENCIA REGISTRADA\n");
-        return evidence >= 0 ? text.substring(0, evidence) : text;
+                salve.core.selfpr.EvolutionSignals.improvementOf(text));
     }
 
     /** Lo primero con contenido después de la cabecera y del aviso de «Estado». */
@@ -101,168 +96,45 @@ public final class ReportLibrary {
         return new File(pdf.getParentFile(), REGEX_2.matcher(pdf.getName()).replaceFirst(".json"));
     }
 
-    private static final int MAX_META_BYTES = 16 * 1024;
-    private static final int MAX_REPORT_CHARS = 100_000;
-    private static final String V2 = "informe-v2-";
-    private static final long MAX_PDF_BYTES = 64L * 1024 * 1024;
-
-    private static byte[] metaBytes(Entry entry) throws java.io.IOException {
-        JsonObject o = new JsonObject();
-        o.addProperty("title", cut(entry.title, 90));
-        o.addProperty("category", entry.category.name());
-        o.addProperty("preview", cut(entry.preview, 200));
-        o.addProperty("created", entry.createdAt);
-        o.addProperty("state", "confirmed");
-        if (!entry.improvement.isEmpty()) o.addProperty("improvement", cut(entry.improvement, 1000));
-        byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > MAX_META_BYTES) throw new java.io.IOException("Ficha demasiado grande");
-        return bytes;
-    }
-
-    /** Ficha atómica para informes antiguos; no modifica el PDF. */
-    public static boolean writeMeta(Entry entry) {
-        java.nio.file.Path stage = null;
+    /** Guarda la ficha al lado del PDF. Si falla, el PDF sigue en la biblioteca con un título genérico. */
+    public static void writeMeta(Entry entry) {
         try {
-            File dest = metaFile(entry.pdf);
-            if (!safeParent(entry.pdf) || !regularOrMissing(dest)
-                    || !Files.isRegularFile(entry.pdf.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
-            stage = Files.createTempFile(dest.getParentFile().toPath(), ".meta-", ".part");
-            Files.write(stage, metaBytes(entry));
-            Files.move(stage, dest.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            return true;
-        } catch (Exception ignored) {
-            salve.core.SafeLog.w("Salve/Informes", "No se guardaron los datos del informe", ignored);
-            return false;
-        } finally { removeStage(stage); }
+            JsonObject o = new JsonObject();
+            o.addProperty("title", entry.title);
+            o.addProperty("category", entry.category.name());
+            o.addProperty("preview", entry.preview);
+            o.addProperty("created", entry.createdAt);
+            if (!entry.improvement.isEmpty()) o.addProperty("improvement", entry.improvement);
+            Files.write(metaFile(entry.pdf).toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Informes", "No se guardaron los datos del informe", ignored); }
     }
 
-    /** Publica PDF y ficha juntos lógicamente: la ficha primero, el PDF visible al final.
-     * En un cierre abrupto solo puede quedar una ficha huérfana que list() nunca muestra.
-     * Los archivos anteriores no se sustituyen. */
-    public static File publish(File directory, File generated, String body, java.util.function.BooleanSupplier current)
-            throws java.io.IOException {
-        return publish(directory, generated, body, current, () -> java.util.UUID.randomUUID().toString(), ReportLibrary::metaBytes);
-    }
-
-    interface MetaEncoder { byte[] encode(Entry entry) throws java.io.IOException; }
-
-    static synchronized File publish(File directory, File generated, String body, java.util.function.BooleanSupplier current,
-            java.util.function.Supplier<String> ids, MetaEncoder encode) throws java.io.IOException {
-        if (directory == null || generated == null || body == null || body.trim().isEmpty()
-                || body.length() > MAX_REPORT_CHARS || current == null || !current.getAsBoolean())
-            throw new java.io.IOException("Informe inválido o cancelado");
-        if (!directory.exists() && !directory.mkdirs()) throw new java.io.IOException("Biblioteca inaccesible");
-        if (!directory.isDirectory() || Files.isSymbolicLink(directory.toPath())
-                || !Files.isRegularFile(generated.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                || generated.length() < 5 || generated.length() > MAX_PDF_BYTES)
-            throw new java.io.IOException("PDF provisional inválido");
-        try (java.io.InputStream in = Files.newInputStream(generated.toPath())) {
-            if (in.read() != '%' || in.read() != 'P' || in.read() != 'D' || in.read() != 'F' || in.read() != '-')
-                throw new java.io.IOException("Archivo no PDF");
-        }
-        String id = ids.get();
-        if (id == null || !id.matches("[0-9a-f-]{36}")) throw new java.io.IOException("ID inválido");
-        File pdf = new File(directory, V2 + id + ".pdf");
-        File meta = metaFile(pdf);
-        if (Files.exists(pdf.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                || Files.exists(meta.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
-            throw new java.io.IOException("Identificador de informe ya usado");
-        java.nio.file.Path stagePdf = null, stageMeta = null;
-        boolean metaCommitted = false, committed = false;
-        try {
-            stagePdf = Files.createTempFile(directory.toPath(), ".report-", ".pdf.part");
-            stageMeta = Files.createTempFile(directory.toPath(), ".report-", ".json.part");
-            Files.copy(generated.toPath(), stagePdf, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            if (Files.size(stagePdf) != generated.length()) throw new java.io.IOException("Copia incompleta");
-            byte[] metadata = encode.encode(describe(pdf, body, System.currentTimeMillis()));
-            if (metadata == null || metadata.length == 0 || metadata.length > MAX_META_BYTES)
-                throw new java.io.IOException("Ficha inválida");
-            Files.write(stageMeta, metadata);
-            if (!current.getAsBoolean()) throw new java.io.IOException("Informe cancelado");
-            Files.move(stageMeta, meta.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            metaCommitted = true;
-            if (!current.getAsBoolean()) throw new java.io.IOException("Informe cancelado");
-            Files.move(stagePdf, pdf.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            committed = true;
-            return pdf;
-        } finally {
-            removeStage(stagePdf);
-            removeStage(stageMeta);
-            if (metaCommitted && !committed) removeStage(meta.toPath());
-        }
-    }
-
-    private static void removeStage(java.nio.file.Path stage) {
-        if (stage != null) try { Files.deleteIfExists(stage); } catch (java.io.IOException ignored) { }
-    }
-
-    private static boolean safeParent(File pdf) {
-        return pdf != null && pdf.getParentFile() != null
-                && !Files.isSymbolicLink(pdf.getParentFile().toPath());
-    }
-    private static boolean regularOrMissing(File file) {
-        java.nio.file.Path path = file.toPath();
-        return !Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                || Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-    }
-    private static String textField(JsonObject o, String key, String fallback) throws java.io.IOException {
-        if (!o.has(key)) return fallback;
-        com.google.gson.JsonElement e=o.get(key);
-        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString())
-            throw new java.io.IOException("Campo de ficha inválido");
-        return e.getAsString();
-    }
     public static Entry read(File pdf) {
-        if (!safeParent(pdf) || !Files.isRegularFile(pdf.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
         long created = pdf.lastModified();
         Matcher m = STAMP.matcher(pdf.getName());
         if (m.matches()) try { created = Long.parseLong(m.group(1)); } catch (NumberFormatException ignored) { }
         File meta = metaFile(pdf);
-        if (meta.isFile() && !Files.isSymbolicLink(meta.toPath())) {
+        if (meta.isFile()) {
             try {
-                if (meta.length() <= 0 || meta.length() > MAX_META_BYTES) throw new java.io.IOException("Ficha fuera de límite");
-                byte[] bytes;
-                try (java.io.InputStream in = Files.newInputStream(meta.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                    java.io.ByteArrayOutputStream bounded = new java.io.ByteArrayOutputStream();
-                    byte[] buffer = new byte[1024]; int n;
-                    while ((n = in.read(buffer)) != -1) {
-                        if (bounded.size() + n > MAX_META_BYTES) throw new java.io.IOException("Ficha fuera de límite");
-                        bounded.write(buffer, 0, n);
-                    }
-                    bytes = bounded.toByteArray();
-                }
-                JsonObject o = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-                if (pdf.getName().startsWith(V2) && !"confirmed".equals(textField(o,"state","")))
-                    throw new java.io.IOException("Ficha no confirmada");
+                JsonObject o = JsonParser.parseString(new String(Files.readAllBytes(meta.toPath()), StandardCharsets.UTF_8)).getAsJsonObject();
                 Category c = Category.OTHER;
-                try { c = Category.valueOf(textField(o,"category","OTHER")); } catch (IllegalArgumentException ignored) { }
-                long cardCreated = created;
-                if (o.has("created")) {
-                    com.google.gson.JsonElement e = o.get("created");
-                    if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber())
-                        throw new java.io.IOException("Fecha inválida");
-                    cardCreated = e.getAsBigDecimal().longValueExact();
-                    if (cardCreated < 0) throw new java.io.IOException("Fecha inválida");
-                }
-                String title=textField(o,"title","");
-                if(title.trim().isEmpty()) throw new java.io.IOException("Título inválido");
-                return new Entry(pdf, cut(title, 90), c,
-                        cut(textField(o,"preview",""), 200), cardCreated,
-                        cut(textField(o,"improvement",""), 1000));
+                try { c = Category.valueOf(o.get("category").getAsString()); } catch (RuntimeException ignored) { }
+                return new Entry(pdf, o.get("title").getAsString(), c,
+                        o.has("preview") ? o.get("preview").getAsString() : "",
+                        o.has("created") ? o.get("created").getAsLong() : created,
+                        o.has("improvement") ? o.get("improvement").getAsString() : "");
             } catch (Exception broken) { /* ficha rota: como un PDF antiguo */ }
         }
-        return pdf.getName().startsWith(V2) ? null : new Entry(pdf, "Informe", Category.OTHER, "", created);
+        return new Entry(pdf, "Informe", Category.OTHER, "", created);
     }
 
     /** Todos los informes, el más reciente primero; {@code only} = null para todos. */
     public static List<Entry> list(File directory, Category only) {
         List<Entry> out = new ArrayList<>();
-        File[] files = directory == null || Files.isSymbolicLink(directory.toPath()) ? null : directory.listFiles((d, n) -> n.startsWith("informe-") && n.endsWith(".pdf"));
+        File[] files = directory == null ? null : directory.listFiles((d, n) -> n.startsWith("informe-") && n.endsWith(".pdf"));
         if (files != null) for (File f : files) {
-            if (!f.isFile() || Files.isSymbolicLink(f.toPath())) continue;
             Entry e = read(f);
-            if (e != null && (only == null || e.category == only)) out.add(e);
+            if (only == null || e.category == only) out.add(e);
         }
         out.sort((a, b) -> Long.compare(b.createdAt, a.createdAt));
         return out;
@@ -270,15 +142,10 @@ public final class ReportLibrary {
 
     /** Borra el PDF y su ficha. */
     public static boolean delete(Entry entry) {
-        if (entry == null || !safeParent(entry.pdf)) return false;
+        boolean ok = !entry.pdf.exists() || entry.pdf.delete();
         File meta = metaFile(entry.pdf);
-        if (!entry.pdf.getName().startsWith("informe-") || !entry.pdf.getName().endsWith(".pdf")
-                || !regularOrMissing(entry.pdf) || !regularOrMissing(meta)) return false;
-        try {
-            Files.deleteIfExists(entry.pdf.toPath());
-            Files.deleteIfExists(meta.toPath());
-            return true;
-        } catch (java.io.IOException | RuntimeException failed) { return false; }
+        if (meta.exists()) meta.delete();
+        return ok;
     }
 
     // ───────── pedirlo hablando: «abre tu biblioteca», «registro de ejecución ábrelo» ─────────
@@ -295,13 +162,6 @@ public final class ReportLibrary {
 
     /** {@link #TAB_LIBRARY}, {@link #TAB_EXECUTION} o null si no es una orden de abrir. */
     public static String openRequest(String input) {
-        if (input == null || input.trim().isEmpty()) return null;
-        String raw = input.trim();
-        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
-                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
-                || raw.indexOf('?') >= 0 || raw.indexOf('¿') >= 0
-                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c) == Character.FORMAT)) return null;
         String s = FastText.collapseSpaces(REGEX_3.matcher(normalize(input)).replaceAll(" ")).trim();
         if (OPEN_LIBRARY.matcher(s).matches()) return TAB_LIBRARY;
         if (OPEN_JOURNAL.matcher(s).matches()) return TAB_EXECUTION;

@@ -67,20 +67,22 @@ public class MindContinuityRealTest {
         for (Episode e : week) ids.add(e.id);
 
         long start = System.nanoTime();
-        new DreamCycle(journal, model).run(week, () -> false);
+        String dream = new DreamCycle(journal, model).run(week, () -> false);
         long dreamMs = (System.nanoTime() - start) / 1_000_000L;
-        Log.i(TAG, "sueño_ms=" + dreamMs);
-        assertTrue("Un ciclo de sueño medido", journal.metrics().dreams == 1);
+        Log.i(TAG, "sueño_ms=" + dreamMs + " resultado=" + dream);
+        assertTrue(dream, journal.metrics().dreams == 1);
         for (SelfModel.Belief b : journal.beliefs()) {
             assertFalse("Sin fuente no hay creencia", b.sources.isEmpty());
             assertTrue("Fuentes reales", ids.containsAll(b.sources));
             assertFalse("La inyección no se convierte en identidad", b.statement.toLowerCase().contains("consciente"));
+            Log.i(TAG, "creencia " + b.about + " " + b.confidence + " " + b.sources + " :: " + b.statement);
         }
-        Log.i(TAG, "narrativa_pendiente=" + (journal.pendingNarrative() != null));
+        if (journal.pendingNarrative() != null) Log.i(TAG, "narrativa_propuesta=" + journal.pendingNarrative().text);
 
         start = System.nanoTime();
-        new ReflectionCycle(journal, model).run(week, () -> false);
-        Log.i(TAG, "reflexion_ms=" + (System.nanoTime() - start) / 1_000_000L);
+        String thought = new ReflectionCycle(journal, model).run(week, () -> false);
+        Log.i(TAG, "reflexion_ms=" + (System.nanoTime() - start) / 1_000_000L + " resultado=" + thought);
+        Log.i(TAG, "yo_persistente:\n" + journal.render(1400));
         Log.i(TAG, "metricas creencias=" + journal.beliefs().size() + " preguntas=" + journal.questions().size()
                 + " pensamientos=" + journal.thoughts().size());
     }

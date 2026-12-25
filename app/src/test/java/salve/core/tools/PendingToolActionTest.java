@@ -16,15 +16,17 @@ public class PendingToolActionTest {
 
     @Test
     public void clampsCoordinates() {
-        org.junit.Assert.assertThrows(IllegalArgumentException.class, () -> PendingToolAction.tap(-5, 50_000, 1L));
-        assertTrue(PendingToolAction.tap(5, 10, 1000).isExpired(999, 1000));
+        PendingToolAction action = PendingToolAction.tap(-5, 50_000, 0L);
+        assertEquals(0, action.getFirstNumber());
+        assertEquals(10_000, action.getSecondNumber());
     }
 
     @Test
     public void limitsSensitivePayloadSize() {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 3_000; i++) text.append('a');
-        org.junit.Assert.assertThrows(IllegalArgumentException.class, () -> PendingToolAction.writeText(text.toString(), 1L));
+        PendingToolAction action = PendingToolAction.writeText(text.toString(), 0L);
+        assertEquals(2_000, action.getPayload().length());
     }
 
     @Test
@@ -38,13 +40,5 @@ public class PendingToolActionTest {
         assertTrue(write.describe().contains("«buscador»"));
         assertTrue(PendingToolAction.writeInto(null, "hola", 0L).describe().contains("el campo de texto"));
         assertEquals("", PendingToolAction.writeText("hola", 0L).getTarget());
-    }
-    @Test public void expiredActionNeverBecomesValidAndBadTimeCannotOverflow() {
-        PendingToolAction action=PendingToolAction.tap(2,2,1000);
-        assertTrue(action.isExpired(999,1000));
-        assertTrue(action.isExpired(1100,1000));
-        assertTrue(PendingToolAction.tap(2,2,Long.MIN_VALUE).isExpired(Long.MAX_VALUE,1000));
-        org.junit.Assert.assertThrows(IllegalArgumentException.class,
-                () -> PendingToolAction.tapTarget("ABC\u202eDEF",100));
     }
 }

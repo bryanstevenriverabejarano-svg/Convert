@@ -22,17 +22,12 @@ import java.util.UUID;
 public final class AvatarWardrobeRepository {
     public static final int MAX_DESIGNS = 24;
     private static final long MAX_BYTES = 32_768;
-    private static final Object IO_LOCK=new Object();
     private final File file;
-    private byte[] expectedBytes;
     private List<AvatarDesignSpec> designs = new ArrayList<>();
     private String selectedId = AvatarDesignSpec.CORE_ID;
     public AvatarWardrobeRepository(File file) throws IOException {
         this.file = file;
-        synchronized(IO_LOCK) {
-            checkPath();
-            if (file.exists()) read();
-        }
+        if (file.exists()) read();
     }
     public List<AvatarDesignSpec> list() {
         List<AvatarDesignSpec> result = new ArrayList<>(); result.add(AvatarDesignSpec.core()); result.add(AvatarDesignSpec.kuro()); result.add(AvatarDesignSpec.shiro()); result.add(AvatarDesignSpec.original()); result.addAll(designs);
@@ -47,9 +42,7 @@ public final class AvatarWardrobeRepository {
         for (AvatarDesignSpec design : designs) if (design.id.equals(id)) return design;
         throw new IllegalArgumentException("No existe ese diseño guardado.");
     }
-    public AvatarDesignSpec create(AvatarDesignRequest request) throws IOException {return create(request,()->true);}
-    public synchronized AvatarDesignSpec create(AvatarDesignRequest request,java.util.function.BooleanSupplier wanted)throws IOException {
-        requireWanted(wanted);
+    public AvatarDesignSpec create(AvatarDesignRequest request) throws IOException {
         if (request.kind != AvatarDesignRequest.Kind.CREATE) throw new IllegalArgumentException("No es una creación de diseño.");
         if (designs.size() >= MAX_DESIGNS) throw new IllegalArgumentException("El armario admite 24 diseños. Elimina uno antes de crear otro.");
         for (AvatarDesignSpec existing : list())
@@ -57,25 +50,19 @@ public final class AvatarWardrobeRepository {
                 throw new IllegalArgumentException("Ya hay un diseño con ese nombre. Usa otro para conservar ambos.");
         AvatarDesignSpec design = new AvatarDesignSpec(UUID.randomUUID().toString(), request.name, request.template, request.palette, request.pattern);
         List<AvatarDesignSpec> next = new ArrayList<>(designs); next.add(design);
-        persist(next, request.wear ? design.id : selectedId,wanted);
+        persist(next, request.wear ? design.id : selectedId);
         return design;
     }
-    public AvatarDesignSpec select(String id) throws IOException {return select(id,()->true);}
-    public synchronized AvatarDesignSpec select(String id,java.util.function.BooleanSupplier wanted)throws IOException {
-        requireWanted(wanted);AvatarDesignSpec next=find(id);persist(designs,id,wanted);return next;
+    public AvatarDesignSpec select(String id) throws IOException {
+        AvatarDesignSpec next = find(id); persist(designs, id); return next;
     }
-    public void delete(String id) throws IOException {delete(id,()->true);}
-    public synchronized void delete(String id,java.util.function.BooleanSupplier wanted)throws IOException {
-        requireWanted(wanted);
+    public void delete(String id) throws IOException {
         if (AvatarDesignSpec.isBundled(id)) throw new IllegalArgumentException("Los vestidos incluidos siempre se conservan.");
         find(id);
         List<AvatarDesignSpec> next = new ArrayList<>(designs); next.removeIf(d -> d.id.equals(id));
-        persist(next, selectedId.equals(id) ? AvatarDesignSpec.CORE_ID : selectedId,wanted);
+        persist(next, selectedId.equals(id) ? AvatarDesignSpec.CORE_ID : selectedId);
     }
-    private static void requireWanted(java.util.function.BooleanSupplier wanted)throws IOException {
-        if(wanted==null||!wanted.getAsBoolean())throw new IOException("Cambio cancelado antes de publicar.");
-    }
-    private void persist(List<AvatarDesignSpec> next, String selected,java.util.function.BooleanSupplier wanted) throws IOException {
+    private void persist(List<AvatarDesignSpec> next, String selected) throws IOException {
         Map<String, Object> root = new LinkedHashMap<>(); root.put("version", 3); root.put("selected", selected);
         List<Map<String, Object>> rows = new ArrayList<>();
         for (AvatarDesignSpec design : next) {
@@ -85,47 +72,22 @@ public final class AvatarWardrobeRepository {
         root.put("designs", rows);
         byte[] bytes = new Gson().toJson(root).getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_BYTES) throw new IOException("El archivo del armario supera su límite.");
-        synchronized(IO_LOCK) {
-            requireUnchanged();
-            File parent = file.getAbsoluteFile().getParentFile();
-            if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("No pude abrir la carpeta del armario.");
-            File temporary = File.createTempFile("wardrobe-", ".tmp", parent);
-            try {
-                try (FileOutputStream stream = new FileOutputStream(temporary)) { stream.write(bytes); stream.getFD().sync(); }
-                // Refuse to overwrite a newer or unsafe file even after the consent callback.
-                requireWanted(wanted);
-                requireUnchanged();
-                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                expectedBytes = bytes; designs = new ArrayList<>(next); selectedId = selected;
-            } finally { if (temporary.exists()) temporary.delete(); }
-        }
-    }
-    private void checkPath()throws IOException {
-        File parent=file.getAbsoluteFile().getParentFile();
-        if(Files.isSymbolicLink(parent.toPath()) || Files.isSymbolicLink(file.toPath())
-                || Files.exists(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isRegularFile(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))
-            throw new IOException("Ruta de armario no válida.");
-    }
-    private void requireUnchanged()throws IOException {
-        checkPath();
-        byte[] current=file.exists()?readBounded(file):null;
-        if(!java.util.Arrays.equals(expectedBytes,current))throw new IOException("El armario cambió en disco; vuelve a abrirlo.");
-    }
-    private static byte[] readBounded(File file)throws IOException{
-        try(java.io.InputStream in=Files.newInputStream(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS);java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream()){
-            byte[] buffer=new byte[4096];int n;
-            while((n=in.read(buffer))!=-1){if(data.size()+n>MAX_BYTES)throw new IOException("Armario supera límite.");data.write(buffer,0,n);}
-            return data.toByteArray();
-        }
+        File parent = file.getAbsoluteFile().getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("No pude abrir la carpeta del armario.");
+        File temporary = File.createTempFile("wardrobe-", ".tmp", parent);
+        try {
+            try (FileOutputStream stream = new FileOutputStream(temporary)) { stream.write(bytes); stream.getFD().sync(); }
+            // App-private storage supports atomic rename. If it fails, keep both the old disk and memory state.
+            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            designs = new ArrayList<>(next); selectedId = selected;
+        } finally { if (temporary.exists()) temporary.delete(); }
     }
     private void read() throws IOException {
         if (file.length() > MAX_BYTES) throw new IOException("El archivo del armario supera su límite.");
         List<AvatarDesignSpec> loaded = new ArrayList<>();
         String selected = null;
         int version = 0;
-        byte[] original=readBounded(file);
-        try (JsonReader reader = new JsonReader(new StringReader(new String(original,StandardCharsets.UTF_8)))) {
+        try (JsonReader reader = new JsonReader(new StringReader(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)))) {
             reader.setStrictness(Strictness.STRICT); reader.beginObject();
             java.util.Set<String> keys = new java.util.HashSet<>();
             while (reader.hasNext()) {
@@ -155,8 +117,8 @@ public final class AvatarWardrobeRepository {
                             AvatarDesignSpec design = new AvatarDesignSpec(row.get("id"), row.get("name"), row.get("template"),
                                     AvatarDesignSpec.Palette.valueOf(row.get("color")), AvatarDesignSpec.Pattern.valueOf(row.get("pattern")));
                             if (AvatarDesignSpec.isBundled(design.id)) throw new IOException("El original no se sustituye.");
-                            for(AvatarDesignSpec builtin:java.util.Arrays.asList(AvatarDesignSpec.core(),AvatarDesignSpec.kuro(),AvatarDesignSpec.shiro(),AvatarDesignSpec.original()))
-                                if(AvatarDesignSpec.normalizedName(design.name).equals(AvatarDesignSpec.normalizedName(builtin.name)))throw new IOException("Nombre de diseño incluido reservado.");
+                            if (AvatarDesignSpec.normalizedName(design.name).equals(AvatarDesignSpec.normalizedName(AvatarDesignSpec.original().name)))
+                                throw new IOException("El nombre del diseño original se conserva.");
                             for (AvatarDesignSpec old : loaded)
                                 if (old.id.equals(design.id) || AvatarDesignSpec.normalizedName(old.name).equals(AvatarDesignSpec.normalizedName(design.name)))
                                     throw new IOException("Diseño duplicado en el armario.");
@@ -168,8 +130,10 @@ public final class AvatarWardrobeRepository {
             }
             reader.endObject();
             if (keys.size() != 3 || selected == null || reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Armario incompleto.");
-            designs = loaded; selectedId = selected; find(selected); expectedBytes=original;
-            // Older versions cannot distinguish the default from an explicit choice: preserve both.
+            designs = loaded; selectedId = selected; find(selected);
+            // Migrate only the old default; explicit custom selections remain intact.
+            if ((version == 1 && AvatarDesignSpec.ORIGINAL_ID.equals(selected))
+                    || (version < 3 && AvatarDesignSpec.KURO_ID.equals(selected))) selectedId = AvatarDesignSpec.CORE_ID;
         } catch (IllegalArgumentException | IllegalStateException | NullPointerException invalid) {
             throw new IOException("El archivo del armario no es válido; se ha conservado para recuperarlo.", invalid);
         }

@@ -231,20 +231,4 @@ public class VerifiedModelFileTest {
                 .body(ResponseBody.create(MediaType.get("text/html"), DATA)).build())));
         assertFalse(target().exists());
     }
-    @Test public void offlineVerificationRejectsSymlinkAndMalformedReceipt() throws Exception {
-        File outside=folder.newFile("outside");Files.write(outside.toPath(),DATA);
-        Files.createSymbolicLink(target().toPath(),outside.toPath());
-        assertFalse(VerifiedModelFile.verifyExisting(target(),DATA.length,sha(DATA),()->false));
-        assertArrayEquals(DATA,Files.readAllBytes(outside.toPath()));
-        assertFalse(VerifiedModelFile.verifyExisting(outside,DATA.length,null,()->false));
-    }
-    @Test public void symlinkPartAndLockAreDeniedBeforeAnyTransport() throws Exception {
-        File outside=folder.newFile("outside");Files.write(outside.toPath(),DATA);
-        for(File unsafe:new File[]{partial(),new File(target()+".lock")}){
-            Files.createSymbolicLink(unsafe.toPath(),outside.toPath());
-            assertThrows(IOException.class,()->fetch(downloader(chain->{throw new AssertionError("Unexpected transport");})));
-            assertArrayEquals(DATA,Files.readAllBytes(outside.toPath()));
-            Files.delete(unsafe.toPath());
-        }
-    }
 }

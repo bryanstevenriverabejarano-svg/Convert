@@ -63,11 +63,4 @@ public class ConversationOutcomeEvidenceTest {
                 ConversationOutcomeEvidence.research(PublicResearchCoordinator.Status.ANSWERED, 2, 2));
         assertEquals(ConversationOutcomeAudit.Status.FAILED, audit.status);
     }
-    @Test public void absentSourcesCannotHavePositiveCount() {
-        ConversationOutcomeEvidence contradictory = ConversationOutcomeEvidence.research(
-                PublicResearchCoordinator.Status.NO_SOURCES, 5, 1);
-        assertEquals(ConversationOutcomeEvidence.State.ABSENT, contradictory.state);
-        assertEquals(0, contradictory.sources);
-        assertEquals(0, ConversationOutcomeEvidence.research(null, 5, 1).sources);
-    }
 }

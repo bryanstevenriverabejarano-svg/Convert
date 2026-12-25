@@ -47,22 +47,14 @@ public final class MusicFollowupCommand {
 
         int last = history.size() - 1;
         ChatMessage tail = history.get(last);
-        if (tail == null || tail.getRole() != ChatMessage.Role.USER
+        if (tail.getRole() != ChatMessage.Role.USER
                 || !normalize(tail.getContent()).equals(n)) return null;
 
         // Only the most recent few turns may authorize a music follow-up.
-        long now = tail.getTimestamp();
-        if (now <= 0) return null;
         int first = Math.max(0, last - 7);
-        long previous = 0;
-        for (int i=first;i<=last;i++) {
-            ChatMessage m=history.get(i);if(m==null||m.getTimestamp()<=0||m.getTimestamp()<previous||m.getTimestamp()>now)return null;
-            previous=m.getTimestamp();
-        }
         int question = -1;
         for (int i = last - 1; i >= first; i--) {
             ChatMessage message = history.get(i);
-            if (message.getTimestamp() > now || now - message.getTimestamp() > 120_000L) break;
             if (message.getRole() == ChatMessage.Role.ASSISTANT
                     && asksWhichSong(message.getContent())) {
                 question = i;
@@ -74,29 +66,19 @@ public final class MusicFollowupCommand {
         boolean requestedMusic = false;
         for (int i = question - 1; i >= first; i--) {
             ChatMessage message = history.get(i);
-            if (message.getTimestamp() > now || now - message.getTimestamp() > 120_000L) break;
             if (message.getRole() != ChatMessage.Role.USER) continue;
             AppActionCommand action = AppActionCommand.parse(message.getContent());
-            if (action == null) break; // an intervening user topic is not music authorization
+            if (action == null) continue;
             switch (action.type) {
-                case MUSIC: case PLAYLIST: case LIKED:
-                    // Opening or searching is not permission to start playback.
-                    String verb=normalize(AppActionCommand.polite(message.getContent().trim().replaceFirst("(?iu)^salve[, ]+","").replaceFirst("^[¿¡]+","")));
-                    requestedMusic=verb.matches("^(?:pon|ponme|ponnos|reproduce|toca|quiero escuchar|escuchar)\\b.*");
-                    break;
+                case MUSIC: case PLAYLIST: case LIKED: case MUSIC_SEARCH:
+                    requestedMusic = true; break;
+                case OPEN_APP:
+                    requestedMusic = "spotify".equals(normalize(action.target)); break;
                 default: break;
             }
-            // A different or merely read-only user action revokes earlier playback context.
-            break;
+            if (requestedMusic) break;
         }
         if (!requestedMusic) return null;
-        int userChoices = 0;
-        for (int i = question + 1; i < last; i++) {
-            ChatMessage message = history.get(i);
-            if (message.getRole() == ChatMessage.Role.USER) {
-                if (!isSongCandidate(message.getContent()) || ++userChoices > 1) return null;
-            }
-        }
 
         if (CHOOSE.matcher(n).matches()) return new MusicFollowupCommand(Kind.FAVORITES, "Tus me gusta");
 

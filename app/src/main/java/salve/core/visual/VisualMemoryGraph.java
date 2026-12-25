@@ -21,9 +21,8 @@ public final class VisualMemoryGraph {
 
         KnowledgeNodeEntity photo = node(nodes, "foto:" + record.id, "foto", record.memoryText(), memory.etiquetas);
         // Editing an annotation replaces only the user identity edge of this photo.
-        java.util.List<Long> priorPeople=relations.visualIdentityOwners(photo.id,EDGE);
         relations.deleteVisualIdentity(photo.id, EDGE);
-        if (!record.personName.isEmpty() && !record.position.isEmpty()) {
+        if (!record.personName.isEmpty()) {
             KnowledgeNodeEntity person = node(nodes, VisualMemoryRecord.personKey(record.personName),
                     "persona_confirmada", "Persona etiquetada por el usuario: " + record.personName
                             + ". Las relaciones personales se documentan en cada foto; no hay reconocimiento biométrico.",
@@ -35,8 +34,6 @@ public final class VisualMemoryGraph {
                     + ". Posición o descripción: " + record.position + ". No se dedujo por parecido facial.";
             relations.insert(edge);
         }
-        // Only labels previously referenced by this exact photo; any other relation keeps the node.
-        for(Long id:priorPeople)if(id!=null&&id>0)nodes.deleteOrphanVisualPerson(id);
     }
 
     private static KnowledgeNodeEntity node(salve.data.db.KnowledgeNodeDao nodes, String label, String type, String text, String tags) {

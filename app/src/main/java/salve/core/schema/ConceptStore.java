@@ -79,44 +79,29 @@ public final class ConceptStore {
 
     public synchronized List<Concept> all() { return Collections.unmodifiableList(new ArrayList<>(state.concepts.values())); }
 
-    public synchronized void put(Concept c) { putConfirmed(c); }
-    public synchronized boolean putConfirmed(Concept c) {
-        if (c == null || key(c.name).isEmpty() || c.schemas.isEmpty()) return false;
+    public synchronized void put(Concept c) {
+        if (c == null || key(c.name).isEmpty() || c.schemas.isEmpty()) return;
         c.at = clock.getAsLong();
-        State next = copyState();
-        next.concepts.put(key(c.name), c);
-        next.pending.remove(key(c.name));
-        while (next.concepts.size() > MAX) next.concepts.remove(next.concepts.keySet().iterator().next());
-        return commit(next);
+        state.concepts.put(key(c.name), c);
+        state.pending.remove(key(c.name));
+        while (state.concepts.size() > MAX) state.concepts.remove(state.concepts.keySet().iterator().next());
+        save();
     }
-    public synchronized void queue(String concept) { queueConfirmed(concept); }
-    public synchronized boolean queueConfirmed(String concept) {
+
+    /** Para anclarlo al soñar (si no lo tiene ya). */
+    public synchronized void queue(String concept) {
         String k = key(concept);
-        if (k.length() < 3 || k.length() > 40) return false;
-        if (state.concepts.containsKey(k) || state.pending.contains(k)) return true;
-        State next = copyState();
-        next.pending.add(k);
-        while (next.pending.size() > MAX_PENDING) next.pending.remove(0);
-        return commit(next);
-    }
-    private State copyState() {
-        State next = new State();
-        next.concepts.putAll(state.concepts); next.pending.addAll(state.pending);
-        return next;
-    }
-    private boolean commit(State next) {
-        try { store.write(GSON.toJson(next)); state = next; return true; }
-        catch (Exception unavailable) { return false; }
+        if (k.length() < 3 || k.length() > 40 || state.concepts.containsKey(k) || state.pending.contains(k)) return;
+        state.pending.add(k);
+        while (state.pending.size() > MAX_PENDING) state.pending.remove(0);
+        save();
     }
 
     public synchronized List<String> pending(int max) {
         return new ArrayList<>(state.pending.subList(0, Math.min(max, state.pending.size())));
     }
 
-    public synchronized void drop(String concept) {
-        State next=copyState();
-        if (next.pending.remove(key(concept))) commit(next);
-    }
+    public synchronized void drop(String concept) { if (state.pending.remove(key(concept))) save(); }
 
     // ── El modelo elige; esto valida ─────────────────────────────────────────
 
@@ -190,5 +175,7 @@ public final class ConceptStore {
         return t.length() <= max ? t : t.substring(0, max);
     }
 
-
+    private void save() {
+        try { store.write(GSON.toJson(state)); } catch (Exception ignored) { /* best effort */ }
+    }
 }

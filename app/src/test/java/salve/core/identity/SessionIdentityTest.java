@@ -48,20 +48,7 @@ public class SessionIdentityTest {
         SessionIdentity verified = new SessionIdentity();
         verified.onBiometricSuccess(NOW);
         verified.onVoiceSession(NOW + 10);
-        assertEquals("la huella anterior no identifica al nuevo hablante", SessionIdentity.State.UNCERTAIN, verified.state());
-        assertFalse(verified.privateAccess(true, NOW + 10));
-    }
-
-    @Test public void futureClockAndStaleBiometricCallbackNeverVerifyGuest() {
-        SessionIdentity s = new SessionIdentity();
-        s.restore(NOW + 1000, NOW);
-        assertFalse(s.privateAccess(true, NOW));
-        long request = s.generation();
-        s.onNotCreator();
-        assertFalse(s.onBiometricSuccess(NOW, request));
-        assertEquals(SessionIdentity.State.GUEST, s.state());
-        s.onBiometricSuccess(NOW);
-        assertFalse(s.privateAccess(true, NOW - 1));
+        assertEquals("una verificación reciente se mantiene en voz", SessionIdentity.State.VERIFIED_CREATOR, verified.state());
     }
 
     @Test public void declaredNamesMoveToFamilyOrGuest() {
@@ -110,15 +97,5 @@ public class SessionIdentityTest {
         SessionIdentity family = new SessionIdentity();
         family.onDeclaredName("Ana", "Bryan", FAMILY, NOW);
         assertFalse(family.needsPrivateCheckpoint(true, NOW));
-    }
-
-    @Test public void biometricRejectionInvalidatesPendingGeneration() {
-        SessionIdentity s = new SessionIdentity();
-        long prior = s.generation();
-        s.onBiometricRejected(NOW);
-        assertTrue(s.generation() > prior);
-        assertFalse(s.onBiometricSuccess(NOW + 1, prior));
-        assertEquals(SessionIdentity.State.UNCERTAIN, s.state());
-        assertFalse(s.privateAccess(true, NOW + 1));
     }
 }

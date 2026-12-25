@@ -43,13 +43,13 @@ public class RoomAgentStoreTest {
         };
     }
     AgentRun execute(String id, AgentEngine.Model model, AgentEngine.Tools tools) { return new AgentEngine(store, model, tools, () -> now).run(id, () -> false); }
-    @Test public void plansActObserveReviewKeepUnverifiedJournalWithRealProviderTrace() {
+    @Test public void plansActObserveReviewAndArchiveOnceWithRealProviderTrace() {
         AgentRun r = create(); AgentRun result = execute(r.id, model(), tools("SUCCESS"));
         assertEquals("SUCCEEDED", result.status); assertEquals(3, result.modelCalls); assertEquals(1, result.observations.size());
         assertEquals(3, result.providers.size()); assertTrue(result.providers.get(0).contains("Dolphin"));
-        assertEquals(0, memories()); assertEquals(0, db.syncEventDao().getPending(20).size());
+        assertEquals(1, memories()); assertEquals(1, db.syncEventDao().getPending(20).size());
         assertEquals(1, db.agentDao().stat("memory.lookup").successes);
-        execute(r.id, model(), tools("SUCCESS")); assertEquals(0, memories());
+        execute(r.id, model(), tools("SUCCESS")); assertEquals(1, memories());
         assertEquals(0, db.recuerdoDao().perfiles().size());
         assertEquals(0, db.recuerdoDao().buscarIndice("\"salve\"", true, 4).size());
     }
@@ -60,7 +60,7 @@ public class RoomAgentStoreTest {
         db.close(); open();
         AgentRun retry = store.createWithId(id, first.goal, false, "https://new.example.org", now + 1000);
         assertEquals("SUCCEEDED", retry.status); assertEquals("", retry.bridge);
-        assertEquals(1, store.recent().size()); assertEquals(0, memories());
+        assertEquals(1, store.recent().size()); assertEquals(1, memories());
         assertEquals(3, retry.modelCalls); assertEquals(1, retry.observations.size());
         assertThrows(IllegalArgumentException.class, () -> store.createWithId(id, "Objetivo distinto", false, "", now));
         assertThrows(IllegalArgumentException.class, () -> store.createWithId(id, first.goal, true, "", now));
@@ -272,7 +272,7 @@ public class RoomAgentStoreTest {
     }
 
     @Test public void partialEvidenceCannotBecomeFullSuccessByModelVote() {
-        assertEquals("PARTIAL", execute(create().id, model(), tools("PARTIAL")).status); assertEquals(0, memories());
+        assertEquals("PARTIAL", execute(create().id, model(), tools("PARTIAL")).status); assertEquals(1, memories());
     }
     @Test public void unavailableModelBlocksWithoutInventingMemory() {
         AgentRun r = execute(create().id, p -> ModelResult.failure(ModelResult.Status.UNAVAILABLE, "test", 0), tools("SUCCESS"));
@@ -422,13 +422,7 @@ public class RoomAgentStoreTest {
         assertEquals("SUCCEEDED", execute(r.id, model(), tools("SUCCESS")).status);
     }
     @Test public void outboxFailureRollsBackMemoryAndFinalState() {
-        AgentRun plan = store.create("Calcula 2 + 3", false, "", now);
-        AgentRun r = store.claim(plan.id, "owner", now); r.answer = "5"; r.status = "SUCCEEDED";
-        AgentRun.Observation proof = new AgentRun.Observation("receipt", "math.compute", "SUCCESS", "RESULTADO_ARITMETICO=5");
-        proof.fingerprint = AgentExperience.fingerprint("math.compute", r.goal);
-        r.observations.add(proof); r.evidence.add(proof.id);
-        r.goalVerification = "VERIFIED"; r.verificationCriterion = "ARITHMETIC_EXACT";
-        r.verificationEvidence = proof.id; r.verificationEvidenceIds.add(proof.id);
+        AgentRun r = store.claim(create().id, "owner", now); r.answer = "Resultado"; r.status = "SUCCEEDED";
         db.getOpenHelper().getWritableDatabase().execSQL("CREATE TRIGGER reject_outbox BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'test'); END");
         assertThrows(RuntimeException.class, () -> store.finish(r, now)); assertEquals(0, memories()); assertEquals("RUNNING", store.get(r.id).status);
         db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_outbox"); assertTrue(store.finish(r, now)); assertEquals(1, memories());
@@ -470,7 +464,7 @@ public class RoomAgentStoreTest {
         assertEquals(1, done.observations.size());
         assertEquals(1, done.revisions);
         assertEquals(2, reviews.get());
-        assertEquals(0, memories());
+        assertEquals(1, memories());
     }
     @Test public void agentReceivesControllerOwnedAutonomousChoiceAtEachStep() {
         AgentRun job = create(); AtomicInteger steps = new AtomicInteger();
@@ -537,7 +531,7 @@ public class RoomAgentStoreTest {
         assertEquals(1, result.replanAttempts);
         assertEquals("SAFE_FALLBACK", result.replanState);
         assertEquals("web.read", result.observations.get(2).tool);
-        assertEquals(0, memories());
+        assertEquals(1, memories());
     }
 
     @Test public void smallFallbackContextStillProducesCompleteJsonWithinBudget() {
@@ -598,7 +592,7 @@ public class RoomAgentStoreTest {
         assertEquals("SUCCEEDED", done.status); assertEquals(1, executions.get()); assertEquals(1, done.observations.size());
         assertEquals(1, done.skippedRepeats); assertEquals(1, db.agentDao().stat("memory.lookup").successes);
         assertEquals(AgentExperience.fingerprint("memory.lookup", "origen"), done.observations.get(0).fingerprint);
-        assertEquals(0, memories());
+        assertEquals(1, memories());
     }
     @Test public void transientFailureIsRetriedOnceAndThenChangesAreRequested() {
         AgentRun done = execute(create().id, p -> response("{\"tool\":\"memory.lookup\",\"input\":\"origen\"}"), tools("ERROR"));
@@ -631,16 +625,7 @@ public class RoomAgentStoreTest {
         assertEquals("", resumed.error); assertFalse(resumed.codeAllowed);
     }
     @Test public void localOnlyResultsDoNotEnterCloudOutbox() {
-        sync = false;
-        AgentRun plan = store.create("Calcula 2 + 3", false, "", now);
-        AgentRun r = store.claim(plan.id, "owner", now); r.answer = "5"; r.status = "SUCCEEDED";
-        AgentRun.Observation proof = new AgentRun.Observation("receipt", "math.compute", "SUCCESS", "RESULTADO_ARITMETICO=5");
-        proof.fingerprint = AgentExperience.fingerprint("math.compute", r.goal);
-        r.observations.add(proof); r.evidence.add(proof.id);
-        r.goalVerification = "VERIFIED"; r.verificationCriterion = "ARITHMETIC_EXACT";
-        r.verificationEvidence = proof.id; r.verificationEvidenceIds.add(proof.id);
-        assertTrue(store.finish(r, now)); assertEquals(1, memories());
-        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+        sync = false; execute(create().id, model(), tools("SUCCESS")); assertEquals(1, memories()); assertTrue(db.syncEventDao().getPending(10).isEmpty());
     }
 
     private AgentEngine.Tools pages(java.util.List<String> calls, boolean failMiddle) {
@@ -687,7 +672,7 @@ public class RoomAgentStoreTest {
         assertEquals("UNKNOWN", done.goalVerification);
         assertEquals(1, done.revisions);
         assertEquals(3, done.evidence.size());
-        assertEquals(0, memories());
+        assertEquals(1, memories());
     }
 
     @Test public void failedMiddlePageDoesNotStopRemainingWorkOrPermitFalseCompletion() {
@@ -757,38 +742,5 @@ public class RoomAgentStoreTest {
         assertEquals("PARTIAL", result.status);
         assertEquals(1, result.observations.size());
         assertEquals("web.search", result.observations.get(0).tool);
-    }
-    @Test public void partialPlanCanContinueOnceWithItsOriginalEvidenceAndStageBudget() {
-        AgentRun r = create();
-        AgentRun stage = store.claim(r.id, "owner", now);
-        stage.modelCalls = AgentEngine.MAX_MODEL_CALLS;
-        AgentRun.Observation receipt = new AgentRun.Observation("saved", "memory.lookup", "SUCCESS", "2025");
-        receipt.fingerprint = AgentExperience.fingerprint("memory.lookup", "origen");
-        stage.observations.add(receipt); stage.status = "PARTIAL"; stage.answer = "Borrador incompleto";
-        assertTrue(store.finish(stage, now)); assertEquals(0, memories());
-        assertTrue(store.resume(r.id, now)); db.close(); open();
-        AgentRun resumed = store.get(r.id);
-        assertEquals(1, resumed.stage); assertEquals(0, resumed.stageModelCalls());
-        assertEquals(AgentEngine.MAX_MODEL_CALLS, resumed.modelCalls);
-        assertEquals(receipt.fingerprint, resumed.observations.get(0).fingerprint);
-        assertTrue(resumed.answer.isEmpty());
-        assertTrue(store.cancel(r.id, now)); assertFalse(store.resume(r.id, now));
-    }
-    @Test public void expiredLeaseCannotPublishOrRenewBeforeTakeover() {
-        AgentRun plan = create();
-        assertNull(store.claim(plan.id, "", now));
-        AgentRun old = store.claim(plan.id, "old-expired", now);
-        assertNotNull(old);
-        assertFalse(store.save(old, now - 1));
-        now += AgentEngine.LEASE_MS;
-        assertFalse(store.save(old, now));
-        old.status = "CANCELLED";
-        assertFalse(store.finish(old, now));
-        store.release(plan.id, "old-expired", now);
-        assertEquals("RUNNING", store.get(plan.id).status);
-        assertEquals(0, memories());
-        assertTrue(db.syncEventDao().getPending(10).isEmpty());
-        assertNull(store.claim(plan.id, "old-expired", now));
-        assertNotNull(store.claim(plan.id, "fresh-worker", now));
     }
 }

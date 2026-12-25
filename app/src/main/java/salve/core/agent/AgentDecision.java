@@ -12,9 +12,7 @@ public final class AgentDecision {
         if (text == null || text.length() > 12_000) throw new IllegalArgumentException("Invalid decision size");
         String raw = text.trim();
         if (raw.startsWith("```json\n") && raw.endsWith("```")) raw = raw.substring(8, raw.length() - 3).trim();
-        JsonObject json;
-        try { json = salve.core.text.StrictJson.parse(raw, 12_000).getAsJsonObject(); }
-        catch (Exception invalid) { throw new IllegalArgumentException("Invalid decision JSON", invalid); }
+        JsonObject json = JsonParser.parseString(raw).getAsJsonObject();
         for (String key : json.keySet()) if (!java.util.Arrays.asList("tool", "input", "answer", "evidence", "plan").contains(key))
             throw new IllegalArgumentException("Unknown decision field");
         AgentDecision d = new AgentDecision();

@@ -31,87 +31,67 @@ public final class VoiceForegroundService extends Service {
     /** Lo avisa la notificación cuando Bryan pulsa «Terminar». */
     public interface EndListener { void endFromNotification(); }
 
-    private static final String EXTRA_SESSION = "voice_session";
-    private static final VoiceSessionLease LEASE = new VoiceSessionLease();
+    private static volatile EndListener listener;
+    private static volatile boolean running;
     private PowerManager.WakeLock wakeLock;
-    private String serviceSession;
 
-    public static boolean isRunning(String session) { return LEASE.running(session); }
+    public static boolean isRunning() { return running; }
 
-    /** Called only by the explicit in-app voice UI. */
-    public static String start(Context context, String text, EndListener onEnd) {
-        synchronized (LEASE) {
-            String previous = LEASE.current();
-            if (previous != null) return null; // do not replace a live owner
-            String id = LEASE.begin(onEnd == null ? null : onEnd::endFromNotification);
-            if (id == null) return null;
-            Intent intent = command(context, id, text);
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
-                else context.startService(intent);
-                return id;
-            } catch (RuntimeException refused) {
-                LEASE.revoke(id);
-                Log.w(TAG, "Android no permitió el servicio de voz: " + refused.getClass().getSimpleName());
-                return null;
-            }
+    /** Llamar con la app en primer plano, al empezar la conversación por voz. */
+    public static void start(Context context, String text, EndListener onEnd) {
+        listener = onEnd;
+        Intent intent = new Intent(context, VoiceForegroundService.class).putExtra(EXTRA_TEXT, text);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent);
+            else context.startService(intent);
+        } catch (RuntimeException refused) {
+            // Sin servicio la voz sigue con la app delante, como antes; al salir se cerrará.
+            Log.w(TAG, "Android no permitió el servicio de voz: " + refused.getClass().getSimpleName());
         }
     }
 
-    private static Intent command(Context context, String id, String text) {
-        return new Intent(context, VoiceForegroundService.class).putExtra(EXTRA_SESSION, id)
-                .putExtra(EXTRA_TEXT, salve.car.CarVoiceStatus.generic(text));
+    /** Nuevo estado en la notificación («Te escucho…», «Pensando…», «Hablando…»). */
+    public static void update(Context context, String text) {
+        if (!running) return;
+        try {
+            context.startService(new Intent(context, VoiceForegroundService.class).putExtra(EXTRA_TEXT, text));
+        } catch (RuntimeException ignored) { /* la notificación se queda con el estado anterior */ }
     }
 
-    public static void update(Context context, String id, String text) {
-        synchronized (LEASE) {
-            if (!LEASE.running(id)) return;
-            try { context.startService(command(context, id, text)); } catch (RuntimeException ignored) { }
-        }
+    public static void stop(Context context) {
+        listener = null;
+        salve.car.CarVoiceStatus.set(null);
+        context.stopService(new Intent(context, VoiceForegroundService.class));
     }
 
-    public static void stop(Context context, String id) {
-        synchronized (LEASE) {
-            if (!LEASE.revoke(id)) return;
-            salve.car.CarVoiceStatus.clear(id);
-            try { context.stopService(new Intent(context, VoiceForegroundService.class)); }
-            catch (RuntimeException ignored) { }
-        }
-    }
-
-    public static void end(String id) {
-        if (!LEASE.running(id)) return;
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> LEASE.endIfCurrent(id));
+    /** «Terminar» desde la pantalla del coche: lo mismo que el botón de la notificación. */
+    public static void end() {
+        if (!running) return;
+        EndListener l = listener;
+        if (l != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(l::endFromNotification);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        String id = intent == null ? null : intent.getStringExtra(EXTRA_SESSION);
         if (intent != null && END.equals(intent.getAction())) {
-            end(id);
-            if (LEASE.current() == null) stopSelf(startId);
+            EndListener l = listener;
+            if (l != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(l::endFromNotification);
+            else stopSelf();
             return START_NOT_STICKY;
         }
-        synchronized (LEASE) {
-            if (!LEASE.owns(id)) {
-                if (LEASE.current() == null) stopSelf(startId);
-                return START_NOT_STICKY;
-            }
-            String text = salve.car.CarVoiceStatus.generic(intent.getStringExtra(EXTRA_TEXT));
-            try {
-                Notification n = notification(text, id);
-                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-                else startForeground(NOTIFICATION, n);
-                serviceSession = id;
-                LEASE.markRunning(id);
-                salve.car.CarVoiceStatus.set(id, text);
-                holdCpu();
-            } catch (RuntimeException refused) {
-                LEASE.revoke(id);
-                salve.car.CarVoiceStatus.clear(id);
-                stopSelf(startId);
-            }
+        String text = intent == null ? null : intent.getStringExtra(EXTRA_TEXT);
+        Notification n = notification(text == null ? "Conversación por voz abierta" : text);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            else startForeground(NOTIFICATION, n);
+        } catch (RuntimeException refused) {
+            Log.w(TAG, "Sin primer plano para el micrófono: " + refused.getClass().getSimpleName());
+            stopSelf();
+            return START_NOT_STICKY;
         }
-        return START_NOT_STICKY;
+        running = true;
+        salve.car.CarVoiceStatus.set(text == null ? "Conversación por voz abierta" : text);
+        holdCpu();
+        return START_NOT_STICKY; // si Android lo mata, no vuelve a abrir el micrófono por su cuenta
     }
 
     /** Con la pantalla apagada, que pensar la respuesta no se quede a medias. */
@@ -127,7 +107,7 @@ public final class VoiceForegroundService extends Service {
         } catch (RuntimeException ignored) { /* sin cerrojo: puede ir más lenta con la pantalla apagada */ }
     }
 
-    private Notification notification(String text, String id) {
+    private Notification notification(String text) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null
                 && manager.getNotificationChannel(CHANNEL) == null) {
@@ -142,8 +122,7 @@ public final class VoiceForegroundService extends Service {
         PendingIntent content = open == null ? null
                 : PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | immutable);
         PendingIntent end = PendingIntent.getService(this, 1,
-                new Intent(this, VoiceForegroundService.class).setAction(END).putExtra(EXTRA_SESSION, id)
-                        .setData(android.net.Uri.parse("salve://voice/end/" + id)), immutable);
+                new Intent(this, VoiceForegroundService.class).setAction(END), PendingIntent.FLAG_UPDATE_CURRENT | immutable);
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
@@ -158,10 +137,8 @@ public final class VoiceForegroundService extends Service {
     }
 
     @Override public void onDestroy() {
-        synchronized (LEASE) {
-            LEASE.revoke(serviceSession);
-            salve.car.CarVoiceStatus.clear(serviceSession);
-        }
+        running = false;
+        salve.car.CarVoiceStatus.set(null);
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (RuntimeException ignored) { }
         super.onDestroy();
     }

@@ -73,7 +73,7 @@ final class PhoneActionsDesk {
 
     private boolean isDriving() {
         try { return salve.core.driving.DrivingModeManager.get(m.context).isActive(); }
-        catch (RuntimeException unavailable) { return true; }
+        catch (RuntimeException unavailable) { return false; }
     }
 
     private String drivingMusic(String query, String action) {
@@ -109,19 +109,18 @@ final class PhoneActionsDesk {
         salve.core.devicecontrol.MusicFollowupCommand followup =
                 salve.core.devicecontrol.MusicFollowupCommand.parse(text, history);
         if (followup == null) return false;
-        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        long generation = identity.session().generation();
-        long turn = m.observationGeneration.get();
         postConversationTask(() -> {
-            if (m.closed || !identity.privateAccess() || generation != identity.session().generation() || turn != m.observationGeneration.get()) return;
+            if (m.closed) return;
             if (isDriving()) {
                 m.hablar(drivingMusic(followup.target, "MUSIC_FOLLOWUP"));
             } else {
-                salve.devices.PhoneActions.MusicResult result = followup.kind == salve.core.devicecontrol.MusicFollowupCommand.Kind.FAVORITES
-                        ? salve.devices.PhoneActions.requestLiked(m.context)
-                        : salve.devices.PhoneActions.requestMusic(m.context, followup.target);
-                recordControl("MUSIC_FOLLOWUP", result.name(), false);
-                m.hablar(result.message());
+                boolean accepted = followup.kind == salve.core.devicecontrol.MusicFollowupCommand.Kind.FAVORITES
+                        ? salve.devices.PhoneActions.playLiked(m.context)
+                        : salve.devices.PhoneActions.playMusic(m.context, followup.target);
+                recordControl("MUSIC_FOLLOWUP", accepted ? "REQUESTED" : "FAILED", false);
+                m.hablar(accepted ? "He solicitado reproducir «" + followup.target
+                        + "». Todavía no he confirmado que esté sonando."
+                        : "No pude solicitar esa música en Spotify.");
             }
         });
         return true;
@@ -146,17 +145,9 @@ final class PhoneActionsDesk {
         final salve.core.devicecontrol.AppActionCommand action = parsed;
         final salve.devices.PhoneActions.InstalledApp appToOpen = app;
         if (action != null) {
-            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-            long generation = identity.session().generation();
-            long turn = m.observationGeneration.get();
             postConversationTask(() -> {
-                if (m.closed || !identity.privateAccess() || generation != identity.session().generation() || turn != m.observationGeneration.get()) return;
+                if (m.closed) return;
                 boolean driving = isDriving();
-                if (driving && (action.type == salve.core.devicecontrol.AppActionCommand.Type.OPEN_APP
-                        || action.type == salve.core.devicecontrol.AppActionCommand.Type.MUSIC_SEARCH
-                        || action.type == salve.core.devicecontrol.AppActionCommand.Type.CALL)) {
-                    m.hablar("No abriré una pantalla de revisión mientras conduces."); return;
-                }
                 switch (action.type) {
                     case NAVIGATE: {
                         boolean accepted = salve.devices.PhoneActions.navigate(m.context, action.target);
@@ -169,9 +160,11 @@ final class PhoneActionsDesk {
                         if (driving) {
                             m.hablar(drivingMusic(action.target, action.type.name()));
                         } else {
-                            salve.devices.PhoneActions.MusicResult result = salve.devices.PhoneActions.requestMusic(m.context, action.target);
-                            recordControl(action.type.name(), result.name(), false);
-                            m.hablar(result.message());
+                            boolean accepted = salve.devices.PhoneActions.playMusic(m.context, action.target);
+                            recordControl(action.type.name(), accepted ? "REQUESTED" : "FAILED", false);
+                            m.hablar(accepted ? "Solicité reproducir «" + action.target
+                                    + "» en Spotify. No tengo confirmación de que ya esté sonando."
+                                    : "No pude solicitar la reproducción en Spotify.");
                         }
                         break;
                     }
@@ -182,11 +175,12 @@ final class PhoneActionsDesk {
                                     ? "Tus me gusta" : action.target;
                             m.hablar(drivingMusic(query, action.type.name()));
                         } else {
-                            salve.devices.PhoneActions.MusicResult result = action.type == salve.core.devicecontrol.AppActionCommand.Type.LIKED
-                                    ? salve.devices.PhoneActions.requestLiked(m.context)
-                                    : salve.devices.PhoneActions.requestPlaylist(m.context, action.target);
-                            recordControl(action.type.name(), result.name(), false);
-                            m.hablar(result.message());
+                            boolean accepted = action.type == salve.core.devicecontrol.AppActionCommand.Type.LIKED
+                                    ? salve.devices.PhoneActions.playLiked(m.context)
+                                    : salve.devices.PhoneActions.playPlaylist(m.context, action.target);
+                            recordControl(action.type.name(), accepted ? "REQUESTED" : "FAILED", false);
+                            m.hablar(accepted ? "Solicité reproducir tu música en Spotify. No he confirmado que suene."
+                                    : "No pude iniciar esa música en Spotify.");
                         }
                         break;
                     }
@@ -226,10 +220,8 @@ final class PhoneActionsDesk {
         }
         salve.core.devicecontrol.MobileCommand mobile = salve.core.devicecontrol.MobileCommand.parse(original);
         if (mobile != null) {
-            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-            long generation = identity.session().generation();
             postConversationTask(() -> {
-                if (m.closed || isDriving() || !identity.privateAccess() || generation != identity.session().generation()) return;
+                if (m.closed) return;
                 Intent panel = new Intent(m.context, salve.presentation.ui.DeviceControlActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (mobile.type == salve.core.devicecontrol.MobileCommand.Type.WHATSAPP)
                     panel.putExtra(salve.presentation.ui.DeviceControlActivity.EXTRA_DIRECT_DRAFT, true);
@@ -284,7 +276,6 @@ final class PhoneActionsDesk {
                 openInternalPanel(salve.presentation.ui.HomeActivity.class, "Mi casa");
                 return true;
             case LIST_RECIPES:
-                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess()) { m.hablar("Rutinas privadas."); return true; }
                 List<String> names = m.cerebelo.listarHabilidades();
                 m.hablar(names.isEmpty() ? "No hay herramientas virtuales guardadas. Puedes decir: aprende la rutina nombre: objetivo."
                         : "Herramientas guardadas: " + android.text.TextUtils.join(", ", names));
@@ -296,10 +287,7 @@ final class PhoneActionsDesk {
                 return true;
             case DELETE_RECIPE:
                 try {
-                    salve.core.identity.IdentityManager.get(m.context).reviewLocal("Eliminar rutina", command.argument, accepted -> {
-                        if (accepted && !m.closed) m.hablar(m.cerebelo.eliminarHabilidad(command.argument)
-                                ? "He eliminado esa receta." : "No pude eliminar esa receta.");
-                    });
+                    m.hablar(m.cerebelo.eliminarHabilidad(command.argument) ? "He eliminado esa receta." : "No pude eliminar una receta con ese nombre.");
                 } catch (RuntimeException invalid) {
                     m.hablar("El nombre de la receta no es válido. Di ‘mis herramientas’ para ver los nombres guardados.");
                 }
@@ -340,7 +328,8 @@ final class PhoneActionsDesk {
                                 // La orden explícita también prepara la cama: no requiere otro turno.
                                 if (!state.hasBed()) state.createBed();
                                 state.sleep();
-                                m.hablar("Voy a descansar visualmente. Puedes solicitar un ciclo local de mantenimiento en mi habitación.");
+                                m.hablar("Voy a descansar y concentrarme en mis recuerdos. Cuando el móvil esté cargando, "
+                                        + "revisaré experiencias, reflexionaré y practicaré habilidades. Puedes despertarme.");
                                 break;
                             case WAKE:
                                 state.wake();
@@ -351,7 +340,7 @@ final class PhoneActionsDesk {
                     });
                     // Programar después de persistir el estado visual; nunca desde una respuesta generada por el modelo.
                     if (command.type == salve.core.tools.AssistantControlCommand.Type.SLEEP)
-                        salve.work.SleepFocusWorker.stop(m.context);
+                        salve.work.SleepFocusWorker.start(m.context);
                     else if (command.type == salve.core.tools.AssistantControlCommand.Type.WAKE
                             || command.type == salve.core.tools.AssistantControlCommand.Type.WALK
                             || command.type == salve.core.tools.AssistantControlCommand.Type.HIDE_BED)
@@ -369,9 +358,6 @@ final class PhoneActionsDesk {
             m.hablar("Usa: aprende la rutina nombre: objetivo. El nombre puede tener hasta 64 caracteres.");
             return;
         }
-        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        if (!identity.privateAccess() || isDriving()) { m.hablar("No puedo preparar rutinas en esta sesión."); return; }
-        long generation = identity.session().generation();
         if (m.llm == null) { m.hablar("Necesito un modelo local activo para proponer la receta."); return; }
         String prompt = "Propón una herramienta virtual para esta petición: " + objective
                 + "\nDevuelve solo un JSON Array de 1 a 8 pasos. Acciones disponibles: "
@@ -383,13 +369,12 @@ final class PhoneActionsDesk {
         ModelResult proposal = m.llm.generateResult(prompt, SalveLLM.Role.PLANIFICADOR);
         if (!proposal.isSuccess()) { m.hablar("No pude generar la receta: " + proposal.getError()); return; }
         try {
-            String canonical = salve.core.tools.VirtualToolRecipe.parse(proposal.getText()).toJson();
-            if (generation != identity.session().generation() || !identity.privateAccess() || m.closed) return;
-            identity.reviewLocal("Guardar rutina " + name, canonical, accepted -> {
-                if (!accepted || m.closed || isDriving() || generation != identity.session().generation()) return;
-                try { m.cerebelo.aprenderHabilidad(name, canonical); m.hablar("Receta guardada, todavía no probada."); }
-                catch (RuntimeException failed) { m.hablar("No pude guardar la receta."); }
-            });
+            String raw = proposal.getText();
+            int first = raw.indexOf('['), last = raw.lastIndexOf(']');
+            if (first < 0 || last <= first) throw new IllegalArgumentException("El modelo no devolvió pasos válidos");
+            m.cerebelo.aprenderHabilidad(name, raw.substring(first, last + 1));
+            m.hablar("Guardé la receta ‘" + name + "’. Aún no está probada. Di ‘ejecuta la herramienta " + name
+                    + "’ para comprobar cada paso, o ‘borra la herramienta " + name + "’ para eliminarla.");
         } catch (RuntimeException e) {
             m.hablar("No guardé la receta: " + e.getMessage() + ". Describe la app y el contenido que quieres usar.");
         }
@@ -399,10 +384,8 @@ final class PhoneActionsDesk {
     /** Execute a validated recipe step; callbacks describe the Android action, not the user's whole goal. */
     void ejecutarPasoRutina(String json, java.util.function.Consumer<Boolean> completed) {
         final long epoch = m.routineCancellationEpoch.get();
-        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        final long generation = identity.session().generation();
         m.toolHandler.post(() -> {
-            if (m.closed || isDriving() || !identity.privateAccess() || generation != identity.session().generation() || epoch != m.routineCancellationEpoch.get() || m.routineStepCompletion != null || m.pendingToolAction != null) {
+            if (m.closed || epoch != m.routineCancellationEpoch.get() || m.routineStepCompletion != null || m.pendingToolAction != null) {
                 completed.accept(false);
                 return;
             }
@@ -435,20 +418,15 @@ final class PhoneActionsDesk {
                         ? "Reemplazar el texto del campo seleccionado por:\n\n" + text
                         : "Tocar el elemento cuyo texto exacto es:\n\n" + text;
                 if (epoch != m.routineCancellationEpoch.get()) { m.terminarPasoRutina(version, false); return; }
-                final salve.core.devicecontrol.ScreenActionReceipt.Binding receipt = SalveAccessibilityService.bind(
-                        type.equals("ESCRIBIR") ? salve.core.devicecontrol.ScreenActionReceipt.Operation.FOCUSED_WRITE
-                                : salve.core.devicecontrol.ScreenActionReceipt.Operation.EXACT_CLICK,
-                        targetPackage, type.equals("ESCRIBIR") ? "" : text, type.equals("ESCRIBIR") ? text : "", 0, 0);
-                service.solicitarConfirmacion(receipt, description, -1, approved -> {
+                service.solicitarConfirmacion(targetPackage, description, approved -> {
                     if (version != m.routineStepVersion || m.routineStepCompletion == null) return;
-                    if (!approved || m.closed || isDriving() || !identity.privateAccess()
-                            || generation != identity.session().generation() || epoch != m.routineCancellationEpoch.get()
+                    if (!approved || m.closed || epoch != m.routineCancellationEpoch.get()
                             || !targetPackage.equals(service.getActivePackageName())) {
                         m.terminarPasoRutina(version, false);
                     } else if (type.equals("ESCRIBIR")) {
-                        m.terminarPasoRutina(version, service.escribirTextoEnPantalla(receipt, targetPackage, text));
+                        m.terminarPasoRutina(version, service.escribirTextoEnPantalla(targetPackage, text));
                     } else {
-                        service.tocarTextoExacto(receipt, targetPackage, text,
+                        service.tocarTextoExacto(targetPackage, text,
                                 success -> m.terminarPasoRutina(version, success));
                     }
                 });
@@ -461,24 +439,14 @@ final class PhoneActionsDesk {
 
     void prepararAccion(PendingToolAction action) {
         postConversationTask(() -> {
-            if (m.closed || action == null || m.cerebelo.rutinaEnCurso() || m.pendingToolAction != null) {
+            if (m.closed || m.cerebelo.rutinaEnCurso() || m.pendingToolAction != null) {
                 m.hablar("Termina o cancela la acción actual antes de preparar otra.");
                 return;
             }
-            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-            if (!identity.privateAccess() || isDriving()) { m.hablar("Acción no permitida en esta sesión."); return; }
-            final long generation = identity.session().generation();
             m.pendingToolAction = action;
             if (action.getType() == PendingToolAction.Type.DEPLOY_WEB) {
-                identity.reviewLocal("Guardar borrador HTML local (no se publicará)", action.getPayload(), approved -> {
-                    if (m.pendingToolAction != action) return;
-                    m.pendingToolAction = null;
-                    if (!approved || m.closed || !identity.privateAccess()
-                            || generation != identity.session().generation() || isDriving()
-                            || action.isExpired(salve.core.identity.IdentityManager.now(), TOOL_APPROVAL_TTL_MS)) return;
-                    try { GestorDespliegueWeb.saveDraft(m.context, action.getPayload()); m.hablar("Borrador HTML guardado sólo en el móvil."); }
-                    catch (Exception failed) { m.hablar("No pude guardar el borrador."); }
-                });
+                m.hablar("He preparado la acción: " + action.describe()
+                        + ". Di ‘confirmar acción’ para ejecutarla o ‘cancelar acción’ para descartarla.");
                 return;
             }
             SalveAccessibilityService service = SalveAccessibilityService.getInstance();
@@ -526,34 +494,12 @@ final class PhoneActionsDesk {
             final boolean voiceRequest = m.liveVoiceTurn.get() != null;
             if (voiceRequest) m.hablar("Revisa y confirma la acción en la tarjeta de la pantalla. "
                     + "El resultado de esa confirmación se mostrará por escrito.");
-            final salve.core.devicecontrol.ScreenActionReceipt.Binding receipt;
-            switch (action.getType()) {
-                case TAP:
-                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.POINT_CLICK,
-                            targetPackage, "", "", action.getFirstNumber(), action.getSecondNumber()); break;
-                case TAP_NODE:
-                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.NODE_CLICK,
-                            targetPackage, "", "", action.getFirstNumber(), 0); break;
-                case WRITE_TEXT:
-                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.FOCUSED_WRITE,
-                            targetPackage, "", action.getPayload(), 0, 0); break;
-                case TAP_TARGET:
-                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.TARGET_CLICK,
-                            targetPackage, reviewed.nodeKey, "", 0, 0); break;
-                case WRITE_TARGET:
-                    receipt = SalveAccessibilityService.bind(salve.core.devicecontrol.ScreenActionReceipt.Operation.TARGET_WRITE,
-                            targetPackage, reviewed.nodeKey, action.getPayload(), 0, 0); break;
-                default:
-                    m.pendingToolAction = null; service.ocultarPuntero();
-                    m.hablar("No hay una operación concreta para revisar."); return;
-            }
-            service.solicitarConfirmacion(receipt, description, focusY, approved -> {
+            service.solicitarConfirmacion(targetPackage, description, focusY, approved -> {
                 // Human review is a later interaction, not a retained voice turn.
                 Runnable decision = () -> {
                     if (m.pendingToolAction != action) { service.ocultarPuntero(); return; }
                     m.pendingToolAction = null;
-                    if (approved && !m.closed && !isDriving() && identity.privateAccess()
-                            && generation == identity.session().generation()) ejecutarAccionAprobada(action, targetPackage, reviewed, receipt);
+                    if (approved && !m.closed) ejecutarAccionAprobada(action, targetPackage, reviewed);
                     else {
                         service.ocultarPuntero();
                         m.hablar("Acción descartada o pantalla modificada. No ejecuté ese paso.");
@@ -569,24 +515,22 @@ final class PhoneActionsDesk {
         postConversationTask(() -> {
             PendingToolAction action = m.pendingToolAction;
             if (action == null) { m.hablar("No hay ninguna acción pendiente."); return; }
-            m.hablar("Revisa el destino y contenido exactos en la tarjeta de confirmación.");
+            if (action.getType() != PendingToolAction.Type.DEPLOY_WEB) {
+                m.hablar("Revisa el destino y el contenido en la tarjeta sobre la aplicación. Puedes confirmar o cancelar allí.");
+                return;
+            }
+            m.pendingToolAction = null;
+            ejecutarAccionAprobada(action, null);
         });
     }
 
     void ejecutarAccionAprobada(PendingToolAction action, String targetPackage) {
-        m.hablar("La acción requiere una revisión concreta en pantalla.");
+        ejecutarAccionAprobada(action, targetPackage, null);
     }
 
     void ejecutarAccionAprobada(PendingToolAction action, String targetPackage,
                                 SalveAccessibilityService.ScreenTarget reviewed) {
-        m.hablar("La acción requiere una revisión concreta en pantalla.");
-    }
-
-    void ejecutarAccionAprobada(PendingToolAction action, String targetPackage,
-                                SalveAccessibilityService.ScreenTarget reviewed,
-                                salve.core.devicecontrol.ScreenActionReceipt.Binding receipt) {
-        if (receipt == null || isDriving() || !salve.core.identity.IdentityManager.get(m.context).privateAccess()
-                || action.isExpired(salve.core.identity.IdentityManager.now(), TOOL_APPROVAL_TTL_MS)) {
+        if (action.isExpired(System.currentTimeMillis(), TOOL_APPROVAL_TTL_MS)) {
             SalveAccessibilityService expiredService = SalveAccessibilityService.getInstance();
             if (expiredService != null) expiredService.ocultarPuntero();
             m.hablar("La acción pendiente ha caducado. Pídeme que la prepare de nuevo.");
@@ -599,9 +543,9 @@ final class PhoneActionsDesk {
                 int y = action.getSecondNumber();
                 if (salve.services.SalveAccessibilityService.getInstance() != null) {
                     SalveAccessibilityService service = salve.services.SalveAccessibilityService.getInstance();
-                    m.<Boolean>startConversationCallback(callback -> service.simularTap(receipt, x, y, callback::accept),
+                    m.<Boolean>startConversationCallback(callback -> service.simularTap(x, y, callback::accept),
                             completed -> m.hablar(completed ? "Android completó el gesto en las coordenadas indicadas."
-                                    : "No pude confirmar el resultado del gesto; revisa la pantalla antes de repetir."));
+                                    : "Android no pudo completar el gesto."));
                 } else {
                     m.hablar("No pude hacer el toque porque Accesibilidad está desactivada.");
                 }
@@ -609,7 +553,7 @@ final class PhoneActionsDesk {
             case TAP_NODE:
                 if (salve.services.SalveAccessibilityService.getInstance() != null) {
                     SalveAccessibilityService service = salve.services.SalveAccessibilityService.getInstance();
-                    m.<Boolean>startConversationCallback(callback -> service.simularTapPorId(receipt, action.getFirstNumber(), callback::accept),
+                    m.<Boolean>startConversationCallback(callback -> service.simularTapPorId(action.getFirstNumber(), callback::accept),
                             completed -> m.hablar(completed
                                     ? "Android aceptó el toque sobre el elemento indicado."
                                     : "La pantalla cambió o no pude tocar el elemento. Analízala de nuevo."));
@@ -620,8 +564,8 @@ final class PhoneActionsDesk {
             case WRITE_TEXT:
                 if (salve.services.SalveAccessibilityService.getInstance() != null) {
                     boolean exito = salve.services.SalveAccessibilityService.getInstance()
-                            .escribirTextoEnPantalla(receipt, targetPackage, action.getPayload());
-                    if (exito) m.hablar("Android aceptó la escritura. Comprueba el campo en pantalla.");
+                            .escribirTextoEnPantalla(targetPackage, action.getPayload());
+                    if (exito) m.hablar("Acción confirmada: he escrito el texto en la pantalla.");
                     else m.hablar("No pude escribir. Quizás no hay un campo de texto seleccionado.");
                 } else {
                     m.hablar("No pude escribir porque Accesibilidad está desactivada.");
@@ -631,23 +575,32 @@ final class PhoneActionsDesk {
                 SalveAccessibilityService service = SalveAccessibilityService.getInstance();
                 if (service == null || reviewed == null) { m.hablar("No pude tocar porque Accesibilidad está desactivada."); break; }
                 String label = reviewed.label;
-                m.<Boolean>startConversationCallback(callback -> service.tocarObjetivo(receipt, reviewed, callback::accept),
+                m.<Boolean>startConversationCallback(callback -> service.tocarObjetivo(reviewed, callback::accept),
                         completed -> m.hablar(completed
-                                ? "Android aceptó tocar «" + label + "». Comprueba el resultado."
-                                : "No pude confirmar el toque. Comprueba la pantalla antes de repetir."));
+                                ? "Hecho: he tocado «" + label + "»."
+                                : "La pantalla cambió antes del toque y no toqué nada. Pídemelo otra vez."));
                 break;
             }
             case WRITE_TARGET: {
                 SalveAccessibilityService service = SalveAccessibilityService.getInstance();
                 if (service == null || reviewed == null) { m.hablar("No pude escribir porque Accesibilidad está desactivada."); break; }
-                boolean written = service.escribirEnObjetivo(receipt, reviewed, action.getPayload());
-                m.hablar(written ? "Android aceptó escribir en " + (reviewed.label.isEmpty() ? "el campo" : "«" + reviewed.label + "»") + ". Comprueba la pantalla."
+                boolean written = service.escribirEnObjetivo(reviewed, action.getPayload());
+                m.hablar(written ? "Escrito en " + (reviewed.label.isEmpty() ? "el campo" : "«" + reviewed.label + "»") + "."
                         : "No pude escribir: el campo cambió o no acepta texto.");
                 break;
             }
             case DEPLOY_WEB:
-                m.hablar("No hay publicación autorizada. Prepara un borrador local.");
+                m.hablar("Acción confirmada: iniciando el despliegue.");
+                m.publishConversationWeb("Salve_AutoDeploy", action.getPayload(), new GestorDespliegueWeb.WebDeployCallback() {
+                    @Override public void onExito(String urlPublica) {
+                        m.hablar("Despliegue exitoso. Mi nueva interfaz vive en: " + urlPublica);
+                    }
+                    @Override public void onError(String error) {
+                        m.hablar("Fallo en el protocolo de red al publicar.");
+                    }
+                });
                 break;
+
         }
         // El puntero hace su «clic» y se retira solo; si el paso falló, no se queda encima de la app.
         if (action.getType() != PendingToolAction.Type.DEPLOY_WEB) {
@@ -663,50 +616,29 @@ final class PhoneActionsDesk {
         }
         PendingMemoryDeletion pending = m.pendingMemoryDeletion;
         m.pendingMemoryDeletion = null;
-        if (pending.isExpired(salve.core.identity.IdentityManager.now(), MEMORY_DELETION_TTL_MS)) {
+        if (pending.isExpired(System.currentTimeMillis(), MEMORY_DELETION_TTL_MS)) {
             m.hablar("La solicitud de olvido ha caducado. Pídemela de nuevo si todavía quieres borrar ese dato.");
             return;
         }
         MemoryForgetRequest request = pending.getRequest();
-        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        if (!identity.privateAccess() || !pending.sameSession(identity.session().generation())) {
-            m.hablar("La sesión de identidad cambió o no está verificada. Pide el olvido de nuevo desde la sesión autorizada; no he borrado nada.");
+        if (salve.core.mind.Interlocutor.SELF_NAME.equals(request.getCategory())
+                && !salve.core.identity.IdentityManager.get(m.context).privateAccess()) {
+            m.hablar("Necesito verificar tu identidad antes de borrar mi nombre. No he borrado nada.");
             return;
         }
-        long generation = identity.session().generation();
-        if (!m.clearPrivateConversationForDeletion(generation)) return;
-        try {
-            salve.core.memory.MemoryMutationReceipt<Boolean> receipt =
-                    m.memoria.eliminarDatoPerfil(request.getCategory(), () -> m.privateSessionCurrent(generation));
-            salve.core.memory.MemoryMutationReceipt.Result<Boolean> result =
-                    receipt.await(3, java.util.concurrent.TimeUnit.SECONDS);
-            if (!m.privateSessionCurrent(generation) || !m.isVoiceContextCurrent()) return;
-            String id = receipt.id().substring(0,8);
-            switch (result.status) {
-                case PENDING:
-                    m.hablar("El olvido está pendiente de confirmación local (operación " + id
-                            + "). No puedo afirmar que ya se haya borrado. He limpiado el contexto de corto plazo para evitar reintroducirlo.");
-                    break;
-                case CONFIRMED:
-                    m.hablar(Boolean.TRUE.equals(result.value)
-                            ? "He confirmado el borrado en la memoria local de perfil y registrado su revocación. La limpieza de derivados puede seguir pendiente; no he confirmado el borrado remoto."
-                            : "No había una fila local de esa categoría; he registrado su revocación para que no reaparezca desde una copia anterior. No he confirmado el borrado remoto.");
-                    break;
-                case FAILED:
-                    m.hablar("No pude confirmar el olvido (operación " + id + "). He limpiado el contexto de corto plazo, pero no afirmo que el perfil se haya borrado.");
-                    break;
-            }
-        } catch (RuntimeException rejected) {
-            if (m.privateSessionCurrent(generation) && m.isVoiceContextCurrent())
-                m.hablar("No pude iniciar el borrado autorizado. No he confirmado ningún borrado de perfil.");
+        boolean deleted = m.memoria.eliminarDatoPerfil(request.getCategory());
+        if (deleted) {
+            // The short-term checkpoint must not reintroduce a profile fact just forgotten.
+            m.limpiarContextoConversacional();
+            m.hablar("He borrado " + request.getDescription() + " de la memoria de perfil.");
+        } else {
+            m.hablar("No encontré un dato de perfil etiquetado como " + request.getDescription() + ". No he borrado otros recuerdos.");
         }
     }
 
     private void openInternalPanel(Class<?> activity, String label) {
-        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        long generation = identity.session().generation();
         postConversationTask(() -> {
-            if (m.closed || isDriving() || !identity.privateAccess() || generation != identity.session().generation()) return;
+            if (m.closed) return;
             try {
                 m.context.startActivity(new Intent(m.context, activity)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

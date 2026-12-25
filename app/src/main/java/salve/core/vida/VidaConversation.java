@@ -91,8 +91,7 @@ public final class VidaConversation {
 
     private final Clock clock;
     /** Último tipo dictado en esta sesión ("serie" o "comida"), para que «deshaz» acierte con empates de hora. */
-    private VidaLog.GymSet lastVoiceSet;
-    private VidaLog.Meal lastVoiceMeal;
+    private String lastVoiceKind;
     public VidaConversation() { this(Clock.systemDefaultZone()); }
     public VidaConversation(Clock clock) { this.clock = clock; }
 
@@ -103,55 +102,45 @@ public final class VidaConversation {
      */
     public static boolean handles(String input, java.util.function.Predicate<String> knownExercise) {
         if (input == null || input.length() > 300) return false;
-        if ((explicitMutation(input) && menuEdit(input) != null) || MENU_READ.matcher(input.trim()).matches()) return true;
+        if (menuEdit(input) != null || MENU_READ.matcher(input.trim()).matches()) return true;
         String t = normalize(input);
         if (t.isEmpty()) return false;
         Matcher history = HISTORY.matcher(t);
         if (history.matches()) return knownExercise != null && knownExercise.test(history.group(1));
-        if (TODAY.matcher(t).matches() || WEEK.matcher(t).matches() || SCHEDULE.matcher(t).matches()
-                || HELP.matcher(t).matches()) return true;
-        return explicitMutation(input) && (SET.matcher(t).matches() || SLEEP.matcher(t).matches()
-                || MEAL.matcher(t).matches() || BLOCK.matcher(t).matches() || REMOVE_BLOCK.matcher(t).matches()
-                || CLEAR.matcher(t).matches() || UNDO.matcher(t).matches());
+        // Una pregunta sobre lo que comió no es una anotación («he cenado fuera, ¿qué opinas?»).
+        if (MEAL.matcher(t).matches()) return input.indexOf('?') < 0;
+        return SET.matcher(t).matches() || SLEEP.matcher(t).matches()
+                || BLOCK.matcher(t).matches() || REMOVE_BLOCK.matcher(t).matches()
+                || TODAY.matcher(t).matches() || WEEK.matcher(t).matches() || SCHEDULE.matcher(t).matches()
+                || HELP.matcher(t).matches() || CLEAR.matcher(t).matches() || UNDO.matcher(t).matches();
     }
 
     /** Coincidencia exacta o parcial con un ejercicio del registro. */
-    public static boolean knows(VidaLog log, String query) { return !matchingExercises(log, query).isEmpty(); }
-
-    /** Raw input still carries ambiguity that normalize() would strip. */
-    static boolean explicitMutation(String input) {
-        return input != null && input.length() <= 300 && !input.contains("?") && !input.contains("¿")
-                && input.indexOf('"') < 0 && !input.contains("«") && !input.contains("»")
-                && !input.contains("“") && !input.contains("”") && !input.contains("‘") && !input.contains("’")
-                && input.codePoints().noneMatch(c -> (Character.isISOControl(c) && c != 9)
-                    || Character.getType(c) == Character.FORMAT
-                    || Character.getType(c) == Character.LINE_SEPARATOR
-                    || Character.getType(c) == Character.PARAGRAPH_SEPARATOR);
-    }
+    public static boolean knows(VidaLog log, String query) { return canonicalExercise(log, query) != null; }
 
     public Response handle(String input, VidaLog log) {
         if (log == null) throw new IllegalArgumentException("Falta el registro actual.");
-        if (input == null || input.length() > 300) return same(HELP_TEXT);
-        Matcher edit = menuEdit(input);
-        if (edit != null && explicitMutation(input)) return invalidateUndoOnChange(editMenu(log, edit));
-        Matcher query = MENU_READ.matcher(input.trim());
-        if (query.matches()) return readMenu(log, query);
+        if (input != null && input.length() <= 300) {
+            Matcher edit = menuEdit(input);
+            if (edit != null) return editMenu(log, edit);
+            Matcher query = MENU_READ.matcher(input.trim());
+            if (query.matches()) return readMenu(log, query);
+        }
         String t = normalize(input);
         LocalDate today = LocalDate.now(clock);
         Matcher m;
         if (HELP.matcher(t).matches()) return same(HELP_TEXT);
+        if (CLEAR.matcher(t).matches()) return new Response("He borrado todos tus datos de Vida de este móvil.", null, true);
+        if (UNDO.matcher(t).matches()) return undo(log, today);
         if (TODAY.matcher(t).matches()) return same(today(log, today));
         if (WEEK.matcher(t).matches()) return same(week(log, today));
         if (SCHEDULE.matcher(t).matches()) return same(schedule(log));
-        if ((m = HISTORY.matcher(t)).matches()) return same(history(log, m.group(1)));
-        if (!explicitMutation(input)) return same("No he cambiado tu registro de Vida. Indica una petición concreta.");
-        if (CLEAR.matcher(t).matches()) { clearUndo(); return new Response("He borrado todos tus datos de Vida de este móvil.", null, true); }
-        if (UNDO.matcher(t).matches()) return undo(log, today);
-        if ((m = SLEEP.matcher(t)).matches()) return invalidateUndoOnChange(sleep(log, today, m));
-        if ((m = BLOCK.matcher(t)).matches()) return invalidateUndoOnChange(block(log, m));
-        if ((m = REMOVE_BLOCK.matcher(t)).matches()) return invalidateUndoOnChange(removeBlock(log, m.group(1)));
+        if ((m = SLEEP.matcher(t)).matches()) return sleep(log, today, m);
+        if ((m = BLOCK.matcher(t)).matches()) return block(log, m);
+        if ((m = REMOVE_BLOCK.matcher(t)).matches()) return removeBlock(log, m.group(1));
         if ((m = MEAL.matcher(t)).matches()) return meal(log, today, m);
         if ((m = SET.matcher(t)).matches()) return set(log, today, m);
+        if ((m = HISTORY.matcher(t)).matches()) return same(history(log, m.group(1)));
         return same(HELP_TEXT);
     }
 
@@ -210,27 +199,22 @@ public final class VidaConversation {
         int reps = Integer.parseInt(m.group(3));
         if (kg <= 0 || kg > 1000 || reps <= 0) return same("No he guardado esa serie: el peso o las repeticiones no son válidos.");
         String date = today.toString();
-        String existing = canonicalExercise(log, exercise);
-        if (existing == null && matchingExercises(log, exercise).size() > 1)
-            return same("No he guardado esa serie: hay más de un ejercicio con ese nombre. Indica el nombre completo.");
-        String name = existing != null ? existing : exercise;
         int index = 0;
-        for (VidaLog.GymSet row : log.sets) if (row.date.equals(date) && sameExercise(row.exercise, name))
-            index = Math.max(index, row.setIndex + 1);
+        for (VidaLog.GymSet s : log.sets) if (s.date.equals(date) && sameExercise(s.exercise, exercise)) index = Math.max(index, s.setIndex + 1);
+        String existing = canonicalExercise(log, exercise);
+        String name = existing != null ? existing : exercise;
         List<VidaLog.GymSet> next = new ArrayList<>(log.sets);
-        VidaLog.GymSet added = new VidaLog.GymSet(date, "", name, index, "normal", kg, reps, null, null, "voz",
-                "voz|" + date + "|" + LocalTime.now(clock).withNano(0) + "|" + name + "|" + index);
-        clearUndo();
-        if (log.sets.stream().noneMatch(row -> row.key.equals(added.key))) lastVoiceSet = added;
-        next.add(added);
+        next.add(new VidaLog.GymSet(date, "", name, index, "normal", kg, reps, null, null, "voz",
+                "voz|" + date + "|" + LocalTime.now(clock).withNano(0) + "|" + name + "|" + index));
+        lastVoiceKind = "serie";
         return new Response("Anotado: " + name + ", serie " + (index + 1) + " — " + fmt(kg) + " kg × " + reps + ".",
-                VidaPlanner.syncGymHabit(log.withSets(next)), false);
+                log.withSets(next), false);
     }
 
     private Response sleep(VidaLog log, LocalDate today, Matcher m) {
         int bedH = Integer.parseInt(m.group(1)), wakeH = Integer.parseInt(m.group(4));
         int bedM = minutes(m.group(2), m.group(3)), wakeM = minutes(m.group(5), m.group(6));
-        if (bedH > 23 || wakeH > 23 || bedM>59 || wakeM>59) return same("No he guardado el sueño: la hora no es válida.");
+        if (bedH > 23 || wakeH > 23) return same("No he guardado el sueño: la hora no es válida.");
         // Hablando, «a las once» es de noche: entre 7 y 12 se interpreta como p. m. si el despertar es antes.
         if (bedH >= 7 && bedH <= 12 && wakeH < bedH) bedH = (bedH + 12) % 24;
         int bed = bedH * 60 + bedM, wake = wakeH * 60 + wakeM;
@@ -239,7 +223,7 @@ public final class VidaConversation {
         List<VidaLog.SleepEntry> next = new ArrayList<>();
         for (VidaLog.SleepEntry e : log.sleep) if (!e.date.equals(today.toString())) next.add(e);
         next.add(new VidaLog.SleepEntry(today.toString(), clock(bed), clock(wake), total));
-        return new Response("Anotado: dormiste " + hours(total) + " (" + clock(bed) + " → " + clock(wake) + ").", VidaPlanner.syncSleepHabit(log.withSleep(next)), false);
+        return new Response("Anotado: dormiste " + hours(total) + " (" + clock(bed) + " → " + clock(wake) + ").", log.withSleep(next), false);
     }
 
     private Response meal(VidaLog log, LocalDate today, Matcher m) {
@@ -252,10 +236,8 @@ public final class VidaConversation {
         }
         String text = m.group(2).trim();
         List<VidaLog.Meal> next = new ArrayList<>(log.meals);
-        VidaLog.Meal added = new VidaLog.Meal(today.toString(), LocalTime.now(clock).withNano(0).withSecond(0).toString(), kind, text);
-        clearUndo();
-        if (log.meals.stream().noneMatch(row -> sameMeal(row, added))) lastVoiceMeal = added;
-        next.add(added);
+        next.add(new VidaLog.Meal(today.toString(), LocalTime.now(clock).withNano(0).withSecond(0).toString(), kind, text));
+        lastVoiceKind = "comida";
         return new Response("Anotado en " + kind + ": " + text + ".", log.withMeals(next), false);
     }
 
@@ -270,8 +252,7 @@ public final class VidaConversation {
             duration = Integer.parseInt(m.group(5));
             if (m.group(6).startsWith("h")) duration *= 60;
         }
-        if (duration <= 0 || duration > 16 * 60 || h * 60 + min + duration > 1440)
-            return same("No he guardado el bloque: la duración o el final del día no son válidos.");
+        if (duration <= 0 || duration > 16 * 60) return same("No he guardado el bloque: la duración no es válida.");
         String time = clock(h * 60 + min);
         List<VidaLog.Block> next = new ArrayList<>();
         for (VidaLog.Block b : log.blocks) if (!(sameExercise(b.title, title) && days.contains(b.day))) next.add(b);
@@ -289,55 +270,33 @@ public final class VidaConversation {
         return new Response("Quitado del horario: " + title.trim() + ".", log.withBlocks(next), false);
     }
 
-    private Response invalidateUndoOnChange(Response response) {
-        if (response.changed()) clearUndo();
-        return response;
-    }
-    private void clearUndo() { lastVoiceSet = null; lastVoiceMeal = null; }
-    private static boolean sameMeal(VidaLog.Meal a, VidaLog.Meal b) {
-        return a.date.equals(b.date) && a.time.equals(b.time) && a.kind.equals(b.kind) && a.text.equals(b.text);
-    }
     private Response undo(VidaLog log, LocalDate today) {
-        // Never guess that an unrelated manual or imported row was recorded by this session.
-        VidaLog.GymSet knownSet = lastVoiceSet;
-        VidaLog.Meal knownMeal = lastVoiceMeal;
-        clearUndo();
-        if (knownSet != null && knownSet.date.equals(today.toString())) {
+        // Solo deshace lo dictado hoy por voz (serie o comida, la más reciente); las importaciones se borran aparte.
+        String date = today.toString();
+        int lastSet = -1, lastMeal = -1;
+        for (int i = 0; i < log.sets.size(); i++) if (log.sets.get(i).date.equals(date) && "voz".equals(log.sets.get(i).source)) lastSet = i;
+        for (int i = 0; i < log.meals.size(); i++) if (log.meals.get(i).date.equals(date)) lastMeal = i;
+        if (lastSet < 0 && lastMeal < 0) return same("Hoy no hay ninguna anotación por voz que deshacer.");
+        String setStamp = lastSet < 0 ? "" : log.sets.get(lastSet).key.split("\\|").length > 2 ? log.sets.get(lastSet).key.split("\\|")[2] : "";
+        String mealStamp = lastMeal < 0 ? "" : log.meals.get(lastMeal).time;
+        boolean undoSet = lastMeal < 0 || (lastSet >= 0 && (lastVoiceKind != null ? lastVoiceKind.equals("serie") : setStamp.compareTo(mealStamp) >= 0));
+        lastVoiceKind = null;
+        if (undoSet) {
             List<VidaLog.GymSet> next = new ArrayList<>(log.sets);
-            int found = -1;
-            for (int i = 0; i < next.size(); i++) {
-                VidaLog.GymSet row = next.get(i);
-                if (!row.key.equals(knownSet.key)) continue;
-                if (found >= 0 || !"voz".equals(row.source)
-                        || !row.exercise.equals(knownSet.exercise) || !java.util.Objects.equals(row.kg, knownSet.kg)
-                        || !java.util.Objects.equals(row.reps, knownSet.reps)) return same("No puedo confirmar qué anotación deshacer.");
-                found = i;
-            }
-            if (found >= 0) {
-                VidaLog.GymSet gone = next.remove(found);
-                return new Response("Deshecho: " + gone.exercise + " " + fmt(gone.kg) + " kg × " + gone.reps + ".", VidaPlanner.syncGymHabit(log.withSets(next)), false);
-            }
+            VidaLog.GymSet gone = next.remove(lastSet);
+            return new Response("Deshecho: " + gone.exercise + " " + fmt(gone.kg) + " kg × " + gone.reps + ".", log.withSets(next), false);
         }
-        if (knownMeal != null && knownMeal.date.equals(today.toString())) {
-            List<VidaLog.Meal> next = new ArrayList<>(log.meals);
-            int found = -1;
-            for (int i = 0; i < next.size(); i++) if (sameMeal(next.get(i), knownMeal)) {
-                if (found >= 0) return same("No puedo confirmar qué anotación deshacer.");
-                found = i;
-            }
-            if (found >= 0) {
-                VidaLog.Meal gone = next.remove(found);
-                return new Response("Deshecho: " + gone.kind + " — " + gone.text + ".", log.withMeals(next), false);
-            }
-        }
-        return same("No tengo una anotación por voz de esta sesión que pueda deshacer con seguridad.");
+        List<VidaLog.Meal> next = new ArrayList<>(log.meals);
+        VidaLog.Meal gone = next.remove(lastMeal);
+        return new Response("Deshecho: " + gone.kind + " — " + gone.text + ".", log.withMeals(next), false);
     }
 
     // ---------------------------------------------------------------- consultas
 
     private String today(VidaLog log, LocalDate today) {
         StringBuilder out = new StringBuilder("Hoy, " + DAYS[today.getDayOfWeek().getValue() - 1] + ":\n");
-        List<VidaLog.Block> blocks=new ArrayList<>(VidaPlanner.blocksOn(log,today));
+        List<VidaLog.Block> blocks = new ArrayList<>();
+        for (VidaLog.Block b : log.blocks) if (b.day == today.getDayOfWeek().getValue()) blocks.add(b);
         blocks.sort(Comparator.comparing(b -> b.time));
         if (blocks.isEmpty()) out.append("• Sin bloques en el horario.\n");
         for (VidaLog.Block b : blocks) out.append("• ").append(b.time).append(" ").append(b.title).append(" (").append(b.minutes).append(" min)\n");
@@ -410,8 +369,6 @@ public final class VidaConversation {
 
     private String history(VidaLog log, String query) {
         String name = canonicalExercise(log, query);
-        if (name == null && matchingExercises(log, query).size() > 1)
-            return "Hay más de un ejercicio con ese nombre. Indica el nombre completo.";
         if (name == null) return "No tengo series de «" + query.trim() + "». Anótalas por voz o compárteme el CSV de Hevy.";
         // Mejor serie (más peso, luego más reps) de cada sesión, por fecha.
         Map<String, VidaLog.GymSet> top = new java.util.TreeMap<>();
@@ -463,27 +420,21 @@ public final class VidaConversation {
         return out;
     }
 
-    private static java.util.Map<String,String> matchingExercises(VidaLog log, String query) {
-        String q = normalize(query);
-        java.util.Map<String,String> matches = new LinkedHashMap<>();
-        for (VidaLog.GymSet row : log.sets) {
-            String name = normalize(row.exercise);
-            if (name.equals(q)) {
-                java.util.Map<String,String> exact = new LinkedHashMap<>();
-                exact.put(name,row.exercise); return exact;
-            }
-            if (q.length() >= 4 && (name.startsWith(q) || name.contains(" " + q))) matches.putIfAbsent(name,row.exercise);
-        }
-        return matches;
-    }
     private static String canonicalExercise(VidaLog log, String query) {
-        java.util.Map<String,String> matches = matchingExercises(log,query);
-        return matches.size() == 1 ? matches.values().iterator().next() : null;
+        String q = normalize(query);
+        String partial = null;
+        for (VidaLog.GymSet s : log.sets) {
+            String e = normalize(s.exercise);
+            if (e.equals(q)) return s.exercise;
+            // Parcial solo desde el inicio de una palabra y con 4+ letras: «eso» no es «peso muerto».
+            if (partial == null && q.length() >= 4 && (e.startsWith(q) || e.contains(" " + q))) partial = s.exercise;
+        }
+        return partial;
     }
 
     private static boolean sameExercise(String a, String b) { return normalize(a).equals(normalize(b)); }
     private static int minutes(String digits, String word) {
-        if(digits!=null)return Integer.parseInt(digits);
+        if (digits != null) return Math.min(59, Integer.parseInt(digits));
         if ("media".equals(word)) return 30;
         if ("cuarto".equals(word)) return 15;
         return 0;

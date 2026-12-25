@@ -10,7 +10,9 @@ import java.util.Locale;
 
 /** Gráfica de línea sencilla para la evolución de un ejercicio (sin librerías). */
 final class VidaChartView extends View {
-    private VidaWidgetData.Series data = VidaWidgetData.series(new double[0],null,"");
+    private double[] values = new double[0];
+    private String[] labels = new String[0];
+    private String unit = "kg";
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG),
             grid = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -20,27 +22,24 @@ final class VidaChartView extends View {
         line.setColor(VidaUi.BLUE); line.setStrokeWidth(3 * d); line.setStyle(Paint.Style.STROKE); line.setStrokeJoin(Paint.Join.ROUND);
         dot.setColor(VidaUi.BLUE);
         grid.setColor(Color.rgb(60, 60, 64)); grid.setStrokeWidth(1 * d);
-        text.setColor(VidaUi.MUTED); text.setTextSize(12 * c.getResources().getDisplayMetrics().scaledDensity);
+        text.setColor(VidaUi.MUTED); text.setTextSize(12 * d);
         fill.setColor(Color.argb(50, 30, 136, 229)); fill.setStyle(Paint.Style.FILL);
     }
 
     void setData(double[] values, String[] labels, String unit) {
-        data = VidaWidgetData.series(values,labels,unit);
-        setContentDescription(data.values.length==0?data.latest():"Gráfica, último valor: "+data.latest());
+        this.values = values; this.labels = labels; this.unit = unit;
         invalidate();
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float d = getResources().getDisplayMetrics().density;
-        VidaWidgetData.Series sample=data;
-        double[] values=sample.values;
-        String[] labels=sample.labels;
-        double min=sample.min,max=sample.max;
-        float left=Math.max(44*d,text.measureText(String.format(Locale.ROOT,"%.0f",max))+8*d);
-        float right=getWidth()-12*d,top=12*d,bottom=getHeight()-Math.max(24*d,text.getTextSize()*1.7f);
-        if (values.length==0) { canvas.drawText(sample.latest(),4*d,Math.max(text.getTextSize(),getHeight()/2f),text);return; }
-        if (left>=right || top>=bottom) return;
+        float left = 44 * d, right = getWidth() - 12 * d, top = 12 * d, bottom = getHeight() - 24 * d;
+        if (values.length == 0) { canvas.drawText("Sin datos todavía", left, (top + bottom) / 2, text); return; }
+        double min = Double.MAX_VALUE, max = -Double.MAX_VALUE;
+        for (double v : values) { min = Math.min(min, v); max = Math.max(max, v); }
+        double pad = Math.max(1, (max - min) * 0.15);
+        min = Math.max(0, min - pad); max = max + pad;
         for (int i = 0; i <= 3; i++) {
             float y = bottom - (bottom - top) * i / 3f;
             canvas.drawLine(left, y, right, y, grid);
@@ -59,12 +58,11 @@ final class VidaChartView extends View {
         }
         canvas.drawPath(area, fill);
         canvas.drawPath(path, line);
-        String last=sample.latest();
-        float w=text.measureText(last),baseline=getHeight()-6*d;
-        if(w<=right-left) {
-            float lastX=right-w;
-            if(labels.length>1&&text.measureText(labels[0])+left+8*d<lastX) canvas.drawText(labels[0],left,baseline,text);
-            canvas.drawText(last,lastX,baseline,text);
+        if (labels.length > 0) {
+            canvas.drawText(labels[0], left, getHeight() - 6 * d, text);
+            String last = labels[labels.length - 1] + "  " + String.format(Locale.ROOT, "%.1f", values[values.length - 1]).replace(".0", "") + " " + unit;
+            float w = text.measureText(last);
+            canvas.drawText(last, Math.max(left, right - w), getHeight() - 6 * d, text);
         }
     }
 }

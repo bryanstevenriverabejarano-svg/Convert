@@ -49,15 +49,12 @@ public final class MotionPreferenceProfile {
         try {
             String[] fields = saved.split("\\|", -1);
             if (fields.length != 5 || !"1".equals(fields[0])) return defaults();
-            if(!fields[1].matches("[0-9]*\\.[0-9]+|[0-9]+")||!fields[2].matches("[0-9]*\\.[0-9]+|[0-9]+")
-                    ||!fields[4].matches("0|[1-9][0-9]{0,6}"))return defaults();
             float amplitude = Float.parseFloat(fields[1]), tempo = Float.parseFloat(fields[2]);
             int count = Integer.parseInt(fields[4]);
             if (!Float.isFinite(amplitude) || amplitude < MIN_AMPLITUDE || amplitude > MAX_AMPLITUDE
                     || !Float.isFinite(tempo) || tempo < MIN_TEMPO || tempo > MAX_TEMPO
                     || !("true".equals(fields[3]) || "false".equals(fields[3]))
                     || count < 0 || count > MAX_FEEDBACK_COUNT) return defaults();
-            if(count==0 && (amplitude!=1f||tempo!=1f||"true".equals(fields[3]))) return defaults();
             return new MotionPreferenceProfile(amplitude, tempo, Boolean.parseBoolean(fields[3]), count);
         } catch (IllegalArgumentException ignored) { return defaults(); }
     }

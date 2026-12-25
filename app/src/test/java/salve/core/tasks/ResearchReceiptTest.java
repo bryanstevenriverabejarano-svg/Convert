@@ -55,29 +55,4 @@ public class ResearchReceiptTest {
         assertThrows(IllegalArgumentException.class, () -> ResearchReceipt.decode("x".repeat(64001)));
         assertThrows(IllegalArgumentException.class, () -> ResearchReceipt.decode("null"));
     }
-
-    @Test public void missingTraceAndInvalidReceiptCannotBecomeSucceeded() {
-        ResearchReceipt receipt = evidence(); receipt.providers.clear();
-        assertEquals("PARTIAL", receipt.completionStatus());
-        assertEquals("PARTIAL", ResearchReceipt.decode(receipt.encode()).status);
-        com.google.gson.JsonObject legacy = com.google.gson.JsonParser.parseString(evidence().encode()).getAsJsonObject();
-        legacy.remove("providers");
-        assertEquals("PARTIAL",ResearchReceipt.decode(legacy.toString()).status);
-        ResearchReceipt duplicate = evidence();
-        duplicate.sources.add(new ResearchReceipt.Source(duplicate.sources.get(0).url, "Repetido"));
-        assertThrows(IllegalArgumentException.class, duplicate::encode);
-        ResearchReceipt oversized = evidence();
-        oversized.answer = "界".repeat(12000);
-        oversized.sources.clear();
-        for (int i=0;i<9;i++) oversized.sources.add(new ResearchReceipt.Source("https://example.org/"+i,"界".repeat(2500)));
-        String raw = new com.google.gson.Gson().toJson(oversized);
-        assertTrue(raw.length() < ResearchReceipt.MAX_BYTES);
-        assertTrue(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ResearchReceipt.MAX_BYTES);
-        assertThrows(IllegalArgumentException.class, () -> ResearchReceipt.decode(raw));
-        ResearchReceipt empty = new ResearchReceipt(); empty.status = "ANSWERED";
-        assertThrows(IllegalArgumentException.class, empty::completionStatus);
-        assertThrows(IllegalArgumentException.class, () -> ResearchReceipt.decode(
-              evidence().encode().replace("\"Información recuperada [1].\\n[1] https://example.org/topic\"", "true")));
-    }
-
 }

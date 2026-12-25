@@ -13,10 +13,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Serializes memory mutations and makes their failures observable before a dependent read. */
 public final class OrderedMemoryWrites implements AutoCloseable {
-    /** Rejection before a mutation began (or after a confirmed transaction rollback). */
-    public static final class MutationRejected extends RuntimeException {
-        public MutationRejected(String message) { super(message); }
-    }
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
 
@@ -38,7 +34,6 @@ public final class OrderedMemoryWrites implements AutoCloseable {
         Objects.requireNonNull(write, "write");
         return executor.submit(() -> {
             try { return write.call(); }
-            catch (MutationRejected rejected) { throw rejected; }
             catch (Exception | Error error) {
                 firstFailure.compareAndSet(null, error);
                 throw error;

@@ -60,9 +60,13 @@ public final class RoomAgentStore implements AgentEngine.Store {
     public boolean cancel(String id, long now) { return dao.cancel(id, now) == 1; }
     public boolean resume(String id, long now) {
         return db.runInTransaction(() -> {
-            AgentRun run = get(id);
-            if (run == null || !run.canResume() || dao.pendingCount() >= 20 || dao.resume(id, now) != 1) return false;
-            run.beginContinuation(); run.status = "QUEUED"; run.owner = ""; run.leaseUntil = 0; run.updatedAt = now;
+            if (dao.resume(id, now) != 1) return false;
+            AgentRun run = get(id); run.attempts = 0; run.error = "";
+            // Only the owner's explicit resume resets the bounded corrective budget.
+            // Successful and blocked tool receipts stay in place for idempotence.
+            run.replanAttempts = 0; run.replanState = "NONE"; run.skippedRepeats = 0;
+            // A user may have fixed connectivity/configuration. Only failed-call retry markers reset.
+            for (AgentRun.Observation observation : run.observations) if (!observation.useful()) observation.fingerprint = null;
             dao.resetJournal(id, run.encode()); return true;
         });
     }
@@ -73,19 +77,7 @@ public final class RoomAgentStore implements AgentEngine.Store {
         AgentRunEntity row = rows.get(0);
         return snapshot(row);
     }
-    public List<AgentRun> recent() {
-        List<AgentRun> result = new ArrayList<>();
-        for (AgentRunEntity row : dao.recent(50)) {
-            try { result.add(snapshot(row)); }
-            catch (IllegalArgumentException | com.google.gson.JsonParseException corrupt) {
-                AgentRun placeholder = new AgentRun(); placeholder.id = row.id;
-                placeholder.goal = "Registro inaccesible; original conservado."; placeholder.status = "BLOCKED";
-                placeholder.journalUnavailable = true; placeholder.stage = AgentRun.MAX_STAGES - 1; placeholder.error = "No se pudo validar el diario.";
-                placeholder.updatedAt = row.updatedAt; result.add(placeholder);
-            }
-        }
-        return result;
-    }
+    public List<AgentRun> recent() { List<AgentRun> result = new ArrayList<>(); for (AgentRunEntity row : dao.recent(50)) result.add(snapshot(row)); return result; }
     private List<AgentRun> learningHistory() {
         List<AgentRun> result = new ArrayList<>();
         // Historical context is optional. Keep corrupt records intact, but do not let one poison a new plan.
@@ -97,7 +89,6 @@ public final class RoomAgentStore implements AgentEngine.Store {
     }
     public List<AgentRun> pending() { List<AgentRun> result = new ArrayList<>(); for (AgentRunEntity row : dao.pending()) result.add(snapshot(row)); return result; }
     @Override public AgentRun claim(String id, String owner, long now) {
-        if (!TaskStoreGuards.leaseInput(owner, now, AgentEngine.LEASE_MS)) return null;
         return db.runInTransaction(() -> {
             if (dao.claim(id, owner, now, now + AgentEngine.LEASE_MS) != 1) return null;
             AgentRun run = get(id);
@@ -109,11 +100,9 @@ public final class RoomAgentStore implements AgentEngine.Store {
         });
     }
     @Override public boolean owns(String id, String owner) {
-        if (!TaskStoreGuards.owner(owner)) return false;
         AgentRun run = get(id); return run != null && run.status.equals("RUNNING") && run.owner.equals(owner) && !paused();
     }
     @Override public boolean save(AgentRun run, long now) {
-        if (run == null || !TaskStoreGuards.leaseInput(run.owner, now, AgentEngine.LEASE_MS)) return false;
         return db.runInTransaction(() -> {
             AgentRun previous = get(run.id);
             if (!owns(run.id, run.owner)) return false;
@@ -130,13 +119,15 @@ public final class RoomAgentStore implements AgentEngine.Store {
         });
     }
     @Override public boolean finish(AgentRun run, long now) {
-        if (run == null || !TaskStoreGuards.leaseInput(run.owner, now, AgentEngine.LEASE_MS)) return false;
         return db.runInTransaction(() -> {
             if (!owns(run.id, run.owner) || !run.terminal()) return false;
             if (dao.save(run.id, run.owner, run.encode(), run.status, now, 0) != 1) return false;
             // Keep answers rejected by an independent contract in the plan journal only.
             // Neither memory retrieval nor cloud sync should reintroduce a rejected draft.
-            if (run.archivable()) {
+            boolean rejectedByContract = "PARTIAL".equals(run.goalVerification)
+                    || "NOT_VERIFIED".equals(run.goalVerification);
+            if (!run.answer.isEmpty() && !rejectedByContract
+                    && (run.status.equals("SUCCEEDED") || run.status.equals("PARTIAL"))) {
                 RecuerdoEntity memory = new RecuerdoEntity();
                 StringBuilder text = new StringBuilder("Resultado de plan solicitado: ").append(run.goal)
                         .append("\nEstado de ejecución/revisión: ").append(run.status)
@@ -157,9 +148,7 @@ public final class RoomAgentStore implements AgentEngine.Store {
             return true;
         });
     }
-    @Override public void release(String id, String owner, long now) {
-        if (TaskStoreGuards.leaseInput(owner, now, AgentEngine.LEASE_MS)) dao.release(id, owner, now);
-    }
+    @Override public void release(String id, String owner, long now) { dao.release(id, owner, now); }
     /** Portable data only; never export credentials, bridge configuration or executable pending work. */
     public int exportHistory(java.io.Writer writer) throws java.io.IOException {
         Gson gson = new Gson();

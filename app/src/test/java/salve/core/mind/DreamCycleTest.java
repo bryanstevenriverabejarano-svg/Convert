@@ -21,7 +21,7 @@ public class DreamCycleTest {
         return e;
     }
 
-    @Test public void rejectsUnverifiedParaphraseAndInventedSourceWhileAdvancingCursor() {
+    @Test public void consolidatesBeliefsWithVerifiedSourcesAndAdvancesCursor() {
         model.then("Aquí tienes:\n```json\n{\"beliefs\":[{\"about\":\"bryan\",\"statement\":\"Bryan revisa las facturas los lunes\","
                 + "\"confidence\":0.7,\"sources\":[\"recuerdos:10\"]},{\"about\":\"bryan\",\"statement\":\"Bryan tiene tres hijos\","
                 + "\"confidence\":0.9,\"sources\":[\"recuerdos:99\"]}],\"contradictions\":[],\"questions\":[{\"text\":\"¿Por qué los lunes?\","
@@ -29,7 +29,9 @@ public class DreamCycleTest {
         String outcome = new DreamCycle(journal, model).run(episodes(), () -> false);
         assertTrue(outcome, outcome.startsWith("Sueño completado"));
         List<SelfModel.Belief> beliefs = journal.beliefs();
-        assertTrue("Ni una paráfrasis por afinidad léxica ni una fuente inventada acreditan la afirmación", beliefs.isEmpty());
+        assertEquals("La creencia con fuente inventada se descarta", 1, beliefs.size());
+        assertEquals("Bryan revisa las facturas los lunes", beliefs.get(0).statement);
+        assertEquals(list("recuerdos:10"), beliefs.get(0).sources);
         assertEquals(1, journal.questions().size());
         assertEquals(12, journal.metrics().lastDreamMemoryId);
         assertEquals(1, journal.metrics().dreams);

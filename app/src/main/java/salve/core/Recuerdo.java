@@ -112,9 +112,7 @@ public class Recuerdo {
      * su binario si no existe ya.
      */
     public void conectarCon(Recuerdo otroRecuerdo) {
-        if (otroRecuerdo == null || otroRecuerdo == this) return;
         String otroBin = otroRecuerdo.getBinarioCodificado();
-        if (otroBin == null || otroBin.isEmpty()) return;
         if (!conexiones.contains(otroBin)) {
             conexiones.add(otroBin);
         }
@@ -171,7 +169,7 @@ public class Recuerdo {
     }
 
     public List<String> getConexiones() {
-        return Collections.unmodifiableList(new ArrayList<>(conexiones));
+        return Collections.unmodifiableList(conexiones);
     }
 
     public boolean esVisible() {

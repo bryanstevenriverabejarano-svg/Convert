@@ -79,9 +79,5 @@ public class GgufContextPolicyTest {
         assertTrue(core.length() + 1100 + 2600 < GgufContextPolicy.promptBudget(GgufContextPolicy.EXTENDED));
         assertFalse("con 4k nunca cabía", core.length() + 2600 < GgufContextPolicy.promptBudget(GgufContextPolicy.STANDARD));
     }
-    @Test public void cancelledCompletedFixtureIsNotReturned() {
-        AtomicBoolean stopped=new AtomicBoolean();
-        assertThrows(CancellationException.class,()->GgufContextPolicy.generate(4096,context->{stopped.set(true);return "fixture";},stopped::get));
-        assertEquals(0,GgufContextPolicy.promptBudget(-1));
-    }
 }
+

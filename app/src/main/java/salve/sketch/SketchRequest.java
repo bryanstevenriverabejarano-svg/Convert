@@ -117,9 +117,7 @@ public final class SketchRequest {
             + "|a cuatro patas|con los brazos (abiertos|arriba)|de lado)\\b");
     private static final Pattern PRONOUN_ONLY = Pattern.compile(
             "^(dibujalo|dibujala|dibujalos|dibujalas|dibujamelo|dibujamela|pintalo|pintala|trazalo|trazala|hazlo)$");
-    private static final Pattern NEGATED = Pattern.compile("\\b(no|deja de|para de|nunca) (?:(?:quiero|deseo) (?:que )?)?(?:(?:me|lo|la|los|las|te|nos) )?(dibuj(?:es|es?te|ar|a|o|arme)|pint(?:es|ar|a)|trac(?:es|ar)|traz(?:a|ar)|ilustr(?:es|ar)|mejor(?:es|ar))\\b");
-    static boolean deniesDrawing(String normalized) { return NEGATED.matcher(normalized).find(); }
-    private static final Pattern NO_REFERENCE = Pattern.compile("\\b(?:sin (?:buscar )?|no (?:(?:quiero|necesito) (?:que )?)?(?:busques|buscar|uses|usar|consultes|consultar) (?:en )?)(?:ref\\w{0,5}ncias?|internet|imagenes|fotos)\\b");
+    private static final Pattern NEGATED = Pattern.compile("\\b(no|deja de|para de|nunca) (me )?(dibujes|pintes|dibujar|pintar)\\b");
     private static final Pattern FREE = Pattern.compile("^(algo|lo que (tu )?quieras|lo que te apetezca|lo que (te )?guste|cualquier cosa|un dibujo|algo bonito|algo para mi)?$");
     private static final Set<String> FILLER = new HashSet<>(Arrays.asList(
             "un", "una", "unos", "unas", "el", "la", "los", "las", "lo", "de", "del", "al", "a", "y", "e", "con", "en",
@@ -134,16 +132,7 @@ public final class SketchRequest {
             "parecida", "feo", "fea", "raro", "rara", "mal", "estaba", "esta", "era", "ese", "esa", "este", "umm", "um", "vale",
             "ok", "bueno", "nada", "si", "dale", "venga", "quiero", "hazlo", "haslo", "pues", "joder", "ensene", "ensenaste", "hice", "hiciste", "anterior", "antes", "perfeccionalo", "reconocible"));
 
-    static boolean untrustedDrawingText(String input) {
-        if(input==null||input.trim().isEmpty()) return true;
-        String raw=input.trim();
-        return raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
-                || raw.startsWith("‘") || raw.startsWith("'") || raw.startsWith("`")
-                || input.codePoints().anyMatch(c -> Character.isISOControl(c)
-                    || Character.getType(c)==Character.FORMAT);
-    }
     public static SketchRequest parse(String input, SketchLibrary library) {
-        if(untrustedDrawingText(input)) return new SketchRequest(Kind.NONE,null,null);
         String text = SketchLibrary.normalize(input);
         if (library == null || text.isEmpty() || text.length() > 400 || NEGATED.matcher(text).find())
             return new SketchRequest(Kind.NONE, null, null);
@@ -153,7 +142,7 @@ public final class SketchRequest {
             return self == null ? new SketchRequest(Kind.NONE, null, null)
                     : new SketchRequest(Kind.SELF, SketchScene.compose(java.util.Collections.singletonList(self)), null);
         }
-        boolean references = REFERENCES.matcher(text).find() && !NO_REFERENCE.matcher(text).find();
+        boolean references = REFERENCES.matcher(text).find();
         boolean improve = IMPROVE.matcher(text).find();
         String wish = wishes(text);
         // «Mejora el dibujo y añádele una puerta», «ponle una cruz a la iglesia»: partes para un dibujo.
@@ -170,7 +159,7 @@ public final class SketchRequest {
                 return r;
             }
         }
-        if (IMPROVE_ONLY.matcher(text).matches()) return new SketchRequest(Kind.AGAIN, null, null, references, true, wish);
+        if (IMPROVE_ONLY.matcher(text).matches()) return new SketchRequest(Kind.AGAIN, null, null, true, true, wish);
         Matcher verb = VERB.matcher(text);
         if (!verb.find()) {
             // «Mejóralo, busca referencias que sea un vestido de verano»: es un dibujo aunque no diga «dibuja».
@@ -181,7 +170,7 @@ public final class SketchRequest {
             Matcher about = REFERENCE_SUBJECT.matcher(text);
             String wanted = meaningful(sea.find() ? sea.group(1) : about.find() ? about.group(1) : "");
             SketchRequest r = wanted.isEmpty() ? new SketchRequest(Kind.AGAIN, null, null, references, improve || strong, wish)
-                    : new SketchRequest(Kind.UNKNOWN, null, wanted, references, improve || strong, wish);
+                    : new SketchRequest(Kind.UNKNOWN, null, wanted, true, improve || strong, wish);
             r.implicit = true;
             return r;
         }
@@ -205,8 +194,8 @@ public final class SketchRequest {
         if (improve) {
             // Rehacerlo mejor: nunca la versión guardada; ella vuelve a buscar o a pensar sus partes.
             String wanted = improvedSubject(input, library);
-            return wanted.isEmpty() ? new SketchRequest(Kind.AGAIN, null, null, references, true, wish)
-                    : new SketchRequest(Kind.UNKNOWN, null, wanted, references, true, wish);
+            return wanted.isEmpty() ? new SketchRequest(Kind.AGAIN, null, null, true, true, wish)
+                    : new SketchRequest(Kind.UNKNOWN, null, wanted, true, true, wish);
         }
         Matcher about = REFERENCE_SUBJECT.matcher(text);
         String subject = about.find() ? about.group(1).trim() : text.substring(verb.end()).trim();
@@ -256,7 +245,7 @@ public final class SketchRequest {
     public static FollowUp followUp(String input) {
         String t = SketchLibrary.normalize(input);
         if (input != null && REGEX_1.matcher(input.trim()).matches()) return FollowUp.SHOW;
-        if (t.isEmpty() || t.length() > 160 || deniesDrawing(t)) return FollowUp.NONE;
+        if (t.isEmpty() || t.length() > 160) return FollowUp.NONE;
         if (MORE.matcher(t).find()) return FollowUp.IMPROVE;
         if (SHOW.matcher(t).find()) return FollowUp.SHOW;
         for (String w : t.split(" ")) for (String target : SHOW_WORDS)

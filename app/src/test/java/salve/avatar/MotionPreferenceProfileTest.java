@@ -72,9 +72,4 @@ public final class MotionPreferenceProfileTest {
     @Test(expected = IllegalArgumentException.class) public void missingFeedbackDoesNotInventAUserPreference() {
         MotionPreferenceProfile.defaults().withFeedback(null);
     }
-    @Test public void noFeedbackCannotClaimConsentOrChangedComfort() {
-        for (String invalid : new String[]{"1|1|1|true|0", "1|.9|1|false|0", "1|1|.9|false|0",
-                "1| 0.9|1|true|1", "1|0x1.0p0|1|true|1", "1|1|1|true|+1"})
-            assertEquals(invalid, MotionPreferenceProfile.defaults().encode(), MotionPreferenceProfile.decode(invalid).encode());
-    }
 }

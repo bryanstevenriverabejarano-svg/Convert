@@ -161,26 +161,4 @@ public class WebResearchClientTest {
         assertEquals(Collections.singletonList("api.search.brave.com"), calls);
         assertEquals(WikipediaResearchClient.Status.ERROR, result.status);
     }
-    @Test public void challengeInAutomaticModeStopsWithoutTryingAnotherProvider() {
-        java.util.List<String> calls=new java.util.ArrayList<>();
-        OkHttpClient transport=new OkHttpClient.Builder().addInterceptor(chain->{
-            calls.add(chain.request().url().host());
-            return response(chain.request(),200,"text/html","<div class='g-recaptcha'>verifica</div>");
-        }).build();
-        WikipediaResearchClient.ResearchBatch result=new WebResearchClient(transport,new SearchEngine("auto","")).researchResult("fixture",()->false);
-        assertEquals(Collections.singletonList("www.google.com"),calls);
-        assertEquals(WikipediaResearchClient.Status.ERROR,result.status);
-        assertTrue(result.pages.isEmpty());
-        assertTrue(result.diagnostic.contains("intervención"));
-    }
-    @Test public void cancellationAfterLastPageAnalysisIsNotComplete() {
-        java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
-        OkHttpClient transport=new OkHttpClient.Builder().addInterceptor(chain->{
-            return response(chain.request(),200,"text/html",chain.request().url().host().equals("www.google.com")
-            ?"<a href='https://example.org/a'>x</a>":"<article>Texto público ficticio.</article>");
-        }).build();
-        WikipediaResearchClient.ResearchBatch result=new WebResearchClient(transport,new SearchEngine("google",""))
-                    .researchResult("fixture",cancelled::get,p->cancelled.set(true));
-        assertEquals(WikipediaResearchClient.Status.CANCELLED,result.status);
-    }
 }

@@ -42,74 +42,70 @@ public final class IllustratedAvatarRenderer {
         private String requestedId=AvatarDesignSpec.CORE_ID;
         Assets(Context context) throws java.io.IOException {
             this.context=context;
-            original=decodeResource(context,R.drawable.salve_original);
+            BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false;
+            original = BitmapFactory.decodeResource(context.getResources(), R.drawable.salve_original, options);
             try (InputStreamReader reader = new InputStreamReader(context.getAssets().open("avatar/rig.json"), StandardCharsets.UTF_8)) {
                 rig = new AvatarRig(reader);
             }
             try (InputStreamReader reader = new InputStreamReader(context.getAssets().open("avatar/cyber-rig.json"), StandardCharsets.UTF_8)) { cyberRig = new AvatarRig(reader); }
             try (InputStreamReader reader = new InputStreamReader(context.getAssets().open("avatar/core/rig.json"), StandardCharsets.UTF_8)) { coreRig = new AvatarRig(reader); }
             if (original == null || original.getWidth() != rig.width || original.getHeight() != rig.height)
-                {recycle(original);throw new IllegalArgumentException("The portrait and its rig do not match");}
-            Bitmap base=decodeResource(context,R.drawable.salve_imagen);
+                throw new IllegalArgumentException("The portrait and its rig do not match");
+            Bitmap base=BitmapFactory.decodeResource(context.getResources(),R.drawable.salve_imagen,options);
             if(base==null || base.getWidth()!=coreRig.width || base.getHeight()!=coreRig.height)
-                {recycle(original);recycle(base);throw new java.io.IOException("Missing or invalid core artwork");}
+                throw new java.io.IOException("Missing or invalid core artwork");
             baseArtwork=new Artwork(base,coreRig);
             dressed=baseArtwork;
         }
         synchronized void select(AvatarDesignSpec design) {
             if(requestedId.equals(design.id))return;
             requestedId=design.id;long task=revision.incrementAndGet();
-            if(AvatarDesignSpec.ORIGINAL_ID.equals(design.id)){publish(task,new Artwork(original,rig));return;}
+            if(AvatarDesignSpec.ORIGINAL_ID.equals(design.id)){dressed=new Artwork(original,rig);notifyViews();return;}
             wardrobeWorker.execute(() -> {
                 if(revision.get()!=task)return;
                 try {
                     Artwork ready=compose(design);
                     publish(task,ready);
-                } catch(java.io.IOException|RuntimeException|OutOfMemoryError error) {
+                } catch(java.io.IOException|RuntimeException error) {
                     publish(task,baseArtwork);
                     Log.w("SalveAvatar","No pude componer el vestuario; muestro el núcleo como imagen base",error);
                 }
             });
         }
-        private void recyclePrivate(Artwork a){if(a!=null&&a.bitmap!=original&&a.bitmap!=baseArtwork.bitmap)recycle(a.bitmap);}
-        private void publish(long task,Artwork artwork){main.post(()->{if(revision.get()!=task){recyclePrivate(artwork);return;}/* Previous published texture may still be retained by Canvas. Drop reference rather than recycle. */dressed=artwork;notifyViews();});}
-        private void notifyViews(){main.post(() -> {for(Runnable listener:new ArrayList<>(listeners))try{listener.run();}catch(RuntimeException ignored){}});}
-        private Artwork compose(AvatarDesignSpec design)throws java.io.IOException{
+        private synchronized void publish(long task,Artwork bitmap) {
+            if(revision.get()==task){dressed=bitmap;notifyViews();}
+        }
+        private void notifyViews(){main.post(() -> {for(Runnable listener:new ArrayList<>(listeners))listener.run();});}
+        private Artwork compose(AvatarDesignSpec design) throws java.io.IOException {
             AvatarDesignCatalog.Template template=AvatarDesignCatalog.template(design.template);
-            Bitmap source=original;boolean transferred=false;
-            try{
-                if(template.assetPath!=null)source=decodeAsset(context,template.assetPath);
-                if(source==null||source.getWidth()!=rig.width||source.getHeight()!=rig.height)throw new java.io.IOException("Artwork does not match the frontal rig");
-                boolean core="core".equals(design.template),cyber="kuro".equals(design.template)||"shiro".equals(design.template);
-                if(source==original||core||cyber){transferred=true;return new Artwork(source,core?coreRig:cyber?cyberRig:rig);}
-                // The original, reviewed head is preserved. No unverified textile recoloring.
-                int[] pixels=new int[rig.width*rig.height];source.getPixels(pixels,0,rig.width,0,0,rig.width,rig.height);
+            Bitmap source=original;
+            if(template.assetPath!=null)try(InputStream stream=context.getAssets().open(template.assetPath)) {
+                source=BitmapFactory.decodeStream(stream);
+            }
+            if(source==null||source.getWidth()!=rig.width||source.getHeight()!=rig.height)
+                throw new java.io.IOException("Artwork does not match the frontal rig");
+            int[] pixels=new int[rig.width*rig.height];source.getPixels(pixels,0,rig.width,0,0,rig.width,rig.height);
+            boolean core="core".equals(design.template);
+            boolean cyber="kuro".equals(design.template)||"shiro".equals(design.template);
+            if(source!=original && !cyber && !core) {
+                // New frontal clothing has its own silhouette. Preserve the approved face/head above
+                // the collar; blending only at the hair/neck boundary avoids hard horizontal seams.
                 int[] head=new int[rig.width*390];original.getPixels(head,0,rig.width,0,0,rig.width,390);
-                for(int y=0;y<390;y++)for(int x=0;x<rig.width;x++){
+                for(int y=0;y<390;y++)for(int x=0;x<rig.width;x++) {
                     int at=y*rig.width+x;pixels[at]=AvatarClothingStyle.blendHead(head[at],pixels[at],(390-y)/20f);
                 }
-                return new Artwork(Bitmap.createBitmap(pixels,rig.width,rig.height,Bitmap.Config.ARGB_8888),rig);
-            }finally{if(!transferred&&source!=original)recycle(source);}
+
+            }
+            String pattern=design.pattern.name();
+            for(int y=420;y<=960;y++)for(int x=250;x<=690;x++) {
+                int at=y*rig.width+x;pixels[at]=AvatarClothingStyle.pixel(design.template,x,y,pixels[at],design.color,pattern);
+            }
+            if(source!=original)source.recycle();
+            return new Artwork(Bitmap.createBitmap(pixels,rig.width,rig.height,Bitmap.Config.ARGB_8888),core?coreRig:cyber?cyberRig:rig);
         }
     }
     // Main, room and overlay share immutable decoded textures, not three copies of the illustration.
     private static Assets sharedAssets;
-    private static synchronized Assets assets(Context context)throws java.io.IOException{if(sharedAssets==null)sharedAssets=new Assets(context.getApplicationContext());return sharedAssets;}
-    private static void recycle(Bitmap b){if(b!=null&&!b.isRecycled())b.recycle();}
-    private static BitmapFactory.Options checked(BitmapFactory.Options bounds)throws java.io.IOException{
-        AvatarRasterLimits.argbBytes(bounds.outWidth,bounds.outHeight,1);
-        if(bounds.outWidth!=1024||bounds.outHeight!=1536||!"image/png".equals(bounds.outMimeType))throw new java.io.IOException("Arte no válido");
-        BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;options.inPreferredConfig=Bitmap.Config.ARGB_8888;return options;
-    }
-    private static Bitmap decodeResource(Context context,int id)throws java.io.IOException{
-        BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;bounds.inScaled=false;BitmapFactory.decodeResource(context.getResources(),id,bounds);
-        return BitmapFactory.decodeResource(context.getResources(),id,checked(bounds));
-    }
-    private static Bitmap decodeAsset(Context context,String path)throws java.io.IOException{
-        BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-        try(InputStream in=context.getAssets().open(path)){BitmapFactory.decodeStream(in,null,bounds);}
-        try(InputStream in=context.getAssets().open(path)){return BitmapFactory.decodeStream(in,null,checked(bounds));}
-    }
     private final Assets assets;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path mouth = new Path();
@@ -121,7 +117,8 @@ public final class IllustratedAvatarRenderer {
 
     public IllustratedAvatarRenderer(Context context) {
         try {
-            assets = assets(context);
+            if (sharedAssets == null) sharedAssets = new Assets(context.getApplicationContext());
+            assets = sharedAssets;
         } catch (java.io.IOException | RuntimeException error) {
             Log.e("SalveAvatar", "No se pudo cargar la ilustración articulada", error);
             throw new IllegalStateException("Missing bundled avatar artwork", error);
@@ -136,7 +133,6 @@ public final class IllustratedAvatarRenderer {
 
     /** Draw at the source illustration's 1024x1536 coordinates. Host sets size and screen location. */
     public void draw(Canvas canvas, AvatarMotion.Snapshot pose, float stride, boolean asleep) {
-        if(pose==null)return;
         Artwork artwork=assets.dressed;
         AvatarRig r = artwork.rig;
         Bitmap texture=artwork.bitmap;

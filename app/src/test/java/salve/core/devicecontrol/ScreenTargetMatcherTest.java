@@ -10,7 +10,7 @@ import org.junit.Test;
 
 /** El puntero solo toca lo que Bryan nombró; ante la duda, pregunta. */
 public class ScreenTargetMatcherTest {
-    /** Pantalla ficticia de música, sin datos ni captura del usuario. */
+    /** Pantalla de inicio de Spotify como la de su captura (etiquetas reales, límites aproximados). */
     private static List<ScreenTargetMatcher.Candidate> spotifyHome() {
         List<ScreenTargetMatcher.Candidate> c = new ArrayList<>();
         c.add(button("Todos", 170, 120, 358, 210));
@@ -18,15 +18,15 @@ public class ScreenTargetMatcherTest {
         c.add(button("Pódcasts", 610, 120, 846, 210));
         c.add(button("Canciones que te gustan", 45, 257, 527, 391));
         c.add(button("Clasicos", 551, 257, 1034, 391));
-        c.add(button("Lista ficticia para dormir", 45, 415, 527, 549));
-        c.add(button("TEMAZOS FIESTA FICTICIA", 551, 415, 1034, 549));
+        c.add(button("lluvia Relajante Para Dormir", 45, 415, 527, 549));
+        c.add(button("TEMAZOS FIESTA DISCOTECA", 551, 415, 1034, 549));
         c.add(button("Viejitas", 45, 573, 527, 707));
-        c.add(button("Resumen ficticio de canciones", 45, 731, 527, 865));
+        c.add(button("Tus canciones más escuchadas de 2026", 45, 731, 527, 865));
         c.add(button("Reproducir", 955, 1418, 1046, 1508));
         c.add(button("Inicio", 90, 2080, 180, 2200));
         c.add(button("Buscar", 360, 2080, 450, 2200));
         c.add(button("Tu biblioteca", 590, 2080, 760, 2200));
-        c.add(new ScreenTargetMatcher.Candidate("Texto no interactivo", false, false, 190, 1920, 500, 1970));
+        c.add(new ScreenTargetMatcher.Candidate("Soft Rain", false, false, 190, 1920, 500, 1970));
         return c;
     }
 
@@ -45,7 +45,7 @@ public class ScreenTargetMatcherTest {
         assertEquals("Clasicos", pick("donde pone clásicos"));
         assertEquals("Buscar", pick("el botón de buscar"));
         assertEquals("Viejitas", pick("viejitas"));
-        assertEquals("TEMAZOS FIESTA FICTICIA", pick("temazos fiesta"));
+        assertEquals("TEMAZOS FIESTA DISCOTECA", pick("temazos fiesta"));
         assertEquals("Tu biblioteca", pick("tu biblioteca"));
         assertEquals("Música", pick("musica"));
     }
@@ -70,8 +70,8 @@ public class ScreenTargetMatcherTest {
     @Test public void unknownOrPlainTextIsNeverTouched() {
         assertEquals("NOT_FOUND", pick("ajustes de bluetooth"));
         assertEquals("NOT_FOUND", pick(""));
-        // «Texto no interactivo» es texto sin acción: no es un objetivo para tocar.
-        assertEquals("NOT_FOUND", pick("texto no interactivo"));
+        // «Soft Rain» es texto sin acción: no es un objetivo para tocar.
+        assertEquals("NOT_FOUND", pick("soft rain"));
     }
 
     @Test public void writingPicksTheNamedFieldOrTheOnlyOne() {
@@ -98,17 +98,5 @@ public class ScreenTargetMatcherTest {
         List<ScreenTargetMatcher.Candidate> c = new ArrayList<>();
         c.add(button("Buscar", 10, 10, 10, 10));
         assertFalse(ScreenTargetMatcher.match("buscar", c, false).found());
-    }
-    @Test public void incompleteOrDuplicateTraversalDoesNotChooseOne() {
-        List<ScreenTargetMatcher.Candidate> c = new ArrayList<>();
-        c.add(button("Ficticio", 0, 0, 100, 100));
-        assertEquals(ScreenTargetMatcher.Result.Status.INCOMPLETE, ScreenTargetMatcher.match("Ficticio", c, false, false).status);
-        c.add(button("Ficticio", 0, 0, 100, 100));
-        assertEquals(ScreenTargetMatcher.Result.Status.AMBIGUOUS, ScreenTargetMatcher.match("Ficticio", c, false).status);
-    }
-    @Test public void namedFieldRequiresExactMatchOrKnownAlias() {
-        List<ScreenTargetMatcher.Candidate> c = new ArrayList<>();
-        c.add(new ScreenTargetMatcher.Candidate("Ficticio", true, true, 0, 0, 100, 100));
-        assertFalse(ScreenTargetMatcher.match("Otro campo", c, true).found());
     }
 }

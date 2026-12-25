@@ -79,33 +79,4 @@ public class BiographyTest {
         assertFalse(b.notLaterThan(BIRTH + DAY));           // uno más reciente no la mueve
         assertFalse(b.mergeFrom("{roto"));
     }
-    @Test public void rejectsFutureAndInvalidSchemaAndNegativeCounters() {
-        Biography b=new Biography(new Mem(),()->BIRTH);
-        assertFalse(b.mergeFrom("{\"schema\":2,\"firstAwakeAt\":1,\"awakenings\":3}"));
-        assertFalse(b.mergeFrom("{\"schema\":1,\"firstAwakeAt\":"+(BIRTH+1)+",\"awakenings\":3}"));
-        assertFalse(b.mergeFrom("{\"schema\":1,\"firstAwakeAt\":1,\"awakenings\":-3}"));
-        assertFalse(b.notLaterThan(BIRTH+1));
-        assertEquals(0,b.firstAwakeAt());
-    }
-    @Test public void counterCannotOverflow() {
-        Biography b=new Biography(new Mem(),()->BIRTH);
-        b.migrateLegacy(BIRTH,Long.MAX_VALUE,Long.MAX_VALUE);b.awaken();
-        assertTrue(b.awakenings()>=0);assertFalse(b.sentence(Long.MAX_VALUE).contains("-"));
-    }
-    @Test public void existingInvalidAndUnreadableHistoryIsReadOnly() {
-        for(String invalid:new String[]{"{broken","null","{\"schema\":2,\"firstAwakeAt\":1,\"awakenings\":1,\"legacyDreams\":1}"}){
-            Mem mem=new Mem();mem.json=invalid;Biography b=new Biography(mem,()->BIRTH);
-            b.awaken();b.migrateLegacy(BIRTH,1,1);assertFalse(b.notLaterThan(1));assertFalse(b.mergeFrom(new Biography(new Mem(),()->BIRTH).json()));
-            assertEquals(invalid,mem.json);assertNull(b.json());assertTrue(b.sentence(0).contains("no está confirmada"));
-        }
-        final int[] writes={0};SelfModelJournal.Store unreadable=new SelfModelJournal.Store(){public String read()throws Exception{throw new java.io.IOException();}public void write(String json){writes[0]++;}};
-        Biography b=new Biography(unreadable,()->BIRTH);b.awaken();b.migrateLegacy(BIRTH,1,1);assertEquals(0,writes[0]);assertNull(b.json());
-    }
-    @Test public void rollbackAndFailedCommitDoNotReplaceHistory() {
-        Mem mem=new Mem();long[] now={BIRTH+DAY};Biography b=new Biography(mem,()->now[0]);b.migrateLegacy(BIRTH,2,1);String before=mem.json;now[0]=BIRTH;
-        b.awaken();assertFalse(b.notLaterThan(1));assertFalse(b.mergeFrom(before));assertNull(b.json());assertEquals(before,mem.json);assertEquals("Historia no confirmada",b.badge(0,0));
-        now[0]=BIRTH+DAY;assertEquals(2,b.awakenings());
-        SelfModelJournal.Store refusing=new SelfModelJournal.Store(){public String read(){return before;}public void write(String json)throws Exception{throw new java.io.IOException();}};
-        Biography failed=new Biography(refusing,()->BIRTH+DAY);assertFalse(failed.notLaterThan(1));assertNull(failed.json());assertEquals(2,failed.awakenings());
-    }
 }

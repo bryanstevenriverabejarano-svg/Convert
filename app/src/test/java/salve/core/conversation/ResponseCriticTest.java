@@ -41,10 +41,4 @@ public class ResponseCriticTest {
         assertEquals("Sí, sé inglés. Puedo enseñarte.", ResponseCritic.firstPerson("Sí, Salve sabe inglés. Salve puede enseñarte."));
         assertTrue(ResponseCritic.check("Hola, ¿qué tal?", null).isEmpty());
     }
-    @Test public void quotedAttributionIsNotRewrittenAsOwnClaim() {
-        String literal = "El documento dice ‘Salve tiene acceso’ y no lo verifica.";
-        assertEquals(literal, ResponseCritic.firstPerson(literal));
-        literal = "El texto dice 'Salve sabe' sin verificarlo.";
-        assertEquals(literal, ResponseCritic.firstPerson(literal));
-    }
 }

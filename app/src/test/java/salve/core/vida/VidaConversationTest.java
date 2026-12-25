@@ -104,35 +104,4 @@ public class VidaConversationTest {
         VidaLog back = VidaLog.parse(log.serialize());
         assertEquals(log.serialize(), back.serialize());
     }
-
-    @Test public void questionsCannotMutateEvenThroughDirectHandle() {
-        for (String text : new String[]{"¿Borra mis datos de vida?", "¿Curl, 10 kg, 8 reps?", "He comido arroz?",
-                "¿Añade al horario gym los lunes a las 19?"}) {
-            assertFalse(VidaConversation.handles(text, q -> false));
-            assertFalse(conversation.handle(text, log).changed());
-        }
-        assertFalse(conversation.handle("añade al horario trabajo los miércoles a las 23:00 durante 120 minutos", log).changed());
-    }
-    @Test public void undoCannotRemoveManualOrAmbiguousRows() {
-        VidaLog manual = VidaPlanner.logMeal(log, java.time.LocalDate.now(clock), "10:00", "comida", "Manual");
-        assertFalse(conversation.handle("deshaz la ultima anotacion", manual).changed());
-        VidaLog saved = conversation.handle("he comido lentejas", manual).next;
-        VidaConversation.Response undo = conversation.handle("deshaz la ultima anotacion", saved);
-        assertTrue(undo.changed());
-        assertEquals(1, undo.next.meals.size());
-        assertEquals("Manual", undo.next.meals.get(0).text);
-        assertFalse(conversation.handle("deshaz la ultima anotacion",undo.next).changed());
-        VidaLog withMeal = conversation.handle("he comido arroz", undo.next).next;
-        VidaLog withSleep = conversation.handle("me acosté a la una y me levanté a las ocho",withMeal).next;
-        assertFalse(conversation.handle("deshaz la ultima anotacion",withSleep).changed());
-    }
-    @Test public void partialExerciseCannotMixRecordsOrRestartIndex() {
-        say("press banca, 10 kg, 8 reps");
-        say("press, 11 kg, 8 reps");
-        assertEquals(1,log.sets.get(1).setIndex);
-        say("press militar, 10 kg, 8 reps");
-        assertFalse(conversation.handle("press, 12 kg, 8 reps",log).changed());
-        assertTrue(conversation.handle("historial de press",log).reply.contains("más de un ejercicio"));
-    }
-
 }

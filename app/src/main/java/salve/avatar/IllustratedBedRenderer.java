@@ -20,13 +20,10 @@ final class IllustratedBedRenderer {
 
     IllustratedBedRenderer(Context context) {
         if (shared == null) {
-            synchronized(IllustratedBedRenderer.class){if(shared==null)try{
-                BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-                try(InputStream input=context.getAssets().open("avatar/furniture/salve_bed.png")){BitmapFactory.decodeStream(input,null,bounds);}
-                AvatarRasterLimits.argbBytes(bounds.outWidth,bounds.outHeight,1);
-                if(!"image/png".equals(bounds.outMimeType))throw new IOException("Formato no válido");
-                try(InputStream input=context.getAssets().open("avatar/furniture/salve_bed.png")){shared=BitmapFactory.decodeStream(input);}
-            }catch(IOException|RuntimeException|OutOfMemoryError error){shared=null;}}
+            try (InputStream input = context.getAssets().open("avatar/furniture/salve_bed.png")) {
+                shared = BitmapFactory.decodeStream(input);
+            } catch (IOException error) { throw new IllegalStateException("Missing Salve bed artwork", error); }
+            if (shared == null) throw new IllegalStateException("Invalid Salve bed artwork");
         }
         artwork = shared;
         // Follow the duvet's folded left seam in the original sprite, not a rectangular blanket.
@@ -36,7 +33,6 @@ final class IllustratedBedRenderer {
     }
 
     void draw(Canvas canvas, float x, float floor, boolean foreground) {
-        if(artwork==null||!Float.isFinite(x)||!Float.isFinite(floor))return;
         canvas.save(); canvas.translate(x, floor);
         if (foreground) canvas.clipPath(duvet);
         canvas.drawBitmap(artwork, null, bounds, paint);

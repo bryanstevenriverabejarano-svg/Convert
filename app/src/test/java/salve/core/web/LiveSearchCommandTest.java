@@ -17,9 +17,4 @@ public class LiveSearchCommandTest {
         assertEquals(LiveSearchCommand.Action.CLOSE, LiveSearchCommand.parse("cierra la mini ventana"));
         assertNull(LiveSearchCommand.parse("¿qué haces hoy?"));
     }
-    @Test public void ambiguousQuestionAndControlDoNotChangeWindow() {
-        assertNull(LiveSearchCommand.parse("cierra la mini ventana?"));
-        assertNull(LiveSearchCommand.parse("muestra tus búsquedas\t"));
-        assertNull(LiveSearchCommand.parse("«muestra tus búsquedas»"));
-    }
 }

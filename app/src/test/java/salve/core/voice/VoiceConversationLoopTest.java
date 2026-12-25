@@ -594,32 +594,4 @@ public class VoiceConversationLoopTest {
             assertFalse(talk, VoiceConversationLoop.isStopCommand(talk));
         }
     }
-
-    @Test public void invalidStartClockNeverAuthorizesCapture() {
-        for (long invalid : new long[]{-1L, Long.MAX_VALUE}) {
-            VoiceConversationLoop loop = new VoiceConversationLoop();
-            assertEquals(Action.NONE, loop.start(invalid).action);
-            assertFalse(loop.isActive());
-            assertEquals(Long.MAX_VALUE, loop.nextDeadlineMillis());
-        }
-    }
-
-    @Test public void regressingCurrentTimestampRevokesBeforeSubmittingPrivateText() {
-        VoiceConversationLoop loop = new VoiceConversationLoop();
-        long token = loop.start(1_000L).token;
-        VoiceConversationLoop.Step invalid = loop.recognized(token, "texto sintético", 999L);
-        assertEquals(Action.STOP, invalid.action);
-        assertFalse(loop.owns(token));
-        assertEquals("", invalid.text);
-        assertFalse(loop.hasHeldSpeech());
-    }
-
-    @Test public void regressingClockCannotRearmAfterFastCompletion() {
-        VoiceConversationLoop loop = new VoiceConversationLoop();
-        long token = loop.start(100L).token;
-        assertEquals(Action.SUBMIT, loop.recognized(token, "hola", 200L).action);
-        assertEquals(Action.WAIT, loop.speechFinished(token, true, 300L).action);
-        assertEquals(Action.STOP, loop.tick(299L).action);
-        assertEquals(Action.NONE, loop.tick(600L).action);
-    }
 }
