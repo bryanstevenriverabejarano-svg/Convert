@@ -4,11 +4,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/**
- * En móviles con RAM de sobra (10 GiB o más, p. ej. Galaxy S24 Ultra), Salve descarga y activa sola,
- * una vez y con Wi-Fi, Gemma 4 E4B sin censura. Si no carga o no responde, se conserva el modelo
- * anterior. El Gemma 4 E4B normal ya no se descarga: solo los dos sin censura (E2B y E4B).
- */
+/** Mantiene las comprobaciones de voz y visión; el modelo grande solo se elige manualmente. */
 public final class AutoModelUpgrade {
     static final long GIB = 1024L * 1024L * 1024L;
     /** Un móvil de 12 GB anuncia unos 10,8 GiB; uno de 8 GB, unos 7,3. */
@@ -16,16 +12,16 @@ public final class AutoModelUpgrade {
     static final String PREFS = "salve_prefs";
     static final String ATTEMPTED_KEY = "auto_e4b_attempted";
     static final String DECLINED_KEY = "auto_e4b_declined";
-    /** Una sola vez: Bryan pidió que el modelo sin censura se descargue y active solo. */
+    /** Clave histórica de intentos; se conserva para no alterar preferencias antiguas. */
     static final String UNCENSORED_KEY = "auto_uncensored_attempted";
     static final String VISION_KEY = "auto_uncensored_vision_requested_at";
     static final String VOICE_KEY = "auto_neural_voice_requested_at";
 
     private AutoModelUpgrade() { }
 
-    /** ¿Toca descargar y activar Gemma 4 E4B sin censura sola? Una vez, en móviles con RAM de sobra. */
+    /** No promocionar el modelo grande de forma automática, incluso con RAM suficiente. */
     static boolean shouldGetUncensored(long totalRamBytes, String activeModelId, boolean attempted) {
-        return totalRamBytes >= MIN_TOTAL_RAM && !LocalModelPolicy.isUncensored(activeModelId) && !attempted;
+        return false;
     }
 
     /** Llamar al arrancar y tras preparar el modelo por defecto. No hace nada si no procede. */

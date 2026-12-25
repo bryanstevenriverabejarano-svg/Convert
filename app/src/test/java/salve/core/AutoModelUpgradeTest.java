@@ -7,10 +7,11 @@ import org.junit.Test;
 public class AutoModelUpgradeTest {
     private static final long GIB = AutoModelUpgrade.GIB;
 
-    @Test public void uncensoredGemmaIsFetchedOnceOnBigPhones() {
+    @Test public void neverPromotesLargeModelAutomaticallyEvenOnBigPhones() {
         long s24Ultra = (long) (10.82 * GIB);
-        assertTrue(AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.FALLBACK, false));
-        assertTrue(AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.GEMMA_E4B, false));
+        assertFalse(AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.FALLBACK, false));
+        assertFalse(AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.GEMMA_E4B, false));
+        assertFalse("sin selección previa", AutoModelUpgrade.shouldGetUncensored(s24Ultra, null, false));
         assertFalse("una sola vez", AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.FALLBACK, true));
         assertFalse("ya activo", AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.UNCENSORED, false));
         assertFalse("el pequeño sin censura también cuenta", AutoModelUpgrade.shouldGetUncensored(s24Ultra, LocalModelPolicy.UNCENSORED_E2B, false));
