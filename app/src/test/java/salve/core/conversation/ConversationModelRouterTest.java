@@ -13,6 +13,13 @@ public class ConversationModelRouterTest {
         assertEquals(ModelResult.Status.ERROR, result.getStatus());
     }
 
+    @Test public void localModeWithNoModelNeverCallsCloud() {
+        ModelResult result = ConversationModelRouter.generate(false, true, false,
+                () -> { throw new AssertionError("No cloud without consent"); }, this::unavailable);
+        assertEquals(ModelResult.Status.UNAVAILABLE, result.getStatus());
+        assertNull(result.getText());
+    }
+
     @Test public void localVisionReceivesImageWithoutCallingCloud() {
         assertEquals("foto local", ConversationModelRouter.generate(true, true, true,
                 () -> { throw new AssertionError("Do not upload a local photo"); },

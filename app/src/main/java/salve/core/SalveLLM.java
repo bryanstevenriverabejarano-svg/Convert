@@ -909,7 +909,6 @@ public class SalveLLM {
         String previousPending = prefs.getString(LocalModelPolicy.PENDING_KEY, null);
         String previousGemmaFailure = prefs.getString(LocalModelPolicy.GEMMA_FAILURE_KEY, null);
         String previousReason = prefs.getString(LocalModelPolicy.REASON_KEY, null);
-        boolean hadLocalOnlyPreference = prefs.contains(KEY_LOCAL_ONLY);
         boolean previousLocalOnly = prefs.getBoolean(KEY_LOCAL_ONLY, false);
         boolean preferenceWriteAttempted = false;
         ModelResult result;
@@ -947,7 +946,7 @@ public class SalveLLM {
                 preferenceWriteAttempted = true;
                 SharedPreferences.Editor selection = prefs.edit()
                         .putString(KEY_MODEL_PATH, path).putString(KEY_VISION_PATH, supportsVision ? path : null)
-                        .putBoolean(KEY_LOCAL_ONLY, previousLocalOnly || !distributed.enabled());
+                        .putBoolean(KEY_LOCAL_ONLY, previousLocalOnly || prefs.getBoolean(KEY_LOCAL_ONLY, false) || !distributed.enabled());
                 selection.remove(LocalModelPolicy.PENDING_KEY).remove(LocalModelPolicy.GEMMA_FAILURE_KEY);
                 if (LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(path)))
                     selection.remove(LocalModelPolicy.FAILURE_KEY).remove(LocalModelPolicy.LARGE_FAILURE_KEY).remove(LocalModelPolicy.REASON_KEY);
@@ -987,8 +986,8 @@ public class SalveLLM {
                         .putString(LocalModelPolicy.PENDING_KEY, previousPending)
                         .putString(LocalModelPolicy.GEMMA_FAILURE_KEY, previousGemmaFailure)
                         .putString(LocalModelPolicy.REASON_KEY, previousReason);
-                if (hadLocalOnlyPreference) restore.putBoolean(KEY_LOCAL_ONLY, previousLocalOnly);
-                else restore.remove(KEY_LOCAL_ONLY);
+                // Roll back the model selection, not the user's routing preference.
+                // A failed activation must not restore a stale remote route.
                 if (!restore.commit()) Log.w(TAG, "Selección anterior restaurada en memoria; no se pudo persistir");
             } catch (RuntimeException e) {
                 Log.e(TAG, "No se pudo restaurar la configuración guardada del modelo", e);

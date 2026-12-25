@@ -1567,12 +1567,10 @@ public class MainActivity extends AppCompatActivity {
                     switch (which) {
                         case 0: mostrarDescargaModeloPrincipal(); break;
                         case 1:
-                            String selected = getPreferredModelPath(this);
-                            if (selected == null || !new File(selected).exists()) mostrarDescargaModeloPrincipal();
-                            else {
-                                SalveLLM.getInstance(this).setLocalOnly(true);
-                                Toast.makeText(this, "Modo local activado.", Toast.LENGTH_SHORT).show();
-                            }
+                            // Explicit local choice applies even if the preferred artifact is missing.
+                            // A missing model must never keep Gemini selected.
+                            SalveLLM.getInstance(this).setLocalOnly(true);
+                            Toast.makeText(this, "Modo local seleccionado. Consulta Registro de modelos para comprobar si está disponible. Gemini no se usará como respaldo del chat.", Toast.LENGTH_LONG).show();
                             break;
                         case 2: probarModelo(true); break;
                         case 3: pendingModelGeneration=g; localModelPicker.launch(new String[]{"*/*"}); break;
