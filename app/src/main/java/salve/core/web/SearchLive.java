@@ -132,11 +132,11 @@ public final class SearchLive {
 
     public static boolean canShow(Context context) { return Settings.canDrawOverlays(context); }
 
-    /** Status overlay is optional; ordinary research must never open Android settings. */
+    /** Research runs independently. Update an already-open panel, never open one on its own. */
     public static String prepare(Context context, boolean foreground) {
-        pendingQuery = ""; lastActivity = "Interpretando el objetivo antes de buscar…";
-        if (!enabled(context) || !canShow(context)) return null;
-        return show(context);
+        pendingQuery = "";
+        if (enabled(context)) activity("Interpretando el objetivo antes de buscar…");
+        return null;
     }
 
     /** Called after the user grants the real system permission. No simulated clicks or permission grants. */
@@ -146,28 +146,26 @@ public final class SearchLive {
                 : salve.services.MobileWorkspaceService.open(context, pendingQuery);
     }
 
-    /**
-     * Enseña la búsqueda en la mini ventana. Devuelve null si se muestra (o está desactivado) y
-     * una explicación breve si no se pudo.
-     */
+    /** Publish the latest search only to an existing explicitly opened live panel. */
     public static String begin(Context context, String query) {
         if (query == null || query.trim().isEmpty() || !enabled(context)) return null;
         pendingQuery = query;
         Listener current = listener;
-        if (current != null) { MAIN.post(() -> current.onSearch(query)); return null; }
-        if (!canShow(context)) return null; // No overlay is needed to fetch and read public sources.
-        if (lowMemory(context)) return "No abro la mini ventana ahora: queda poca memoria y la necesito para pensar.";
-        return salve.services.MobileWorkspaceService.open(context, query) ? null
-                : "Android no me dejó abrir la mini ventana.";
+        if (current != null) MAIN.post(() -> {
+            if (listener == current) current.onSearch(query);
+        });
+        return null;
     }
 
-    /** Abre la ventana en directo sin búsqueda. Mismas condiciones que {@link #begin}. */
+    /** Open the optional live panel on an explicit request to display searches. */
     public static String show(Context context) {
         if (!enabled(context)) return null;
         if (listener != null) return null;
         if (!canShow(context)) return "Para enseñarte lo que hago necesito permiso para aparecer sobre otras apps.";
         if (lowMemory(context)) return "Ahora queda poca memoria libre; abro la ventana cuando tenga más.";
-        return salve.services.MobileWorkspaceService.openLive(context) ? null : "Android no me dejó abrir la mini ventana.";
+        boolean opened = pendingQuery.isEmpty() ? salve.services.MobileWorkspaceService.openLive(context)
+                : salve.services.MobileWorkspaceService.open(context, pendingQuery);
+        return opened ? null : "Android no me dejó abrir la mini ventana.";
     }
 
     /** Lo que está haciendo (solo si la ventana está abierta; si no, no cuesta nada). */

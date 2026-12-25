@@ -48,9 +48,22 @@ public class SearchLivePermissionTest {
         Intent opened = shadowOf(app).getNextStartedService(); assertNotNull(opened);
         assertEquals("colada significado",opened.getStringExtra(MobileWorkspaceService.QUERY));
     }
-    @Test public void alreadyGrantedPermissionOpensStatusWindowBeforeAnySearch() {
+    @Test public void permissionAlreadyGrantedDoesNotOpenAnUnrequestedOverlay() {
         ShadowSettings.setCanDrawOverlays(true);
-        assertNull(SearchLive.prepare(app,true)); assertNull(shadowOf(app).getNextStartedActivity());
+        assertNull(SearchLive.prepare(app,true));
+        assertNull(shadowOf(app).getNextStartedActivity());
+        assertNull(shadowOf(app).getNextStartedService());
+        assertNull(SearchLive.begin(app,"rotación de la Luna"));
+        assertNull(shadowOf(app).getNextStartedService());
+        assertNull(SearchLive.show(app)); // explicit display request
+        Intent opened = shadowOf(app).getNextStartedService(); assertNotNull(opened);
+        assertEquals("rotación de la Luna",opened.getStringExtra(MobileWorkspaceService.QUERY));
+    }
+    @Test public void explicitlyShowingBeforeAnySearchOpensAStatusPanel() {
+        ShadowSettings.setCanDrawOverlays(true);
+        assertNull(SearchLive.prepare(app,true));
+        assertNull(shadowOf(app).getNextStartedService());
+        assertNull(SearchLive.show(app));
         Intent opened = shadowOf(app).getNextStartedService(); assertNotNull(opened);
         assertTrue(opened.getBooleanExtra(MobileWorkspaceService.LIVE,false));
         assertFalse(opened.hasExtra(MobileWorkspaceService.QUERY));

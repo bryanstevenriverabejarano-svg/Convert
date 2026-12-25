@@ -27,11 +27,10 @@ siendo inaccesible y debe indicarse; no se inventan los datos ausentes.
 
 ## Ventana y permiso
 
-`SearchLive.prepare` abre la vista de estado antes de planificar, sin cargar la petición bruta en Google.
-Las consultas del plan actualizan después el navegador. Con permiso concedido, la ventana se abre
-sola si está activada y hay memoria suficiente. Si falta permiso, la búsqueda ordinaria no abre Ajustes
-ni solicita consentimiento: la lectura funciona sin ventana flotante. La orden explícita «muestra tus búsquedas»
-conserva su flujo de permiso. `DeviceControlActivity` comprueba de nuevo `Settings.canDrawOverlays`
+`SearchLive.prepare` y `SearchLive.begin` actualizan el estado y la última consulta de una ventana que el
+usuario ya abrió, pero no abren una ventana ni Ajustes por sí mismos, aunque el permiso esté concedido.
+La lectura de fuentes funciona de forma independiente. La orden explícita «muestra tus búsquedas»
+abre el panel con la última consulta planificada o su estado y conserva el flujo de permiso. `DeviceControlActivity` comprueba de nuevo `Settings.canDrawOverlays`
 al volver y continúa con la consulta planificada más reciente. Desactivar el panel no bloquea la investigación. No se simulan clics de consentimiento ni se
 conceden permisos con accesibilidad, root, ADB o cambios en AppOps.
 
