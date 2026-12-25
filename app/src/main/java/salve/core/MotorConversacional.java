@@ -1024,6 +1024,15 @@ public class MotorConversacional {
         final boolean storyTurn = salve.core.conversation.StoryMode.enter(story, entrada, System.currentTimeMillis());
         if (storyTurn) saveStory(story);
         conversationSession.addUser(entrada);
+        // Keep explicit photo questions separate from autobiographical retrieval and identity shortcuts.
+        if (!storyTurn && creatorSide() && !cloudPhotoOnce && activePhoto != null
+                && salve.core.visual.PhotoObservationQuestion.matches(entrada)) {
+            ModelResult observation = mesaFotos.observe(activePhoto, entrada);
+            String answer = observation.isSuccess() ? observation.getText() : modelFailureMessage(observation);
+            hablarPreparado(ResponseLimiter.limit(answer, VoiceResponsePolicy.maxResponseChars(entradaPorVoz)),
+                    AvatarMotionProtocol.parse(""));
+            return;
+        }
         if (!storyTurn) mind().notePeople(entrada, creatorSide());
         // «¿Sabes quién soy?» se responde con la memoria del perfil, no con el modelo: los modelos
         // pequeños confunden la pregunta con «¿quién eres?» y hablan de sí mismos.

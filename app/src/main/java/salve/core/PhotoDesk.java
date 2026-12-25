@@ -111,18 +111,25 @@ final class PhotoDesk {
                     if (!canAnalyzePhoto(saved)) {
                         m.conversationSession.addUser(entrada + " [Foto guardada: " + saved.id + "]");
                         m.hablar("He guardado la foto" + (saved.personName.isEmpty() ? "." : " con el nombre que confirmaste: " + saved.personName + ".")
-                                + " Dolphin procesa texto, así que no he analizado la imagen. Puedes seguir hablando conmigo "
+                                + " El motor seleccionado no tiene visión disponible, así que no he analizado los píxeles. Puedes seguir hablando conmigo "
                                 + "y usar los datos que has añadido; para analizar los píxeles hace falta un modelo con visión.");
                         return;
                     }
                     String visualInput = entrada + " [Foto guardada y adjunta: " + saved.id + "]";
                     m.conversationSession.addUser(visualInput);
-                    CognitiveTurn.Outcome cognitive = m.runCognitiveTurn(visualInput,
-                            "CONSULTA_VISUAL: describe sólo lo observable; los recuerdos no prueban lo que aparece en la foto."
-                                    + (hints.isEmpty() ? "" : " | Bryan dice que en la foto hay: " + hints + ".")
-                                    + (photoSketch == null ? "" : " | " + m.photoSketchContext),
-                            null, false, m.memoria.recuperarContextoConversacional(entrada), true);
-                    ModelResult result = cognitive.result;
+                    ModelResult result;
+                    if (photoSketch == null && salve.core.visual.PhotoObservationQuestion.matchesAttached(entrada)) {
+                        // OBSERVATION is not a memory/tool turn: give the small multimodal model the pixels
+                        // and the question, not a long history that can replace the actual observation.
+                        result = observe(saved, entrada);
+                    } else {
+                        CognitiveTurn.Outcome cognitive = m.runCognitiveTurn(visualInput,
+                                "CONSULTA_VISUAL: describe sólo lo observable; los recuerdos no prueban lo que aparece en la foto."
+                                        + (hints.isEmpty() ? "" : " | Bryan dice que en la foto hay: " + hints + ".")
+                                        + (photoSketch == null ? "" : " | " + m.photoSketchContext),
+                                null, false, m.memoria.recuperarContextoConversacional(entrada), true);
+                        result = cognitive.result;
+                    }
                     String respuesta = result.isSuccess() ? result.getText() : m.modelFailureMessage(result);
                     AvatarMotionProtocol.Result motion = AvatarMotionProtocol.parse("");
                     if (!result.isSuccess() && session != null) AvatarMotionController.get().error(session, turn);
@@ -145,6 +152,12 @@ final class PhotoDesk {
         } catch (java.util.concurrent.RejectedExecutionException e) {
             foto.recycle();
         }
+    }
+
+    /** Re-open actual pixels for each clear observation, without retrieving memories or invoking tools. */
+    ModelResult observe(VisualMemoryRecord photo, String question) {
+        m.estado("Miro los detalles de la foto…");
+        return m.verFoto(photo, salve.core.visual.PhotoObservationQuestion.prompt(question));
     }
 
     /** En la cola de la conversación (no compite con ella por el modelo): mira la escena tras responder. */
