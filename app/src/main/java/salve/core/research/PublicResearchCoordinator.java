@@ -68,12 +68,15 @@ public final class PublicResearchCoordinator {
         public final Status status;
         public final String answer;
         public final List<Source> sources;
+        /** URLs actually read but not validated by the analyzer; never citations or learned facts. */
+        public final List<String> unvalidatedReadUrls;
         public final List<String> decisions;
         public final int searches, modelCalls;
         public final String diagnostic;
         Result(Status status, String answer, Run run) {
             this.status = status; this.answer = answer;
             sources = Collections.unmodifiableList(new ArrayList<>(run.sources.values()));
+            unvalidatedReadUrls = Collections.unmodifiableList(new ArrayList<>(run.unvalidatedReadUrls));
             decisions = Collections.unmodifiableList(new ArrayList<>(run.decisions));
             searches = run.searches; modelCalls = run.modelCalls;
             diagnostic = run.diagnostic;
@@ -88,19 +91,25 @@ public final class PublicResearchCoordinator {
                 case FETCH_FAILED: text = "No pude consultar las fuentes web. " + (diagnostic.isEmpty()
                         ? "Comprueba la conexión e inténtalo de nuevo." : diagnostic)
                         + " No he obtenido información para responder con fuentes."; break;
-                case MODEL_FAILED: text = "No pude completar la investigación con el modelo. Las fuentes consultadas se conservan en este resultado."; break;
+                case MODEL_FAILED: text = sources.isEmpty()
+                        ? "El modelo no pudo validar ninguna fuente. No hay una conclusión comprobada."
+                        : "No pude completar la investigación con el modelo. Las fuentes validadas se conservan en este resultado."; break;
                 case INVALID_MODEL_REPLY: text = "La respuesta del modelo no respetó el formato o citó fuentes no recuperadas; no la presento como conclusión."; break;
                 case CANCELLED: text = "Investigación cancelada."; break;
                 default: text = "Se alcanzó el límite de lectura de esta investigación. " + diagnostic; break;
             }
             if (!diagnostic.isEmpty() && (status == Status.ANSWERED || status == Status.PARTIAL || status == Status.SOURCES_ONLY))
                 text += "\n" + diagnostic;
+            StringBuilder out = new StringBuilder(text);
             if (!sources.isEmpty()) {
-                StringBuilder out = new StringBuilder(text).append("\nFuentes consultadas:");
+                out.append("\nFuentes consultadas:");
                 for (Source source : sources) out.append("\n[").append(source.id).append("] ").append(source.url);
-                return out.toString();
             }
-            return text;
+            if (!unvalidatedReadUrls.isEmpty() && status != Status.CANCELLED) {
+                out.append("\nPáginas leídas sin validación de relevancia (no son citas ni conclusiones):");
+                for (String url : unvalidatedReadUrls) out.append("\n").append(url);
+            }
+            return out.toString();
         }
         /** A finished reply with evidence even when the model only offers to search. */
         public String toConversationText() {
@@ -333,6 +342,7 @@ public final class PublicResearchCoordinator {
     }
     static final class Run {
         final LinkedHashMap<String,Source> sources = new LinkedHashMap<>();
+        final Set<String> unvalidatedReadUrls = new java.util.LinkedHashSet<>();
         final List<String> decisions = new ArrayList<>();
         final Set<Integer> visibleSourceIds = new HashSet<>();
         int searches, modelCalls;

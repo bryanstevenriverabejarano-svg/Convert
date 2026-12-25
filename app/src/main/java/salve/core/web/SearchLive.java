@@ -110,7 +110,6 @@ public final class SearchLive {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile Listener listener;
     private static volatile String pendingQuery = "", lastActivity = "";
-    private static final String PERMISSION_OFFERED = "live_permission_offered";
 
     private SearchLive() { }
 
@@ -133,23 +132,11 @@ public final class SearchLive {
 
     public static boolean canShow(Context context) { return Settings.canDrawOverlays(context); }
 
-    /** Open a status window before planning, without submitting the user's raw request to a browser. */
+    /** Status overlay is optional; ordinary research must never open Android settings. */
     public static String prepare(Context context, boolean foreground) {
         pendingQuery = ""; lastActivity = "Interpretando el objetivo antes de buscar…";
-        if (!enabled(context)) return null;
-        if (canShow(context)) return show(context);
-        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (foreground && !prefs.getBoolean(PERMISSION_OFFERED, false)) {
-            prefs.edit().putBoolean(PERMISSION_OFFERED, true).apply();
-            try {
-                context.startActivity(new android.content.Intent(context, salve.presentation.ui.DeviceControlActivity.class)
-                        .putExtra(salve.presentation.ui.DeviceControlActivity.EXTRA_PANEL, true)
-                        .putExtra(salve.services.MobileWorkspaceService.LIVE, true)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-                return "Te he abierto el ajuste de la ventana flotante. Confirma el permiso y vuelve: la ventana continuará automáticamente.";
-            } catch (RuntimeException unavailable) { /* Android may reject background activity launches. */ }
-        }
-        return "La búsqueda continúa. Para ver la ventana, di «muestra tus búsquedas» y confirma el permiso de Android.";
+        if (!enabled(context) || !canShow(context)) return null;
+        return show(context);
     }
 
     /** Called after the user grants the real system permission. No simulated clicks or permission grants. */
@@ -168,7 +155,7 @@ public final class SearchLive {
         pendingQuery = query;
         Listener current = listener;
         if (current != null) { MAIN.post(() -> current.onSearch(query)); return null; }
-        if (!canShow(context)) return "Si quieres ver mis búsquedas en directo, di «muestra tus búsquedas» y permite que aparezca sobre otras apps.";
+        if (!canShow(context)) return null; // No overlay is needed to fetch and read public sources.
         if (lowMemory(context)) return "No abro la mini ventana ahora: queda poca memoria y la necesito para pensar.";
         return salve.services.MobileWorkspaceService.open(context, query) ? null
                 : "Android no me dejó abrir la mini ventana.";

@@ -7,7 +7,6 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowSettings;
-import salve.presentation.ui.DeviceControlActivity;
 import salve.services.MobileWorkspaceService;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -24,14 +23,16 @@ public class SearchLivePermissionTest {
         shadowOf(app.getSystemService(ActivityManager.class)).setMemoryInfo(memory);
     }
     @After public void cleanup() { SearchLive.setEnabled(app,false); }
-    @Test public void opensPermissionFlowOnceWithoutGrantingItOrSendingRawSearch() {
-        SearchLive.prepare(app,true);
-        Intent request = shadowOf(app).getNextStartedActivity(); assertNotNull(request);
-        assertEquals(DeviceControlActivity.class.getName(),request.getComponent().getClassName());
-        assertTrue(request.getBooleanExtra(MobileWorkspaceService.LIVE,false));
-        assertFalse(request.hasExtra(MobileWorkspaceService.QUERY));
+    @Test public void ordinaryResearchNeverPromptsForOverlayOrSendsRawSearch() {
+        assertNull(SearchLive.prepare(app,true));
+        assertNull(shadowOf(app).getNextStartedActivity());
+        assertNull(shadowOf(app).getNextStartedService());
+        assertNull(SearchLive.begin(app,"consulta pública"));
+        assertNull(shadowOf(app).getNextStartedActivity());
+        assertNull(shadowOf(app).getNextStartedService());
         assertFalse(SearchLive.canShow(app)); assertFalse(SearchLive.resume(app));
-        SearchLive.prepare(app,true); assertNull(shadowOf(app).getNextStartedActivity());
+        assertNotNull(SearchLive.show(app)); // explicit display still explains the real permission
+        assertNull(shadowOf(app).getNextStartedActivity());
     }
     @Test public void disabledPanelOrBackgroundResearchNeverOpensSettings() {
         SearchLive.prepare(app,false); assertNull(shadowOf(app).getNextStartedActivity());

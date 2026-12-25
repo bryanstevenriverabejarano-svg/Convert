@@ -20,6 +20,7 @@ final class GuidedPublicResearch {
     private final Run state = new Run();
     private final Set<String> visited = new HashSet<>();
     private final Map<Integer, JsonObject> notes = new LinkedHashMap<>();
+    private final List<WikipediaResearchClient.Page> deferred = new ArrayList<>();
     private boolean partial, analysisFailed, repairedAnalysis;
     private int analyzed;
     private ResearchIntent intent;
@@ -55,6 +56,7 @@ final class GuidedPublicResearch {
                 partial |= last != WikipediaResearchClient.Status.COMPLETE;
                 if (last == WikipediaResearchClient.Status.BUDGET_EXHAUSTED) break;
             }
+            recoverDeferred();
             if (state.sources.isEmpty()) return result(analysisFailed ? Status.MODEL_FAILED
                     : last == WikipediaResearchClient.Status.ERROR ? Status.FETCH_FAILED
                     : last == WikipediaResearchClient.Status.BUDGET_EXHAUSTED ? Status.BUDGET_EXHAUSTED : Status.NO_SOURCES, "");
@@ -65,9 +67,8 @@ final class GuidedPublicResearch {
             progress("Comparando fuentes: coincidencias, contradicciones y datos sin confirmar…");
             String prompt = synthesis(question);
             ModelResult answer = call(Phase.SYNTHESIZE, prompt);
-            if (!answer.isSuccess()) return result(Status.MODEL_FAILED, "");
-            if (!validAnswer(answer.getText())) {
-                state.decisions.add("Reparación acotada de la respuesta: citas recibidas y resultado final.");
+            if (!answer.isSuccess() || !validAnswer(answer.getText())) {
+                state.decisions.add("Reintento acotado de la síntesis con las mismas citas recibidas.");
                 // Reuse the same evidence; do not give the repair a hallucinated answer to perpetuate.
                 answer = call(Phase.SYNTHESIZE, synthesis(question, true));
             }
@@ -93,21 +94,45 @@ final class GuidedPublicResearch {
         if (model == null) {
             state.sources.put(page.url, new Source(state.sources.size() + 1, page.url, clip(page.text, 2500))); return;
         }
-        String prompt = analysisPrompt(page, false);
-        ModelResult response = call(Phase.ANALYZE, prompt);
+        if (!reviewPage(page, false)) {
+            analysisFailed = true; partial = true;
+            state.unvalidatedReadUrls.add(page.url);
+            deferred.add(page);
+            state.decisions.add("Página leída; no se validó evidencia textual. Queda para un reintento acotado.");
+        }
+    }
+
+    /** Reuse already-read pages (no second network request) and reserve two calls for synthesis. */
+    private void recoverDeferred() {
+        if (model == null || deferred.isEmpty()) return;
+        int retries = 0;
+        for (WikipediaResearchClient.Page page : deferred) {
+            check();
+            if (retries >= 2 || state.modelCalls >= MAX_MODEL_CALLS - 2) break;
+            retries++;
+            progress("Reintentando analizar una página ya leída…");
+            reviewPage(page, true);
+        }
+        analysisFailed = !state.unvalidatedReadUrls.isEmpty();
+    }
+
+    private boolean reviewPage(WikipediaResearchClient.Page page, boolean recovery) {
+        ModelResult response = call(Phase.ANALYZE, analysisPrompt(page, recovery));
         JsonObject note = null;
         try { if (response.isSuccess()) note = evidence(response.getText(), page); }
-        catch (IllegalArgumentException invalid) { /* One repair for malformed analysis in this entire run. */ }
-        if (note == null && !repairedAnalysis && state.modelCalls < MAX_MODEL_CALLS - 2) {
+        catch (IllegalArgumentException invalid) { /* Exact text/identity still required. */ }
+        if (note == null && !recovery && !repairedAnalysis && state.modelCalls < MAX_MODEL_CALLS - 2) {
             repairedAnalysis = true;
             response = call(Phase.ANALYZE, analysisPrompt(page, true));
             try { if (response.isSuccess()) note = evidence(response.getText(), page); }
             catch (IllegalArgumentException invalid) { /* Keep later sources available. */ }
         }
-        if (note == null) { analysisFailed = true; partial = true; state.decisions.add("No pude analizar un enlace con evidencia textual válida."); return; }
+        if (note == null) return false;
+        state.unvalidatedReadUrls.remove(page.url);
         observer.onNote("NOTA VALIDADA — VALORACIÓN DEL MODELO", page.url + "\n" + note.toString());
         if (!note.get("relevant").getAsBoolean() || "different".equals(note.get("identity").getAsString())) {
-            state.decisions.add("Enlace descartado por no responder al objetivo o referirse a otra persona."); return;
+            state.decisions.add("Enlace descartado por no responder al objetivo o referirse a otra persona.");
+            return true;
         }
         if (intent.person && "unclear".equals(note.get("identity").getAsString())) partial = true;
         JsonArray quotes = note.getAsJsonArray("quotes");
@@ -116,8 +141,9 @@ final class GuidedPublicResearch {
         int id = state.sources.size() + 1;
         state.sources.put(page.url, new Source(id, page.url, excerpt.toString()));
         notes.put(id, note);
-        state.decisions.add("Enlace " + analyzed + " analizado; evidencia [" + id + "]; identidad: " + note.get("identity").getAsString());
-        progress("Enlace " + analyzed + " analizado. Continúo con la siguiente fuente.");
+        state.decisions.add("Enlace analizado; evidencia [" + id + "]; identidad: " + note.get("identity").getAsString());
+        progress("Fuente analizada. Continúo con la siguiente lectura.");
+        return true;
     }
     private JsonObject evidence(String reply, WikipediaResearchClient.Page page) {
         JsonObject note = ResearchJson.object(reply);

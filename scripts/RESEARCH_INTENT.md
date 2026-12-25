@@ -29,11 +29,19 @@ siendo inaccesible y debe indicarse; no se inventan los datos ausentes.
 
 `SearchLive.prepare` abre la vista de estado antes de planificar, sin cargar la petición bruta en Google.
 Las consultas del plan actualizan después el navegador. Con permiso concedido, la ventana se abre
-sola si está activada y hay memoria suficiente. En la primera investigación con la conversación visible,
-si falta permiso, abre el flujo de Ajustes una sola vez. `DeviceControlActivity` comprueba de nuevo
-`Settings.canDrawOverlays` al volver y continúa con la consulta planificada más reciente. Rechazar el
-permiso o desactivar el panel no bloquea la investigación. No se simulan clics de consentimiento ni se
+sola si está activada y hay memoria suficiente. Si falta permiso, la búsqueda ordinaria no abre Ajustes
+ni solicita consentimiento: la lectura funciona sin ventana flotante. La orden explícita «muestra tus búsquedas»
+conserva su flujo de permiso. `DeviceControlActivity` comprueba de nuevo `Settings.canDrawOverlays`
+al volver y continúa con la consulta planificada más reciente. Desactivar el panel no bloquea la investigación. No se simulan clics de consentimiento ni se
 conceden permisos con accesibilidad, root, ADB o cambios en AppOps.
+
+## Recuperación de fallos de lectura y modelo
+
+Si una página pública se leyó pero el modelo no validó evidencia textual, queda en una lista separada
+sin identificadores de cita ni aprendizaje. Se reintentan hasta dos páginas ya leídas, sin volver a
+descargarlas y reservando llamadas para la síntesis. Si ésta falla, se reintenta una vez con las mismas
+citas verificadas, dentro del presupuesto. No se convierte un texto no validado en hecho ni recibo de
+conocimiento. Las páginas que no pudieron revisarse aparecen como enlaces sin validación de relevancia.
 
 ## Validación
 
