@@ -110,7 +110,6 @@ public final class SearchLive {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile Listener listener;
     private static volatile String pendingQuery = "", lastActivity = "";
-    private static final String PERMISSION_OFFERED = "live_permission_offered";
 
     private SearchLive() { }
 
@@ -133,23 +132,11 @@ public final class SearchLive {
 
     public static boolean canShow(Context context) { return Settings.canDrawOverlays(context); }
 
-    /** Open a status window before planning, without submitting the user's raw request to a browser. */
+    /** Research runs independently. Update an already-open panel, never open one on its own. */
     public static String prepare(Context context, boolean foreground) {
-        pendingQuery = ""; lastActivity = "Interpretando el objetivo antes de buscar…";
-        if (!enabled(context)) return null;
-        if (canShow(context)) return show(context);
-        android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        if (foreground && !prefs.getBoolean(PERMISSION_OFFERED, false)) {
-            prefs.edit().putBoolean(PERMISSION_OFFERED, true).apply();
-            try {
-                context.startActivity(new android.content.Intent(context, salve.presentation.ui.DeviceControlActivity.class)
-                        .putExtra(salve.presentation.ui.DeviceControlActivity.EXTRA_PANEL, true)
-                        .putExtra(salve.services.MobileWorkspaceService.LIVE, true)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-                return "Te he abierto el ajuste de la ventana flotante. Confirma el permiso y vuelve: la ventana continuará automáticamente.";
-            } catch (RuntimeException unavailable) { /* Android may reject background activity launches. */ }
-        }
-        return "La búsqueda continúa. Para ver la ventana, di «muestra tus búsquedas» y confirma el permiso de Android.";
+        pendingQuery = "";
+        if (enabled(context)) activity("Interpretando el objetivo antes de buscar…");
+        return null;
     }
 
     /** Called after the user grants the real system permission. No simulated clicks or permission grants. */
@@ -159,28 +146,26 @@ public final class SearchLive {
                 : salve.services.MobileWorkspaceService.open(context, pendingQuery);
     }
 
-    /**
-     * Enseña la búsqueda en la mini ventana. Devuelve null si se muestra (o está desactivado) y
-     * una explicación breve si no se pudo.
-     */
+    /** Publish the latest search only to an existing explicitly opened live panel. */
     public static String begin(Context context, String query) {
         if (query == null || query.trim().isEmpty() || !enabled(context)) return null;
         pendingQuery = query;
         Listener current = listener;
-        if (current != null) { MAIN.post(() -> current.onSearch(query)); return null; }
-        if (!canShow(context)) return "Si quieres ver mis búsquedas en directo, di «muestra tus búsquedas» y permite que aparezca sobre otras apps.";
-        if (lowMemory(context)) return "No abro la mini ventana ahora: queda poca memoria y la necesito para pensar.";
-        return salve.services.MobileWorkspaceService.open(context, query) ? null
-                : "Android no me dejó abrir la mini ventana.";
+        if (current != null) MAIN.post(() -> {
+            if (listener == current) current.onSearch(query);
+        });
+        return null;
     }
 
-    /** Abre la ventana en directo sin búsqueda. Mismas condiciones que {@link #begin}. */
+    /** Open the optional live panel on an explicit request to display searches. */
     public static String show(Context context) {
         if (!enabled(context)) return null;
         if (listener != null) return null;
         if (!canShow(context)) return "Para enseñarte lo que hago necesito permiso para aparecer sobre otras apps.";
         if (lowMemory(context)) return "Ahora queda poca memoria libre; abro la ventana cuando tenga más.";
-        return salve.services.MobileWorkspaceService.openLive(context) ? null : "Android no me dejó abrir la mini ventana.";
+        boolean opened = pendingQuery.isEmpty() ? salve.services.MobileWorkspaceService.openLive(context)
+                : salve.services.MobileWorkspaceService.open(context, pendingQuery);
+        return opened ? null : "Android no me dejó abrir la mini ventana.";
     }
 
     /** Lo que está haciendo (solo si la ventana está abierta; si no, no cuesta nada). */

@@ -105,6 +105,36 @@ public class GuidedPublicResearchTest {
                     return ok(evidence("Tiene treinta años y estudia física."));
                 }, 4000).runConversation("colada", () -> false);
         assertEquals(Status.MODEL_FAILED,result.status); assertTrue(result.sources.isEmpty());
+        assertEquals(Arrays.asList("https://example.org/a"), result.unvalidatedReadUrls);
+        assertTrue(result.toUserText().contains("sin validación de relevancia"));
+        assertFalse(result.toUserText().contains("[1]"));
+        assertFalse(result.toConversationText().contains("Tiene treinta años"));
+    }
+
+    @Test public void recoveredPageAndTransientSynthesisAreRetriedAutomatically() {
+        AtomicInteger analyses = new AtomicInteger(), finals = new AtomicInteger(), reads = new AtomicInteger();
+        Result result = new PublicResearchCoordinator((query, stop) -> {
+            reads.incrementAndGet();
+            return batch(page("https://example.org/a", TEXT));
+        }, (phase, prompt) -> {
+            if (phase == Phase.QUERY) return ok(PLAN);
+            if (phase == Phase.ANALYZE) {
+                if (analyses.incrementAndGet() <= 2)
+                    return ModelResult.failure(ModelResult.Status.TIMEOUT, "synthetic timeout", 0);
+                return ok(evidence(TEXT));
+            }
+            if (finals.incrementAndGet() == 1)
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "synthetic unavailable", 0);
+            return ok("Es el lavado de ropa [1].");
+        }, 4000).runConversation("Busca colada", () -> false);
+        assertEquals(Status.PARTIAL, result.status);
+        assertEquals(3, analyses.get());
+        assertEquals(2, finals.get());
+        assertEquals(2, reads.get()); // original plan only; recovery reuses page, not another fetch
+        assertEquals(1, result.sources.size());
+        assertTrue(result.unvalidatedReadUrls.isEmpty());
+        assertTrue(result.answer.contains("[1]"));
+        assertTrue(result.modelCalls <= MAX_MODEL_CALLS);
     }
     @Test public void ambiguousIdentityDoesNotProduceAPersonProfile() {
         String plan = "{\"objective\":\"Información pública\",\"subject\":\"Mireya Prado\",\"person\":true,"
