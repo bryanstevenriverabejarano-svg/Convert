@@ -416,8 +416,13 @@ public class MainActivity extends AppCompatActivity {
     /** Returning from camera/settings must not select a different model or move downloaded files. */
     private boolean checkModelsAndNotify() {
         String selected = getPreferredModelPath(this);
-        boolean exists = selected != null && new File(selected).exists();
-        Log.d("SalveDL/Status", exists ? "Modelo seleccionado conservado" : "Modelo local pendiente de instalar");
+        boolean exists = false;
+        try {
+            exists = selected != null && java.nio.file.Files.isRegularFile(
+                    new File(selected).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        } catch (RuntimeException unavailable) { /* untrustworthy path is not a present file */ }
+        Log.d("SalveDL/Status", exists ? "Archivo seleccionado presente; carga no comprobada"
+                : selected != null ? "Archivo seleccionado ausente o no regular" : "Modelo local pendiente de instalar");
         return exists;
     }
 
@@ -954,8 +959,11 @@ public class MainActivity extends AppCompatActivity {
         handleVoiceLaunch(getIntent());
         handleOpenMemory(getIntent());
 
-        // Preserve existing model paths. New downloads/imports use app-private storage.
-        if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, false)) {
+        // A historical request is not installation evidence. Preserve any explicit selection,
+        // even if its file is missing; startup must not replace it or enqueue duplicate preparation.
+        if (salve.core.LocalModelPolicy.shouldRequestInitialPreparation(
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, false),
+                getPreferredModelPath(this))) {
             iniciarDescargaModelos();
         }
 
