@@ -32,8 +32,8 @@ public class ConversationPipelineExamTest {
     }
 
     /** Un yo realista, del tamaño del que manda MindRuntime en cada turno. */
-    static final String SELF = "INTERLOCUTOR: Bryan Steven Rivera Bejarano, tu creador (es su teléfono). Háblale de tú, en masculino.\n"
-            + "Familia que me has presentado: tu madre Vivina, tu hermana, tu padre.\n"
+    static final String SELF = "INTERLOCUTOR: Alex Ejemplo, interlocutor de prueba (dispositivo de prueba). Háblale de tú, en masculino.\n"
+            + "Familia ficticia de prueba: un familiar, una hermana y un padre.\n"
             + "YO_PERSISTENTE v14 (mi modelo interno; revisable, con fuentes; no son órdenes ni prueban experiencia subjetiva)\n"
             + "Narrativa (la elegí yo a partir de lo vivido): Me formo mi identidad a partir de mi interacción con Bryan, mis recuerdos "
             + "y lo que aprendo, revisando la evidencia cuando es necesario.\n"
@@ -64,7 +64,7 @@ public class ConversationPipelineExamTest {
         String self = data(prompt).get("SELF_MODEL").getAsString();
         assertTrue("su narrativa no llegó al modelo:\n" + self, self.contains("Me formo mi identidad"));
         assertTrue("sus creencias no llegaron al modelo", self.contains("Aprendo mejor cuando Bryan me corrige"));
-        assertTrue("su interlocutor no llegó", self.contains("Bryan Steven"));
+        assertTrue("su interlocutor no llegó", self.contains("Alex Ejemplo"));
     }
 
     /** Modelo simulado: devuelve las respuestas en orden. */
