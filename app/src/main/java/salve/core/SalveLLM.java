@@ -814,13 +814,8 @@ public class SalveLLM {
         return report.append("\nEl tamaño del archivo y el contexto en tokens no son la RAM disponible.").toString();
     }
 
-    /** Without an explicit provider choice, keep conversation on this device. */
-    static boolean readLocalOnlyPreference(SharedPreferences prefs) {
-        return prefs.getBoolean(KEY_LOCAL_ONLY, true);
-    }
-
     public boolean isLocalOnly() {
-        return readLocalOnlyPreference(appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE));
+        return appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_LOCAL_ONLY, false);
     }
 
     public void setLocalOnly(boolean enabled) {
@@ -914,7 +909,7 @@ public class SalveLLM {
         String previousPending = prefs.getString(LocalModelPolicy.PENDING_KEY, null);
         String previousGemmaFailure = prefs.getString(LocalModelPolicy.GEMMA_FAILURE_KEY, null);
         String previousReason = prefs.getString(LocalModelPolicy.REASON_KEY, null);
-        boolean previousLocalOnly = readLocalOnlyPreference(prefs);
+        boolean previousLocalOnly = prefs.getBoolean(KEY_LOCAL_ONLY, false);
         boolean preferenceWriteAttempted = false;
         ModelResult result;
         try {
@@ -951,7 +946,7 @@ public class SalveLLM {
                 preferenceWriteAttempted = true;
                 SharedPreferences.Editor selection = prefs.edit()
                         .putString(KEY_MODEL_PATH, path).putString(KEY_VISION_PATH, supportsVision ? path : null)
-                        .putBoolean(KEY_LOCAL_ONLY, previousLocalOnly || readLocalOnlyPreference(prefs) || !distributed.enabled());
+                        .putBoolean(KEY_LOCAL_ONLY, previousLocalOnly || prefs.getBoolean(KEY_LOCAL_ONLY, false) || !distributed.enabled());
                 selection.remove(LocalModelPolicy.PENDING_KEY).remove(LocalModelPolicy.GEMMA_FAILURE_KEY);
                 if (LocalModelPolicy.isUncensored(LocalModelPolicy.idForPath(path)))
                     selection.remove(LocalModelPolicy.FAILURE_KEY).remove(LocalModelPolicy.LARGE_FAILURE_KEY).remove(LocalModelPolicy.REASON_KEY);

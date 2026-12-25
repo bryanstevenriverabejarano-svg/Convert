@@ -12,23 +12,6 @@ import salve.core.compute.ComputeNodeStore;
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest=Config.NONE,sdk=28,application=android.app.Application.class)
 public class InferenceSelectionAndroidTest {
-    @Test public void missingRouteDefaultsLocalWithoutChangingExplicitChoice() {
-        Context c=RuntimeEnvironment.getApplication();
-        SharedPreferences p=c.getSharedPreferences("route_privacy_fixture",Context.MODE_PRIVATE);
-        p.edit().clear().commit();
-        assertTrue(SalveLLM.readLocalOnlyPreference(p));
-        ModelResult result = salve.core.conversation.ConversationModelRouter.generate(false,
-                SalveLLM.readLocalOnlyPreference(p), false,
-                () -> { throw new AssertionError("No enviar a Gemini por defecto"); },
-                () -> ModelResult.failure(ModelResult.Status.UNAVAILABLE,"fixture",0L));
-        assertEquals(ModelResult.Status.UNAVAILABLE,result.getStatus());
-        assertFalse(p.contains("local_inference_only"));
-        p.edit().putBoolean("local_inference_only",false).commit();
-        assertFalse(SalveLLM.readLocalOnlyPreference(p));
-        assertTrue(p.contains("local_inference_only"));
-        p.edit().putBoolean("local_inference_only",true).commit();
-        assertTrue(SalveLLM.readLocalOnlyPreference(p));
-    }
     @Test public void oldDownloadCannotCommitAfterNewChoice() {
         Context c=RuntimeEnvironment.getApplication();
         SharedPreferences p=c.getSharedPreferences("salve_prefs",Context.MODE_PRIVATE);
