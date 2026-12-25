@@ -941,15 +941,19 @@ public class SalveLLM {
             if (scaled != image) scaled.recycle();
             if (!encoded) throw new java.io.IOException("No se pudo leer la foto");
             String text;
+            final boolean cognitive = salve.core.cognition.CognitivePrompt.isCognitive(prompt);
+            final String imageSystem = cognitive
+                    ? ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español."
+                    : salve.core.visual.PhotoObservationQuestion.SYSTEM;
             if (isGguf) {
                 // Gemma sin censura: la foto entra por su mmproj (se carga la primera vez que llega una).
                 String eyes = ggufVisionPath();
                 if (eyes == null) throw new IllegalStateException("La visión de este modelo aún no está descargada");
                 GgufLlm.ensureVision(eyes);
                 text = GgufLlm.generate(salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, ggufContextTokens),
-                        ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", ggufContextTokens, bytes.toByteArray(), () -> false);
-            } else text = LiteRTLlm.generateImage(ModelRuntimeInfo.context(modelPath)
-                    + salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, null), bytes.toByteArray(), salve.core.cognition.CognitivePrompt.isCognitive(prompt),
+                        imageSystem, ggufContextTokens, bytes.toByteArray(), () -> false);
+            } else text = LiteRTLlm.generateImage(imageSystem + "\n"
+                    + salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, null), bytes.toByteArray(), cognitive,
                     salve.core.cognition.CognitivePrompt.isFormatRepair(prompt));
             ModelResult result = ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L)
                     .withProvider(ModelRuntimeInfo.name(modelPath));
