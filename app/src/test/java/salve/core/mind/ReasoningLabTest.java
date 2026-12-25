@@ -74,8 +74,40 @@ public class ReasoningLabTest {
         assertEquals("bad", disk.data);
     }
 
+    @Test public void deductionChoosesWithTrainingAndRequiresSeparateValidation() {
+        for (int n = 0; n < 6; n++) {
+            String expected = ReasoningLab.problem(DEDUCTION, n).expected;
+            lab.compare(DEDUCTION, () -> "gemma", prompt ->
+                prompt.startsWith("Busca un contraejemplo") ? expected : "0", () -> false);
+            if (n < 5) assertEquals("", lab.hint("gemma", "Problema de deducción"));
+        }
+        assertTrue(new ReasoningLab(disk).hint("gemma", "Problema de deducción").contains("contraejemplo"));
+        assertEquals("", lab.hint("gemma", "Calcula un total"));
+        // Keep the last complete block while a later experiment is unfinished.
+        for (int n = 6; n < 11; n++) {
+            lab.compare(DEDUCTION, () -> "gemma", prompt -> "0", () -> false);
+            assertTrue(new ReasoningLab(disk).hint("gemma", "Problema de deducción").contains("contraejemplo"));
+        }
+        lab.compare(DEDUCTION, () -> "gemma", prompt -> "0", () -> false);
+        assertEquals("", new ReasoningLab(disk).hint("gemma", "Problema de deducción"));
+    }
+
+    @Test public void deductionCannotSelectAlternativeAfterSeeingValidation() {
+        for (int n = 0; n < 6; n++) {
+            final int round = n;
+            String expected = ReasoningLab.problem(DEDUCTION, n).expected;
+            // LOGIC is the shorter training winner; it fails validation. CRITIC
+            // would pass every round, but selecting it using validation is forbidden.
+            lab.compare(DEDUCTION, () -> "gemma", prompt ->
+                (prompt.startsWith("Deduce") && round < 3) ||
+                prompt.startsWith("Busca un contraejemplo") ? expected : "0", () -> false);
+        }
+        assertEquals("", lab.hint("gemma", "Problema de deducción"));
+    }
+
     @Test public void onlyExactCommandsOpenTheLab() {
         assertTrue(MindCommand.laboratory("Salve, compara tus estrategias de cálculo"));
+        assertEquals(MindCommand.Action.COMPARE_DEDUCTION, MindCommand.parse("Compara tus estrategias de deducción"));
         assertTrue(MindCommand.laboratory("Revisa tus contradicciones"));
         assertTrue(MindCommand.laboratory("Muéstrame tus experimentos"));
         assertFalse(MindCommand.laboratory("Explícame qué significa compara tus estrategias"));

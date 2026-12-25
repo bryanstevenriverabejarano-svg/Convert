@@ -10,7 +10,7 @@ public final class MindCommand {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[¿?¡!.,;:]+");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("^\\s*salve\\s+");
 
-    public enum Action { REOPEN, INTERESTS, CONTINUITY, AUDIT, COMPARE_CODE, COMPARE_CREATIVE, COMPARE_RESEARCH, COMPARE_CHAT, COMPARE_DAILY, COMPARE_MATH, COMPARE_LOGIC, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
+    public enum Action { REOPEN, INTERESTS, CONTINUITY, AUDIT, COMPARE_CODE, COMPARE_CREATIVE, COMPARE_RESEARCH, COMPARE_CHAT, COMPARE_DAILY, COMPARE_MATH, COMPARE_LOGIC, COMPARE_DEDUCTION, RESULTS, RESET, DISPUTES, DESCRIBE, ACCEPT_NARRATIVE, REJECT_NARRATIVE, PAUSE, RESUME, DREAM_NOW, EXPORT,
         RESTORE_NARRATIVE, SELF_DISCOVER_NOW, IDENTITY_AUTONOMY_ON, IDENTITY_AUTONOMY_OFF, WHAT_I_DID }
 
     private MindCommand() {}
@@ -36,6 +36,7 @@ public final class MindCommand {
             case "compara tus estrategias de vida diaria": return Action.COMPARE_DAILY;
             case "compara tus estrategias": case "compara tus estrategias de logica": return Action.COMPARE_LOGIC;
             case "compara tus estrategias de calculo": return Action.COMPARE_MATH;
+            case "compara tus estrategias de deduccion": return Action.COMPARE_DEDUCTION;
             case "muestrame tus experimentos": case "resultados del laboratorio": return Action.RESULTS;
             case "restablece tus estrategias de razonamiento": return Action.RESET;
             case "revisa tus contradicciones": return Action.DISPUTES;

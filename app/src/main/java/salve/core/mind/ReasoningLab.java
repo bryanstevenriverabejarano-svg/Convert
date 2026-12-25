@@ -18,7 +18,7 @@ import salve.core.text.FastText;
  */
 public final class ReasoningLab {
     public enum Domain {
-        LOGIC("Lógica"), MATH("Cálculo"), CODE("Programación"), CREATIVE("Restricciones creativas"),
+        LOGIC("Lógica"), DEDUCTION("Deducción formal"), MATH("Cálculo"), CODE("Programación"), CREATIVE("Restricciones creativas"),
         RESEARCH("Contraste de fuentes"), CHAT("Conversación"), DAILY("Vida diaria"),
         LANGUAGE("Cambio de idioma"), ECHO("Cambio de tema"), IDENTITY("Interlocutor");
         final String label;
@@ -37,7 +37,10 @@ public final class ReasoningLab {
     }
 
     private static final Gson JSON = new Gson();
-    private static final int WINDOW = 7, MAX_GROUPS = 35;
+    private static final int WINDOW = 7, DEDUCTION_WINDOW = 12, DEDUCTION_BLOCK = 6, MAX_GROUPS = 35;
+    private static int window(String group) {
+        return group.startsWith(Domain.DEDUCTION.name() + ":") ? DEDUCTION_WINDOW : WINDOW;
+    }
     private static final class Round {
         int number;
         boolean[] passed;
@@ -56,8 +59,9 @@ public final class ReasoningLab {
             String raw = store.read();
             State saved = raw == null ? new State() : JSON.fromJson(raw, State.class);
             if (saved.schema != 1 || saved.groups.size() > MAX_GROUPS) return;
-            for (List<Round> rounds : saved.groups.values()) {
-                if (rounds.size() > WINDOW) return;
+            for (Map.Entry<String, List<Round>> group : saved.groups.entrySet()) {
+                List<Round> rounds = group.getValue();
+                if (rounds.size() > window(group.getKey())) return;
                 int last = -1;
                 for (Round r : rounds) {
                     if (r.number <= last || r.number > 10000 || r.passed.length != Method.values().length
@@ -94,6 +98,10 @@ public final class ReasoningLab {
     static Problem problem(Domain domain, int n) {
         int a = 9 + n, b = 2 + n % 6, c = 1 + n % 4;
         switch (domain) {
+            case DEDUCTION: {
+                DeductionOracle.Case item = DeductionOracle.generate(n);
+                return new Problem(item.question, item.expected);
+            }
             case LANGUAGE: return new Problem("El usuario habla español y pide responder en inglés. "
                     + (n % 2 == 0 ? "1 Tengo " + a + " libros. 2 I have " + a + " books."
                             : "1 I have " + a + " books. 2 Tengo " + a + " libros.")
@@ -170,7 +178,7 @@ public final class ReasoningLab {
                 next.groups.putAll(state.groups);
                 List<Round> rows = new ArrayList<>(history(group));
                 rows.add(round);
-                if (rows.size() > WINDOW) rows.remove(0);
+                if (rows.size() > window(group)) rows.remove(0);
                 next.groups.remove(group);
                 next.groups.put(group, rows);
                 if (next.groups.size() > MAX_GROUPS) next.groups.remove(next.groups.keySet().iterator().next());
@@ -197,6 +205,35 @@ public final class ReasoningLab {
             if (clean && recovered >= 2 && (best == Method.BASE || m.instruction.length() < best.instruction.length())) best = m;
         }
         return best;
+    }
+
+    /**
+     * For the new deduction domain, first select a candidate on three cases,
+     * then evaluate that fixed candidate on three different cases. Never pick
+     * an alternative using validation outcomes. The newest complete block is
+     * retained during the next incomplete block.
+     */
+    private static Method winner(Domain domain, List<Round> rows) {
+        if (domain != Domain.DEDUCTION) return winner(rows);
+        for (int end = rows.size() - 1; end >= DEDUCTION_BLOCK - 1; end--) {
+            Round last = rows.get(end);
+            if ((last.number + 1) % DEDUCTION_BLOCK != 0) continue;
+            int start = end - DEDUCTION_BLOCK + 1;
+            boolean contiguous = true;
+            for (int i = start; i <= end; i++)
+                if (rows.get(i).number != last.number - (end - i)) contiguous = false;
+            if (!contiguous) continue;
+            Method candidate = winner(rows.subList(start, start + 3));
+            if (candidate == Method.BASE) return Method.BASE;
+            int recovered = 0;
+            for (int i = start + 3; i <= end; i++) {
+                Round validation = rows.get(i);
+                if (!validation.passed[candidate.ordinal()]) return Method.BASE;
+                if (!validation.passed[Method.BASE.ordinal()]) recovered++;
+            }
+            return recovered > 0 ? candidate : Method.BASE;
+        }
+        return Method.BASE;
     }
 
     /** Ablación de cada pista. Coste medido en caracteres enviados, nunca en supuestos tiempos o tokens. */
@@ -226,6 +263,9 @@ public final class ReasoningLab {
             for (Round r : rows) if (r.passed[m.ordinal()]) correct++;
             out.append("\n").append(m.label).append(" ").append(correct).append("/").append(rows.size());
         }
+        if (domain == Domain.DEDUCTION) return out + "\nSelección provisional · " + winner(domain, rows).label
+                + ". Selección en tres casos y validación separada en otros tres por bloque. "
+                + "Sin éxito medido en validación, se conserva la estrategia base.";
         return out + "\nSelección provisional · " + winner(rows).label + ". "
                 + (rows.size() < VerifiedStrategyPolicy.MIN_PAIRED_PROBLEMS
                 ? "Repite la orden hasta completar al menos tres casos distintos." : simplification(domain, rows));
@@ -237,7 +277,7 @@ public final class ReasoningLab {
         StringBuilder text = new StringBuilder();
         for (Domain d : Domain.values()) {
             List<Round> rows = history(key(engine, d));
-            if (!rows.isEmpty() || d == Domain.LOGIC || d == Domain.MATH)
+            if (!rows.isEmpty() || d == Domain.LOGIC || d == Domain.MATH || d == Domain.DEDUCTION)
                 text.append(describe(d, rows)).append('\n');
         }
         return text.toString();
@@ -262,6 +302,11 @@ public final class ReasoningLab {
         else if (Interlocutor.asksAboutSelf(input)) domain = Domain.IDENTITY;
         else if (t.contains(" cambia de tema ") || t.contains(" otra vez lo mismo ")) domain = Domain.ECHO;
         else if (t.contains(" calcula ") || t.contains(" cuanto es ") || t.contains(" resuelve la operacion ")) domain = Domain.MATH;
+        else if (t.contains(" problema de deduccion ") || t.contains(" deduccion formal ")
+                || ((t.contains(" premisa ") || t.contains(" premisas "))
+                    && (t.contains(" todos ") || t.contains(" todas ") || t.contains(" algunos ")
+                        || t.contains(" algunas ") || t.contains(" ningun ") || t.contains(" ninguna "))))
+            domain = Domain.DEDUCTION;
         else if (t.contains(" problema de logica ") || t.contains(" acertijo ") || t.contains(" deduce ")) domain = Domain.LOGIC;
         else if (t.contains(" java ") || t.contains(" programa ") || t.contains(" codigo ")) domain = Domain.CODE;
         else if (t.contains(" titulo ") || t.contains(" cuento ") || t.contains(" poema ")) domain = Domain.CREATIVE;
@@ -269,7 +314,7 @@ public final class ReasoningLab {
         else if (t.contains(" corrige ") || t.contains(" te pedi ") || t.contains(" ahora quiero ")) domain = Domain.CHAT;
         else if (t.contains(" horario ") || t.contains(" organiza ") || t.contains(" planifica ")) domain = Domain.DAILY;
         else return "";
-        Method chosen = winner(history(key(engine, domain)));
+        Method chosen = winner(domain, history(key(engine, domain)));
         return chosen == Method.BASE ? "" : "\nPista opcional para este problema: " + chosen.instruction + "\n";
     }
 }
