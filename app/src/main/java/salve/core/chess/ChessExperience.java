@@ -89,7 +89,7 @@ public final class ChessExperience {
             for(Receipt old:rows) if(old.id.equals(r.id)) {
                 if (!old.encode().equals(r.encode())) {
                     com.google.gson.JsonElement conflict = JsonParser.parseString(r.encode());
-                    if (!rejected.contains(conflict) && rejected.size() < MAX_GAMES) rejected.add(conflict);
+                    if (!rejected.contains(conflict)) quarantine(conflict);
                 }
                 return false;
             }
@@ -97,11 +97,22 @@ public final class ChessExperience {
             while(rows.size()>MAX_GAMES) rows.remove(0);
             return rows.contains(r);
         }
+        private void quarantine(com.google.gson.JsonElement row) {
+            // Refuse the operation rather than discard evidence or encode an archive we cannot reload.
+            if (rejected.size() >= MAX_GAMES) throw new IllegalArgumentException("Cuarentena de partidas llena.");
+            rejected.add(row.deepCopy());
+        }
         public String encode() {
             JsonArray a=new JsonArray(); for(Receipt r:rows) a.add(JsonParser.parseString(r.encode()));
-            if (rejected.isEmpty()) return a.toString(); // preserve compatibility for healthy archives
-            JsonObject envelope = new JsonObject(); envelope.add("games", a); envelope.add("rejected", rejected.deepCopy());
-            return envelope.toString();
+            String encoded;
+            if (rejected.isEmpty()) encoded = a.toString(); // preserve compatibility for healthy archives
+            else {
+                JsonObject envelope = new JsonObject(); envelope.add("games", a); envelope.add("rejected", rejected.deepCopy());
+                encoded = envelope.toString();
+            }
+            if (encoded.length() > 2 * MAX_ARCHIVE_CHARS)
+                throw new IllegalArgumentException("Archivo demasiado grande.");
+            return encoded;
         }
         public static Archive decode(String raw) {
             Archive a=new Archive();
@@ -119,7 +130,7 @@ public final class ChessExperience {
             }
             for (com.google.gson.JsonElement row : rows) {
                 try { a.add(parse(row.getAsJsonObject())); }
-                catch (RuntimeException invalid) { a.rejected.add(row.deepCopy()); }
+                catch (RuntimeException invalid) { a.quarantine(row); }
             }
             return a;
         }
