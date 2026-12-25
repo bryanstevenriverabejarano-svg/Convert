@@ -33,11 +33,19 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Download and verify pinned Amazon Corretto 21
+        id: corretto
+        shell: bash
+        run: bash scripts/download-ci-corretto.sh
+
       - name: Install Java 21 for the unchanged Android application
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
-          distribution: temurin
-          java-version: '21'
+          distribution: jdkfile
+          java-version: '21.0.13.1.2'
+          jdk-file: ${{ steps.corretto.outputs.archive }}
+          force-download: true
+          cache-jdk: false
           cache: gradle
           cache-read-only: true
 
