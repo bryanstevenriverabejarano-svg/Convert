@@ -11,10 +11,19 @@ DAO_ROOT = Path(__file__).resolve().parents[1] / "app/src/main/java/salve/data/d
 
 def tag_list(raw):
     """Reference oracle for exact JSON strings, not a substitute for Java wrapper tests."""
+    if raw is None:
+        return []
+    def utf16_length(value):
+        return len(value.encode("utf-16-le", errors="surrogatepass")) // 2
+    if not isinstance(raw, str) or utf16_length(raw) > 8192:
+        return None
     try:
         tags = json.loads(raw)
-        return tags if isinstance(tags, list) and all(isinstance(t, str) for t in tags) else None
-    except (TypeError, ValueError):
+        if not isinstance(tags, list) or not all(isinstance(t, str) and utf16_length(t) <= 120 for t in tags):
+            return None
+        unique = list(dict.fromkeys(tags))
+        return unique if len(unique) <= 128 else None
+    except (TypeError, ValueError, UnicodeError):
         return None
 
 
@@ -105,7 +114,7 @@ class MemoryQuerySqlTest(unittest.TestCase):
                 self.assertEqual("Primera conversación", valid[0][1])
 
     def test_room_4_to_5_migration_preserves_memory_and_revision_state(self):
-        self.records((7, "Mi nombre es Bryan", '["profile:name"]', 1234))
+        self.records((7, "Mi nombre es Alex Ejemplo", '["profile:name"]', 1234))
         source = (DAO_ROOT / "MemoryMigrations.java").read_text(encoding="utf-8")
         sql = re.search(r'db.execSQL\("([^"\\]+)"\)', source).group(1)
         self.db.execute(sql)
