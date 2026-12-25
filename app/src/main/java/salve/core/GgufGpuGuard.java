@@ -21,6 +21,11 @@ public final class GgufGpuGuard {
         return new GgufGpuGuard(store, "gguf_npu_trying", "gguf_npu_off", "gguf_npu_install");
     }
 
+    /** Multimodal projection can fail independently of the text accelerator. */
+    public static GgufGpuGuard forProjection(LiteRtContextGuard.Store store) {
+        return new GgufGpuGuard(store, "gguf_projection_trying", "gguf_projection_off", "gguf_projection_install");
+    }
+
     private GgufGpuGuard(LiteRtContextGuard.Store store, String tryingKey, String offKey, String installKey) {
         this.store = store;
         this.tryingKey = tryingKey;

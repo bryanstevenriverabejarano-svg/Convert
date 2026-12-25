@@ -949,9 +949,9 @@ public class SalveLLM {
                 // Gemma sin censura: la foto entra por su mmproj (se carga la primera vez que llega una).
                 String eyes = ggufVisionPath();
                 if (eyes == null) throw new IllegalStateException("La visión de este modelo aún no está descargada");
-                GgufLlm.ensureVision(eyes);
-                text = GgufLlm.generate(salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, ggufContextTokens),
-                        imageSystem, ggufContextTokens, bytes.toByteArray(), () -> false);
+                text = generateGgufMedia(eyes,
+                        salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, ggufContextTokens),
+                        imageSystem, bytes.toByteArray(), () -> false);
             } else text = LiteRTLlm.generateImage(imageSystem + "\n"
                     + salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, null), bytes.toByteArray(), cognitive,
                     salve.core.cognition.CognitivePrompt.isFormatRepair(prompt));
@@ -961,6 +961,11 @@ public class SalveLLM {
             lastErrorMessage = null;
             publishStatus("activo");
             return result;
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            recordInference(ModelCatalog.Capability.VISION, false);
+            return ModelResult.failure(ModelResult.Status.CANCELLED,
+                    "Análisis detenido por cancelación, memoria o temperatura. Puedes intentarlo cuando el móvil esté libre y frío.",
+                    (System.nanoTime() - start) / 1_000_000L);
         } catch (Exception | LinkageError e) {
             recordInference(ModelCatalog.Capability.VISION, false);
             engineInitialized = isGguf ? GgufLlm.isInitialized() : LiteRTLlm.isInitialized();
@@ -971,6 +976,62 @@ public class SalveLLM {
             return ModelResult.failure(Thread.currentThread().isInterrupted() ? ModelResult.Status.CANCELLED : ModelResult.Status.ERROR,
                     "El modelo local no pudo analizar la foto (" + reason + "). Puedes quitarla del chat para seguir conversando sin ella.", (System.nanoTime() - start) / 1_000_000L);
         }
+    }
+
+    /**
+     * Gemma: the CPU projector was timing out even with a 275-token visual prompt.
+     * Keep text on Hexagon, and select Adreno explicitly for projection only if the
+     * known small model, RAM and the independent crash guard permit it. The CPU
+     * is the safe load-time fallback; do not retry an entire timed-out inference.
+     */
+    private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
+                                     java.util.function.BooleanSupplier cancelled) {
+        DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext,
+                () -> (cancelled != null && cancelled.getAsBoolean()) || mediaThermalPressure());
+        if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Memoria o temperatura no permiten procesar multimedia");
+        ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(appContext);
+        GgufGpuGuard projection = GgufGpuGuard.forProjection(acceleratorStore());
+        boolean smallNpu = GgufLlm.usesNpu()
+                && LocalModelPolicy.UNCENSORED_E2B.equals(LocalModelPolicy.idForPath(modelPath))
+                && ram.known() && !ram.low
+                && (ram.available >= (1536L * ModelMemoryPolicy.MIB + ram.threshold)
+                    || GgufLlm.hasRequestedGpuProjection(companion));
+        boolean gpu = (GgufLlm.usesGpu() || smallNpu)
+                && gpuGuard().allowed(installStamp()) && projection.allowed(installStamp());
+        if (gpu) projection.trying(); // persist before loading OR inference, even after first success
+        try {
+            try {
+                GgufLlm.ensureVision(companion, gpu, kernelCacheDir());
+            } catch (RuntimeException | LinkageError failure) {
+                if (!gpu) throw failure;
+                projection.disable();
+                gpu = false;
+                GgufLlm.releaseVisionForMemory();
+                if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Recursos insuficientes para reintentar");
+                Log.w(TAG, "Proyección Adreno no disponible; uso CPU sin cambiar el modelo de texto");
+                GgufLlm.ensureVision(companion, false, null);
+            }
+            return GgufLlm.generate(prompt, system, ggufContextTokens, media, watch);
+        } catch (java.util.concurrent.CancellationException cancelledTurn) {
+            GgufLlm.releaseVisionForMemory();
+            throw cancelledTurn;
+        } catch (RuntimeException | LinkageError failure) {
+            if (gpu) {
+                projection.disable();
+                GgufLlm.releaseVisionForMemory();
+            }
+            throw failure;
+        } finally {
+            if (gpu) projection.fine();
+        }
+    }
+
+    private boolean mediaThermalPressure() {
+        if (android.os.Build.VERSION.SDK_INT < 29) return false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) appContext.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE;
+        } catch (RuntimeException unavailable) { return false; }
     }
 
     /** ¿El modelo activo puede oír? Los Gemma 4 sin censura, cuando su mmproj (ojos y oídos) está descargado. */
@@ -988,9 +1049,8 @@ public class SalveLLM {
         if (wav == null || wav.length <= 44) return ModelResult.failure(ModelResult.Status.ERROR, "No llegó sonido del micrófono", 0L);
         try {
             initEngineIfNeeded(false);
-            GgufLlm.ensureVision(ears);
-            String text = GgufLlm.generate(prompt, ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.",
-                    ggufContextTokens, wav, cancelled);
+            String text = generateGgufMedia(ears, prompt,
+                    ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", wav, cancelled);
             if (text == null || text.trim().isEmpty()) throw new IllegalStateException("El modelo no dijo nada del audio");
             lastErrorMessage = null;
             publishStatus("activo");
