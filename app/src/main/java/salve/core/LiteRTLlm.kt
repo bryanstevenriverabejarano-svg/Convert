@@ -127,6 +127,9 @@ object LiteRTLlm {
                             engine = load(text(), vision?.invoke())
                             backendName = name
                             return null
+                        } catch (error: LinkageError) {
+                            Log.w(TAG, "$name: biblioteca nativa no disponible", error)
+                            lastError = error
                         } catch (error: Exception) {
                             Log.w(TAG, "$name con $size tokens no disponible", error)
                             lastError = error
@@ -140,6 +143,31 @@ object LiteRTLlm {
             fun loadAll(): Throwable? {
                 val accelerated = attempts.filter { !it.first.startsWith("LiteRT-LM CPU") }
                 return tryAll(accelerated)?.let { tryAll(attempts.filter { it.first.startsWith("LiteRT-LM CPU") }) }
+            }
+            // Only attempt QNN with an explicitly compiled SM8650 artifact and packaged dispatch.
+            // Generic Gemma weights are not interchangeable with NPU-compiled weights.
+            val nativeDir = context.applicationInfo.nativeLibraryDir
+            val npuArtifact = java.io.File(modelPath).name.lowercase(java.util.Locale.ROOT)
+            val npuReady = android.os.Build.VERSION.SDK_INT >= 31 &&
+                android.os.Build.SOC_MODEL.equals("SM8650", ignoreCase = true) &&
+                npuArtifact.contains("sm8650") &&
+                java.io.File(nativeDir, "libLiteRtDispatch_Qualcomm.so").isFile
+            if (npuReady) {
+                setSpeculative(false)
+                val npuError = tryAll(listOf(Triple("LiteRT-LM NPU Hexagon",
+                    { Backend.NPU(nativeLibraryDir = nativeDir) },
+                    if (withVision) ({ Backend.CPU(threadCount = 4) }) else null)))
+                if (npuError == null) {
+                    contextTokens = tokens
+                    loadedPath = modelPath
+                    visionEnabled = withVision
+                    initialized = true
+                    Log.i(TAG, "runtime=$backendName vision=$visionEnabled context=$contextTokens")
+                    return
+                }
+                Log.w(TAG, "Hexagon no disponible; se conserva el respaldo GPU/CPU", npuError)
+            } else {
+                Log.i(TAG, "Hexagon omitido: requiere SM8650, modelo compilado y dispatch Qualcomm")
             }
             // Decodificación especulativa (MTP de Gemma 4): ~1,6× en E2B y ~2,2× en E4B según Google.
             // Si el motor no la admite con este modelo o dispositivo, se carga igual que antes sin ella.
