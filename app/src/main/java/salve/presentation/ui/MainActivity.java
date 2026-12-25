@@ -297,6 +297,11 @@ public class MainActivity extends AppCompatActivity {
         @Override public void run() {
             if (!activityResumed || isFinishing() || isDestroyed()) return;
             String status = motorConversacional == null ? "Modelo: preparando" : motorConversacional.getCompactModelStatus();
+            if ("Local: sin modelo cargado".equals(status) && modelDownloadViewModel != null) {
+                boolean initialRequested = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .getBoolean(salve.core.LocalModelPolicy.DOWNLOAD_VERSION_KEY, false);
+                status += " · " + modelDownloadViewModel.getPreparationSummary(initialRequested);
+            }
             if (salve.core.driving.DrivingModeManager.get(MainActivity.this).isActive())
                 status += " · modo coche";
             TextView stageStatus = findViewById(R.id.activeModelStatus);
@@ -839,6 +844,8 @@ public class MainActivity extends AppCompatActivity {
         actualizarNivelConcienciaUI();
 
         modelDownloadViewModel = new ViewModelProvider(this).get(ModelDownloadViewModel.class);
+        // Keep the read-only WorkManager state observed even if the preparation banner is hidden.
+        modelDownloadViewModel.getUiState().observe(this, ignored -> {});
 
         // Permiso POST_NOTIFICATIONS (Android 13+), sin abrir Ajustes automáticamente
         ensureNotificationPermission();

@@ -37,6 +37,10 @@ class ModelDownloadViewModel(application: Application) : AndroidViewModel(applic
             }
         }
 
+    /** Read-only description for the header; a request is not an installed model. */
+    fun getPreparationSummary(initialRequested: Boolean): String =
+        preparationSummary(uiState.value, initialRequested)
+
     @JvmOverloads fun startDownload(allowMetered:Boolean=false) {
         ModelDownloadWorker.enqueue(getApplication(),allowMetered)
     }
@@ -69,6 +73,26 @@ class ModelDownloadViewModel(application: Application) : AndroidViewModel(applic
     }
 
     companion object {
+        // Report only the local preparation queue, not which language model is installed or running.
+        // Auxiliary tasks can share this queue. Never surface untrusted output text in the header.
+        internal fun preparationSummary(state: DownloadUiState?, initialRequested: Boolean): String =
+            when (state) {
+                null -> "Estado de preparación aún no consultado"
+                DownloadUiState.Idle -> if (initialRequested)
+                    "Solicitud inicial registrada; ninguna preparación visible"
+                else "Ninguna preparación visible"
+                is DownloadUiState.Running -> when (state.title) {
+                    "Solicitud en espera" -> "Preparación local en espera"
+                    "Conectando para transferir" -> "Preparación local conectando"
+                    "Descargando modelo local" -> "Preparación local transfiriendo"
+                    "Verificando integridad" -> "Preparación local verificando"
+                    "Comprobando activación local" -> "Preparación local comprobando activación"
+                    else -> "Preparación local en curso; fase no confirmada"
+                }
+                is DownloadUiState.Success -> "Última preparación local finalizada; sin modelo activo"
+                is DownloadUiState.Error -> "Última preparación local fallida o cancelada"
+            }
+
         internal fun hiddenFor(id: UUID?, error: Boolean, hiddenId: UUID?, hiddenErrorId: UUID?): Boolean =
             id != null && id == (if (error) hiddenErrorId else hiddenId)
         internal fun phaseTitle(phase: String?): String = when (phase) {
