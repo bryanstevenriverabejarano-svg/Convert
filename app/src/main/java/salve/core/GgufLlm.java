@@ -213,6 +213,7 @@ public final class GgufLlm {
         npuActive = false;
         adapterPath = null;
         contextTokens = GgufContextPolicy.STANDARD;
+        stats = "";
     }
     private static native long load(byte[] path, boolean allowNpu, boolean allowGpu,
                                     byte[] kernelCache, byte[] nativeLibDir, boolean acceleratorOnly, BooleanSupplier cancelled);

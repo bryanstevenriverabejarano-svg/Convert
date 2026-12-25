@@ -37,7 +37,8 @@ public final class IdentityManager {
     private static volatile IdentityManager instance;
 
     private final Context app;
-    private final SessionIdentity session = new SessionIdentity();
+    private final ManualCaptureSession<FragmentActivity> manualCapture = new ManualCaptureSession<>();
+    private final SessionIdentity session = new SessionIdentity(this::revokeCaptureOnIdentityChange);
     private final Handler main = new Handler(Looper.getMainLooper());
     private WeakReference<FragmentActivity> activity = new WeakReference<>(null);
     private volatile boolean prompting;
@@ -64,6 +65,23 @@ public final class IdentityManager {
     }
 
     public static long now() { return android.os.SystemClock.elapsedRealtime(); }
+
+    private void secureCaptureHost(FragmentActivity host) {
+        if (host == null) return;
+        try { host.runOnUiThread(() -> {
+            try { host.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); }
+            catch (RuntimeException unavailable) { /* revoked regardless */ }
+        }); } catch (RuntimeException unavailable) { /* revoked regardless */ }
+    }
+    private void revokeCaptureOnIdentityChange() { secureCaptureHost(manualCapture.revokeIdentity()); }
+    public void revokeManualCapture() { secureCaptureHost(manualCapture.revokeLifecycle()); }
+    public boolean manualCaptureAuthorized(FragmentActivity host) {
+        if (host == null || host.isFinishing() || host.isDestroyed() || prompting || activity.get() != host) return false;
+        synchronized (session) {
+            long time = now(); session.expire(time);
+            return manualCapture.allows(host, session.generation(), session.state() == SessionIdentity.State.VERIFIED_CREATOR && session.privateAccess(true, time));
+        }
+    }
 
     private int authenticationStatus() {
         try { return BiometricManager.from(app).canAuthenticate(AUTHENTICATORS); }
@@ -100,9 +118,10 @@ public final class IdentityManager {
      * Al volver a la app: si no hay verificación vigente y el sistema está libre, pide la
      * verificación una vez. {@code busy} debe ser true mientras haya un turno o una carga de modelo.
      */
-    public void verifyOnStartIfIdle(java.util.function.BooleanSupplier busy) {
+    public void verifyOnStartIfIdle(java.util.function.BooleanSupplier busy) { verifyOnStartIfIdle(busy, false); }
+    public void verifyOnStartIfIdle(java.util.function.BooleanSupplier busy, boolean requireCaptureHost) {
         if (askedThisResume || !biometricAvailable()) return;
-        if (session().state() == SessionIdentity.State.VERIFIED_CREATOR) return;
+        if (session().state() == SessionIdentity.State.VERIFIED_CREATOR && (!requireCaptureHost || manualCaptureAuthorized(activity.get()))) return;
         askedThisResume = true;
         main.postDelayed(() -> {
             if (busy != null && busy.getAsBoolean()) {
@@ -123,11 +142,15 @@ public final class IdentityManager {
                 return;
             }
             prompting = true;
+            revokeCaptureOnIdentityChange();
+            final long captureEpoch = manualCapture.epoch();
             BiometricPrompt prompt = new BiometricPrompt(host, ContextCompat.getMainExecutor(host),
                     new BiometricPrompt.AuthenticationCallback() {
                         @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
                             prompting = false;
                             boolean accepted = session.onBiometricSuccess(now(), requestedGeneration);
+                            if (accepted && activity.get() == host && !host.isFinishing() && !host.isDestroyed())
+                                manualCapture.grant(host, requestedGeneration + 1, captureEpoch);
                             if (result != null) result.accept(accepted);
                         }
                         @Override public void onAuthenticationError(int code, CharSequence message) {
@@ -185,6 +208,7 @@ public final class IdentityManager {
 
     /** Olvida la verificación (por ejemplo, «no soy Bryan»). */
     public void clearVerification() {
+        revokeManualCapture();
         prefs().edit().remove(KEY_VERIFIED_AT).apply();
     }
 

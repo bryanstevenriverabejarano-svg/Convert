@@ -702,9 +702,20 @@ public class SalveLLM {
     }
 
     private void publishStatus(String phase) {
-        runtimeStatus = ModelRuntimeInfo.name(modelPath) + " · " + phase
-                + (isGguf && engineInitialized ? " · contexto " + ggufContextTokens + " tokens"
-                        + " · " + GgufLlm.backendName() : "");
+        runtimeStatus = ModelRuntimeInfo.name(modelPath) + " · " + phase;
+    }
+
+    /** The header describes current flags only, not a cached backend from another load. */
+    private String statusWithBackend() {
+        String status = runtimeStatus;
+        if (isGguf && engineInitialized && !activationInProgress) {
+            return status + " · contexto " + ggufContextTokens + " tokens · "
+                    + NpuBackendDiagnostic.compact(GgufLlm.usesGpu(), GgufLlm.usesNpu(), ggufNpuUnconfirmed);
+        }
+        if (isLiteRT && engineInitialized && !activationInProgress && LiteRTLlm.isLoaded(modelPath)) {
+            return status + " · " + LiteRTLlm.getBackendName();
+        }
+        return status;
     }
     /**
      * Borra del almacenamiento los Dolphin retirados (hasta 6,9 GB) si el motor activo no es uno de
@@ -744,16 +755,27 @@ public class SalveLLM {
     public String getStatusDescription() {
         String reason = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(LocalModelPolicy.REASON_KEY, "");
-        String speed = GenerationSpeed.summary();
-        return runtimeStatus + (reason.isEmpty() ? "" : ". Motivo: " + reason) + (speed.isEmpty() ? "" : ". " + speed);
+        String speed = currentLiteRtSpeed() == null ? "" : GenerationSpeed.summary();
+        return statusWithBackend() + (reason.isEmpty() ? "" : ". Motivo: " + reason) + (speed.isEmpty() ? "" : ". " + speed);
     }
-    /** Cabecera: modelo y estado, si usa MTP y la velocidad de la última respuesta, medida en el móvil. */
+    /** Cabecera: modelo y estado, y la velocidad de una respuesta del mismo motor cuando se puede atribuir. */
     public String getCompactStatus() {
-        GenerationSpeed.Sample last = GenerationSpeed.last();
+        GenerationSpeed.Sample last = currentLiteRtSpeed();
         int ctx = loadedContextTokens();
-        return runtimeStatus + (isLiteRT && LiteRTLlm.getSpeculativeActive() ? " · MTP" : "")
+        return statusWithBackend()
                 + (ctx > 0 ? " · " + Math.round(ctx / 1024f) + "k" : "")
-                + (last == null ? "" : " · " + last.compact());
+                + (last == null ? "" : " · última medida: " + last.compact());
+    }
+
+    /** Do not attach a prior GGUF/other-model measurement to the current LiteRT label. */
+    private GenerationSpeed.Sample currentLiteRtSpeed() {
+        String path = modelPath;
+        if (!isLiteRT || !engineInitialized || activationInProgress || !LiteRTLlm.isLoaded(path)) return null;
+        GenerationSpeed.Sample sample = GenerationSpeed.last();
+        String label = new File(path).getName() + " / " + LiteRTLlm.getBackendName()
+                + " / " + LiteRTLlm.getContextTokens() + " tokens";
+        return sample != null && (label.equals(sample.engine) || (label + " · reparación").equals(sample.engine))
+                ? sample : null;
     }
     public String getMemoryDescription() { return DeviceModelMemory.describe(DeviceModelMemory.read(appContext)); }
     /** Checks before transferring gigabytes. Activation checks again after releasing the previous engine. */
@@ -775,22 +797,19 @@ public class SalveLLM {
         }
         String error = lastErrorMessage;
         if (error != null && !error.isEmpty()) report.append("\nÚltimo fallo: ").append(error);
-        if (isGguf && !GgufLlm.getLastStats().isEmpty()) report.append("\nÚltima respuesta GGUF (").append(GgufLlm.getLastStats()).append(").");
-        if (isGguf && engineInitialized) report.append("\nMotor GGUF real: ").append(GgufLlm.backendName()).append(".");
         if (isGguf) {
+            boolean loaded = engineInitialized && !activationInProgress;
+            boolean gpu = GgufLlm.usesGpu(), npu = GgufLlm.usesNpu();
+            String stats = GgufLlm.getLastStats();
+            if (loaded && !stats.isEmpty()) report.append("\nMedición GGUF del intento anterior (").append(stats).append(").");
+            report.append("\nMotor GGUF: ").append(NpuBackendDiagnostic.backend(loaded, gpu, npu)).append(".");
             String soc = android.os.Build.VERSION.SDK_INT >= 31 ? android.os.Build.SOC_MODEL : null;
-            report.append("\nNPU Hexagon (experimental): ");
-            if (!GgufNpuPolicy.eligible(soc, modelPath)) {
-                report.append("requiere SM8650 y un GGUF Q4_0, Q8_0, Q4_K o Q6_K; el modelo actual continúa con OpenCL/CPU.");
-            } else if (!HexagonDspAssets.isPackaged(appContext)) {
-                report.append("esta APK no incluye el binario HTP v75; no se intentará la NPU.");
-            } else if (npuGuard().disabled()) {
-                report.append("desactivada tras un fallo anterior; usa GPU/CPU.");
-            } else if (GgufLlm.usesNpu()) {
-                report.append("ACTIVA: backend HTP confirmado tras cargar y generar.");
-            } else {
-                report.append("disponible para probar; el backend real actual es ").append(GgufLlm.backendName()).append(".");
-            }
+            report.append("\nNPU Hexagon (experimental): ").append(NpuBackendDiagnostic.npu(loaded,
+                    GgufNpuPolicy.eligible(soc, modelPath), HexagonDspAssets.isPackaged(appContext),
+                    npuGuard().disabled(), gpu, npu, ggufNpuUnconfirmed)).append(".");
+        } else if (isLiteRT && engineInitialized && !activationInProgress && LiteRTLlm.isLoaded(modelPath)) {
+            report.append("\nMotor LiteRT inicializado: ").append(LiteRTLlm.getBackendName())
+                    .append(". La etiqueta MTP no acredita actividad HTP.");
         }
         return report.append("\nEl tamaño del archivo y el contexto en tokens no son la RAM disponible.").toString();
     }

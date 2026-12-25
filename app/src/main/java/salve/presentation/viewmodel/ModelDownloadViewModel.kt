@@ -13,6 +13,8 @@ class ModelDownloadViewModel(application: Application) : AndroidViewModel(applic
     private val workManager = WorkManager.getInstance(application)
     private var activeCount = 0
     var hiddenId: UUID? = null
+    var hiddenErrorId: UUID? = null
+    internal fun isHidden(state: DownloadUiState): Boolean = hiddenFor(state.id, state is DownloadUiState.Error, hiddenId, hiddenErrorId)
     val uiState: LiveData<DownloadUiState> = workManager
         .getWorkInfosForUniqueWorkLiveData(ModelDownloadWorker.UNIQUE_WORK_NAME).map { infos ->
             activeCount = infos.count { !it.state.isFinished }
@@ -25,9 +27,9 @@ class ModelDownloadViewModel(application: Application) : AndroidViewModel(applic
                     ?: info.tags.firstOrNull { it.startsWith(ModelDownloadWorker.MODEL_TAG) }?.removePrefix(ModelDownloadWorker.MODEL_TAG)
                 when (info.state) {
                     WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> DownloadUiState.Running(0,
-                        "Esperando conexión, espacio libre o la descarga anterior.", model, info.id, activeCount == 1)
+                        queueMessage("Esperando conexión, espacio libre o la descarga anterior.", activeCount), model, info.id, activeCount == 1, "Solicitud en espera")
                     WorkInfo.State.RUNNING -> DownloadUiState.Running(data.getInt(ModelDownloadWorker.KEY_PROGRESS,0).coerceIn(0,100),
-                        message, model, info.id, activeCount == 1)
+                        queueMessage(message, activeCount), model, info.id, activeCount == 1, phaseTitle(data.getString(ModelDownloadWorker.KEY_PHASE)))
                     WorkInfo.State.SUCCEEDED -> DownloadUiState.Success(message, model, info.id)
                     WorkInfo.State.FAILED -> DownloadUiState.Error(message ?: "No se pudo preparar el modelo",model,info.id)
                     WorkInfo.State.CANCELLED -> DownloadUiState.Error("Descarga cancelada; comprueba el progreso guardado al reintentar.",model,info.id)
@@ -67,6 +69,18 @@ class ModelDownloadViewModel(application: Application) : AndroidViewModel(applic
     }
 
     companion object {
+        internal fun hiddenFor(id: UUID?, error: Boolean, hiddenId: UUID?, hiddenErrorId: UUID?): Boolean =
+            id != null && id == (if (error) hiddenErrorId else hiddenId)
+        internal fun phaseTitle(phase: String?): String = when (phase) {
+            ModelDownloadWorker.PHASE_CONNECTING -> "Conectando para transferir"
+            ModelDownloadWorker.PHASE_TRANSFER -> "Descargando modelo local"
+            ModelDownloadWorker.PHASE_VERIFYING -> "Verificando integridad"
+            ModelDownloadWorker.PHASE_ACTIVATING -> "Comprobando activación local"
+            else -> "Preparando modelo; fase no informada"
+        }
+        internal fun queueMessage(message: String?, activeCount: Int): String? =
+            if (activeCount <= 1) message else listOfNotNull(message,
+                "Otras solicitudes pendientes o en curso en esta cola: ${activeCount - 1}. La pausa individual no está disponible mientras hay varias.").joinToString("\n")
         internal fun chooseWork(infos:List<WorkInfo>):WorkInfo? {
             fun order(info:WorkInfo)=info.tags.firstOrNull{it.startsWith(ModelDownloadWorker.ORDER_TAG)}
                 ?.removePrefix(ModelDownloadWorker.ORDER_TAG)?.toLongOrNull() ?: Long.MIN_VALUE
@@ -83,7 +97,7 @@ class ModelDownloadViewModel(application: Application) : AndroidViewModel(applic
 sealed class DownloadUiState {
     abstract val id:UUID?
     data object Idle:DownloadUiState(){override val id:UUID?=null}
-    data class Running(val percent:Int,val message:String?,val model:String?=null,override val id:UUID?=null,val pausable:Boolean=false):DownloadUiState()
+    data class Running(val percent:Int,val message:String?,val model:String?=null,override val id:UUID?=null,val pausable:Boolean=false,val title:String="Preparando el modelo local"):DownloadUiState()
     data class Success(val message:String?,val model:String?=null,override val id:UUID?=null):DownloadUiState()
     data class Error(val message:String,val model:String?=null,override val id:UUID?=null):DownloadUiState()
 }

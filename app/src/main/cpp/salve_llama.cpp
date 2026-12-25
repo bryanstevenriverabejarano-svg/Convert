@@ -357,6 +357,8 @@ extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_releaseVision(JNIEnv *
 extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray systemInput, jbyteArray grammarInput, jint contextSize, jboolean repair,
         jlong visionHandle, jbyteArray mediaInput, jobject cancelled, jobject sink) {
+    // Diagnostic measurements belong to this invocation, not the previous model/turn.
+    last_stats.clear();
     try {
         auto *vision = reinterpret_cast<mtmd_context *>(visionHandle);
         const bool withMedia = vision && mediaInput;
