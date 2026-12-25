@@ -81,16 +81,9 @@ public final class ReadOnlyEvidenceDesk {
             if (task.omitted > 0) out.append("  Aviso: eventos omitidos; traza incompleta.\n");
             return;
         }
-        // Include only short non-user-origin statuses; full request/prompt stays inside the journal UI.
-        for (int i = task.events.size() - 1; i >= 0; i--) {
-            ExecutionJournal.Event event = task.events.get(i);
-            if (event == null || event.kind == null || event.text == null
-                    || "PETICIÓN".equals(event.kind)) continue;
-            if (!"Sueño autónomo".equals(task.type)) break;
-            out.append("  ").append(bounded(event.kind, 32)).append(": ")
-                    .append(bounded(event.text, 140)).append('\n');
-            break;
-        }
+        // A sleep event's text and kind can contain model output or private notes.
+        // Keep only the task header here; details stay in the local journal UI.
+        if (task.omitted > 0) out.append("  Aviso: eventos omitidos; traza incompleta.\n");
     }
 
     private static String bounded(String raw, int limit) {
