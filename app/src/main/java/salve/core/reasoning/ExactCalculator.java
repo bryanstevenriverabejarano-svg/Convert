@@ -19,8 +19,8 @@ import salve.core.text.FastText;
  */
 public final class ExactCalculator {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
-    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[0-9]{1,3}(?:\\.[0-9]{3})+(?:,[0-9]+)?");
-    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]+)?");
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[1-9][0-9]{0,2}(?:\\.[0-9]{3})+(?:,[0-9]+)?");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\\.[0-9]+)?");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[0-9]+(?:\\.[0-9]+)?");
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("(?<=[0-9])\\s*x\\s*(?=[0-9(])");
     private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("\\bpor ciento\\b");
@@ -171,10 +171,11 @@ public final class ExactCalculator {
         final List<String> k;
         int pos;
         boolean approximate;
-        BigDecimal round(BigDecimal exact) {
-            BigDecimal rounded = checked(exact.round(MC));
-            if (rounded.compareTo(exact) != 0) approximate = true;
-            return rounded;
+        // Preserve exact bounded integer/decimal intermediates, so cancellation does
+        // not lose small differences to an early DECIMAL64 rounding. The final result
+        // and nonterminating operations keep the existing precision and scale guards.
+        BigDecimal bounded(BigDecimal exact) {
+            return checked(exact);
         }
         Parser(List<String> tokens) { this.k = tokens; }
 
@@ -184,8 +185,8 @@ public final class ExactCalculator {
         BigDecimal expression() {
             BigDecimal v = term();
             while (true) {
-                if (eat("+")) v = round(v.add(term()));
-                else if (eat("-")) v = round(v.subtract(term()));
+                if (eat("+")) v = bounded(v.add(term()));
+                else if (eat("-")) v = bounded(v.subtract(term()));
                 else return v;
             }
         }
@@ -193,7 +194,7 @@ public final class ExactCalculator {
         BigDecimal term() {
             BigDecimal v = unary();
             while (true) {
-                if (eat("*")) v = round(v.multiply(unary()));
+                if (eat("*")) v = bounded(v.multiply(unary()));
                 else if (eat("/")) {
                     BigDecimal d = unary();
                     if (d.signum() == 0) throw new ArithmeticException("división por cero");

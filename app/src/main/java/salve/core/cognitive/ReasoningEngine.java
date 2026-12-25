@@ -70,18 +70,23 @@ public class ReasoningEngine {
     public synchronized void registerCausalLink(String cause, String effect,
                                                  float strength, LinkType type) {
         if (cause == null || effect == null) return;
+        if (!validStrength(strength) || type == null)
+            throw new IllegalArgumentException("Invalid causal evidence");
 
         String key = normalize(cause);
         String effectKey = normalize(effect);
+        if (key.isEmpty() || effectKey.isEmpty())
+            throw new IllegalArgumentException("Empty causal concept");
 
         List<CausalLink> links = causalGraph.computeIfAbsent(key, k -> new ArrayList<>());
 
         // Buscar link existente
         for (CausalLink link : links) {
             if (effectKey.equals(link.effect)) {
+                if (!validLink(link)) throw new IllegalArgumentException("Invalid stored causal evidence");
                 // Actualizar con media movil exponencial
                 link.strength = link.strength * 0.7f + strength * 0.3f;
-                link.observationCount++;
+                if (link.observationCount < Integer.MAX_VALUE) link.observationCount++;
                 return;
             }
         }
@@ -152,7 +157,7 @@ public class ReasoningEngine {
         if (links == null) return;
 
         for (CausalLink link : links) {
-            if (link.strength < MIN_CAUSAL_STRENGTH) continue;
+            if (!validLink(link) || link.strength < MIN_CAUSAL_STRENGTH) continue;
 
             float effectProbability = probability * link.strength;
 
@@ -220,9 +225,18 @@ public class ReasoningEngine {
     public synchronized Hypothesis generateHypothesis(List<String> activeConcepts) {
         if (activeConcepts == null || activeConcepts.isEmpty()) return null;
 
+        // Repeated or differently cased versions of the same premise are not
+        // independent evidence. Never multiply their confidence.
+        Map<String,String> uniquePremises = new java.util.LinkedHashMap<>();
+        for (String premise : activeConcepts) {
+            if (premise == null || normalize(premise).isEmpty()) return null;
+            uniquePremises.putIfAbsent(normalize(premise), premise);
+        }
+        List<String> distinct = new ArrayList<>(uniquePremises.values());
+
         // Buscar predicciones para cada concepto activo
         List<Prediction> allPredictions = new ArrayList<>();
-        for (String concept : activeConcepts) {
+        for (String concept : distinct) {
             allPredictions.addAll(predict(concept, 2));
         }
 
@@ -237,7 +251,7 @@ public class ReasoningEngine {
         }
         Map<String, Float> aggregated = new HashMap<>();
         for (Map.Entry<String, Float> e : notHappening.entrySet()) aggregated.put(e.getKey(), 1f - e.getValue());
-        for (String premise : activeConcepts) aggregated.remove(normalize(premise));
+        for (String premise : distinct) aggregated.remove(normalize(premise));
 
         // Encontrar la prediccion mas fuerte
         String bestConcept = null;
@@ -252,10 +266,10 @@ public class ReasoningEngine {
         if (bestConcept == null) return null;
 
         Hypothesis hypothesis = new Hypothesis();
-        hypothesis.premises = new ArrayList<>(activeConcepts);
+        hypothesis.premises = new ArrayList<>(distinct);
         hypothesis.conclusion = bestConcept;
         hypothesis.confidence = Math.min(1.0f, bestProb);
-        hypothesis.reasoning = buildReasoningChain(activeConcepts, bestConcept);
+        hypothesis.reasoning = buildReasoningChain(distinct, bestConcept);
 
         return hypothesis;
     }
@@ -279,7 +293,7 @@ public class ReasoningEngine {
                 float p = reach.get(current);
                 for (Map.Entry<String, List<CausalLink>> entry : causalGraph.entrySet()) {
                     for (CausalLink link : entry.getValue()) {
-                        if (!current.equals(link.effect) || link.strength < MIN_CAUSAL_STRENGTH) continue;
+                        if (!validLink(link) || !current.equals(link.effect) || link.strength < MIN_CAUSAL_STRENGTH) continue;
                         String cause = entry.getKey();
                         float q = p * link.strength;
                         if (cause.equals(target) || q < 0.05f) continue;
@@ -315,9 +329,10 @@ public class ReasoningEngine {
 
     /** El enlace directo cause → effect, o null. */
     public synchronized CausalLink link(String cause, String effect) {
+        if (cause == null || effect == null) return null;
         List<CausalLink> links = causalGraph.get(normalize(cause));
         if (links == null) return null;
-        for (CausalLink l : links) if (normalize(effect).equals(l.effect)) return l;
+        for (CausalLink l : links) if (validLink(l) && normalize(effect).equals(l.effect)) return l;
         return null;
     }
 
@@ -334,7 +349,8 @@ public class ReasoningEngine {
     public synchronized boolean hasCausalKnowledge(String concept) {
         if (concept == null) return false;
         List<CausalLink> links = causalGraph.get(normalize(concept));
-        return links != null && !links.isEmpty();
+        if (links != null) for (CausalLink link : links) if (validLink(link)) return true;
+        return false;
     }
 
     /**
@@ -343,7 +359,9 @@ public class ReasoningEngine {
     public synchronized Map<String, List<CausalLink>> getAllCausalLinks() {
         Map<String, List<CausalLink>> copy = new HashMap<>();
         for (Map.Entry<String, List<CausalLink>> entry : causalGraph.entrySet()) {
-            copy.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+            List<CausalLink> links = new ArrayList<>();
+            for (CausalLink link : entry.getValue()) links.add(copyLink(link));
+            copy.put(entry.getKey(), links);
         }
         return copy;
     }
@@ -353,8 +371,26 @@ public class ReasoningEngine {
      */
     public synchronized void setAllCausalLinks(Map<String, List<CausalLink>> saved) {
         if (saved == null) return;
+        Map<String,List<CausalLink>> verified = new HashMap<>();
+        for (Map.Entry<String,List<CausalLink>> entry : saved.entrySet()) {
+            String cause = entry.getKey();
+            List<CausalLink> incoming = entry.getValue();
+            if (cause == null || cause.isEmpty() || !cause.equals(normalize(cause))
+                    || incoming == null || incoming.size() > MAX_LINKS_PER_CONCEPT)
+                throw new IllegalArgumentException("Invalid saved causal graph");
+            List<CausalLink> links = new ArrayList<>();
+            java.util.Set<String> effects = new java.util.HashSet<>();
+            for (CausalLink link : incoming) {
+                if (!validLink(link) || !link.effect.equals(normalize(link.effect))
+                        || !effects.add(link.effect))
+                    throw new IllegalArgumentException("Invalid saved causal link");
+                links.add(copyLink(link));
+            }
+            verified.put(cause, links);
+        }
+        // Only replace the previous state after the entire incoming graph is validated.
         causalGraph.clear();
-        causalGraph.putAll(saved);
+        causalGraph.putAll(verified);
         Log.d(TAG, "ReasoningEngine restaurado: " + causalGraph.size() + " conceptos causales");
     }
 
@@ -370,6 +406,22 @@ public class ReasoningEngine {
     }
 
     // ── Internos ──────────────────────────────────────────────────────────
+
+    private static boolean validStrength(float value) {
+        return !Float.isNaN(value) && !Float.isInfinite(value) && value >= 0f && value <= 1f;
+    }
+
+    private static boolean validLink(CausalLink link) {
+        return link != null && link.effect != null && !link.effect.trim().isEmpty()
+                && link.type != null && link.observationCount > 0 && validStrength(link.strength);
+    }
+
+    private static CausalLink copyLink(CausalLink from) {
+        CausalLink copy = new CausalLink();
+        copy.effect = from.effect; copy.strength = from.strength;
+        copy.type = from.type; copy.observationCount = from.observationCount;
+        return copy;
+    }
 
     private String normalize(String s) {
         return s.trim().toLowerCase(java.util.Locale.ROOT);
