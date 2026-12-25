@@ -92,6 +92,7 @@ bool hexagon_tried = false;
 bool gpu_active = false; // solamente OpenCL, no Hexagon
 bool npu_active = false; // confirmado tras carga y warm-up en Hexagon
 std::string last_stats;  // medida de la última respuesta: dónde se alarga (leer o escribir)
+bool projection_opencl = false; // actual mmproj backend, not the text model backend
 
 // Motores de ggml como módulos aparte (GGML_BACKEND_DL): si la gráfica no carga, el procesador sigue.
 void load_backends(bool npu, bool gpu, const std::string &cache, const std::string &native_dir) {
@@ -333,18 +334,25 @@ extern "C" JNIEXPORT jboolean JNICALL Java_salve_core_GgufLlm_npuActive(JNIEnv *
 
 // Ojos (y oídos) de los Gemma 4 sin censura: el «mmproj» que convierte una foto en tokens para el modelo.
 extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufLlm_loadVision(
-        JNIEnv *env, jclass, jlong handle, jbyteArray path) {
+        JNIEnv *env, jclass, jlong handle, jbyteArray path, jboolean allowProjectionGpu, jbyteArray kernelCache) {
     try {
+        projection_opencl = false;
         auto *model = reinterpret_cast<llama_model *>(handle);
         if (!model) throw std::invalid_argument("Modelo GGUF no cargado");
+        if (allowProjectionGpu) load_backends(false, true,
+                kernelCache ? bytes(env, kernelCache) : std::string(), std::string());
+        // HTP advertises GPU type too: never let CLIP pick an arbitrary GPU.
+        ggml_backend_dev_t projection = allowProjectionGpu ? named_device("OpenCL") : nullptr;
         auto params = mtmd_context_params_default();
-        params.use_gpu = gpu_active; // en la misma gráfica que el modelo, o en el procesador
+        params.use_gpu = projection != nullptr;
+        params.device = projection;
         params.n_threads = worker_threads();
         params.print_timings = false;
         params.warmup = false;
         params.image_max_tokens = 280; // cabe en un solo lote: la foto se lee entera de una vez
         auto *vision = mtmd_init_from_file(bytes(env, path).c_str(), model, params);
         if (!vision) throw std::runtime_error("No se pudo cargar la visión del modelo");
+        projection_opencl = projection != nullptr;
         return reinterpret_cast<jlong>(vision);
     } catch (const std::exception &e) { error(env, "java/lang/IllegalStateException", e); }
     return 0;
@@ -352,6 +360,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufLlm_loadVision(
 
 extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_releaseVision(JNIEnv *, jclass, jlong vision) {
     if (vision) mtmd_free(reinterpret_cast<mtmd_context *>(vision));
+    projection_opencl = false;
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
@@ -530,13 +539,21 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
             return std::chrono::duration<double>(Clock::now() - from).count();
         };
         double prefill = 0;
+        double projection_seconds = 0;
+        double media_decode_seconds = 0;
         int written = 0;
         auto stats = [&]() {
-            char text[200];
+            char text[320];
             std::snprintf(text, sizeof(text), "%s: leyó %d tokens (+%d ya en caché) en %.1f s; escribió %d en %.1f s",
                           npu_active ? "NPU Hexagon" : gpu_active ? "gráfica" : "procesador", count - reused, reused, prefill, written,
                           prefill > 0 ? seconds(started) - prefill : 0.0);
             last_stats = text;
+            if (withMedia) {
+                char media_stats[160];
+                std::snprintf(media_stats, sizeof(media_stats), "; proyector %s %.1f s, decodificación multimedia %.1f s",
+                              projection_opencl ? "OpenCL Adreno" : "CPU", projection_seconds, media_decode_seconds);
+                last_stats += media_stats;
+            }
             return last_stats;
         };
         try {
@@ -550,8 +567,29 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
             for (size_t i = head ? 1 : 0; i < total; ++i) {
                 llama_pos next = past;
                 request.check();
-                int status = mtmd_helper_eval_chunk_single(vision, ctx, mtmd_input_chunks_get(chunks.get(), i), past, seq,
+                const auto *chunk = mtmd_input_chunks_get(chunks.get(), i);
+                const auto type = mtmd_input_chunk_get_type(chunk);
+                int status;
+                if (type == MTMD_INPUT_CHUNK_TYPE_TEXT) {
+                    status = mtmd_helper_eval_chunk_single(vision, ctx, chunk, past, seq,
                                                            batchSize, i + 1 == total, &next);
+                } else if (type == MTMD_INPUT_CHUNK_TYPE_IMAGE || type == MTMD_INPUT_CHUNK_TYPE_AUDIO) {
+                    // Same two steps as mtmd_helper_eval_chunk_single, measured separately.
+                    const auto projection_started = Clock::now();
+                    status = mtmd_encode_chunk(vision, chunk);
+                    projection_seconds += seconds(projection_started);
+                    request.check(); // don't start embedding decode if projection spent the whole budget
+                    if (status == 0) {
+                        float * embeddings = mtmd_get_output_embd(vision);
+                        if (!embeddings) throw std::runtime_error("Proyector multimedia sin embeddings");
+                        const auto decode_started = Clock::now();
+                        status = mtmd_helper_decode_image_chunk(vision, ctx, chunk, embeddings, past, seq,
+                                                               batchSize, &next, nullptr, nullptr);
+                        media_decode_seconds += seconds(decode_started);
+                    }
+                } else {
+                    throw std::runtime_error("Tipo de entrada multimedia no admitido");
+                }
                 request.check();
                 if (status != 0) throw std::runtime_error("Falló la lectura de la foto o el audio");
                 past = next;

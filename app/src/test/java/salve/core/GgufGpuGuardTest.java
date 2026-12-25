@@ -51,6 +51,29 @@ public class GgufGpuGuardTest {
         assertFalse(new GgufGpuGuard(map(m)).allowed(0));
     }
 
+    @Test public void projectionCrashDoesNotDisableTextAccelerators() {
+        Map<String, Integer> m = new HashMap<>();
+        GgufGpuGuard projection = GgufGpuGuard.forProjection(map(m));
+        assertTrue(projection.allowed(7));
+        projection.trying();
+        assertFalse(GgufGpuGuard.forProjection(map(m)).allowed(7));
+        assertTrue(new GgufGpuGuard(map(m)).allowed(7));
+        assertTrue(GgufGpuGuard.forNpu(map(m)).allowed(7));
+        assertTrue(GgufGpuGuard.forProjection(map(m)).allowed(8));
+    }
+
+    @Test public void projectionNormalFailureAndRecoveryAreIndependent() {
+        Map<String, Integer> m = new HashMap<>();
+        GgufGpuGuard projection = GgufGpuGuard.forProjection(map(m));
+        assertTrue(projection.allowed(7));
+        projection.trying();
+        projection.fine();
+        assertTrue(GgufGpuGuard.forProjection(map(m)).allowed(7));
+        projection.disable();
+        assertFalse(GgufGpuGuard.forProjection(map(m)).allowed(7));
+        assertTrue(new GgufGpuGuard(map(m)).allowed(7));
+    }
+
     @Test public void activatingAModelTriesTheGpuAgainAfterItWasTurnedOff() {
         Map<String, Integer> m = new HashMap<>();
         GgufGpuGuard guard = new GgufGpuGuard(map(m));

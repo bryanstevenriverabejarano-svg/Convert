@@ -173,14 +173,25 @@ public final class GgufLlm {
     public static synchronized int getContextTokens() { return contextTokens; }
     /** Carga (una vez) la visión del modelo actual. La visión depende del modelo: se libera antes que él. */
     public static synchronized void ensureVision(String mmprojPath) {
+        ensureVision(mmprojPath, gpuActive, null);
+    }
+
+    /** Explicit projection route, independent of the text NPU. No extra text model is loaded. */
+    public static synchronized void ensureVision(String mmprojPath, boolean allowProjectionGpu, String kernelCache) {
         if (model == 0) throw new IllegalStateException("GGUF no está inicializado");
-        if (vision != 0 && mmprojPath.equals(visionPath)) return;
+        if (vision != 0 && mmprojPath.equals(visionPath) && projectionGpuRequested == allowProjectionGpu) return;
+        if (vision != 0) releaseCache();
         releaseVisionIfLoaded();
-        vision = loadVision(model, mmprojPath.getBytes(StandardCharsets.UTF_8));
+        vision = loadVision(model, mmprojPath.getBytes(StandardCharsets.UTF_8), allowProjectionGpu,
+                kernelCache == null ? null : kernelCache.getBytes(StandardCharsets.UTF_8));
         if (vision == 0) throw new IllegalStateException("No se pudo cargar la visión del modelo");
         visionPath = mmprojPath;
+        projectionGpuRequested = allowProjectionGpu;
     }
     public static synchronized boolean hasVision() { return vision != 0; }
+    public static synchronized boolean hasRequestedGpuProjection(String path) {
+        return vision != 0 && projectionGpuRequested && path.equals(visionPath);
+    }
     /**
      * Suelta los ojos y oídos (≈1 GB) y el contexto que los usaba; el modelo de texto sigue cargado.
      * Espera a que termine la respuesta en curso. La próxima foto o audio los vuelve a cargar.
@@ -196,6 +207,7 @@ public final class GgufLlm {
         if (vision != 0) releaseVision(vision);
         vision = 0;
         visionPath = null;
+        projectionGpuRequested = false;
     }
 
     public static synchronized void reset() {
@@ -231,10 +243,11 @@ public final class GgufLlm {
     public static synchronized void trimCache() {
         if (model != 0) releaseCache();
     }
-    private static native long loadVision(long model, byte[] mmprojPath);
+    private static native long loadVision(long model, byte[] mmprojPath, boolean allowProjectionGpu, byte[] kernelCache);
     private static native void releaseVision(long vision);
     private static long vision;
     private static String visionPath;
+    private static boolean projectionGpuRequested;
     private static native void release(long model);
     private static native boolean setAdapter(long model, byte[] path, float scale);
 
