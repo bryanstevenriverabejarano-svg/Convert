@@ -28,6 +28,20 @@ class IntegratedArchitectureContracts(unittest.TestCase):
             self.assertIn("getInputData().getBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, false)", worker)
             self.assertIn("putBoolean(SleepFocusPolicy.EXPLICIT_REQUEST, true)", worker)
 
+    def test_graph_export_never_uses_conversational_inference(self):
+        graph = source("app/src/main/java/salve/core/GrafoRecuerdos.java")
+        self.assertNotIn("SalveLLM", graph)
+        self.assertNotIn("generarResumenTemporalConLLM", graph)
+        self.assertIn('l.put("type", "orden_temporal")', graph)
+        self.assertIn("CloudSyncManager.uploadGrafoBundle(", graph)
+
+    def test_manual_dream_deferral_is_not_silent_success(self):
+        worker = source("app/src/main/java/salve/work/DreamWorker.java")
+        self.assertIn("if (lease == null) return deferred(", worker)
+        self.assertIn("case RETRY: return Result.retry();", worker)
+        self.assertIn("mind.hasPendingDreamEpisodes()", worker)
+        self.assertIn("setRequiresCharging(true)", worker)
+
     def test_tool_discovery_expands_only_the_existing_authorized_catalog(self):
         prompt = source("app/src/main/java/salve/core/cognition/CognitivePrompt.java")
         turn = source("app/src/main/java/salve/core/MotorConversacional.java")

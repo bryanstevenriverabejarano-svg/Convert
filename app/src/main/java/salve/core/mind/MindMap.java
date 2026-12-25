@@ -101,20 +101,16 @@ public final class MindMap {
             String about = norm(belief.about);
             String target = "yo".equals(about) || "salve".equals(about) || about.isEmpty() ? "yo" : personByName.get(about);
             m.edge(target == null ? "yo" : target, id, "cree");
-            if (belief.sources != null) for (String src : belief.sources) {
-                Matcher mm = SOURCE_MEMORY.matcher(src == null ? "" : src.trim());
-                if (!mm.matches()) continue;
-                Memory mem = byId.get(Integer.parseInt(mm.group(1)));
-                if (mem == null) continue;
-                m.memory(mem); shownMemories.add(mem.id);
-                m.edge(id, "m:" + mem.id, "se basa en");
-            }
+            m.linkSources(id, belief.sources, "se basa en", byId, shownMemories);
+            m.linkSources(id, belief.contradictions, "evidencia en contra", byId, shownMemories);
+            m.linkSources(id, belief.revisionSources, "motivó una revisión", byId, shownMemories);
         }
         if (questions != null) for (SelfModel.Question q : questions) {
             if (q == null || q.text == null || q.text.trim().isEmpty()) continue;
             String id = "q:" + (q.id == null ? m.ids.size() : q.id);
             m.node(id, shorten(q.text, 60), "pregunta", q.text, 0.3 + Math.min(0.5, q.salience));
             m.edge("yo", id, "se pregunta");
+            m.linkSources(id, q.sources, "origina la pregunta", byId, shownMemories);
         }
         if (thoughts != null) {
             int from = Math.max(0, thoughts.size() - 6);
@@ -124,6 +120,7 @@ public final class MindMap {
                 String id = "t:" + (t.id == null ? i : t.id);
                 m.node(id, shorten(t.text, 60), "pensamiento", t.text, 0.35);
                 m.edge("yo", id, "piensa");
+                m.linkSources(id, t.sources, "origina el pensamiento", byId, shownMemories);
             }
         }
         if (lessons != null) {
@@ -194,6 +191,51 @@ public final class MindMap {
         stats.addProperty("recuerdos_total", byId.size());
         out.add("stats", stats);
         return out;
+    }
+
+    /** Only explicit, valid local memory references; never guesses a link from similar wording. */
+    private static Set<Integer> sourceIds(List<String> refs) {
+        Set<Integer> out = new java.util.LinkedHashSet<>();
+        if (refs != null) for (String ref : refs) {
+            Matcher mm = SOURCE_MEMORY.matcher(ref == null ? "" : ref.trim());
+            if (!mm.matches()) continue;
+            try {
+                int id = Integer.parseInt(mm.group(1));
+                if (id > 0) out.add(id);
+            } catch (NumberFormatException ignored) { /* invalid or out-of-range reference */ }
+        }
+        return out;
+    }
+
+    /** Fetch evidence even when its episode predates the recent-memory display window. */
+    public static List<Integer> referencedMemories(List<SelfModel.Belief> beliefs,
+                                                   List<SelfModel.Question> questions,
+                                                   List<SelfModel.Thought> thoughts) {
+        Set<Integer> ids = new java.util.LinkedHashSet<>();
+        if (beliefs != null) for (SelfModel.Belief b : beliefs) {
+            if (b == null || b.statement == null || b.statement.trim().isEmpty()) continue;
+            ids.addAll(sourceIds(b.sources));
+            ids.addAll(sourceIds(b.contradictions));
+            ids.addAll(sourceIds(b.revisionSources));
+        }
+        if (questions != null) for (SelfModel.Question q : questions)
+            if (q != null && q.text != null && !q.text.trim().isEmpty()) ids.addAll(sourceIds(q.sources));
+        if (thoughts != null) for (int i = Math.max(0, thoughts.size() - 6); i < thoughts.size(); i++) {
+            SelfModel.Thought t = thoughts.get(i);
+            if (t != null && t.text != null && !t.text.trim().isEmpty()) ids.addAll(sourceIds(t.sources));
+        }
+        return new ArrayList<>(ids);
+    }
+
+    private void linkSources(String origin, List<String> refs, String kind,
+                             Map<Integer, Memory> available, Set<Integer> shown) {
+        for (Integer id : sourceIds(refs)) {
+            Memory mem = available.get(id);
+            if (mem == null) continue; // missing/deleted evidence stays missing; never reconstruct it
+            memory(mem);
+            shown.add(id);
+            edge(origin, "m:" + id, kind);
+        }
     }
 
     private void memory(Memory mem) {

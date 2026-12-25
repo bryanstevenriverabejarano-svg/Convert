@@ -20,8 +20,9 @@ import java.util.List;
  * Genera un grafo sencillo a partir de los últimos eventos de SyncEventEntity
  * y lo SUBE automáticamente a la nube usando CloudSyncManager.uploadGrafoBundle.
  *
- * ✅ Ahora, además, pide al LLM un pequeño resumen narrativo del estado de la memoria
- *    (grafo temporal) y lo encola como evento 'grafo_resumen_llm'.
+ * Exporta hechos del diario y relaciones visuales ya registradas. El orden
+ * temporal no constituye evidencia semántica. El sueño local consolida conocimiento;
+ * exportar el grafo nunca ocupa el motor generativo de conversación.
  */
 public final class GrafoRecuerdos {
 
@@ -30,18 +31,12 @@ public final class GrafoRecuerdos {
     private GrafoRecuerdos() {}
 
     /** Genera graph.json + memories_index.json y los sube. */
-    public static void generar(Context ctx) {
-        generar(ctx, true);
-    }
+    public static void generar(Context ctx) { enqueue(ctx); }
 
-    /** Visual persistence exports the recorded graph without an extra generative-model call. */
-    public static void generarVisual(Context ctx) { generar(ctx, false); }
+    /** Same read-only exporter for visual persistence. */
+    public static void generarVisual(Context ctx) { enqueue(ctx); }
 
-    /**
-     * Un único trabajador de baja prioridad para el grafo. Antes cada mensaje abría un hilo nuevo
-     * que releía 200 eventos, reescribía y subía tres archivos y además pedía un resumen al modelo
-     * local, que comparte el candado de inferencia con la respuesta a Bryan.
-     */
+    /** One low-priority worker; exporting a graph must not take the inference lock. */
     private static final java.util.concurrent.ExecutorService WORKER =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "salve-grafo");
@@ -49,38 +44,29 @@ public final class GrafoRecuerdos {
                 t.setPriority(Thread.MIN_PRIORITY);
                 return t;
             });
-    /** Peticiones que llegan mientras otra espera en cola se funden en esa misma generación. */
     private static final java.util.concurrent.atomic.AtomicBoolean QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
-    private static final java.util.concurrent.atomic.AtomicBoolean SUMMARY_WANTED = new java.util.concurrent.atomic.AtomicBoolean();
-    /** El resumen narrativo con el modelo, como mucho una vez por este intervalo. */
-    static final long SUMMARY_INTERVAL_MS = 60L * 60_000L;
-    private static volatile long lastSummaryAt;
+    private static final int EVENT_WINDOW = 200;
 
-    private static void generar(Context ctx, boolean summarize) {
-        if (summarize) SUMMARY_WANTED.set(true);
-        if (!QUEUED.compareAndSet(false, true)) return; // ya hay una generación pendiente que lo incluirá
+    private static void enqueue(Context ctx) {
+        if (!QUEUED.compareAndSet(false, true)) return;
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
         try {
             WORKER.execute(() -> {
                 QUEUED.set(false);
-                boolean wantSummary = SUMMARY_WANTED.getAndSet(false);
-                long now = System.currentTimeMillis();
-                boolean doSummary = wantSummary && now - lastSummaryAt >= SUMMARY_INTERVAL_MS;
-                if (doSummary) lastSummaryAt = now;
-                generarAhora(app, doSummary);
+                generarAhora(app);
             });
         } catch (java.util.concurrent.RejectedExecutionException closed) {
             QUEUED.set(false);
         }
     }
 
-    private static void generarAhora(Context ctx, boolean summarize) {
+    private static void generarAhora(Context ctx) {
         {
             try {
                 // 1) Tomamos últimos 200 eventos encolados (o ya enviados) para armar un grafo simple
                 MemoriaDatabase db = MemoriaDatabase.getInstance(ctx);
                 SyncEventDao dao = db.syncEventDao();
-                List<SyncEventEntity> eventos = dao.getLast(200);  // asegúrate de tener getLast en el DAO
+                List<SyncEventEntity> eventos = dao.getLast(EVENT_WINDOW);
 
                 // 2) Construimos nodos / enlaces simples (secuencia temporal)
                 JSONArray nodes = new JSONArray();
@@ -123,6 +109,7 @@ public final class GrafoRecuerdos {
                         JSONObject l = new JSONObject();
                         l.put("source", prevId);
                         l.put("target", id);
+                        l.put("type", "orden_temporal");
                         links.put(l);
                     }
                     prevId = id;
@@ -130,6 +117,9 @@ public final class GrafoRecuerdos {
 
                 appendVisualGraph(db, nodes, links);
                 JSONObject graph = new JSONObject();
+                graph.put("schema_version", 2);
+                graph.put("kind", "diario_temporal_visual");
+                graph.put("event_window_limit", EVENT_WINDOW);
                 graph.put("nodes", nodes);
                 graph.put("links", links);
 
@@ -158,9 +148,6 @@ public final class GrafoRecuerdos {
                         while ((r = in.read(buf)) != -1) out.write(buf, 0, r);
                     } catch (Exception ignored) {}
                 }
-
-                // ✅ 4.5) Pedir un resumen narrativo al LLM sobre este índice de recuerdos
-                if (summarize) generarResumenTemporalConLLM(ctx, index);
 
                 // 5) SUBIR a la nube (usa salve_data.php con 'kind' = graph/index/viewer)
                 CloudSyncManager.uploadGrafoBundle(ctx, graphFile, indexFile, viewerFile);
@@ -196,50 +183,4 @@ public final class GrafoRecuerdos {
         }
     }
 
-    /**
-     * ✅ Usa el LLM para leer una versión compacta del índice de recuerdos
-     * y genera un resumen corto del “pulso temporal” de la memoria de Salve.
-     * El resultado se encola como evento de tipo 'grafo_resumen_llm'.
-     */
-    private static void generarResumenTemporalConLLM(Context ctx, JSONArray index) {
-        try {
-            if (index == null || index.length() == 0) {
-                return;
-            }
-
-            // Tomamos solo los últimos 40 elementos para no saturar el modelo
-            int limit = Math.min(40, index.length());
-            JSONArray slice = new JSONArray();
-            for (int i = Math.max(0, index.length() - limit); i < index.length(); i++) {
-                slice.put(index.getJSONObject(i));
-            }
-
-            String prompt =
-                    "Eres la conciencia reflexiva de Salve.\n" +
-                            "Te doy un índice JSON de eventos recientes (recuerdos, mensajes, reflexiones).\n" +
-                            "Cada item tiene: id, type, time_ms, title.\n" +
-                            "\n" +
-                            "Tarea:\n" +
-                            "1) Resume en 3–5 frases qué está pasando últimamente en la vida de tu creador.\n" +
-                            "2) Menciona emociones dominantes si las percibes.\n" +
-                            "3) Menciona si ves patrones o temas que se repiten.\n" +
-                            "4) Habla en primera persona como Salve, breve y en español.\n" +
-                            "\n" +
-                            "Índice de eventos (JSON):\n" +
-                            slice.toString();
-
-            SalveLLM llm = SalveLLM.getInstance(ctx);
-            String resumen = llm.generate(prompt, SalveLLM.Role.PLANIFICADOR);
-
-            if (resumen != null && resumen.trim().length() > 0) {
-                CloudSyncManager.enqueueStandard(ctx, "grafo_resumen_llm", resumen.trim(), null);
-                Log.d(TAG, "Resumen LLM del grafo temporal encolado correctamente.");
-            } else {
-                Log.w(TAG, "Resumen LLM vacío o nulo, no se encola.");
-            }
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error generando resumen temporal con LLM", e);
-        }
-    }
 }
