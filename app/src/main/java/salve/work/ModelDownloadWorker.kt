@@ -36,12 +36,18 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             android.util.Log.e("ModelDownloadWorker", "Preparación fallida", error)
             return Result.failure(workDataOf(KEY_STATUS to "error", KEY_MESSAGE to (error.message ?: "No se pudo iniciar la descarga")))
         }
-        val optionalId = inputData.getString(KEY_OPTIONAL_ID)
-        if (optionalId != null) return prepareOptional(optionalId)
-        // Solo se descargan los dos Gemma sin censura (Bryan, 9/12/2026): el primer arranque, «descarga
-        // el modelo» y cualquier respaldo bajan Gemma 4 E2B sin censura; nunca un modelo normal.
-        val prepared = prepareOptional(salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD)
-        if (prepared is Result.Success) salve.core.AutoModelUpgrade.maybeUpgrade(applicationContext)
+        // APPEND may merge a parent's output into this request. The immutable request tag
+        // identifies the actual model; the legacy output key is not authoritative.
+        val id = try {
+            salve.core.ModelPreparationPolicy.targetForWork(tags, inputData.getString(KEY_REQUEST_ID),
+                inputData.getString(KEY_OPTIONAL_ID), salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD)
+        } catch (invalid: IllegalArgumentException) {
+            return Result.failure(workDataOf(KEY_STATUS to "error", KEY_MESSAGE to "Destino de descarga incoherente."))
+        }
+        currentTarget = id
+        val prepared = prepareOptional(id)
+        if (prepared is Result.Success && id == salve.core.LocalModelPolicy.DEFAULT_DOWNLOAD)
+            salve.core.AutoModelUpgrade.maybeUpgrade(applicationContext)
         return prepared
     }
 
@@ -55,6 +61,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             val jsonBytes = withContext(Dispatchers.IO) {
                 applicationContext.assets.open("config/models_optional.json").use { it.readBytes() }
             }
+            val catalog = salve.core.ModelCatalog.read(jsonBytes.inputStream())
+            val expected = catalog.findById(id) ?: throw java.io.IOException("Modelo solicitado ausente del catálogo")
             var completed: salve.core.ModelDownloader.DownloadEvent.Completed? = null
             salve.core.ModelDownloader().downloadSelected(applicationContext, jsonBytes.inputStream(), id).collect { event ->
                 when (event) {
@@ -68,6 +76,9 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                 }
             }
             val file = completed ?: throw java.io.IOException("No se confirmó el archivo de $id")
+            if (!salve.core.ModelPreparationPolicy.matchesCompletedArtifact(id, file.id, expected.filename,
+                    expected.sizeBytes, file.file))
+                throw java.io.IOException("La descarga no confirmó exactamente el artefacto solicitado")
             // La visión (mmproj) no se activa: queda junto a su modelo y se carga cuando llegue una foto.
             // La voz neuronal tampoco se activa como modelo: Salve cambia de motor de voz ella sola.
             if (id == salve.core.voice.NeuralVoice.ID) {
@@ -76,13 +87,13 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     KEY_MESSAGE to "Voz neuronal lista: Salve ya habla con ella."))
             }
             if (salve.core.LocalModelPolicy.isVisionCompanion(id))
-                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to "$id lista: ya puedo ver fotos con este modelo."))
+                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to "$id: componente de visión y audio instalado y verificado; falta comprobar una inferencia."))
             val llm = salve.core.SalveLLM.getInstance(applicationContext)
             val alreadyVerified = withContext(Dispatchers.IO) {
                 llm.canReuseVerifiedDownload(file.file.absolutePath, file.supportsVision) { isStopped }
             }
             if (alreadyVerified && !isStopped) {
-                requestVisionIfMissing(id)
+                requestVisionIfMissing(id, catalog)
                 return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready",
                     KEY_MESSAGE to "$id ya estaba activo y verificado en esta sesión; conservo el motor cargado."))
             }
@@ -97,7 +108,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             }
             if (result.isSuccess) {
                 // Activo: ahora sus ojos (~1 GB, también solo con Wi-Fi), si aún no están.
-                requestVisionIfMissing(id)
+                requestVisionIfMissing(id, catalog)
                 Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready",
                     KEY_MESSAGE to "$id activo. " + salve.core.SalveLLM.getInstance(applicationContext).statusDescription))
             }
@@ -111,16 +122,20 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         }
     }
 
-    private fun requestVisionIfMissing(id: String) {
+    private fun requestVisionIfMissing(id: String, catalog: salve.core.ModelCatalog) {
         salve.core.LocalModelPolicy.visionFor(id)?.let { vision ->
             val visionFile = java.io.File(salve.core.ModelStore.dir(applicationContext), salve.core.LocalModelPolicy.visionFileFor(id)!!)
-            if (!visionFile.isFile && !isStopped) enqueueOptionalAfterCurrent(applicationContext, vision)
+            val expected = catalog.findById(vision)
+            if (expected != null && (!visionFile.isFile || visionFile.length() != expected.sizeBytes) && !isStopped)
+                enqueueOptionalAfterCurrent(applicationContext, vision)
         }
     }
 
+    private var currentTarget: String? = null
+
     private suspend fun updateProgress(percent: Int, message: String) {
         setProgress(workDataOf(KEY_PROGRESS to percent, KEY_MESSAGE to message, KEY_STATUS to "running",
-            KEY_OPTIONAL_ID to inputData.getString(KEY_OPTIONAL_ID)))
+            KEY_OPTIONAL_ID to currentTarget))
         try {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(NOTIFICATION_ID, buildNotification(message, percent))
@@ -155,7 +170,9 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         const val KEY_MESSAGE = "message"
         const val KEY_STATUS = "status"
         private const val KEY_FALLBACK = "fallback_only"
-        /** También va en el progreso y el resultado: la pantalla sabe qué modelo reintentar. */
+        /** Input-only key. Do not copy it into WorkManager output. */
+        private const val KEY_REQUEST_ID = "requested_model_id"
+        /** Legacy input plus progress/output for status UI; not authoritative in appended work. */
         const val KEY_OPTIONAL_ID = "optional_model_id"
 
         // Serializes query + enqueue completion off the UI thread, so rapid requests
@@ -177,7 +194,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     if (infos.any { salve.core.ModelPreparationPolicy.pendingFor(id, it.tags, it.state.isFinished) })
                         return@execute
                     val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                        .setInputData(workDataOf(KEY_OPTIONAL_ID to id))
+                        .setInputData(workDataOf(KEY_REQUEST_ID to id))
                         .addTag(salve.core.ModelPreparationPolicy.tag(id))
                         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                             .setRequiresStorageNotLow(true).build()).build()

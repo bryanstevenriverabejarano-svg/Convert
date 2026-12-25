@@ -42,6 +42,16 @@ class IntegratedArchitectureContracts(unittest.TestCase):
         self.assertIn("mind.hasPendingDreamEpisodes()", worker)
         self.assertIn("setRequiresCharging(true)", worker)
 
+    def test_model_worker_uses_request_identity_not_parent_output(self):
+        worker = source("app/src/main/java/salve/work/ModelDownloadWorker.kt")
+        self.assertIn("ModelPreparationPolicy.targetForWork(tags", worker)
+        self.assertIn("setInputData(workDataOf(KEY_REQUEST_ID to id))", worker)
+        self.assertIn("ModelPreparationPolicy.matchesCompletedArtifact", worker)
+        self.assertIn("requestVisionIfMissing(id, catalog)", worker)
+        auto = source("app/src/main/java/salve/core/AutoModelUpgrade.java")
+        self.assertNotIn("enqueueOptionalAfterCurrent(context, LocalModelPolicy.UNCENSORED)", auto)
+        self.assertIn("LocalModelPolicy.visionFor(active)", auto)
+
     def test_tool_discovery_expands_only_the_existing_authorized_catalog(self):
         prompt = source("app/src/main/java/salve/core/cognition/CognitivePrompt.java")
         turn = source("app/src/main/java/salve/core/MotorConversacional.java")
