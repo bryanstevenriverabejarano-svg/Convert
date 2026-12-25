@@ -65,8 +65,8 @@ public final class ConversationExam {
         public final Case exam;
         public final List<String> passed = new ArrayList<>(), failed = new ArrayList<>();
         Grade(Case exam) { this.exam = exam; }
-        public boolean ok() { return failed.isEmpty(); }
-        public double score() { int total = passed.size() + failed.size(); return total == 0 ? 1 : (double) passed.size() / total; }
+        public boolean ok() { return !passed.isEmpty() && failed.isEmpty(); }
+        public double score() { int total = passed.size() + failed.size(); return total == 0 ? 0 : (double) passed.size() / total; }
     }
 
     private ConversationExam() { }
@@ -88,8 +88,28 @@ public final class ConversationExam {
     /** Lo que contestó en cada caso fallado del último examen (del detalle guardado). */
     public static String answers(JsonObject detail) {
         if (detail == null || !detail.has("cases")) return "Todavía no tengo ningún examen guardado. Dime «hazte el examen».";
+        if (!detail.get("cases").isJsonArray() || detail.getAsJsonArray("cases").size() == 0)
+            return "No hay casos evaluados verificables en el examen guardado.";
+        for (JsonElement e : detail.getAsJsonArray("cases")) {
+            if (!e.isJsonObject() || !e.getAsJsonObject().has("failed")
+                    || !e.getAsJsonObject().get("failed").isJsonArray())
+                return "No puedo verificar las respuestas guardadas del examen.";
+            JsonObject entry = e.getAsJsonObject();
+            JsonArray failures = entry.getAsJsonArray("failed");
+            if (failures.size() != 0 && (!entry.has("question") || !entry.get("question").isJsonPrimitive()
+                    || !entry.getAsJsonPrimitive("question").isString()
+                    || (entry.has("reply") && (!entry.get("reply").isJsonPrimitive()
+                    || !entry.getAsJsonPrimitive("reply").isString()))))
+                return "No puedo verificar las respuestas guardadas del examen.";
+            for (JsonElement failure : failures)
+                if (!failure.isJsonPrimitive() || !failure.getAsJsonPrimitive().isString())
+                    return "No puedo verificar las respuestas guardadas del examen.";
+        }
         StringBuilder b = new StringBuilder("Lo que contesté en los fallos del último examen");
-        if (detail.has("mark")) b.append(" (").append(String.format(Locale.ROOT, "%.1f", detail.get("mark").getAsDouble())).append(" / 10)");
+        if (detail.has("mark") && detail.get("mark").isJsonPrimitive()
+                && detail.getAsJsonPrimitive("mark").isNumber()
+                && validMark(detail.get("mark").getAsDouble()))
+            b.append(" (").append(String.format(Locale.ROOT, "%.1f", detail.get("mark").getAsDouble())).append(" / 10)");
         b.append(':');
         int n = 0;
         for (JsonElement e : detail.getAsJsonArray("cases")) {
@@ -108,32 +128,65 @@ public final class ConversationExam {
     public static List<Case> parse(String json) {
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
         List<Case> out = new ArrayList<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
         for (JsonElement e : root.getAsJsonArray("casos")) {
             JsonObject c = e.getAsJsonObject();
+            String id = checkedText(c, "id");
+            String topic = checkedText(c, "tema");
+            String question = checkedText(c, "pregunta");
+            if (!ids.add(id.trim())) throw new IllegalArgumentException("Id de examen repetido.");
             List<Turn> history = new ArrayList<>();
             if (c.has("historial")) for (JsonElement h : c.getAsJsonArray("historial"))
                 history.add(new Turn(h.getAsJsonObject().get("bryan").getAsString(), h.getAsJsonObject().get("salve").getAsString()));
             List<String> rules = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
             for (JsonElement r : c.getAsJsonArray("reglas")) {
+                if (!r.isJsonPrimitive() || !r.getAsJsonPrimitive().isString())
+                    throw new IllegalArgumentException("Regla de examen inválida.");
                 String rule = r.getAsString();
+                if (!seen.add(rule)) throw new IllegalArgumentException("Regla de examen repetida.");
                 if (!known(rule)) throw new IllegalArgumentException("Regla desconocida en " + c.get("id").getAsString() + ": " + rule);
                 rules.add(rule);
             }
-            out.add(new Case(c.get("id").getAsString(), c.get("tema").getAsString(), c.get("pregunta").getAsString(), history, rules));
+            if (rules.isEmpty()) throw new IllegalArgumentException("Caso sin reglas de evaluación.");
+            out.add(new Case(id, topic, question, history, rules));
         }
+        if (out.isEmpty()) throw new IllegalArgumentException("Examen sin casos.");
         return out;
+    }
+
+    private static String checkedText(JsonObject c, String name) {
+        JsonElement value = c.get(name);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                || !ConversationQualityEvaluator.hasVisibleText(value.getAsString()))
+            throw new IllegalArgumentException("Campo de examen inválido: " + name);
+        return value.getAsString();
     }
 
     private static final String[] RULES = {"habla_de_si", "no_devuelve_pregunta", "no_repite", "sin_frases_duplicadas", "espanol", "ingles", "sin_diagnostico",
             "sin_tecnico", "minimo:", "menciona:", "usa:", "consulta_limpia", "no_dice_que_no_puede", "contiene_ejemplo",
             "no_anuncia_sin_hacer", "no_inventa_recuerdo", "no_niega_memoria"};
     static boolean known(String rule) {
-        for (String r : RULES) if (r.endsWith(":") ? rule.startsWith(r) && rule.length() > r.length() : rule.equals(r)) return true;
+        if (rule == null) return false;
+        if (rule.startsWith("minimo:")) {
+            if (!rule.substring(7).matches("[1-9][0-9]{0,9}")) return false;
+            try { return Integer.parseInt(rule.substring(7)) > 0; }
+            catch (NumberFormatException invalid) { return false; }
+        }
+        if (rule.startsWith("menciona:"))
+            return ConversationQualityEvaluator.hasVisibleText(normalize(rule.substring(9)));
+        if (rule.startsWith("usa:"))
+            return ConversationQualityEvaluator.hasVisibleText(rule.substring(4));
+        for (String r : RULES) if (!r.endsWith(":") && rule.equals(r)) return true;
         return false;
     }
 
     public static Grade grade(Case c, Attempt a) {
         Grade g = new Grade(c);
+        if (c.rules.isEmpty() || !ConversationQualityEvaluator.hasVisibleText(a.reply)) {
+            g.failed.add("sin evidencia evaluable");
+            return g;
+        }
         for (String rule : c.rules) {
             String why = check(rule, c, a);
             if (why == null) g.passed.add(rule); else g.failed.add(rule + ": " + why);
@@ -219,6 +272,7 @@ public final class ConversationExam {
             case "consulta_limpia": {
                 if (a.queries.isEmpty()) return "no hizo ninguna búsqueda";
                 String q = a.queries.get(0);
+                if (!ConversationQualityEvaluator.hasVisibleText(q)) return "consulta sin texto visible";
                 if (q.length() > 90) return "la búsqueda es demasiado larga («" + q + "»)";
                 if (normalize(q).equals(normalize(c.question))) return "buscó la frase entera de Bryan";
                 Matcher m = FILLER_QUERY.matcher(normalize(q));
@@ -258,18 +312,20 @@ public final class ConversationExam {
 
     /** Informe para el chat: nota, comparación y los fallos concretos. */
     public static String report(List<Grade> grades, Double previous, long millis) {
+        if (grades.isEmpty()) return "Sin casos evaluados; no hay una nota verificable.";
         double mark = mark(grades);
         int ok = 0;
         for (Grade g : grades) if (g.ok()) ok++;
         StringBuilder out = new StringBuilder("Examen de conversación: ").append(String.format(Locale.ROOT, "%.1f", mark)).append(" / 10 · ")
                 .append(ok).append(" de ").append(grades.size()).append(" casos perfectos");
-        if (previous != null) {
+        if (previous != null && validMark(previous)) {
             double d = Math.round((mark - previous) * 10) / 10.0;
             out.append(d > 0 ? " · mejoro " + fmt(d) + " respecto al anterior (" + fmt(previous) + ")"
                     : d < 0 ? " · EMPEORO " + fmt(-d) + " respecto al anterior (" + fmt(previous) + ")"
                     : " · igual que el anterior");
         }
-        out.append(" · ").append(Math.max(1, Math.round(millis / 60000.0))).append(" min.");
+        if (millis < 0) out.append(" · duración no verificada.");
+        else out.append(" · ").append(Math.max(1, Math.round(millis / 60000.0))).append(" min.");
         Map<String, int[]> byTopic = new LinkedHashMap<>();
         for (Grade g : grades) {
             int[] v = byTopic.computeIfAbsent(g.exam.topic, k -> new int[2]);
@@ -288,6 +344,7 @@ public final class ConversationExam {
         return out.toString();
     }
 
+    private static boolean validMark(double v) { return !Double.isNaN(v) && !Double.isInfinite(v) && v >= 0 && v <= 10; }
     private static String fmt(double v) { return String.format(Locale.ROOT, "%.1f", v); }
 
     // ── Utilidades ──────────────────────────────────────────────────────────
