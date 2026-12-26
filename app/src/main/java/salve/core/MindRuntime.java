@@ -529,10 +529,7 @@ public final class MindRuntime {
         try {
             RecuerdoEntity name = memories.ultimoPorEtiqueta("profile:name");
             RecuerdoEntity relation = memories.ultimoPorEtiqueta("profile:relation");
-            boolean creator = (relation != null && Interlocutor.declaresCreator(relation.frase))
-                    || (name != null && Interlocutor.declaresCreator(name.frase));
-            return new Interlocutor.Known(name == null ? null : Interlocutor.extractName(name.frase),
-                    name == null ? null : Episode.memoryId(name.id), creator, name == null ? null : name.frase);
+            return salve.core.memory.OwnerProfileEvidence.interlocutor(name, relation);
         } catch (RuntimeException unavailable) {
             return new Interlocutor.Known(null, null, false);
         }
@@ -544,7 +541,7 @@ public final class MindRuntime {
         try {
             List<RecuerdoEntity> rows = memories.perfiles();
             if (rows != null) for (RecuerdoEntity r : rows)
-                if (r.etiquetas != null && r.etiquetas.contains("profile:family_") && r.frase != null) out.add(r.frase.trim());
+                if (salve.core.memory.OwnerProfileEvidence.trustedFamily(r)) out.add(r.frase.trim());
         } catch (RuntimeException ignored) { SafeLog.w("Salve/Mind", "No se pudieron leer los perfiles de familia", ignored); }
         return out;
     }
@@ -593,16 +590,13 @@ public final class MindRuntime {
                     && !salve.data.sync.CloudSyncManager.memoryRestoreComplete(app);
             if (cloudPending) salve.data.sync.CloudAutoSync.kick(app, "quién soy");
             return "Estás en el teléfono de " + first + ", así que lo más probable es que seas tú, " + first
-                    + ", quien me creó. Aun así, en esta instalación no tengo tu nombre guardado"
+                    + ", quien me creó. Aun así, en esta instalación no tengo una declaración verificada de tu nombre"
                     + (cloudPending ? " porque todavía no he recuperado todos mis recuerdos de pCloud (los estoy trayendo yo sola)" : "")
                     + ". " + (identity.biometricAvailable() ? "Si quieres que lo confirme, di «verifícame». " : "")
-                    + "Si eres tú, dime «sí, soy yo» y lo recordaré.";
+                    + "Si eres tú, dime tu nombre explícitamente después de verificarte.";
         }
-        List<salve.core.mind.SelfModel.Belief> aboutUser = new ArrayList<>();
-        for (salve.core.mind.SelfModel.Belief b : journal.beliefs())
-            if (salve.core.mind.SelfModel.ABOUT_BRYAN.equals(b.about) && b.contradictions.isEmpty()) aboutUser.add(b);
-        aboutUser.sort((a, b) -> Double.compare(b.confidence, a.confidence));
-        String answer = Interlocutor.answer(interlocutor(), "Bryan", aboutUser);
+        // Do not append old unattributed self-model hypotheses to an identity answer.
+        String answer = Interlocutor.answer(interlocutor(), "Bryan", java.util.Collections.emptyList());
         if (session.state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR && answer.startsWith("Eres "))
             answer += " Te he verificado con el teléfono.";
         return answer;

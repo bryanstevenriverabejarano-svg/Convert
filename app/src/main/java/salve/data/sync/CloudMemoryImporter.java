@@ -104,6 +104,8 @@ public final class CloudMemoryImporter {
             }
         } else category = "";
         tags.removeIf(tag -> tag.startsWith("profile:"));
+        if ("name".equals(category) && (salve.core.memory.MemoryWritePolicy.nonFactualNarrative(text)
+                || salve.core.mind.Interlocutor.directNameDeclaration(text) == null)) canonicalOwner = false;
         if (!canonicalOwner) {
             tags.remove("autor_propietario_verificado");
             if (!category.isEmpty()) {

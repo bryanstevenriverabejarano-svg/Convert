@@ -705,14 +705,15 @@ public class MotorConversacional {
         // Fictional characters in an ongoing/new story are not real interlocutor declarations.
         salve.core.conversation.StoryMode.State story = storyState();
         long identityStoryTime = System.currentTimeMillis();
-        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime);
+        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
+                || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada);
         final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
         final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = salve.core.identity.IdentityManager.get(context).session()
                 .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
-        String feedback = creatorSide() ? entrada : "";
+        String feedback = !fictionalAtDispatch && creatorSide() ? entrada : "";
         mind().lessons().observeFeedback(SkillLab.feedback(feedback));
         observarExperiencia(feedback);
         turnFeatureOffer.set(null); // una oferta de un turno anterior nunca se cuela en este
@@ -819,7 +820,7 @@ public class MotorConversacional {
             deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
-        String identityResponse = mesaIdentidad.comandoIdentidad(entrada);
+        String identityResponse = fictionalAtDispatch ? null : mesaIdentidad.comandoIdentidad(entrada);
         if (identityResponse != null) { hablar(identityResponse); return; }
         if (REGEX_2.matcher(REGEX_1.matcher(salve.core.memory.TypoTolerantText.normalize(entrada)).replaceFirst("")).matches()) {
             salve.work.PlayWorker.enqueueNow(context);
@@ -1003,7 +1004,7 @@ public class MotorConversacional {
             return;
         }
         // «¿Qué has aprendido de mí?» / «olvida que X provoca Y»: solo Bryan gestiona su memoria causal.
-        String causal = memoriaCausal != null && creatorSide() ? memoriaCausal.command(entrada, llm == null) : null;
+        String causal = !fictionalAtDispatch && memoriaCausal != null && creatorSide() ? memoriaCausal.command(entrada, llm == null) : null;
         if (causal != null) { hablar(causal); return; }
         if (pideFotoEnLaNube(entrada)) {
             if (activePhoto == null) { hablar("No hay ninguna foto en el chat. Añade una y vuelve a pedírmelo."); return; }
@@ -1064,18 +1065,18 @@ public class MotorConversacional {
                     AvatarMotionProtocol.parse(""));
             return;
         }
-        if (!storyTurn) mind().notePeople(entrada, creatorSide());
+        if (!storyTurn && !fictionalAtDispatch) mind().notePeople(entrada, creatorSide());
         // «¿Sabes quién soy?» se responde con la memoria del perfil, no con el modelo: los modelos
         // pequeños confunden la pregunta con «¿quién eres?» y hablan de sí mismos.
-        String userIdentity = storyTurn ? null : mind().userIdentityAnswer(entrada);
-        if (userIdentity == null && !storyTurn) userIdentity = mind().familyAnswer(entrada);
-        if (userIdentity == null && !storyTurn && creatorSide()) userIdentity = mind().curiosityAnswer(entrada);
+        String userIdentity = storyTurn || fictionalAtDispatch ? null : mind().userIdentityAnswer(entrada);
+        if (userIdentity == null && !storyTurn && !fictionalAtDispatch) userIdentity = mind().familyAnswer(entrada);
+        if (userIdentity == null && !storyTurn && !fictionalAtDispatch && creatorSide()) userIdentity = mind().curiosityAnswer(entrada);
         if (userIdentity == null && !storyTurn) userIdentity = mind().playAnswer(entrada);
         if (userIdentity != null) {
             deliverResponse(userIdentity, AvatarMotionProtocol.parse(""), true, true, false);
             return;
         }
-        String selfConfirmed = storyTurn ? null : mesaIdentidad.confirmarQueEsElCreador(entrada);
+        String selfConfirmed = storyTurn || fictionalAtDispatch ? null : mesaIdentidad.confirmarQueEsElCreador(entrada);
         if (selfConfirmed != null) {
             deliverResponse(selfConfirmed, AvatarMotionProtocol.parse(""), true, true, false);
             return;
@@ -1483,7 +1484,7 @@ public class MotorConversacional {
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
         if (storyTurn) responseContext += salve.core.conversation.StoryMode.promptBlock(story, entrada);
-        final boolean verifiedMemoryWriter = memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+        final boolean verifiedMemoryWriter = !fictionalAtDispatch && memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
                 && salve.core.identity.IdentityManager.get(context).session().memoryAuthor(memoryDispatchStamp, storyTurn,
                         System.currentTimeMillis()) == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
         if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && verifiedMemoryWriter) {
@@ -1501,6 +1502,7 @@ public class MotorConversacional {
             }
             if (profileFact != null) {
                 if (!"name".equals(profileFact.getCategory())
+                        || salve.core.mind.Interlocutor.explicitNameCorrection(entrada)
                         || !salve.core.mind.Interlocutor.keepProfile(mind().interlocutor(), entrada))
                     memoria.guardarDatoPerfilVerificado(profileFact.getStatement(), profileFact.getCategory());
             } else if (MemoryWritePolicy.shouldPersist(entrada)) {
@@ -1513,7 +1515,7 @@ public class MotorConversacional {
                 deliverResponse(learned, AvatarMotionProtocol.parse(""), true, true, false);
                 return;
             }
-        } else if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()
+        } else if (!storyTurn && !fictionalAtDispatch && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()
                 && MemoryWritePolicy.shouldPersist(entrada)) {
             // Preserve a direct statement as a candidate, without replacing an authenticated profile.
             memoria.guardarRecuerdo(entrada, emocionDetectada, 7,

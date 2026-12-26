@@ -22,7 +22,10 @@ public final class MemoryProvenance {
     /** A user utterance is not proof of the verified owner. This marker is reserved for
      * an identity-aware writer; existing rows are deliberately not upgraded. */
     public static boolean isVerifiedOwnerDeclaration(RecuerdoEntity record) {
-        return "declaracion_usuario".equals(kind(record)) && hasTag(record, "autor_propietario_verificado");
+        Set<String> tags = tags(record);
+        return "declaracion_usuario".equals(kind(record)) && tags.contains("hecho_usuario")
+                && tags.contains("autor_propietario_verificado") && !tags.contains("autor_desconocido")
+                && !tags.contains("autor_invitado") && !tags.contains("ficcion");
     }
     public static boolean isPersonalCandidate(RecuerdoEntity record) {
         String kind = kind(record);
