@@ -1,0 +1,110 @@
+package salve.core.research;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import salve.core.WikipediaResearchClient;
+
+/** Explicit public image requests are separate from textual citation extraction.
+ * Metadata chooses a candidate; it is not shown to the vision model as evidence.
+ */
+public final class PublicVisualResearch {
+    private PublicVisualResearch() {}
+
+    public static boolean requested(String question) {
+        String q = ResearchIntent.normalized(question);
+        if (q.isEmpty() || ResearchIntent.fallback(question).person) return false;
+        if (q.matches(".*\\b(?:no (?:uses|abras|analices|mires)|sin analizar)\\b.*\\b(?:foto|fotos|imagen|imagenes|vision|ojos)\\b.*")) return false;
+        boolean image = q.matches(".*\\b(?:foto|fotos|fotografia|fotografias|imagen|imagenes)\\b.*");
+        boolean visual = q.matches(".*\\b(?:analiza|analizar|describe|describir|observa|observar|mira|mirar|vision|ojos|visualmente|ves)\\b.*");
+        return image && visual;
+    }
+
+    /** At most six unique real sources; do not retain raw HTML or fetch a model-generated URL. */
+    public static void collect(List<WikipediaResearchClient.Page> pages, WikipediaResearchClient.Page page) {
+        if (page == null || pages.size() >= 6) return;
+        for (WikipediaResearchClient.Page old : pages) if (old.url.equals(page.url)) return;
+        pages.add(page);
+    }
+    public static final class Selection {
+        public final WikipediaResearchClient.Page page;
+        public final PublicWebImage image;
+        public final boolean textValidated;
+        private Selection(WikipediaResearchClient.Page page, PublicWebImage image, boolean textValidated) {
+            this.page = page; this.image = image; this.textValidated = textValidated;
+        }
+    }
+
+    private static Set<String> topic(String question) {
+        return ResearchQueryGrounding.terms(ResearchConversation.lookupQuery(question).split("[.!?;\\n]", 2)[0]);
+    }
+
+    private static int overlap(Set<String> anchors, String data) {
+        Set<String> found = ResearchQueryGrounding.terms(data);
+        found.retainAll(anchors);
+        return found.size();
+    }
+
+    private static Set<String> sourceUrls(List<PublicResearchCoordinator.Source> sources) {
+        Set<String> out = new HashSet<>();
+        if (sources != null) for (PublicResearchCoordinator.Source source : sources) out.add(source.url);
+        return out;
+    }
+
+    public static Selection select(String question, List<WikipediaResearchClient.Page> pages,
+                                   List<PublicResearchCoordinator.Source> sources) {
+        if (!requested(question)) return null;
+        Set<String> anchors = topic(question), validated = sourceUrls(sources);
+        if (anchors.isEmpty()) return null;
+        Selection best = null;
+        int bestScore = 0;
+        for (WikipediaResearchClient.Page page : pages) {
+            boolean verified = validated.contains(page.url);
+            int title = overlap(anchors, page.title);
+            int text = overlap(anchors, page.text);
+            if (!verified && title == 0 && text < Math.min(2, anchors.size())) continue;
+            for (PublicWebImage image : page.images) {
+                int alt = overlap(anchors, image.alt);
+                if (alt == 0) continue;
+                if (!verified) {
+                    Set<String> pageTerms = ResearchQueryGrounding.terms(page.title + " " + page.text);
+                    pageTerms.retainAll(anchors);
+                    Set<String> imageTerms = ResearchQueryGrounding.terms(image.alt);
+                    imageTerms.retainAll(anchors);
+                    Set<String> shared = new HashSet<>(pageTerms);
+                    shared.retainAll(imageTerms);
+                    pageTerms.addAll(imageTerms);
+                    if (shared.isEmpty() || pageTerms.size() < Math.min(2, anchors.size())) continue;
+                }
+                // Prefer a text-validated source and visible-topic-labelled candidates.
+                int score = (verified ? 20 : 0) + alt * 4 + title * 2 + text;
+                if (best == null || score > bestScore) {
+                    best = new Selection(page, image, verified);
+                    bestScore = score;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** A single re-read of a relevant public page is allowed if the search API only returned text. */
+    public static WikipediaResearchClient.Page candidatePage(String question, List<WikipediaResearchClient.Page> pages,
+                                                              List<PublicResearchCoordinator.Source> sources) {
+        if (!requested(question)) return null;
+        Set<String> anchors = topic(question), validated = sourceUrls(sources);
+        if (anchors.isEmpty()) return null;
+        WikipediaResearchClient.Page best = null;
+        int bestScore = 0;
+        for (WikipediaResearchClient.Page page : pages) {
+            if (!page.images.isEmpty()) continue;
+            boolean verified = validated.contains(page.url);
+            int title = overlap(anchors, page.title), text = overlap(anchors, page.text);
+            if (!verified && title == 0 && text < Math.min(2, anchors.size())) continue;
+            int score = (verified ? 20 : 0) + title * 2 + text;
+            if (best == null || score > bestScore) { best = page; bestScore = score; }
+        }
+        return best;
+    }
+}
