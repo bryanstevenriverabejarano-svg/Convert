@@ -3403,6 +3403,7 @@ public class MotorConversacional {
     public synchronized void shutdown() {
         closed = true;
         mesaInvestigacion.forgetRecentVisual();
+        dibujo.clearDrawingReference();
         salve.sketch.Sketches.clearTemporaryPreviews();
         conversationSession.close();
         activePhoto = null;
