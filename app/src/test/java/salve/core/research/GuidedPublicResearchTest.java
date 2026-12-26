@@ -121,7 +121,8 @@ public class GuidedPublicResearchTest {
             if (phase == Phase.ANALYZE) {
                 if (analyses.incrementAndGet() <= 2)
                     return ModelResult.failure(ModelResult.Status.TIMEOUT, "synthetic timeout", 0);
-                return ok(evidence(TEXT));
+                assertTrue(prompt.contains("\"excerpts\""));
+                return ok("{\"relevant\":true,\"ids\":[\"E1\"]}");
             }
             if (finals.incrementAndGet() == 1)
                 return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "synthetic unavailable", 0);
@@ -179,5 +180,53 @@ public class GuidedPublicResearchTest {
     @Test public void originalDirectUrlIsPreservedInsteadOfInventingAReplacement() {
         ResearchIntent intent = ResearchIntent.parse(PLAN,"Compara estudios en https://example.org/Perfil?Idioma=ES");
         assertEquals(Collections.singletonList("https://example.org/Perfil?Idioma=ES"),intent.queries);
+    }
+
+    @Test public void failedVerbatimQuoteCanRecoverOnlyAnOfferedLiteralExcerpt() {
+        AtomicInteger analyses = new AtomicInteger();
+        Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a", TEXT)),
+                (phase,prompt) -> {
+                    if (phase == Phase.QUERY) return ok(PLAN);
+                    if (phase == Phase.ANALYZE) {
+                        if (analyses.incrementAndGet() == 1) return ok(evidence("Una cita no literal sobre el lavado de ropa."));
+                        assertTrue(prompt.contains("\"E1\":\"" + TEXT + "\""));
+                        return ok("{\"relevant\":true,\"ids\":[\"E1\"]}");
+                    }
+                    assertTrue(prompt.contains(TEXT));
+                    return ok("Es el lavado de ropa [1].");
+                }, 4000).runConversation("Busca colada", () -> false);
+        assertEquals(2, analyses.get());
+        assertEquals(1, result.sources.size());
+        assertTrue(result.answer.contains("[1]"));
+        assertTrue(result.unvalidatedReadUrls.isEmpty());
+    }
+    @Test public void unknownExcerptNeverBecomesACitation() {
+        Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a", TEXT)),
+                (phase,prompt) -> {
+                    if (phase == Phase.QUERY) return ok(PLAN);
+                    if (phase == Phase.ANALYZE) return ok("{\"relevant\":true,\"ids\":[\"E99\"]}");
+                    fail("No synthesis without valid evidence"); return null;
+                }, 4000).runConversation("Busca colada", () -> false);
+        assertEquals(Status.MODEL_FAILED, result.status);
+        assertTrue(result.sources.isEmpty());
+    }
+    @Test public void identityRecoveryDoesNotUseSimplifiedExcerptProtocol() {
+        String plan = "{\"objective\":\"Estudios públicos\",\"subject\":\"Mireya Prado\",\"person\":true,"
+                + "\"goals\":[\"estudios\"],\"queries\":[\"Mireya Prado estudios\"]}";
+        AtomicInteger analyses = new AtomicInteger();
+        Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a", "Mireya Prado estudió música.")),
+                (phase,prompt) -> {
+                    if (phase == Phase.QUERY) return ok(plan);
+                    if (phase == Phase.ANALYZE) {
+                        analyses.incrementAndGet();
+                        assertTrue(prompt.contains("identity_quote"));
+                        assertFalse(prompt.contains("\"excerpts\""));
+                        return ok("{\"relevant\":true,\"ids\":[\"E1\"]}");
+                    }
+                    fail("No synthesis without verified identity evidence"); return null;
+                }, 4000).runConversation("Busca información de Mireya Prado estudios", () -> false);
+        assertTrue(analyses.get() >= 2);
+        assertEquals(Status.MODEL_FAILED, result.status);
+        assertTrue(result.sources.isEmpty());
     }
 }
