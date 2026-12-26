@@ -2447,7 +2447,7 @@ public class MotorConversacional {
                 ModelResult generated=generateWithConversationPhoto(prompt);
                 if(proposalFrame!=null){
                     String snapshot=generated!=null&&generated.isSuccess()?
-                        salve.core.autonomy.ParallelScheduleGrounding.auditModelAttempt(proposalFrame,generated.getText()):
+                        salve.core.cognition.MathProposalAudit.auditModelAttempt(proposalFrame,generated.getText()):
                         "No se recibió una propuesta matemática válida del modelo.";
                     salve.core.trace.ExecutionTrace.note("PROPUESTA MODELO INFERENCIA "+(inferences[0]+1),snapshot);
                 }

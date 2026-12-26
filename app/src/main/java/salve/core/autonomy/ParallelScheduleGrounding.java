@@ -176,20 +176,6 @@ public final class ParallelScheduleGrounding {
         return new CheckedProposal(challenge(frame.data()),true,note,audit);
     }
 
-    /** Observe the raw model output only through a strict, data-only tool envelope. */
-    public static String auditModelAttempt(Interpretation frame,String raw){
-        if(frame==null)return "Sin problema matemático explícito fundamentado.";
-        try{
-            salve.core.cognition.CognitiveReply reply=salve.core.cognition.CognitiveReply.parse(raw);
-            if(!"SOLVE_CHALLENGE".equals(reply.name))return "El modelo no propuso SOLVE_CHALLENGE en esta inferencia.";
-            if(reply.arguments==null||!reply.arguments.has("challenge")||!reply.arguments.get("challenge").isJsonObject())
-                return "El modelo propuso el reto sin una entrada estructurada utilizable.";
-            return checkProposal(frame,reply.arguments.getAsJsonObject("challenge")).audit;
-        }catch(RuntimeException invalid){
-            return "La inferencia no devolvió una propuesta matemática con contrato válido. No se conserva texto libre.";
-        }
-    }
-
     /** Record the actual focused extraction before substituting the verified user frame. */
     public static String auditRecovery(Interpretation frame,JsonObject extracted){
         if(frame==null)throw new IllegalArgumentException("Marco no disponible");

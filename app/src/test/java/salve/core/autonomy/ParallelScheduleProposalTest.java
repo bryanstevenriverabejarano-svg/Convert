@@ -40,11 +40,11 @@ public class ParallelScheduleProposalTest {
         var frame=frame();
         String raw="{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"SOLVE_CHALLENGE\",\"arguments\":"+
                 ParallelScheduleGrounding.challenge(frame.data())+"}}";
-        String audit=ParallelScheduleGrounding.auditModelAttempt(frame,raw);
+        String audit=salve.core.cognition.MathProposalAudit.auditModelAttempt(frame,raw);
         assertTrue(audit.contains("Familia propuesta: parallel_schedule"));
         assertTrue(audit.contains("COINCIDE"));
-        assertFalse(ParallelScheduleGrounding.auditModelAttempt(frame,"propuesta inválida <privado>").contains("<privado>"));
-        assertTrue(ParallelScheduleGrounding.auditModelAttempt(frame,"{\"mode\":\"respond\",\"message\":\"hola\",\"action\":null}").contains("no propuso"));
+        assertFalse(salve.core.cognition.MathProposalAudit.auditModelAttempt(frame,"propuesta inválida <privado>").contains("<privado>"));
+        assertTrue(salve.core.cognition.MathProposalAudit.auditModelAttempt(frame,"{\"mode\":\"respond\",\"message\":\"hola\",\"action\":null}").contains("no propuso"));
         JsonObject bad=frame.data();bad.addProperty("workers",3);
         String recovery=ParallelScheduleGrounding.auditRecovery(frame,bad);
         assertTrue(recovery.contains("\"workers\":3"));
