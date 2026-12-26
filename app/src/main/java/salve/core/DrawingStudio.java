@@ -109,6 +109,91 @@ final class DrawingStudio {
         }
     }
 
+    /** A painting is a temporary layer over the exact existing scene, never a new learned motif. */
+    private String paintDrawing(String requested) {
+        if (!motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+            return "Necesito que Bryan abra su sesión para colorear un dibujo guardado.";
+        salve.sketch.SketchScene original = lastDrawnScene;
+        if (!requested.isEmpty()) {
+            salve.sketch.SketchLibrary lib = salve.sketch.Sketches.library(motor.context);
+            original = salve.sketch.SketchScene.fromKey(lib, requested);
+            if (original != null && !salve.sketch.SketchPaintProgram.clean(original.title).equals(requested)) original = null;
+        } else if (original == null) {
+            String key = motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE).getString("key", "");
+            if (!key.isEmpty()) original = salve.sketch.SketchScene.fromKey(salve.sketch.Sketches.library(motor.context), key);
+        }
+        if (original == null || original.strokes.isEmpty()
+                || (original.isObservedPreview() && salve.sketch.TransientSketchPreview.resolve(original.key)==null))
+            return "No encuentro ese dibujo exacto. Dime su nombre completo.";
+        if (motor.llm == null || !motor.llm.supportsVision() || DeviceModelMemory.severeHeat(motor.context))
+            return "Ahora no puedo usar mis ojos para planificar la pintura. No cambiaré tu dibujo.";
+        salve.core.research.RecentPublicVisualReference.Item ref = lastDrawingReference.latest();
+        if (ref != null && !salve.sketch.SketchExecutionNote.fingerprint(original).equals(referenceDrawingFingerprint)) ref=null;
+        Bitmap drawing=null, photo=null, input=null;
+        try {
+            drawing=paintCanvas(original);
+            if (ref!=null) {
+                byte[] bytes=ref.pixelsEncoded();
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+                int sample=1;while(Math.max(bounds.outWidth,bounds.outHeight)/sample>448)sample*=2;
+                android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=sample;
+                photo=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+            }
+            if (photo!=null) {
+                input=Bitmap.createBitmap(896,448,Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas c=new android.graphics.Canvas(input);
+                c.drawColor(android.graphics.Color.WHITE);
+                float scale=Math.min(448f/photo.getWidth(),448f/photo.getHeight());
+                float w=photo.getWidth()*scale,h=photo.getHeight()*scale;
+                c.drawBitmap(photo,null,new android.graphics.RectF((448-w)/2,(448-h)/2,(448+w)/2,(448+h)/2),null);
+                c.drawBitmap(drawing,448,0,null);
+            } else input=drawing;
+            motor.estado("Eligiendo regiones y colores para mi dibujo…");
+            ModelResult result=motor.llm.generateImageResult(salve.sketch.SketchPaintProgram.prompt(original.title,photo!=null),input);
+            if (motor.closed || !motor.isVoiceContextCurrent() || !motor.creatorSide()
+                || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+                return "He detenido la pintura sin cambiar el dibujo.";
+            salve.sketch.SketchPaintProgram.Result plan=salve.sketch.SketchPaintProgram.parse(
+                    result!=null&&result.isSuccess()?result.getText():null);
+            salve.core.trace.ExecutionTrace.note("PLAN DE PINTURA","Regiones válidas: "+plan.regions.size()
+                    +"; rechazadas: "+plan.rejected+"; referencia exacta temporal: "+(photo!=null));
+            if(!plan.usable()) return "No conseguí un plan de colores con regiones válidas. Dejo tu dibujo original intacto.";
+            salve.sketch.SketchScene preview=salve.sketch.SketchScene.paintedPreview(original,plan);
+            if(preview==null) return "No pude preparar la pintura. Tu dibujo no se ha cambiado.";
+            salve.sketch.Sketches.show(preview);
+            motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(preview));
+            String key=preview.key;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    ()->salve.sketch.TransientSketchPreview.expire(key),salve.sketch.TransientSketchPreview.TTL_MS+1);
+            salve.core.trace.ExecutionTrace.note("PINTURA TEMPORAL",plan.regions.size()+" regiones de color; trazos originales conservados");
+            return "Aquí tienes mi propuesta de pintura sobre «"+original.title+"». "
+                    +(photo!=null?"Elegí los colores mirando la referencia original. ":"Los colores son una propuesta mía porque no tengo los píxeles de la referencia exacta. ")
+                    +"Es una vista temporal; no cambié ni borré el dibujo original. Todavía no he validado la fidelidad de todos sus colores.";
+        } catch(Exception|OutOfMemoryError unavailable) {
+            return "No pude terminar la pintura sin errores; el dibujo original permanece intacto.";
+        } finally {
+            if(input!=null&&input!=drawing)input.recycle();if(drawing!=null)drawing.recycle();if(photo!=null)photo.recycle();
+        }
+    }
+
+    /** Exact 0..100 mapping for region coordinates; no cropping or independent normalization. */
+    private static Bitmap paintCanvas(salve.sketch.SketchScene scene) {
+        Bitmap image=Bitmap.createBitmap(448,448,Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c=new android.graphics.Canvas(image);c.drawColor(android.graphics.Color.WHITE);
+        android.graphics.Paint pen=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        pen.setStyle(android.graphics.Paint.Style.STROKE);pen.setColor(android.graphics.Color.BLACK);pen.setStrokeWidth(3);
+        float sx=447f/Math.max(1,scene.width),sy=447f/Math.max(1,scene.height);
+        for(float[] s:scene.strokes) {
+            if(s.length<4)continue; android.graphics.Path p=new android.graphics.Path();
+            p.moveTo(s[0]*sx,s[1]*sy);
+            for(int i=2;i<s.length;i+=2)p.lineTo(s[i]*sx,s[i+1]*sy);
+            c.drawPath(p,pen);
+        }
+        return image;
+    }
+
     private String showDrawingReference(String entrada) {
         salve.sketch.SketchScene scene = lastDrawnScene;
         salve.core.research.RecentPublicVisualReference.Item item = lastDrawingReference.latest();
@@ -165,6 +250,13 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        String paintSubject = salve.sketch.SketchPaintProgram.requestedSubject(entrada);
+        if (paintSubject != null) {
+            drawingNoSearch.set(true);
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Pintura", entrada);
+            motor.literalDrawingReply.set(paintDrawing(paintSubject));
+            return "";
+        }
         if (salve.sketch.SketchReferenceDisplayIntent.requested(entrada)) {
             drawingNoSearch.set(true);
             salve.core.trace.ExecutionTrace.begin(motor.context, "Mostrar referencia", entrada);

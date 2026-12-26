@@ -12,6 +12,8 @@ import java.util.WeakHashMap;
  */
 public final class SketchPainter {
     private static final int EPICYCLES_SHOWN = 48;
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path fillPath = new Path();
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint core = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint circle = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -56,8 +58,25 @@ public final class SketchPainter {
         circle.setStrokeWidth(.8f * density * unit);
         arm.setStrokeWidth(1f * density * unit);
         int a = Math.round(255 * Math.max(0, Math.min(1, alpha)));
+        boolean colored = !scene.paintRegions.isEmpty();
+        glow.setColor(colored ? 0xFFB8E8FF : 0xFF36C8FF);
+        core.setColor(colored ? 0xFF15202A : 0xFFD8FBFF);
         glow.setAlpha(a * 70 / 255);
         core.setAlpha(a);
+        if (colored) {
+            // Flat color is separate from Fourier paths and never changes the original lines.
+            fill.setStyle(Paint.Style.FILL);
+            for (SketchPaintProgram.Region region : scene.paintRegions) {
+                float[] xy = region.points();
+                fillPath.rewind();
+                fillPath.moveTo(xy[0]*scene.width, xy[1]*scene.height);
+                for (int i=2;i<xy.length;i+=2) fillPath.lineTo(xy[i]*scene.width, xy[i+1]*scene.height);
+                fillPath.close();
+                fill.setColor(region.argb);
+                fill.setAlpha(a);
+                canvas.drawPath(fillPath, fill);
+            }
+        }
         Path[] done = paths(animation);
         int current = animation.strokeAt(seconds);
         for (int i = 0; i < Math.min(current, done.length); i++) {
