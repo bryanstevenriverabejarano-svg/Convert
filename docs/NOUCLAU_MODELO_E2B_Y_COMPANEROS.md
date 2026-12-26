@@ -22,5 +22,10 @@ neuronal conserva su ruta de descarga y la preferencia del usuario.
 
 Verificación local: siete pruebas JVM de la política de preparación, incluidas
 identidades de trabajos encadenados y archivos inexistentes/incorrectos.
-La compilación Android completa y una inferencia de foto/audio en el
-dispositivo siguen siendo necesarias para afirmar capacidad multimedia.
+La comprobación de descarga no prueba por sí sola la capacidad multimedia. La
+validación física posterior de visión E2B logró resultados correctos; la
+prueba de audio y de E4B sigue pendiente (véase documento enlazado).
+
+
+La arquitectura multimodal y sus resultados físicos posteriores se documentan en
+[Salve: modelos locales, ojos, oídos y reparto de cómputo](NOUCLAU_MULTIMODAL_RUNTIME_Y_VALIDACION.md).
