@@ -522,7 +522,7 @@ final class RealisticSpriteRenderer {
     private void drawMouth(Canvas canvas, Astral living, AstralBody.Snapshot body, boolean asleep) {
         AstralBodyRig rig = living.rig;
         if (living.mouth == null || asleep || !talking) return;
-        float open = Math.max(0, Math.min(1, mouthOpen / .45f));
+        float open = Math.max(0, Math.min(1, mouthOpen / (rig.mouthFrames == 4 ? .75f : .45f)));
         if (open < .05f) return;
         int frame = RealisticSpriteAnimation.mouthFrame(open, talkClock, rig.mouthFrames);
         int h = rig.mouthBottom - rig.mouthTop;

@@ -59,10 +59,24 @@ public final class SpriteChecks {
         check(RealisticSpriteAnimation.mouthFrame(.9f, 3f / 6.5f, 2) == 1, "Legacy two-frame mouth");
         check(RealisticSpriteAnimation.mouthFrame(Float.NaN, Float.NaN, 3) == 0, "Nonfinite speech");
         check(RealisticSpriteAnimation.mouthFrame(0.10f, 0f, 4) == 0, "Authored B1 speech closure");
-        check(RealisticSpriteAnimation.mouthFrame(0.40f, 0f, 4) == 1, "Authored B2 small opening");
+        check(RealisticSpriteAnimation.mouthFrame(0.60f, 0f, 4) == 1, "Authored B2 small opening");
         check(RealisticSpriteAnimation.mouthFrame(0.90f, 0f, 4) == 2, "Authored B3 wide opening");
         check(RealisticSpriteAnimation.mouthFrame(0.90f, 4f / 6.5f, 4) == 3, "Authored B4 rounded opening");
         check(RealisticSpriteAnimation.mouthFrame(Float.NaN, Float.NaN, 4) == 0, "Authored nonfinite input");
+        // Sample the real timing signal instead of only isolated amplitude values.
+        for (boolean rangePulse : new boolean[]{false,true}) {
+            AvatarMotion speech = new AvatarMotion();
+            speech.activate(1); speech.beginTurn(1,1,"hola");
+            speech.speechPending(1,1,"audio"); speech.speechStart(1,"audio");
+            boolean[] seenMouth = new boolean[4];
+            for (int i=0; i<600; i++) {
+                if (rangePulse && i%20==0) speech.speechRange(1,"audio",0,4);
+                speech.advance(1f/60f);
+                float normalized = Math.max(0, Math.min(1, speech.snapshot().mouthOpen / .75f));
+                if (i>=60) seenMouth[RealisticSpriteAnimation.mouthFrame(normalized,i/60f,4)]=true;
+            }
+            for (boolean seen : seenMouth) check(seen, "Every authored expression must appear in real speech cadence");
+        }
         for (int i=0; i<=100; i++) for (int j=0; j<20; j++) {
             int frame=RealisticSpriteAnimation.mouthFrame(i/100f, j/6.5f, 4);
             check(frame>=0 && frame<4, "Authored mouth out of atlas");

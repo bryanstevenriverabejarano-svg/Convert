@@ -51,9 +51,9 @@ public final class RealisticSpriteAnimation {
         if (availableFrames == 2) return Math.floorMod(syllable, 4) == 3 ? 1 : 0;
         float amplitude = Float.isFinite(open) ? Math.max(0, Math.min(1, open)) : 0;
         if (availableFrames == 4) {
-            if (amplitude < .22f) return 0;
-            if (amplitude >= .35f && Math.floorMod(syllable, 5) == 4) return 3;
-            return amplitude >= .57f ? 2 : 1;
+            if (amplitude < .55f) return 0;
+            if (amplitude >= .58f && Math.floorMod(syllable, 5) == 4) return 3;
+            return amplitude >= .63f ? 2 : 1;
         }
         if (amplitude >= .25f && Math.floorMod(syllable, 5) == 4) return 2;
         return amplitude >= .56f ? 1 : 0;
