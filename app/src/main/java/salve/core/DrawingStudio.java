@@ -345,6 +345,14 @@ final class DrawingStudio {
             salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
             boolean usable = shapes != null && shapes.isUsable();
+            salve.sketch.ShapeProgram.Result placedFirst =
+                    salve.sketch.CompositionGeometryEvidence.repairRows(brief, shapes);
+            boolean boxesAdjusted = placedFirst != null;
+            if (boxesAdjusted) {
+                shapes = placedFirst; usable = true;
+                salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL",
+                        "Separé las filas con cajas de los trazos existentes; no generé formas nuevas.");
+            }
             salve.sketch.SketchTalk.Look review = usable ? revisarComposicionOriginal(brief, shapes) : null;
             if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
             int grade = salve.sketch.OriginalSketchRequest.reviewRank(review);
@@ -378,6 +386,13 @@ final class DrawingStudio {
                 if (composition != null && second == null)
                     salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL", "Las partes trazadas no encajan con el plano; se conserva el primer intento si es válido.");
                 if (second != null && second.isUsable()) {
+                    salve.sketch.ShapeProgram.Result placedSecond =
+                            salve.sketch.CompositionGeometryEvidence.repairRows(brief, second);
+                    if (placedSecond != null) {
+                        second=placedSecond;
+                        salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL",
+                                "Ajusté las filas del candidato; conservé sus trazos y proporciones.");
+                    }
                     salve.sketch.SketchTalk.Look after = revisarComposicionOriginal(brief, second);
                     if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
                     salve.sketch.CompositionGeometryEvidence.Result secondGeometry =
@@ -386,6 +401,7 @@ final class DrawingStudio {
                             || (secondGeometry.failures() == geometry.failures()
                                 && salve.sketch.OriginalSketchRequest.reviewRank(after) > grade)) {
                         shapes = second; review = after; geometry = secondGeometry; usable = true; retried = true;
+                        boxesAdjusted = placedSecond != null;
                     }
                 }
             }
@@ -403,10 +419,15 @@ final class DrawingStudio {
             String note = "Compuse este boceto con mi modelo local, sin copiar un icono ni buscar otra imagen. "
                     + assessment + (geometry.failures() == 0 && review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
                     + (retried ? " Elegí el segundo intento al comparar sus trazos." : "")
+                    + (boxesAdjusted ? " Ajusté las cajas de mis propios trazos para respetar las filas." : "")
                     + " Lo muestro como boceto temporal; mi autoevaluación visual no es una validación independiente.";
             salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
                     + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade
                     + "; recuentos geométricos: " + geometry.checks + "; incumplimientos geométricos: " + geometry.failures());
+            if (!geometry.measurements().isEmpty())
+                salve.core.trace.ExecutionTrace.note("MEDIDAS GEOMÉTRICAS",
+                        "Coordenadas y dimensiones en unidades del lienzo normalizado 0..1000; área de caja, no área rellena.\n"
+                        + geometry.measurements());
             return originalSketchReply(note);
         } catch (Exception | OutOfMemoryError unavailable) {
             return originalSketchReply("No pude terminar los trazos de esta composición.");
