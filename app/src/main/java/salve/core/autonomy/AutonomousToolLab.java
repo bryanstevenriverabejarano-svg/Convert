@@ -84,6 +84,7 @@ public final class AutonomousToolLab {
                 case "knapsack": validationStrategy = "DYNAMIC_PROGRAMMING"; break;
                 case "schedule": validationStrategy = "WEIGHTED_DP"; break;
                 case "dependencies": validationStrategy = "KAHN_LAYERS"; break;
+                case "parallel_schedule": validationStrategy = "BOUNDED_BRANCH"; break;
                 default: throw new IllegalArgumentException("Familia no compatible");
             }
             for (JsonElement input : regressions.getAsJsonArray(family)) {

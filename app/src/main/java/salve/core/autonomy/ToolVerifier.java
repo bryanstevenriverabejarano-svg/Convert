@@ -43,6 +43,7 @@ public final class ToolVerifier {
             else if ("knapsack".equals(family)) passed = knapsack(input, output, budget);
             else if ("schedule".equals(family)) passed = schedule(input, output, budget);
             else if ("dependencies".equals(family)) passed = dependencies(input, output, budget);
+            else if ("parallel_schedule".equals(family)) passed = parallelSchedule(input, output, budget);
             else throw new Invalid();
             return new Verification(passed, passed
                     ? "Testigo y objetivo comprobados por un verificador independiente."
@@ -50,6 +51,84 @@ public final class ToolVerifier {
         } catch (Invalid invalid) {
             return new Verification(false, "Entrada o salida fuera del contrato verificable.");
         }
+    }
+
+    /** Independent feasibility and objective proof. No invocation of the branch/seed kernel. */
+    private static boolean parallelSchedule(JsonObject input, JsonObject output, OperationBudget budget) {
+        keys(input, budget, "durations", "edges", "workers");
+        JsonArray values = array(input.get("durations"), 1, 10, budget);
+        int n = values.size(), workers = integer(input.get("workers"), 1, 8, budget);
+        int[] d = new int[n], order = new int[n], completion = new int[n], indegree = new int[n];
+        boolean[][] edge = new boolean[n][n];
+        int total = 0;
+        for (int i = 0; i < n; i++) { d[i] = integer(values.get(i), 1, 10000, budget); total += d[i]; }
+        for (JsonElement element : array(input.get("edges"), 0, n * n, budget)) {
+            JsonArray e = array(element, 2, 2, budget);
+            int from = integer(e.get(0), 0, n - 1, budget), to = integer(e.get(1), 0, n - 1, budget);
+            require(from != to);
+            if (!edge[from][to]) { edge[from][to] = true; indegree[to]++; }
+        }
+        // Independent Kahn ordering and forward longest-path bound.
+        boolean[] removed = new boolean[n];
+        int lower = (total + workers - 1) / workers;
+        for (int k = 0; k < n; k++) {
+            budget.tick();
+            int node = -1;
+            for (int i = 0; i < n; i++) { budget.tick(); if (!removed[i] && indegree[i] == 0) { node = i; break; } }
+            require(node >= 0);
+            order[k] = node; removed[node] = true; completion[node] += d[node];
+            lower = Math.max(lower, completion[node]);
+            for (int j = 0; j < n; j++) if (edge[node][j]) {
+                budget.tick(); indegree[j]--; completion[j] = Math.max(completion[j], completion[node]);
+            }
+        }
+        keys(output, budget, "status", "starts", "assigned", "makespan", "lowerBound");
+        if (!"ok".equals(text(output.get("status"), budget))) return false;
+        int makespan = integer(output.get("makespan"), 1, total, budget);
+        if (integer(output.get("lowerBound"), 1, total, budget) != lower || makespan < lower) return false;
+        JsonArray starts = array(output.get("starts"), n, n, budget), assigned = array(output.get("assigned"), n, n, budget);
+        int[] st = new int[n], worker = new int[n];
+        int max = 0;
+        for (int i = 0; i < n; i++) {
+            st[i] = integer(starts.get(i), 0, total, budget);
+            worker[i] = integer(assigned.get(i), 0, workers - 1, budget);
+            max = Math.max(max, st[i] + d[i]);
+        }
+        if (max != makespan) return false;
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) {
+            budget.tick();
+            if (edge[i][j] && st[i] + d[i] > st[j]) return false;
+            if (i < j && worker[i] == worker[j] && st[i] < st[j] + d[j] && st[j] < st[i] + d[i]) return false;
+        }
+        if (makespan == lower) return true;
+        // Exact independent oracle: integer start times and cumulative occupancy, not machine-order search.
+        // On larger horizons we decline to certify rather than claim an unproved optimum.
+        int target = makespan - 1;
+        if (target > 256) return false;
+        return !hasEarlierSchedule(0, order, d, edge, workers, target, new int[n], new int[target], budget);
+    }
+
+    private static boolean hasEarlierSchedule(int k, int[] order, int[] d, boolean[][] edges, int workers,
+                                              int target, int[] ends, int[] load, OperationBudget budget) {
+        budget.tick();
+        if (k == order.length) return true;
+        int task = order[k], release = 0;
+        for (int pred = 0; pred < order.length; pred++) {
+            budget.tick(); if (edges[pred][task]) release = Math.max(release, ends[pred]);
+        }
+        for (int t = release; t + d[task] <= target; t++) {
+            budget.tick(); boolean fits = true;
+            for (int p = t; p < t + d[task]; p++) {
+                budget.tick(); if (load[p] >= workers) { fits = false; break; }
+            }
+            if (!fits) continue;
+            for (int p = t; p < t + d[task]; p++) { budget.tick(); load[p]++; }
+            ends[task] = t + d[task];
+            if (hasEarlierSchedule(k + 1, order, d, edges, workers, target, ends, load, budget)) return true;
+            ends[task] = 0;
+            for (int p = t; p < t + d[task]; p++) { budget.tick(); load[p]--; }
+        }
+        return false;
     }
 
     private static boolean route(JsonObject input, JsonObject output, OperationBudget budget) {

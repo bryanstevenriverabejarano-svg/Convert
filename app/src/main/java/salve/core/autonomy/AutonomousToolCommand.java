@@ -75,7 +75,7 @@ public final class AutonomousToolCommand {
     public static String offeredFamilyFor(String input) {
         if (input == null || input.length() > MAX_INPUT_BYTES) return "";
         String text = normalized(input);
-        if (!REGEX_3.matcher(text).matches()) return "";
+        if (!REGEX_3.matcher(text).matches() || forbidsSolver(text)) return "";
         boolean route = text.contains("ruta mas corta") || text.contains("ruta minima")
                 || text.contains("camino mas corto") || text.contains("camino minimo")
                 || text.contains("shortest path");
@@ -83,9 +83,48 @@ public final class AutonomousToolCommand {
                 || (text.contains("capacidad") && text.contains("peso") && text.contains("valor"));
         boolean schedule = text.contains("intervalos");
         boolean dependencies = text.contains("dependencias") || text.contains("orden topologico");
-        if ((route ? 1 : 0) + (knapsack ? 1 : 0) + (schedule ? 1 : 0) + (dependencies ? 1 : 0) != 1)
+        boolean durations = hasAny(text, "duracion", "dura ", "duran ", "tarda", "minuto", "hora");
+        boolean parallelism = hasAny(text, "trabajador", "procesador", "robot", "maquina", "en paralelo");
+        boolean precedence = dependencies || hasAny(text, "depende de", "despues de", "antes de", "precedencia", "solo cuando");
+        boolean timeGoal = hasAny(text, "tiempo minimo", "minimo tiempo", "menor tiempo", "tiempo total", "minimizar",
+                "terminar todas", "cuanto tard", "duracion total", "makespan");
+        boolean parallel = durations && parallelism && precedence && timeGoal;
+        if (!parallel && durations && precedence && (parallelism || timeGoal)) return "";
+        if (parallel) dependencies = false;
+        if ((route ? 1 : 0) + (knapsack ? 1 : 0) + (schedule ? 1 : 0) + (dependencies ? 1 : 0) + (parallel ? 1 : 0) != 1)
             return "";
-        return route ? "route" : knapsack ? "knapsack" : schedule ? "schedule" : "dependencies";
+        return route ? "route" : knapsack ? "knapsack" : schedule ? "schedule" : parallel ? "parallel_schedule" : "dependencies";
+    }
+
+    /** Narrow, explicit verification request for an already-supported numeric family. */
+    public static boolean requiresVerifiedSolver(String input) {
+        if (input == null || input.length() > 2000) return false;
+        String text = normalized(input);
+        if (text.matches("^(?:no|nunca|jamas|imagina|supongamos|explica)\\b.*") || forbidsSolver(text)) return false;
+        boolean explicit = text.matches(".*\\b(?:verifica|verificalo|comprueba|compruebalo|contrasta|valida)\\b.{0,55}\\b(?:herramienta|solver|calculadora|laboratorio)\\b.*")
+                || text.matches(".*\\b(?:usa|utiliza|emplea|ejecuta)\\b.{0,40}\\b(?:herramienta|solver|laboratorio)\\b.*");
+        if (!explicit || text.matches(".*\\d\\.\\d.*")) return false;
+        int numbers = 0;
+        java.util.regex.Matcher numeric = java.util.regex.Pattern.compile("\\d+").matcher(text);
+        while (numeric.find()) numbers++;
+        switch (offeredFamilyFor(input)) {
+            case "route": return numbers >= 3;
+            case "knapsack": return numbers >= 3 && text.contains("capacidad") && text.contains("peso") && text.contains("valor");
+            case "schedule": return numbers >= 3 && hasAny(text, "valor", "beneficio", "peso")
+                    && hasAny(text, "solap", "superpon", "compatibles") && !hasAny(text, "precedencia", "paralel", "dependencias");
+            case "parallel_schedule": return numbers >= 3;
+            case "dependencies": return numbers >= 2 && !hasAny(text, "duracion", "paralel", "procesador", "minim", "tiempo");
+            default: return false;
+        }
+    }
+
+    private static boolean hasAny(String text, String... words) {
+        for (String word : words) if (text.contains(word)) return true;
+        return false;
+    }
+    private static boolean forbidsSolver(String text) {
+        return text.matches(".*\\b(?:sin herramientas|sin solver|sin laboratorio)\\b.*")
+                || text.matches(".*\\b(?:sin usar|sin utilizar|no uses|no utilices|no emplees|no ejecutes)\\b.{0,30}\\b(?:herramienta|herramientas|solver|laboratorio|calculadora)\\b.*");
     }
 
     /** Exact JSON only: no extraction from prose, no duplicate fields, comments or trailing data. */

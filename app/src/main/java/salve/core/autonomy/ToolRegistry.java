@@ -10,7 +10,7 @@ import java.util.List;
 /** Inventory of executable local capabilities. An absent tool is never advertised as available. */
 public final class ToolRegistry {
     private static final List<String> FAMILIES = Collections.unmodifiableList(
-            Arrays.asList("route", "knapsack", "schedule", "dependencies"));
+            Arrays.asList("route", "knapsack", "schedule", "dependencies", "parallel_schedule"));
 
     private ToolRegistry() { }
 
@@ -31,7 +31,7 @@ public final class ToolRegistry {
         value.add("strategies", strategies);
         value.add("externalPermissions", new JsonArray());
         value.addProperty("sideEffects", "Sólo registro local versionado después de validar; sin red ni otras apps");
-        value.addProperty("limits", "Hasta 14 elementos, 196 aristas, capacidad 100; enteros acotados; 4 intentos de 5 millones de operaciones");
+        value.addProperty("limits", "parallel_schedule".equals(family) ? "Hasta 10 tareas, 8 trabajadores, duración entera hasta 10000; óptimo verificado o sin certificado" : "Hasta 14 elementos, 196 aristas, capacidad 100; enteros acotados; 4 intentos de 5 millones de operaciones");
         value.addProperty("estimatedProviderCost", 0);
         value.add("estimatedLatencyMs", JsonNull.INSTANCE);
         value.addProperty("latencyStatus", "Medir en el dispositivo; el límite de operaciones no garantiza milisegundos");
@@ -48,6 +48,7 @@ public final class ToolRegistry {
             case "knapsack": return "{\"capacity\":C,\"items\":[{\"weight\":P,\"value\":V}]}";
             case "schedule": return "{\"jobs\":[{\"start\":I,\"end\":F,\"value\":V}]}";
             case "dependencies": return "{\"nodes\":N,\"edges\":[[origen,destino]]}";
+            case "parallel_schedule": return "{\"durations\":[T0,T1],\"edges\":[[predecesora,sucesora]],\"workers\":M}";
             default: throw new IllegalArgumentException("Capacidad no registrada");
         }
     }
@@ -64,6 +65,7 @@ public final class ToolRegistry {
             case "knapsack": return "Elegir elementos para maximizar valor respetando capacidad";
             case "schedule": return "Elegir intervalos compatibles de máximo valor";
             case "dependencies": return "Ordenar dependencias en capas o identificar un ciclo";
+            case "parallel_schedule": return "Minimizar el tiempo total de tareas no interrumpibles con dependencias y trabajadores idénticos";
             default: throw new IllegalArgumentException("Capacidad no registrada");
         }
     }
@@ -74,6 +76,7 @@ public final class ToolRegistry {
             case "knapsack": return "status, selected, weight y value";
             case "schedule": return "status, selected y value";
             case "dependencies": return "status; order/layers si acíclico o cycle si cíclico";
+            case "parallel_schedule": return "status, starts y assigned por índice de tarea, makespan, lowerBound; sólo solución óptima certificada";
             default: throw new IllegalArgumentException("Capacidad no registrada");
         }
     }
