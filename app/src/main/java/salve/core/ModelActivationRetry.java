@@ -35,19 +35,35 @@ public final class ModelActivationRetry {
                                   BooleanSupplier cancelled, Sleeper sleeper) {
         ModelResult last = null;
         for (int i = 0; i < Math.max(1, attempts); i++) {
+            // Una cancelación anterior al primer intento también debe evitar cargar el modelo.
+            if (stopped(cancelled)) return cancelledResult(last);
             if (i > 0) {
-                if (cancelled.getAsBoolean()) break;
                 Runtime.getRuntime().gc(); // lo único que Salve puede soltar: su propia memoria
                 try { sleeper.sleep(pauseMs); }
-                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return cancelledResult(last);
+                }
+                // Si se cancela durante la espera, no arrancar otro motor de varios GiB.
+                if (stopped(cancelled)) return cancelledResult(last);
             }
             last = attempt.get();
+            if (last != null && (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED)) return last;
+            if (stopped(cancelled)) return cancelledResult(last);
             if (last == null) continue;
-            if (last.isSuccess() || last.getStatus() == ModelResult.Status.CANCELLED || cancelled.getAsBoolean()) return last;
             // Solo la falta de memoria se arregla esperando: un modelo que tarda demasiado o que no
             // responde fallaría igual otra vez (antes se reintentaba y Bryan esperaba varios minutos).
             if (!memoryProblem(last)) return last;
         }
         return last != null ? last : ModelResult.failure(ModelResult.Status.ERROR, "No se pudo cargar el modelo", 0L);
+    }
+
+    private static boolean stopped(BooleanSupplier cancelled) {
+        return Thread.currentThread().isInterrupted() || cancelled.getAsBoolean();
+    }
+
+    private static ModelResult cancelledResult(ModelResult last) {
+        return ModelResult.failure(ModelResult.Status.CANCELLED, "Carga del modelo cancelada",
+                last == null ? 0L : last.getLatencyMillis());
     }
 }
