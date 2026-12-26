@@ -25,6 +25,12 @@ public final class AutonomousToolCommand {
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("\\p{M}+");
     private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile("\\s+");
 
+    // A fully labelled list may have no precedence edges at all. Listing order is not dependency.
+    private static final String INDEPENDENT_TASK = "(?:tarea\\s+)?[a-z]\\s+(?:dura|tarda)\\s+[1-9][0-9]{0,4}(?:\\s+(?:minutos?|horas?|segundos?))?";
+    private static final java.util.regex.Pattern INDEPENDENT_SCHEDULE = java.util.regex.Pattern.compile(
+            "^(?:(?:con|hay|tenemos|tengo)\\s+)?[1-8]\\s+(?:trabajadores|robots|procesadores|maquinas)\\s*[.:;,-]\\s*"
+                    +INDEPENDENT_TASK+"(?:\\s*[,;]\\s*"+INDEPENDENT_TASK+"){1,9}\\s*\\.\\s*(?:calcula|encuentra|determina|cual es)\\b");
+
     public static final int MAX_INPUT_BYTES = 64 * 1024;
     public enum Action { STATUS, CATALOG, PAUSE, RESUME, ROLLBACK, SOLVE }
     public final Action action;
@@ -88,7 +94,7 @@ public final class AutonomousToolCommand {
         boolean precedence = dependencies || hasAny(text, "depende de", "despues de", "antes de", "precedencia", "solo cuando");
         boolean timeGoal = hasAny(text, "tiempo minimo", "minimo tiempo", "menor tiempo", "tiempo total", "minimizar",
                 "terminar todas", "cuanto tard", "duracion total", "makespan");
-        boolean parallel = durations && parallelism && precedence && timeGoal;
+        boolean parallel = durations && parallelism && timeGoal && (precedence || INDEPENDENT_SCHEDULE.matcher(text).find());
         if (!parallel && durations && precedence && (parallelism || timeGoal)) return "";
         if (parallel) dependencies = false;
         if ((route ? 1 : 0) + (knapsack ? 1 : 0) + (schedule ? 1 : 0) + (dependencies ? 1 : 0) + (parallel ? 1 : 0) != 1)
