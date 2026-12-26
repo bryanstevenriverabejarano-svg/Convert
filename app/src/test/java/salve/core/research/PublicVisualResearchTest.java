@@ -24,6 +24,18 @@ public class PublicVisualResearchTest {
         assertNull(PublicWebImage.publicRasterUrl("https://example.org/a.png?x-amz-signature=secret"));
         assertFalse(PublicWebImage.validRaster("image/svg+xml", new byte[20]));
     }
+    @Test public void articleImagesAreNotCrowdedOutByGlobalNavigation() {
+        StringBuilder nav = new StringBuilder("<header><nav>");
+        for (int i = 0; i < 20; i++) nav.append("<img src='/news").append(i)
+                .append(".jpg' alt='Noticia de tecnología'>");
+        nav.append("</nav></header><main><article><img src='/moon.jpg' alt='Imagen de la Luna contra un fondo negro'>")
+                .append("</article></main>");
+        List<PublicWebImage> found = PublicWebImage.extract(nav.toString(), "https://example.org/article");
+        assertEquals(1, found.size());
+        assertEquals("https://example.org/moon.jpg", found.get(0).imageUrl);
+        assertEquals(1, PublicWebImage.extract("<nav><img src='/promo.png' alt='Promoción'></nav>"
+                + "<div><img src='/real.jpg' alt='La Luna'></div>", "https://example.org/article").size());
+    }
     @Test public void choosesBoundedResponsiveThumbnailInsteadOfOriginal() {
         List<PublicWebImage> found = PublicWebImage.extract(
                 "<img src='/original.jpg' srcset='/small.jpg 320w, /medium.jpg 768w, /large.jpg 2000w' alt='Glaciar'>",

@@ -24,6 +24,9 @@ public final class PublicWebImage {
     private static final Pattern WIDTH_OPTION = Pattern.compile("^([^\\s]+)\\s+(\\d{2,4})w$");
     private static final Pattern WIDTH = attribute("width"), HEIGHT = attribute("height");
     private static final Pattern EXECUTABLE = Pattern.compile("(?is)<(script|style|noscript)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)|<!--.*?(?:-->|\\z)");
+    private static final Pattern MAIN_START = Pattern.compile("(?is)<(main|article)\\b[^>]{0,4096}>");
+    private static final Pattern NAVIGATION = Pattern.compile("(?is)<(nav|footer|aside)\\b[^>]*>.*?(?:</\\1\\s*>|\\z)");
+    private static final Pattern PAGE_CHROME = Pattern.compile("(?is)<header\\b[^>]*>.*?(?:</header\\s*>|\\z)");
     private static final Pattern SECRET = Pattern.compile("(?i)(?:token|auth|session|signature|credential|secret|password|api[-_]?key|access[-_]?key|x-amz-|x-goog-|expires)");
     private static final Pattern DECOR = Pattern.compile("(?iu)\\b(?:logo|icon|icono|avatar|favicon|tracker|pixel|banner|advertisement|publicidad)\\b");
     public final String pageUrl, imageUrl, alt;
@@ -69,7 +72,7 @@ public final class PublicWebImage {
         if (html == null || html.length() > NetworkResourcePolicy.MAX_KNOWLEDGE_BYTES
                 || pageUrl == null || !NetworkResourcePolicy.validateKnowledgeUrl(pageUrl).allowed)
             return Collections.emptyList();
-        String cleaned = EXECUTABLE.matcher(html).replaceAll(" ");
+        String cleaned = articleContent(EXECUTABLE.matcher(html).replaceAll(" "));
         List<PublicWebImage> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Matcher matcher = IMG.matcher(cleaned);
@@ -96,6 +99,18 @@ public final class PublicWebImage {
             } catch (IllegalArgumentException invalid) { /* untrusted HTML */ }
         }
         return Collections.unmodifiableList(out);
+    }
+
+    /** Prefer the actual content region, not global-navigation thumbnails that can fill the limit first. */
+    private static String articleContent(String html) {
+        Matcher region = MAIN_START.matcher(html);
+        if (region.find()) {
+            String tag = region.group(1).toLowerCase(Locale.ROOT);
+            int end = html.toLowerCase(Locale.ROOT).indexOf("</" + tag, region.end());
+            if (end > region.end()) return NAVIGATION.matcher(html.substring(region.end(), end)).replaceAll(" ");
+        }
+        // Some public pages do not declare a main region. Avoid the most common navigation blocks.
+        return NAVIGATION.matcher(PAGE_CHROME.matcher(html).replaceAll(" ")).replaceAll(" ");
     }
 
     /** Prefer a responsive raster no larger than 1024 pixels over a multi-megabyte original. */
