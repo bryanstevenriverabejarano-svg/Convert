@@ -18,6 +18,18 @@ public class TurnChecksTest {
         assertNull("pedir ayuda no es preguntar por ella", TurnChecks.problem("¿Puedes explicarme la fotosíntesis?", "Las plantas usan la luz.", true));
     }
 
+    @Test public void incompleteExplanationTriggersOneReviewNotABakedAnswer() {
+        String q="En un ejemplo hipotético una inventora vive en una ciudad. Explica la diferencia.";
+        assertTrue(TurnChecks.incompleteExplanation(q,"La diferencia entre"));
+        assertTrue(TurnChecks.incompleteExplanation("Explica una causa", "La causa es que..."));
+        assertTrue(TurnChecks.incompleteExplanation("Explica el ejemplo","Mi explicación:"));
+        assertTrue(TurnChecks.problem(q,"La diferencia entre",false).contains("incompleta"));
+        assertFalse(TurnChecks.incompleteExplanation(q,"Es un ejemplo, no un hecho confirmado."));
+        assertFalse(TurnChecks.incompleteExplanation("Dime una preposición","entre"));
+        assertFalse(TurnChecks.incompleteExplanation("Explica qué significa esa palabra","La palabra es «entre»"));
+        assertFalse(TurnChecks.incompleteExplanation("Continúa el cuento","La diferencia entre"));
+    }
+
     @Test public void promisingIsNotDoing() {
         String real = "Es un placer ayudarte a descompasar esos conceptos. Analizaré cada uno por separado para ofrecerte una perspectiva clara.";
         assertTrue(TurnChecks.announcesOnly(real));

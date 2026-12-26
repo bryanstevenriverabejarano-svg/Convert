@@ -1803,6 +1803,15 @@ public class MotorConversacional {
             saveStory(story);
         }
 
+        // A bounded rewrite happened earlier. Do not speak a dangling clause as if it were a completed explanation.
+        if (inference.isSuccess() && !storyTurn && !creativeOk
+                && salve.core.conversation.TurnChecks.incompleteExplanation(entrada, respuesta)) {
+            fallbackUsed = true;
+            salve.core.trace.ExecutionTrace.note("RESPUESTA INCOMPLETA", "La explicación seguía incompleta tras la revisión; no se presenta como resuelta.");
+            respuesta = "No he podido completar bien la explicación. Prefiero reconocerlo antes que darte una respuesta a medias.";
+            visualResponse = AvatarMotionProtocol.parse("");
+        }
+
         // 🟡 3. FRENO DE ALUCINACIONES
         if (respuesta.contains("USUARIO:") || respuesta.contains("Bryan:")) {
             roleLeakDetected = true;
