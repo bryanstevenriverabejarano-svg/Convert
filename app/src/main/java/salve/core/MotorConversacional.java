@@ -1697,6 +1697,9 @@ public class MotorConversacional {
             AvatarMotionController.get().error(avatarSession, currentAvatarTurn());
         }
 
+        // Keep the controller's verified tool receipt intact. This check is for plain explanations.
+        boolean checkCompletion = !storyTurn && !creativeOk
+                && cognitive != null && cognitive.receipts().size() == 0;
         // Se lee antes de hablar: idioma, repetición y si hace lo pedido, todo a la vez. Si falla
         // algo, UNA sola reescritura con todas las correcciones; se queda la versión con menos fallos.
         // 6 y no 3: en voz repetía casi palabra por palabra lo que dijo 4 respuestas antes (2/11/2026).
@@ -1708,7 +1711,7 @@ public class MotorConversacional {
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
                             salve.core.conversation.MemoryRecall.problem(respuesta, recallTurn, memoryOpen, memoryFound),
-                            salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()),
+                            salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide(), checkCompletion),
                                     salve.core.reasoning.MathGrounding.problem(entrada, respuesta))));
             if (review.needsRewrite() && !DeviceModelMemory.severeHeat(context)) {
                 String issue = review.english || salve.core.conversation.LanguageGuard.requestsEnglish(entrada) ? "idioma"
@@ -1723,11 +1726,12 @@ public class MotorConversacional {
                         salve.core.conversation.ReplyReviewer.review(retry.result.getText(), entrada, recientes, lastReading, !storyTurn,
                                 salve.core.conversation.TurnChecks.join(
                                         salve.core.conversation.MemoryRecall.problem(retry.result.getText(), recallTurn, memoryOpen, memoryFound),
-                                        salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide()),
+                                        salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide(), checkCompletion && retry.receipts().size() == 0),
                                                 salve.core.reasoning.MathGrounding.problem(entrada, retry.result.getText())))),
                         review)) {
                     respuesta = retry.result.getText();
                     displayedInference = retry.result;
+                    checkCompletion = checkCompletion && retry.receipts().size() == 0;
                     lesson = review.criticSummary();
                     repair = "el segundo borrador tenía menos problemas detectados";
                 }
@@ -1757,6 +1761,7 @@ public class MotorConversacional {
                     if (keptNew > keptOld) {
                         respuesta = storyTurn ? candidate : salve.core.conversation.ResponseCritic.firstPerson(candidate);
                         displayedInference = second.result;
+                    checkCompletion = checkCompletion && second.receipts().size() == 0;
                         repair = "la revisión conservó más frases distintas";
                         lesson = null;
                     }
@@ -1777,6 +1782,7 @@ public class MotorConversacional {
                 respuesta = storyTurn ? planned.result.getText()
                         : salve.core.conversation.ResponseCritic.firstPerson(planned.result.getText());
                 displayedInference = planned.result;
+                    checkCompletion = checkCompletion && planned.receipts().size() == 0;
                 repair = "la revisión incorporó los pasos que faltaban";
                 lesson = null;
             }
@@ -1824,6 +1830,15 @@ public class MotorConversacional {
             salve.core.trace.ExecutionTrace.note("CORTE DE SALIDA", "Caracteres " + respuesta.length() + " / " + maxResponseChars);
             Log.w(TAG, "Respuesta extensa; aplicando límite por frase.");
             respuesta = ResponseLimiter.limit(respuesta, maxResponseChars);
+        }
+
+        // A bounded rewrite happened earlier. Do not speak a dangling clause as if it were a completed explanation.
+        if (displayedInference.isSuccess() && checkCompletion
+                && salve.core.conversation.TurnChecks.incompleteExplanation(entrada, respuesta)) {
+            fallbackUsed = true;
+            salve.core.trace.ExecutionTrace.note("RESPUESTA INCOMPLETA", "La explicación seguía incompleta tras la revisión; no se presenta como resuelta.");
+            respuesta = "No he podido completar bien la explicación. Prefiero reconocerlo antes que darte una respuesta a medias.";
+            visualResponse = AvatarMotionProtocol.parse("");
         }
 
         if (TurnFocus.unfinished(respuesta)) {

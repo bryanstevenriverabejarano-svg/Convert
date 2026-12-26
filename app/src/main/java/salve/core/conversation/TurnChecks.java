@@ -41,6 +41,20 @@ public final class TurnChecks {
             "\\b(mientras|en cambio|a diferencia|ambos|pero|distinto|diferente|comparado|"
             + "por otro lado|en comun|por el contrario|frente a)\\b");
 
+    private static final Pattern EXPLANATION_TASK = Pattern.compile("\\b(explica|explicame|explicarme|explicacion|quien es|que es|justifica|justificame|compara|comparame|clasifica|describe|por que|que diferencia)\\b");
+    private static final Pattern DANGLING_EXPLANATION = Pattern.compile("(?s).*\\b(?:entre|porque|para|mientras|que|de|del|con|sin|segun)\\s*(?:[.·…]{1,3})?$");
+    /** A short unfinished clause is not a successful explanation. No semantic answer is prewritten. */
+    public static boolean incompleteExplanation(String input, String draft) {
+        if (input == null || draft == null || !EXPLANATION_TASK.matcher(normalize(input)).find()) return false;
+        // A fictional reference can be a factual question; an explicit story request is not.
+        if (StoryMode.startsStory(input) || StoryMode.resumesStory(input)
+                || CreativeRequest.isCreative(input, java.util.Collections.emptyList())) return false;
+        String t=draft.trim();
+        if(t.isEmpty() || t.length()>120 || t.endsWith("\"") || t.endsWith("»") || t.endsWith("”") || t.endsWith("'")) return false;
+        String d=normalize(t);
+        return DANGLING_EXPLANATION.matcher(d).matches() || (d.endsWith(":") && d.split("\\s+").length<=7);
+    }
+
     private static final Pattern PROMISE = Pattern.compile(
             "\\b(voy a|vamos a|te cuento (?:el|la|un|una|ese|esa)|te leo (?:el|la|ese|esa)|analizare|explicare|te explicare|te contare|contare|revisare|descompondre|desglosare|hare|preparare|buscare|"
             + "te dire|empezare|vere|examinare|comentare|abordare|dame un momento|enseguida te|a continuacion te)\\b");
@@ -50,6 +64,11 @@ public final class TurnChecks {
      * @param creator si quien habla es Bryan (solo entonces se le pide decir «Bryan»)
      */
     public static String problem(String input, String draft, boolean creator) {
+        return problem(input, draft, creator, true);
+    }
+
+    /** The caller can exclude story turns or tool receipts from the new completion check. */
+    public static String problem(String input, String draft, boolean creator, boolean checkCompletion) {
         if (draft == null || draft.trim().isEmpty() || input == null) return null;
         String in = normalize(input), d = normalize(draft);
         List<String> out = new ArrayList<>();
@@ -71,6 +90,8 @@ public final class TurnChecks {
         if (claimsSaving(draft))
             out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si Bryan quiere guardar un cuento, "
                     + "dile que te diga «guarda ese cuento»");
+        if (checkCompletion && incompleteExplanation(input,draft))
+            out.add("la explicación quedó incompleta; termina la oración y responde con los datos del mensaje actual, sin inventar detalles");
         if (announcesOnly(draft))
             out.add("solo anunciaste lo que ibas a hacer, sin hacerlo: hazlo ya en esta misma respuesta");
         // Ask-demand alignment, not model-supplied self-evaluation. A generic
