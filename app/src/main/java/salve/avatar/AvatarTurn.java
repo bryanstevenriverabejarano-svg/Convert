@@ -113,4 +113,26 @@ public final class AvatarTurn {
             default: return view;
         }
     }
+    /** Prefer separately authored views, but never reflect another angle or replace the living front. */
+    static String viewSheet(int index, java.util.Set<String> available) {
+        if(index==0)return "base";
+        if(index>=1&&index<=7){
+            String name="view_hd_0"+(index+1);
+            if(available!=null&&available.contains(name))return name;
+        }
+        return "views";
+    }
+
+    /** Decode large originals conservatively; keep at least 1024x1536 when supplied. */
+    static int hdDecodeSample(int width,int height){
+        int sample=1;
+        while(width/sample>=2048&&height/sample>=3072
+                &&width%(sample*2)==0&&height%(sample*2)==0)sample*=2;
+        return sample;
+    }
+    static int hdDisplayHeight(int decodedHeight){return Math.min(decodedHeight,1536);}
+    static float anchorEnvelope(float anchorX){
+        return 2f*Math.max(anchorX,1f-anchorX);
+    }
+
 }

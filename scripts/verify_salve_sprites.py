@@ -41,6 +41,13 @@ for body in BODIES:
           assert a.getextrema() == (0, 255), 'mouth overlay must blend and cover'
           assert a.getpixel((0, 0)) == 0 and a.getpixel((frame.width-1, h-1)) == 0, 'mouth corners must be transparent'
   for name, spec in manifest['sheets'].items():
+      if name.startswith('view_hd_'):
+          assert body == 'realistic', (body, name, 'HD view belongs to the current authored body')
+          assert name in {f'view_hd_0{i}' for i in range(2, 9)}, name
+          w, h = spec['width'], spec['height']
+          assert w >= 1024 and h >= 1536 and abs(w / h - 2 / 3) < 0.01, (name, 'resolution/aspect')
+          assert spec['frames'] == [[0, 0, w, h]] and spec['frameHeights'] == [h], name
+          assert .35 <= spec['anchorX'] <= .65, name
       path = ASSETS / (name + '.png')
       assert hashlib.sha256(path.read_bytes()).hexdigest() == spec['sha256'], name
       with Image.open(path) as image:
