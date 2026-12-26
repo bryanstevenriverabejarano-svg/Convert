@@ -66,6 +66,11 @@ final class ResearchDesk {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^salve ");
 
     private final MotorConversacional m;
+    private final salve.core.research.RecentPublicVisualReference recentVisual =
+            new salve.core.research.RecentPublicVisualReference(android.os.SystemClock::elapsedRealtime);
+
+    salve.core.research.RecentPublicVisualReference.Item lastVisualForSketch() { return recentVisual.latest(); }
+    void forgetRecentVisual() { recentVisual.clear(); }
 
     ResearchDesk(MotorConversacional m) { this.m = m; }
 
@@ -98,6 +103,7 @@ final class ResearchDesk {
         else if (liveHint != null) liveHintGiven = true;
         WikipediaResearchClient reader = researchReader(question);
         boolean visualRequested = salve.core.research.PublicVisualResearch.requested(question);
+        if (visualRequested) recentVisual.clear(); // a failed new observation never leaves a stale reference
         List<WikipediaResearchClient.Page> visualPages = new ArrayList<>();
         int budget = m.llm == null ? 10500 : m.llm.getConversationPromptBudgetChars();
         salve.core.research.PublicResearchCoordinator.Result result =
@@ -222,6 +228,10 @@ final class ResearchDesk {
                     raster.pageUrl + "\n" + raster.imageUrl + "\nEstado: " + visual.getStatus());
             if (!visual.isSuccess()) return prefix + "recibí la imagen pero no pude interpretar sus píxeles."
                     + "\nPágina: " + raster.pageUrl;
+            // Keep only this already authorized public raster in RAM for a short explicit drawing follow-up.
+            long token = recentVisual.remember(raster, selection.image.alt);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    () -> recentVisual.expire(token), salve.core.research.RecentPublicVisualReference.TTL_MS + 1);
             String observed = visual.getText().trim();
             if (observed.length() > 900) observed = observed.substring(0, 900) + "…";
             return prefix + observed + "\nPágina de procedencia: " + raster.pageUrl
