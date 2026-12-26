@@ -365,29 +365,30 @@ public class MemoriaEmocional {
      * antigua no contradiga a la más reciente durante la recuperación.
      */
     public void guardarDatoPerfil(String texto, String categoria) {
-        guardarDatoPerfil(texto, categoria, false);
+        guardarDatoPerfil(texto, categoria, false, null);
     }
 
     /** Only the identity-aware conversation writer may call this overload. */
-    void guardarDatoPerfilVerificado(String texto, String categoria) {
-        guardarDatoPerfil(texto, categoria, true);
+    void guardarDatoPerfilVerificado(String texto, String categoria, salve.core.memory.EpisodeOrigin origin) {
+        guardarDatoPerfil(texto, categoria, true, origin);
     }
 
-    private void guardarDatoPerfil(String texto, String categoria, boolean verifiedOwner) {
+    private void guardarDatoPerfil(String texto, String categoria, boolean verifiedOwner, salve.core.memory.EpisodeOrigin origin) {
         if (texto == null || texto.trim().isEmpty() || categoria == null || categoria.trim().isEmpty()) return;
         String etiqueta = "profile:" + categoria.trim().toLowerCase(Locale.ROOT);
         if ("profile:name".equals(etiqueta) && (!verifiedOwner
                 || salve.core.memory.MemoryWritePolicy.nonFactualNarrative(texto)
                 || salve.core.mind.Interlocutor.directNameDeclaration(texto) == null)) {
             // A photo label or historical assertion cannot overwrite an authenticated name.
-            guardarRecuerdo(texto.trim(), "neutral", 7,
-                    Arrays.asList("hecho_usuario", "autor_desconocido", "perfil_historico:name"));
+            List<String> historical = Arrays.asList("hecho_usuario", "autor_desconocido", "perfil_historico:name");
+            guardarRecuerdo(texto.trim(), "neutral", 7, origin == null ? historical : origin.tags(historical));
             return;
         }
+        List<String> tags = verifiedOwner ? Arrays.asList("hecho_usuario", etiqueta, "autor_propietario_verificado")
+                : Arrays.asList("hecho_usuario", etiqueta);
         Recuerdo recuerdo = new Recuerdo(
                 texto.trim(), "neutral", 7, 7,
-                (verifiedOwner ? Arrays.asList("hecho_usuario", etiqueta, "autor_propietario_verificado")
-                        : Arrays.asList("hecho_usuario", etiqueta)), codificador
+                origin == null ? tags : origin.tags(tags), codificador
         );
         synchronized (recuerdos) {
             for (int i = recuerdos.size() - 1; i >= 0; i--) {

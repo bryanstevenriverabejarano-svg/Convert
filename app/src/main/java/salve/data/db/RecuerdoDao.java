@@ -69,6 +69,14 @@ public interface RecuerdoDao {
     @Query("SELECT COUNT(*) FROM recuerdos WHERE timestamp = :time AND frase = :text")
     int countExact(long time, String text);
 
+    /** New explicit sources deduplicate by episode, modality and source role, not time alone. */
+    @Query("SELECT COUNT(*) FROM recuerdos WHERE timestamp = :time AND frase = :text "
+            + "AND instr(etiquetas, '\"' || :episode || '\"') > 0 "
+            + "AND instr(etiquetas, '\"' || :modality || '\"') > 0 "
+            + "AND instr(etiquetas, '\"' || :source || '\"') > 0")
+    int countExactEpisode(long time, String text, String episode, String modality, String source);
+
+
     @Query("SELECT COUNT(*) FROM recuerdos WHERE frase = :text AND timestamp BETWEEN :time - 5000 AND :time + 5000 AND (etiquetas IS NULL OR (instr(etiquetas, '\"memoria_manual\"') = 0 AND instr(etiquetas, '\"memoria_auto\"') = 0))")
     int canonicalNear(long time, String text);
 
