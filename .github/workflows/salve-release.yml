@@ -55,22 +55,45 @@ jobs:
         timeout-minutes: 10
         run: bash scripts/setup-android-sdk.sh
 
-      - name: Use Salve's fixed signing key (updates keep her data)
-        env:
-          SALVE_DEBUG_KEYSTORE_B64: ${{ secrets.SALVE_DEBUG_KEYSTORE_B64 }}
+      # Only main's release workflow reads/writes this dedicated cache.  Pull-request jobs
+      # never populate it.  The workflow hash covers the pinned Docker image and complete
+      # build/validation recipe; the submodule SHA covers the native source revision.
+      - name: Identify the pinned Hexagon inputs
+        id: hexagon-inputs
+        run: echo "llama_sha=$(git -C third_party/llama.cpp rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore exact Hexagon native outputs
+        id: hexagon-cache
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            build/qualcomm-dist/libggml-hexagon.so
+            build/qualcomm-dist/libggml-htp-v75.so
+            build/qualcomm-dist/SHA256SUMS
+          key: hexagon-v75-release-${{ runner.os }}-${{ runner.arch }}-${{ steps.hexagon-inputs.outputs.llama_sha }}-${{ hashFiles('.github/workflows/salve-release.yml', 'scripts/check-hexagon-cache.sh') }}
+
+      - name: Verify the exact cached Hexagon files
+        id: hexagon-verified
         run: |
-          if [ -n "$SALVE_DEBUG_KEYSTORE_B64" ]; then
-            printf '%s' "$SALVE_DEBUG_KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/salve-debug.keystore"
-            echo "SALVE_DEBUG_KEYSTORE=$RUNNER_TEMP/salve-debug.keystore" >> "$GITHUB_ENV"
+          set -euo pipefail
+          if [ "${{ steps.hexagon-cache.outputs.cache-hit }}" = true ] && bash scripts/check-hexagon-cache.sh verify build/qualcomm-dist; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+            echo "Exact Hexagon native cache verified; skipping recompilation."
           else
-            echo "::warning::Sin SALVE_DEBUG_KEYSTORE_B64 el APK usa una firma aleatoria."
+            echo "reuse=false" >> "$GITHUB_OUTPUT"
+            echo "Hexagon cache missing or invalid; rebuilding from the pinned inputs."
           fi
 
       - name: Build the Hexagon v75 NPU libraries (Galaxy S24 Ultra) from the pinned llama.cpp
+        if: steps.hexagon-verified.outputs.reuse != 'true'
         timeout-minutes: 30
         run: |
           set -euo pipefail
+          test ! -L build/qualcomm-dist
           mkdir -p build/qualcomm-dist
+          rm -f -- build/qualcomm-dist/libggml-hexagon.so build/qualcomm-dist/libggml-htp-v75.so build/qualcomm-dist/SHA256SUMS
           docker run --rm --platform linux/amd64 \
             --volume "$PWD:/workspace" \
             --workdir /workspace/third_party/llama.cpp \
@@ -91,6 +114,13 @@ jobs:
               cp /workspace/build/qualcomm-llama/ggml/src/ggml-hexagon/libggml-htp-v75.so \
                 /workspace/build/qualcomm-dist/libggml-htp-v75.so
             '
+          bash scripts/check-hexagon-cache.sh record build/qualcomm-dist
+
+      # Always run the original binary validation, even on a verified cache hit.
+      - name: Validate Hexagon native libraries and hashes
+        run: |
+          set -euo pipefail
+          bash scripts/check-hexagon-cache.sh verify build/qualcomm-dist
           test -s build/qualcomm-dist/libggml-hexagon.so
           test -s build/qualcomm-dist/libggml-htp-v75.so
           file build/qualcomm-dist/*.so
@@ -107,6 +137,28 @@ jobs:
           # Module MUST export the GGML entry point for ggml_backend_load() in Salve.
           readelf --wide --dyn-syms build/qualcomm-dist/libggml-hexagon.so \
             | grep -E '[[:space:]]ggml_backend_init$'
+
+      - name: Save verified Hexagon native outputs
+        if: github.ref == 'refs/heads/main' && steps.hexagon-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            build/qualcomm-dist/libggml-hexagon.so
+            build/qualcomm-dist/libggml-htp-v75.so
+            build/qualcomm-dist/SHA256SUMS
+          key: hexagon-v75-release-${{ runner.os }}-${{ runner.arch }}-${{ steps.hexagon-inputs.outputs.llama_sha }}-${{ hashFiles('.github/workflows/salve-release.yml', 'scripts/check-hexagon-cache.sh') }}
+
+      - name: Use Salve's fixed signing key (updates keep her data)
+        env:
+          SALVE_DEBUG_KEYSTORE_B64: ${{ secrets.SALVE_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SALVE_DEBUG_KEYSTORE_B64" ]; then
+            printf '%s' "$SALVE_DEBUG_KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/salve-debug.keystore"
+            echo "SALVE_DEBUG_KEYSTORE=$RUNNER_TEMP/salve-debug.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin SALVE_DEBUG_KEYSTORE_B64 el APK usa una firma aleatoria."
+          fi
 
       - name: Fetch Salve's neural voice (sherpa-onnx + espeak data, pinned by SHA-256)
         timeout-minutes: 10
