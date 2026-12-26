@@ -601,6 +601,8 @@ public class MotorConversacional {
             hablar("He descartado el paso pendiente. Los pasos ya realizados se mantienen.");
             return;
         }
+        final long memoryDispatchStamp = salve.core.identity.IdentityManager.get(context).session()
+                .memoryVerificationStamp(System.currentTimeMillis());
         if (batch != null) batch.retain();
         try {
             conversationExecutor.execute(() -> {
@@ -620,7 +622,7 @@ public class MotorConversacional {
                 goalAutonomy.beginUserTurn();
                 auditTurnInput.set(entrada);
                 try {
-                    procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn);
+                    procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn, memoryDispatchStamp);
                 } catch (RuntimeException error) {
                     salve.core.trace.ExecutionTrace.note("ERROR", "El turno se interrumpió: " + error.getClass().getSimpleName());
                     salve.core.trace.ExecutionTrace.finish("ERROR");
@@ -689,7 +691,7 @@ public class MotorConversacional {
         return sensores.obtenerEstadoFisico();
     }
 
-    private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn) {
+    private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn, long memoryDispatchStamp) {
         if (entrada == null || entrada.trim().isEmpty()) return;
         deliveryEvidence.remove();
         turnSketchTag.set(null); // un dibujo de un turno anterior nunca se cuela en esta respuesta
@@ -703,8 +705,10 @@ public class MotorConversacional {
         // Fictional characters in an ongoing/new story are not real interlocutor declarations.
         salve.core.conversation.StoryMode.State story = storyState();
         long identityStoryTime = System.currentTimeMillis();
-        final boolean otherSpeaker = !salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
-                && mesaIdentidad.registrarIdentidadDeclarada(entrada);
+        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime);
+        final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
+        final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = salve.core.identity.IdentityManager.get(context).session()
+                .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
@@ -1479,7 +1483,10 @@ public class MotorConversacional {
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
         if (storyTurn) responseContext += salve.core.conversation.StoryMode.promptBlock(story, entrada);
-        if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()) {
+        final boolean verifiedMemoryWriter = memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+                && salve.core.identity.IdentityManager.get(context).session().memoryAuthor(memoryDispatchStamp, storyTurn,
+                        System.currentTimeMillis()) == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
+        if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && verifiedMemoryWriter) {
             // Solo aprende causas que afirma Bryan (no preguntas, ni respuestas del modelo, ni páginas web).
             if (memoriaCausal != null) {
                 java.util.List<salve.core.reasoning.CausalMemory.Relation> retiradas = memoriaCausal.revise(entrada);
@@ -1489,16 +1496,16 @@ public class MotorConversacional {
             }
             MemoryProfileFact profileFact = MemoryWritePolicy.extractProfileFact(entrada);
             if (!entrada.trim().endsWith("?") && salve.core.mind.Interlocutor.declaresCreator(entrada)) {
-                // Declarado, no verificado: se guarda como presentación del usuario.
-                memoria.guardarDatoPerfil(entrada.trim(), "relation");
+                // Declaración en una sesión ya verificada; la verificación no prueba el contenido.
+                memoria.guardarDatoPerfilVerificado(entrada.trim(), "relation");
             }
             if (profileFact != null) {
                 if (!"name".equals(profileFact.getCategory())
                         || !salve.core.mind.Interlocutor.keepProfile(mind().interlocutor(), entrada))
-                    memoria.guardarDatoPerfil(profileFact.getStatement(), profileFact.getCategory());
+                    memoria.guardarDatoPerfilVerificado(profileFact.getStatement(), profileFact.getCategory());
             } else if (MemoryWritePolicy.shouldPersist(entrada)) {
                 memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
-                        Arrays.asList("hecho_usuario", "declaracion_directa"));
+                        Arrays.asList("hecho_usuario", "declaracion_directa", "autor_propietario_verificado"));
             }
             String learned = mesaIdentidad.aprenderDatosPersonales(entrada, profileFact);
             if (learned != null) {
@@ -1506,6 +1513,11 @@ public class MotorConversacional {
                 deliverResponse(learned, AvatarMotionProtocol.parse(""), true, true, false);
                 return;
             }
+        } else if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()
+                && MemoryWritePolicy.shouldPersist(entrada)) {
+            // Preserve a direct statement as a candidate, without replacing an authenticated profile.
+            memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
+                    Arrays.asList("hecho_usuario", "declaracion_directa", "autor_desconocido"));
         }
         mind().indexNewMemoriesAsync();
         String resumenAccion = storyTurn ? null : procesarIntencion(intent, entrada, emocionDetectada);
