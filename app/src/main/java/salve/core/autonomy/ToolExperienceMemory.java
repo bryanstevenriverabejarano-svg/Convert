@@ -27,7 +27,10 @@ public final class ToolExperienceMemory {
             if (integer(snapshot.get("schema"), 1, 1) != 1) return "";
             integer(snapshot.get("revision"), 0, Long.MAX_VALUE);
             JsonObject tools = snapshot.getAsJsonObject("tools");
-            if (tools == null || tools.size() > 4 || !tools.has(family)) return "";
+            // Keep this bound aligned with the executable catalog used by journal restoration.
+            // A fifth verified family must never hide earned context for the other four.
+            if (tools == null || tools.size() > ToolRegistry.families().size()
+                    || !ToolRegistry.families().containsAll(tools.keySet()) || !tools.has(family)) return "";
             JsonObject entry = tools.getAsJsonObject(family);
             long version = integer(entry.get("version"), 1, Long.MAX_VALUE);
             JsonObject program = entry.getAsJsonObject("program");
