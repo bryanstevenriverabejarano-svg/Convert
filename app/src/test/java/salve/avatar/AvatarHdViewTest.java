@@ -45,4 +45,13 @@ public class AvatarHdViewTest {
         assertEquals(1.1f,AvatarTurn.anchorEnvelope(.55f),.0001f);
         assertEquals(1.1f,AvatarTurn.anchorEnvelope(.45f),.0001f);
     }
+
+    @Test public void eighthAuthoredAngleUsesTheDedicatedHdImageInsteadOfTheOldAtlas() {
+        Set<String> sheets=new java.util.HashSet<>(java.util.Arrays.asList(
+                "base","views","view_hd_02","view_hd_03","view_hd_04","view_hd_05","view_hd_06","view_hd_07","view_hd_08"));
+        assertEquals("view_hd_08", AvatarTurn.viewSheet(7, sheets));
+        assertEquals("view_hd_08", AvatarTurn.viewSheet(AvatarTurn.fallback(11), sheets));
+        assertEquals("view_hd_02", AvatarTurn.viewSheet(1, sheets));
+        assertEquals("base", AvatarTurn.viewSheet(0, sheets));
+    }
 }
