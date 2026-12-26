@@ -14,6 +14,7 @@ final class AvatarManifestationTimeline {
     private long waitAt = -1, startAt = -1;
     private boolean finished;
     boolean finished() { return finished; }
+    boolean started() { return startAt >= 0 && !finished; }
     void cancel() { finished = true; }
 
     /** null means normal interactive rendering, not a delayed or missing portrait. */
