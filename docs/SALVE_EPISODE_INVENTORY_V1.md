@@ -7,6 +7,14 @@ No crea una base nueva, no modifica archivos, recuerdos ni grafo existente, no s
 con pCloud, y no guarda identificadores ni metadatos adicionales. La llamada de diagnóstico
 `EpisodeInventoryReader.latest(context)` debe realizarse fuera del hilo UI.
 
+Desde **Registro de Salve → Ejecución → Diagnóstico de memoria · Episodios** se obtiene
+un diálogo de recuentos, sin ver IDs, contenido, nombres, archivos ni rutas. La lectura
+está limitada al diario local y se ejecuta en el worker de la pantalla por petición
+explícita, nunca periódicamente. El acceso privado vigente se comprueba al solicitar,
+antes de consultar y antes de mostrar. Si cambia de pantalla o la actividad se pausa,
+no se presenta un resultado pendiente; el diálogo se cierra al pausar o si se pierde
+el acceso privado mientras está abierto.
+
 El diario se limita a su ventana actual de 200 eventos. Los IDs `evt:<id>` corresponden
 a esta instalación de Room, no son estables entre reinstalaciones. El inventario indica
 explícitamente que no representa la totalidad del archivo.

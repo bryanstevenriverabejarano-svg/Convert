@@ -34,6 +34,7 @@ public class ExecutionJournalActivityTest {
                 log = find(root, expected); if (log == null) Thread.sleep(10);
             }
             assertNotNull("stored literal transcript is visible", log); assertTrue(log.isTextSelectable());
+            assertNotNull("count-only memory diagnostic is discoverable in the existing journal", find(root, "Diagnóstico de memoria · Episodios"));
             Button copy = (Button) find(root, "Copiar"); assertNotNull(copy); copy.performClick();
             ClipboardManager clipboard = (ClipboardManager) controller.get().getSystemService(Context.CLIPBOARD_SERVICE);
             assertEquals(expected, clipboard.getPrimaryClip().getItemAt(0).getText().toString());

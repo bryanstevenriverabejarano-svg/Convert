@@ -40,6 +40,31 @@ public class EpisodeInventoryTest {
         assertEquals(3, m.get("unresolved_visual_events").getAsInt());
         assertEquals(4, m.getAsJsonArray("events").size());
     }
+    @Test public void summaryShowsOnlyCountsAndLimits() {
+        EpisodeInventory.Entry text = new EpisodeInventory.Entry(8, 999,
+                "{\"type\":\"memory\",\"content\":\"https://private.example Secret name\"}");
+        JsonObject m = EpisodeInventory.project(Arrays.asList(visual(7, 1000, 1000, "true"),
+                visual(6, 998, 997, "false"), text, new EpisodeInventory.Entry(5, 996, "bad")));
+        String summary = EpisodeInventorySummary.describe(m);
+        assertTrue(summary.contains("4 de hasta 200 eventos"));
+        assertTrue(summary.contains("Registros en texto: 1"));
+        assertTrue(summary.contains("Eventos visuales: 2"));
+        assertTrue(summary.contains("Otros/no clasificados: 1"));
+        assertTrue(summary.contains("Referencias visuales estructurales verificadas: 1"));
+        assertTrue(summary.contains("Eventos visuales sin referencia comprobada: 1"));
+        assertTrue(summary.contains("audio: no disponibles"));
+        assertFalse(summary.contains(ID));
+        assertFalse(summary.contains("evt:"));
+        assertFalse(summary.contains("https://"));
+        assertFalse(summary.contains("private"));
+        assertFalse(summary.contains("Secret name"));
+    }
+    @Test public void emptySummaryDoesNotImplyWholeArchiveOrAudioAbsence() {
+        String summary = EpisodeInventorySummary.describe(EpisodeInventory.project(new ArrayList<>()));
+        assertTrue(summary.contains("0 de hasta 200 eventos"));
+        assertTrue(summary.contains("No es el archivo completo"));
+        assertTrue(summary.contains("Enlaces con audio: no disponibles"));
+    }
     @Test public void boundedAndStableForSameTimestamp() {
         List<EpisodeInventory.Entry> input = new ArrayList<>();
         for (int i = 1; i <= 201; i++) input.add(new EpisodeInventory.Entry(i, 1000, "{\"type\":\"memory\"}"));
