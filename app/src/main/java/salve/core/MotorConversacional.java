@@ -1646,8 +1646,8 @@ public class MotorConversacional {
         } finally { LiteRTLlm.setThinking(false); }
         if (cognitive != null && cognitive.handedOff) return;
         // Red de seguridad: «Aquí tienes uno corto…» sin el texto detrás → lo escribe en texto libre.
-        if (!creativeOk && activePhoto == null && cognitive.result.isSuccess()
-                && salve.core.conversation.CreativeRequest.promisedWithoutDelivering(cognitive.result.getText())) {
+        if (salve.core.conversation.CreativeRequest.shouldRetryWithNarrator(creativeTurn, creativeOk,
+                cognitive != null && cognitive.result.isSuccess(), cognitive == null ? null : cognitive.result.getText())) {
             live = new LiveWriting(creativeParts, storyTurn ? entrada : null, salve.core.conversation.CreativeRequest.requestedIllustrations(entrada), entrada);
             live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
             creativeResult = generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live);

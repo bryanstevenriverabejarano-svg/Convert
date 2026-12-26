@@ -86,6 +86,12 @@ public final class CreativeRequest {
         return selected;
     }
 
+    /** A delivery retry may switch to the narrator only for a task already identified as creative.
+     * A short ordinary reply (saludo, fact, answer) is not evidence that a story was requested. */
+    public static boolean shouldRetryWithNarrator(boolean creativeTurn, boolean creativeOk, boolean modelSucceeded, String reply) {
+        return creativeTurn && !creativeOk && modelSucceeded && promisedWithoutDelivering(reply);
+    }
+
     /** «Aquí tienes uno corto…» sin el cuento detrás. */
     public static boolean promisedWithoutDelivering(String reply) {
         if (reply == null) return false;
