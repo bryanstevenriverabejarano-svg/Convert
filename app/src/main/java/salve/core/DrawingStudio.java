@@ -341,11 +341,14 @@ final class DrawingStudio {
             salve.sketch.SketchTalk.Look review = usable ? revisarComposicionOriginal(brief, shapes) : null;
             if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
             int grade = salve.sketch.OriginalSketchRequest.reviewRank(review);
+            salve.sketch.CompositionGeometryEvidence.Result geometry =
+                    salve.sketch.CompositionGeometryEvidence.check(brief, usable ? shapes.strokes : null);
             boolean retried = false;
-            if (!usable || (grade > 0 && grade < 3)) {
+            if (!usable || geometry.failures() > 0 || (grade > 0 && grade < 3)) {
                 motor.estado("Intentando completar o corregir los trazos…");
-                String feedback = usable ? (review.seen.isEmpty() ? "No se ven todos los requisitos." : review.seen)
-                        : "El programa no produjo suficientes formas geométricas válidas.";
+                String feedback = !usable ? "El programa no produjo suficientes formas geométricas válidas."
+                        : geometry.failures() > 0 ? geometry.summary()
+                        : review == null || review.seen.isEmpty() ? "No se ven todos los requisitos." : review.seen;
                 ModelResult retry = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, feedback),
                         SalveLLM.Role.CREADOR);
                 if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
@@ -354,8 +357,12 @@ final class DrawingStudio {
                 if (second != null && second.isUsable()) {
                     salve.sketch.SketchTalk.Look after = revisarComposicionOriginal(brief, second);
                     if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
-                    if (!usable || salve.sketch.OriginalSketchRequest.reviewRank(after) > grade) {
-                        shapes = second; review = after; usable = true; retried = true;
+                    salve.sketch.CompositionGeometryEvidence.Result secondGeometry =
+                            salve.sketch.CompositionGeometryEvidence.check(brief, second.strokes);
+                    if (!usable || secondGeometry.failures() < geometry.failures()
+                            || (secondGeometry.failures() == geometry.failures()
+                                && salve.sketch.OriginalSketchRequest.reviewRank(after) > grade)) {
+                        shapes = second; review = after; geometry = secondGeometry; usable = true; retried = true;
                     }
                 }
             }
@@ -364,15 +371,19 @@ final class DrawingStudio {
             if (scene == null) return originalSketchReply("No pude preparar el boceto de la composición.");
             empezarDibujo(scene);
             int finalGrade = salve.sketch.OriginalSketchRequest.reviewRank(review);
-            String assessment = finalGrade == 0 ? "No pude comprobar visualmente todos los requisitos."
+            String assessment = geometry.failures() > 0
+                    ? geometry.summary() + " No puedo dar por completo el dibujo, aunque mi revisión visual crea reconocerlo."
+                    : finalGrade == 0 ? "No pude comprobar visualmente todos los requisitos."
                     : finalGrade == 3 ? "Mi revisión visual estima que se reconocen los elementos solicitados."
                     : "Mi revisión visual indica que todavía faltan elementos o posiciones.";
+            if (geometry.checks > 0 && geometry.failures() == 0) assessment = geometry.summary() + " " + assessment;
             String note = "Compuse este boceto con mi modelo local, sin copiar un icono ni buscar otra imagen. "
-                    + assessment + (review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
-                    + (retried ? " Elegí el segundo intento después de revisarlo." : "")
-                    + " Lo muestro como boceto temporal; mi revisión no es una validación independiente.";
+                    + assessment + (geometry.failures() == 0 && review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
+                    + (retried ? " Elegí el segundo intento al comparar sus trazos." : "")
+                    + " Lo muestro como boceto temporal; mi autoevaluación visual no es una validación independiente.";
             salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
-                    + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade);
+                    + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade
+                    + "; recuentos geométricos: " + geometry.checks + "; elementos faltantes: " + geometry.failures());
             return originalSketchReply(note);
         } catch (Exception | OutOfMemoryError unavailable) {
             return originalSketchReply("No pude terminar los trazos de esta composición.");
