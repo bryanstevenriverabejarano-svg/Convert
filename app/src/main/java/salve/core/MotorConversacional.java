@@ -191,16 +191,25 @@ public class MotorConversacional {
     private final salve.core.voice.LiveVoiceChannel liveVoiceChannel = new salve.core.voice.LiveVoiceChannel();
     final ThreadLocal<salve.core.voice.LiveVoiceChannel.Ticket> liveVoiceTurn = new ThreadLocal<>();
     private final ThreadLocal<salve.core.voice.VoiceReplyBatch<PendingVoiceResponse>> liveVoiceBatch = new ThreadLocal<>();
+    private final ThreadLocal<String> pendingPublicImageKey = new ThreadLocal<>();
+    void setPublicImagePreviewTag(String key) {
+        if (salve.core.research.TransientPublicImagePreview.validKey(key)) pendingPublicImageKey.set(key);
+    }
+    private static String appendPublicImage(String message, String key) {
+        String tag=salve.core.research.PublicImagePreviewProtocol.tag(key);
+        return tag.isEmpty()?message:message+"\n\n"+tag;
+    }
+
     private final ThreadLocal<Boolean> silentVoiceReplies = new ThreadLocal<>();
     private salve.core.voice.LiveVoiceChannel.Ticket activeUtteranceOwner;
 
     private static final class PendingVoiceResponse {
-        final String text;
+        final String text, publicImageKey;
         final AvatarMotionProtocol.Result motion;
         final boolean record, publish, privateResponse;
         PendingVoiceResponse(String text, AvatarMotionProtocol.Result motion, boolean record,
-                             boolean publish, boolean privateResponse) {
-            this.text = text; this.motion = motion; this.record = record;
+                             boolean publish, boolean privateResponse, String publicImageKey) {
+            this.text = text; this.motion = motion; this.record = record; this.publicImageKey=publicImageKey;
             this.publish = publish; this.privateResponse = privateResponse;
         }
     }
@@ -487,8 +496,11 @@ public class MotorConversacional {
                     if (response == null) {
                         String missing = "Esta petición no devolvió una respuesta hablada. Puedes consultar el resultado en pantalla.";
                         deliverResponse(missing, AvatarMotionProtocol.parse(missing), false, true, false);
-                    } else deliverResponse(response.text, response.motion, response.record,
-                            response.publish, response.privateResponse);
+                    } else {
+                        if(response.publicImageKey!=null)setPublicImagePreviewTag(response.publicImageKey);
+                        try { deliverResponse(response.text, response.motion, response.record, response.publish, response.privateResponse); }
+                        finally { pendingPublicImageKey.remove(); }
+                    }
                 })));
         liveVoiceTurn.set(ticket); // Urgent stop commands can reply before entering the executor.
         liveVoiceBatch.set(batch);
@@ -679,6 +691,8 @@ public class MotorConversacional {
         if (entrada == null || entrada.trim().isEmpty()) return;
         deliveryEvidence.remove();
         turnSketchTag.set(null); // un dibujo de un turno anterior nunca se cuela en esta respuesta
+        pendingPublicImageKey.remove();
+        researchConversation.beforeTurn(entrada);
         turnSources.clear(); // las fuentes son de la búsqueda de este turno
         turnSketchStatus = null;
         turnSketchSubject = null;
@@ -2786,6 +2800,7 @@ public class MotorConversacional {
 
      void setActivePhoto(VisualMemoryRecord photo) {
         if (closed) return;
+        if(photo!=null&&photo!=activePhoto)researchConversation.clear();
         activePhoto = photo;
         java.util.function.Consumer<VisualMemoryRecord> listener = photoListener;
         if (listener != null) listener.accept(photo);
@@ -2862,7 +2877,12 @@ public class MotorConversacional {
 
     synchronized void deliverResponse(String texto, AvatarMotionProtocol.Result motion,
                                               boolean record, boolean publishUi, boolean privateBudget) {
+        String publicImageKey=pendingPublicImageKey.get();
+        pendingPublicImageKey.remove();
+        if (!record || !publishUi) publicImageKey=null;
         if (closed || texto == null || texto.trim().isEmpty()) return;
+        // Never allow model/source/user text to manufacture a UI reference.
+        texto=salve.core.research.PublicImagePreviewProtocol.literalText(texto);
         // Audit all ordinary routes at the common delivery boundary. The
         // result is *unverified* unless a separate external oracle exists.
         // No answer, prompt, memory, or private thought is persisted here.
@@ -2920,15 +2940,15 @@ public class MotorConversacional {
         salve.core.voice.LiveVoiceChannel.Ticket owner = liveVoiceTurn.get();
         if (owner != null && !liveVoiceChannel.owns(owner)) return;
         salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch = liveVoiceBatch.get();
-        if (batch != null && batch.offer(new PendingVoiceResponse(texto, motion, record, publishUi, privateBudget))) return;
+        if (batch != null && batch.offer(new PendingVoiceResponse(texto, motion, record, publishUi, privateBudget, publicImageKey))) return;
         if (record) conversationSession.addAssistant(texto + sourcesNote);
         if (Boolean.TRUE.equals(silentVoiceReplies.get())) {
-            if (publishUi && listener != null) listener.onHablar(withSketches(texto + sourcesNote));
+            if (publishUi && listener != null) listener.onHablar(appendPublicImage(withSketches(texto + sourcesNote), publicImageKey));
             return;
         }
         if (owner == null && liveVoiceChannel.isActive()) {
             // A late asynchronous tool reply must not stop/restart a live session's audio.
-            if (publishUi && listener != null) listener.onHablar(withSketches(texto + sourcesNote));
+            if (publishUi && listener != null) listener.onHablar(appendPublicImage(withSketches(texto + sourcesNote), publicImageKey));
             return;
         }
         AvatarMotionController.Session session = avatarSession;
@@ -2979,7 +2999,7 @@ public class MotorConversacional {
                         salve.core.voice.VoiceDiagnosticLog.Event.TTS_ENQUEUE_OK, TextToSpeech.SUCCESS));
             }
         }
-        if (publishUi && listener != null) listener.onHablar(withSketches(visibleText + sourcesNote));
+        if (publishUi && listener != null) listener.onHablar(appendPublicImage(withSketches(visibleText + sourcesNote), publicImageKey));
         // En Android Auto, la frase que acaba de decir sale (recortada) en la pantalla del coche.
         try { if (salve.core.driving.DrivingModeManager.get(context).isActive()) salve.car.CarVoiceStatus.reply(texto); }
         catch (RuntimeException ignored) { }

@@ -38,7 +38,7 @@ public final class ResearchConversation {
     private static final java.util.regex.Pattern URL_PATTERN =
             java.util.regex.Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE);
 
-    public enum Kind { SEARCH, REPLAY, CLARIFY, NONE }
+    public enum Kind { SEARCH, REPLAY, SAVE, CLARIFY, NONE }
     public static final class Route {
         public final Kind kind;
         public final String question, text;
@@ -60,9 +60,23 @@ public final class ResearchConversation {
     private String lastResult = "";
     private boolean adjacent;
 
+    /** Inform continuity even for a turn served by another tool before route() is reached. */
+    public synchronized void beforeTurn(String input){
+        if(!adjacent)return;
+        String q=normalize(input);
+        if(ResearchSaveIntent.followUp(input)!=ResearchSaveIntent.Mode.NONE||RETRY.matcher(q).matches()||CONFIRM.matcher(q).matches()
+           ||q.matches("^(?:y |por que|que significa eso|explica|amplia|resume|cuales son las fuentes|de donde|segun esas fuentes).*"))return;
+        adjacent=false;
+    }
+
     /** Input is already in history. Only an explicit request can start a network read. */
     public synchronized Route route(String input, List<ChatMessage> history) {
         String normalized = normalize(input);
+        ResearchSaveIntent.Mode save = ResearchSaveIntent.followUp(input);
+        if (save != ResearchSaveIntent.Mode.NONE && adjacent && !lastQuestion.isEmpty())
+            return new Route(Kind.SAVE, lastQuestion, input);
+        if (save != ResearchSaveIntent.Mode.NONE && ResearchSaveIntent.specificallyResearch(input))
+            return new Route(Kind.CLARIFY, "", "No tengo una búsqueda temporal reciente identificada. Dime cuál quieres investigar y guardar.");
         if (adjacent && !lastQuestion.isEmpty() && RETRY.matcher(normalized).matches()) {
             return new Route(Kind.SEARCH, lastQuestion, "");
         }
@@ -110,6 +124,10 @@ public final class ResearchConversation {
         Matcher request = REQUEST.matcher(text);
         String topic;
         if (request.matches()) topic = request.group(1);
+        else if (PublicVisualResearch.displayRequested(input)
+                && !REGEX_5.matcher(text).matches()
+                && text.matches("^(?:salve,? )?(?:(?:dime |explicame )?(?:que es|como es|que aspecto tiene)\\b.*|(?:muestrame|ensename|muestra|ensena|adjunta)\\b.*)"))
+            topic=text;
         else return null;
         topic = REGEX_3.matcher(REGEX_2.matcher(REGEX_1.matcher(topic).replaceFirst("")).replaceFirst("")).replaceFirst("").trim();
         // URLs have case-sensitive paths; do not send the normalized spelling to the reader.
