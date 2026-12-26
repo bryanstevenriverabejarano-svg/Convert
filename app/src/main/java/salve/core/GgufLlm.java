@@ -97,6 +97,12 @@ public final class GgufLlm {
      */
     public static synchronized String generate(String prompt, String system, int requestedContext, byte[] media,
                                                BooleanSupplier cancelled, java.util.function.Consumer<String> onChunk) {
+        return generate(prompt, system, requestedContext, media, cancelled, onChunk, null);
+    }
+
+    /** Explicit controller-selected syntax; no page or prompt can grant this mode. */
+    static synchronized String generate(String prompt, String system, int requestedContext, byte[] media,
+            BooleanSupplier cancelled, java.util.function.Consumer<String> onChunk, String structuredGrammar) {
         if (model == 0) throw new IllegalStateException("GGUF no está inicializado");
         if (media != null && vision == 0) throw new IllegalStateException("El modelo no tiene la visión cargada");
         // Los ojos se pasan siempre que estén cargados (aunque no haya foto): el motor usa entonces un
@@ -115,13 +121,13 @@ public final class GgufLlm {
         String user = split == null ? prompt : split[1];
         String instructions = split == null ? system : system + "\n" + split[0];
         byte[] input = user.getBytes(StandardCharsets.UTF_8);
-        byte[] grammar = cognitive
-                ? salve.core.cognition.CognitiveOutputConstraints.gbnf().getBytes(StandardCharsets.UTF_8) : new byte[0];
+        byte[] grammar = structuredGrammar != null ? structuredGrammar.getBytes(StandardCharsets.UTF_8)
+                : cognitive ? salve.core.cognition.CognitiveOutputConstraints.gbnf().getBytes(StandardCharsets.UTF_8) : new byte[0];
         GgufContextPolicy.Generation result = GgufContextPolicy.generate(requestedContext, selected -> {
             contextTokens = selected;
             // Con 2048 tokens el inventario completo de capacidades no deja sitio: va el corto.
             byte[] identity = ModelRuntimeInfo.forContext(instructions, selected).getBytes(StandardCharsets.UTF_8);
-            LiveText live = onChunk == null || cognitive || media != null ? null : new LiveText(onChunk);
+            LiveText live = onChunk == null || cognitive || structuredGrammar != null || media != null ? null : new LiveText(onChunk);
             try {
                 return ThinkingFilter.strip(new String(infer(model, input, identity, grammar, selected,
                         repair, eyes, media, stop, live), StandardCharsets.UTF_8).trim());

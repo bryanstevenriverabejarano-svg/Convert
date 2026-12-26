@@ -120,7 +120,9 @@ final class ResearchDesk {
                         (phase, prompt) -> ConversationModelRouter.generate(false,
                                 m.llm != null && m.llm.usesOwnedInference(), false,
                                 m.gemini.isAvailable() ? () -> m.generarRespuestaGemini(prompt) : null,
-                                () -> m.generarRespuestaConversacionalLocal(prompt)), budget,
+                                () -> phase == salve.core.research.PublicResearchCoordinator.Phase.ANALYZE_EXCERPTS && m.llm != null
+                                        ? m.llm.generateResult(prompt, SalveLLM.Role.RESEARCH_EVIDENCE)
+                                        : m.generarRespuestaConversacionalLocal(prompt)), budget,
                         new salve.core.research.PublicResearchCoordinator.Observer() {
                             @Override public void onProgress(String message) { m.estado(message); }
                             @Override public void onNote(String kind, String text) { salve.core.trace.ExecutionTrace.note(kind, text); }

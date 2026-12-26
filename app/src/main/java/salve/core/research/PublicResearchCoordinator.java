@@ -37,7 +37,7 @@ public final class PublicResearchCoordinator {
 
     public static final int MAX_SEARCHES = 3;
     public static final int MAX_MODEL_CALLS = 11;
-    public enum Phase { QUERY, ANALYZE, PLAN, SYNTHESIZE }
+    public enum Phase { QUERY, ANALYZE, ANALYZE_EXCERPTS, PLAN, SYNTHESIZE }
     public enum Status { ANSWERED, PARTIAL, SOURCES_ONLY, NO_SOURCES, FETCH_FAILED,
         MODEL_FAILED, INVALID_MODEL_REPLY, CANCELLED, BUDGET_EXHAUSTED }
     public interface SourceProvider {
