@@ -20,6 +20,7 @@ class IllustratedAvatarView extends View {
     private final RealisticSpriteRenderer realistic;
     private final AvatarManifestationTimeline manifestation = new AvatarManifestationTimeline();
     private final AvatarManifestationRenderer manifestationArt = new AvatarManifestationRenderer();
+    private final AvatarManifestationSound manifestationSound = new AvatarManifestationSound();
     private final AvatarMotionController motion = AvatarMotionController.get();
     private final AvatarStore store;
     private final AvatarWardrobeStore wardrobe;
@@ -86,16 +87,23 @@ class IllustratedAvatarView extends View {
         setClickable(true);
         updateDescription();
     }
+    private void cancelManifestation() {
+        if (manifestation != null) manifestation.cancel();
+        if (manifestationSound != null) manifestationSound.stop();
+    }
     public void setImmersiveMode(boolean value) {
-        if (immersive && !value) manifestation.cancel();
+        if (immersive && !value) cancelManifestation();
         immersive = value;
-        if (value && !overlay && animationEnabled && !manifestation.finished()) AvatarManifestationRenderer.prepare(getContext());
+        if (value && !overlay && animationEnabled && !manifestation.finished()) {
+            AvatarManifestationRenderer.prepare(getContext());
+            AvatarManifestationSound.prepare(getContext());
+        }
         updateDescription(); invalidate();
     }
-    public void setOverlayMode(boolean value) { if (value) manifestation.cancel(); overlay = value; restartFrames(); invalidate(); }
+    public void setOverlayMode(boolean value) { if (value) cancelManifestation(); overlay = value; restartFrames(); invalidate(); }
     public void setFrameListener(Runnable listener) { frameListener = listener; }
     public void setAnimationEnabled(boolean value) {
-        if (!value) manifestation.cancel();
+        if (!value) cancelManifestation();
         animationEnabled = value; restartFrames(); invalidate();
     }
     private void restartFrames() {
@@ -115,19 +123,19 @@ class IllustratedAvatarView extends View {
         wardrobe.addListener(changed);portrait.addListener(changed);poses.attach();realistic.addListener(changed);restartFrames();
     }
     @Override protected void onDetachedFromWindow() {
-        manifestation.cancel(); attached = false; removeCallbacks(frame); store.removeListener(changed);
+        cancelManifestation(); attached = false; removeCallbacks(frame); store.removeListener(changed);
         if (tilting) { tilting = false; AvatarTiltSensor.release(); } motion.removeListener(changed);
         wardrobe.removeListener(changed);portrait.removeListener(changed);poses.detach();realistic.removeListener(changed);store.save();
         super.onDetachedFromWindow();
     }
     @Override protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
-        if (manifestation != null && immersive && !isShown()) manifestation.cancel();
+        if (manifestation != null && immersive && !isShown()) cancelManifestation();
         restartFrames();
     }
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (manifestation != null && immersive && visibility != VISIBLE) manifestation.cancel();
+        if (manifestation != null && immersive && visibility != VISIBLE) cancelManifestation();
         restartFrames();
     }
     private void updateDescription() {
@@ -143,7 +151,7 @@ class IllustratedAvatarView extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (overlay) return super.onTouchEvent(event);
         if (immersive) {
-            manifestation.cancel(); invalidate();
+            cancelManifestation(); invalidate();
             stageGestures.onTouchEvent(event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -223,9 +231,14 @@ class IllustratedAvatarView extends View {
                     && realisticBody && state.getPose() == AvatarState.Pose.IDLE && !state.hasBed()
                     && !expression.listening && !expression.thinking && !expression.speaking
                     && expression.gesture == AvatarMotion.Gesture.NONE && !rotating;
-            if (idle) AvatarManifestationRenderer.prepare(getContext());
+            if (idle) {
+                AvatarManifestationRenderer.prepare(getContext());
+                AvatarManifestationSound.prepare(getContext());
+            }
             entrance = manifestation.advance(SystemClock.uptimeMillis(), idle,
                     idle && AvatarManifestationRenderer.ready() && realistic.hasReadyBody());
+            if (entrance != null) manifestationSound.follow(getContext(), manifestation.started(), entrance.progress);
+            else manifestationSound.stop();
         }
         if (state.hasBed()) {
             canvas.save();
