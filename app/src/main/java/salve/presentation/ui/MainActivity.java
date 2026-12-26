@@ -173,6 +173,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tituloReflexion, textoReflexion;
     private Button btnCerrarReflexion, btnSiguienteReflexion, btnResponderReflexion;
     private Button btnMostrarReflexion;
+    private final ReflectionBrowser reflectionBrowser = new ReflectionBrowser();
     private SalveStageController stageController;
 
     // ===== INSTANCIAS DE LÓGICA =====
@@ -817,15 +818,18 @@ public class MainActivity extends AppCompatActivity {
         btnCerrarReflexion.setOnClickListener(v -> stageController.closePanels());
         btnSiguienteReflexion.setOnClickListener(v -> mostrarSiguienteReflexion());
         btnResponderReflexion.setOnClickListener(v -> {
-            String reflexion = textoReflexion.getText().toString();
+            String reflexion = reflectionBrowser.current();
+            if (reflexion == null) return;
+            // Prepare a draft; only the ordinary chat Send action submits it.
             inputChat.setText(getString(R.string.respuesta_reflexion, reflexion));
             stageController.showChat(true);
-
-            GrafoRecuerdos.generar(getApplicationContext());
         });
 
-        // Reflexiones disponibles desde el menú de Salve.
-        btnMostrarReflexion.setOnClickListener(v -> mostrarSiguienteReflexion());
+        // Start a stable snapshot only when opening from the menu.
+        btnMostrarReflexion.setOnClickListener(v -> {
+            reflectionBrowser.open(memoria.obtenerTodasLasReflexiones());
+            mostrarReflexionActual();
+        });
 
         // NUEVO botón para ver el Grafo (Mente de Salve)
         if (btnReflexiones != null) {
@@ -1417,26 +1421,22 @@ public class MainActivity extends AppCompatActivity {
         return partes;
     }
 
-    /** Muestra una reflexión aleatoria del buffer y actualiza la nube/grafo. */
+    /** Read-only navigation: does not generate or persist a reflection or trigger speech. */
     private void mostrarSiguienteReflexion() {
-        List<String> reflexiones = memoria.obtenerTodasLasReflexiones();
-        if (reflexiones == null || reflexiones.isEmpty()) {
-            Toast.makeText(this, "No hay reflexiones aún", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        int indice = (int) (Math.random() * reflexiones.size());
-        String texto = reflexiones.get(indice);
+        reflectionBrowser.next();
+        mostrarReflexionActual();
+    }
 
-        textoReflexion.setText(texto);
-        tituloReflexion.setText(getString(R.string.titulo_reflexion));
+    private void mostrarReflexionActual() {
+        String texto = reflectionBrowser.current();
+        boolean disponible = texto != null;
+        tituloReflexion.setText(getString(R.string.titulo_reflexion)
+                + (disponible ? " (" + reflectionBrowser.position() + "/" + reflectionBrowser.size() + ")" : ""));
+        textoReflexion.setText(disponible ? texto
+                : "No hay reflexiones registradas en el búfer actual. Esta vista no genera nuevas reflexiones.");
+        btnSiguienteReflexion.setEnabled(reflectionBrowser.size() > 1);
+        btnResponderReflexion.setEnabled(disponible);
         stageController.showReflections();
-
-        guardarEventoNube("reflexion_mostrada", texto, null);
-        if (Math.random() > 0.5) {
-            try { motorConversacional.hablar(sanitizeForSpeech(texto)); } catch (Exception ignored) { salve.core.SafeLog.w("Salve/Main", "No se pudo hablar", ignored); }
-        }
-
-        GrafoRecuerdos.generar(this);
     }
 
     // ============================================================
