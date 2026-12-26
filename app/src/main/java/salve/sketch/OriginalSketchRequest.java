@@ -52,6 +52,30 @@ public final class OriginalSketchRequest {
                 + "PARECE_OBJETIVO: si, un poco o no. Solo si se ven todos los requisitos puedes decir si.";
     }
 
+    /** A concrete geometry error supplies feedback without first loading the visual model.
+     * With no such evidence (including an unrecognized brief), visual review is unchanged. */
+    public static boolean reviewBeforeCorrection(boolean usable, int failures) {
+        return usable && failures == 0;
+    }
+
+    public static boolean needsCorrection(boolean usable, int failures, int grade) {
+        return !usable || failures > 0 || (grade > 0 && grade < 3);
+    }
+
+    public enum GeometryChoice { FIRST, SECOND, REVIEW_BOTH }
+
+    /** Exact same priority as the previous visual-first comparison: fewer independent defects
+     * dominates the model's visual opinion. Ties still compare both reviews. */
+    public static GeometryChoice compareGeometry(boolean firstUsable, int firstFailures, int secondFailures) {
+        if (!firstUsable || secondFailures < firstFailures) return GeometryChoice.SECOND;
+        if (secondFailures > firstFailures) return GeometryChoice.FIRST;
+        return GeometryChoice.REVIEW_BOTH;
+    }
+
+    public static boolean preferOnTie(int firstGrade, int secondGrade) {
+        return secondGrade > firstGrade;
+    }
+
     /** A model's review is only an estimate: prefer higher grades, never treat it as external validation. */
     public static int reviewRank(SketchTalk.Look look) {
         if (look == null) return 0;

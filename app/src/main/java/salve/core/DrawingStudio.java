@@ -82,6 +82,138 @@ final class DrawingStudio {
     /** Lo último que dibujó (para «¿por qué lo dibujaste así?»). */
     volatile salve.sketch.SketchScene lastDrawnScene;
 
+    // Only the exact public raster selected for this drawing, retained in memory temporarily.
+    private final salve.core.research.RecentPublicVisualReference lastDrawingReference =
+            new salve.core.research.RecentPublicVisualReference(android.os.SystemClock::elapsedRealtime);
+    private volatile String referenceDrawingFingerprint;
+
+    void clearDrawingReference() {
+        lastDrawingReference.clear(); referenceDrawingFingerprint = null;
+    }
+
+    private void rememberDrawingReference(salve.sketch.SketchScene scene,
+            salve.sketch.ImageReferenceSearch.Candidate candidate, byte[] original) {
+        clearDrawingReference();
+        if (original == null || !motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess()) return;
+        String image = salve.core.research.PublicWebImage.publicRasterUrl(candidate.imageUrl);
+        if (image == null) return; // screen-only IDs and non-public URLs cannot become public previews
+        String page = salve.core.research.PublicWebImage.publicRasterUrl(candidate.pageUrl);
+        if (page == null) page = image;
+        for (String type : new String[]{"image/jpeg", "image/png", "image/webp"}) {
+            if (!salve.core.research.PublicWebImage.validRaster(type, original)) continue;
+            long token = lastDrawingReference.remember(new salve.core.research.PublicWebImage.Raster(page, image, type, original), candidate.label());
+            referenceDrawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    () -> lastDrawingReference.expire(token), salve.core.research.RecentPublicVisualReference.TTL_MS + 1);
+            return;
+        }
+    }
+
+    /** A painting is a temporary layer over the exact existing scene, never a new learned motif. */
+    private String paintDrawing(String requested) {
+        if (!motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+            return "Necesito que Bryan abra su sesión para colorear un dibujo guardado.";
+        salve.sketch.SketchScene original = lastDrawnScene;
+        if (!requested.isEmpty()) {
+            salve.sketch.SketchLibrary lib = salve.sketch.Sketches.library(motor.context);
+            original = salve.sketch.SketchScene.fromKey(lib, requested);
+            if (original != null && !salve.sketch.SketchPaintProgram.clean(original.title).equals(requested)) original = null;
+        } else if (original == null) {
+            String key = motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE).getString("key", "");
+            if (!key.isEmpty()) original = salve.sketch.SketchScene.fromKey(salve.sketch.Sketches.library(motor.context), key);
+        }
+        if (original == null || original.strokes.isEmpty()
+                || (original.isObservedPreview() && salve.sketch.TransientSketchPreview.resolve(original.key)==null))
+            return "No encuentro ese dibujo exacto. Dime su nombre completo.";
+        if (motor.llm == null || !motor.llm.supportsVision() || DeviceModelMemory.severeHeat(motor.context))
+            return "Ahora no puedo usar mis ojos para planificar la pintura. No cambiaré tu dibujo.";
+        salve.core.research.RecentPublicVisualReference.Item ref = lastDrawingReference.latest();
+        if (ref != null && !salve.sketch.SketchExecutionNote.fingerprint(original).equals(referenceDrawingFingerprint)) ref=null;
+        Bitmap drawing=null, photo=null, input=null;
+        try {
+            drawing=paintCanvas(original);
+            if (ref!=null) {
+                byte[] bytes=ref.pixelsEncoded();
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+                int sample=1;while(Math.max(bounds.outWidth,bounds.outHeight)/sample>448)sample*=2;
+                android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=sample;
+                photo=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+            }
+            if (photo!=null) {
+                input=Bitmap.createBitmap(896,448,Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas c=new android.graphics.Canvas(input);
+                c.drawColor(android.graphics.Color.WHITE);
+                float scale=Math.min(448f/photo.getWidth(),448f/photo.getHeight());
+                float w=photo.getWidth()*scale,h=photo.getHeight()*scale;
+                c.drawBitmap(photo,null,new android.graphics.RectF((448-w)/2,(448-h)/2,(448+w)/2,(448+h)/2),null);
+                c.drawBitmap(drawing,448,0,null);
+            } else input=drawing;
+            motor.estado("Eligiendo regiones y colores para mi dibujo…");
+            ModelResult result=motor.llm.generateImageResult(salve.sketch.SketchPaintProgram.prompt(original.title,photo!=null),input);
+            if (motor.closed || !motor.isVoiceContextCurrent() || !motor.creatorSide()
+                || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+                return "He detenido la pintura sin cambiar el dibujo.";
+            salve.sketch.SketchPaintProgram.Result plan=salve.sketch.SketchPaintProgram.parse(
+                    result!=null&&result.isSuccess()?result.getText():null);
+            salve.core.trace.ExecutionTrace.note("PLAN DE PINTURA","Regiones válidas: "+plan.regions.size()
+                    +"; rechazadas: "+plan.rejected+"; referencia exacta temporal: "+(photo!=null));
+            if(!plan.usable()) return "No conseguí un plan de colores con regiones válidas. Dejo tu dibujo original intacto.";
+            salve.sketch.SketchScene preview=salve.sketch.SketchScene.paintedPreview(original,plan);
+            if(preview==null) return "No pude preparar la pintura. Tu dibujo no se ha cambiado.";
+            salve.sketch.Sketches.show(preview);
+            motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(preview));
+            String key=preview.key;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    ()->salve.sketch.TransientSketchPreview.expire(key),salve.sketch.TransientSketchPreview.TTL_MS+1);
+            salve.core.trace.ExecutionTrace.note("PINTURA TEMPORAL",plan.regions.size()+" regiones de color; trazos originales conservados");
+            return "Aquí tienes mi propuesta de pintura sobre «"+original.title+"». "
+                    +(photo!=null?"Elegí los colores mirando la referencia original. ":"Los colores son una propuesta mía porque no tengo los píxeles de la referencia exacta. ")
+                    +"Es una vista temporal; no cambié ni borré el dibujo original. Todavía no he validado la fidelidad de todos sus colores.";
+        } catch(Exception|OutOfMemoryError unavailable) {
+            return "No pude terminar la pintura sin errores; el dibujo original permanece intacto.";
+        } finally {
+            if(input!=null&&input!=drawing)input.recycle();if(drawing!=null)drawing.recycle();if(photo!=null)photo.recycle();
+        }
+    }
+
+    /** Exact 0..100 mapping for region coordinates; no cropping or independent normalization. */
+    private static Bitmap paintCanvas(salve.sketch.SketchScene scene) {
+        Bitmap image=Bitmap.createBitmap(448,448,Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c=new android.graphics.Canvas(image);c.drawColor(android.graphics.Color.WHITE);
+        android.graphics.Paint pen=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        pen.setStyle(android.graphics.Paint.Style.STROKE);pen.setColor(android.graphics.Color.BLACK);pen.setStrokeWidth(3);
+        float sx=447f/Math.max(1,scene.width),sy=447f/Math.max(1,scene.height);
+        for(float[] s:scene.strokes) {
+            if(s.length<4)continue; android.graphics.Path p=new android.graphics.Path();
+            p.moveTo(s[0]*sx,s[1]*sy);
+            for(int i=2;i<s.length;i+=2)p.lineTo(s[i]*sx,s[i+1]*sy);
+            c.drawPath(p,pen);
+        }
+        return image;
+    }
+
+    private String showDrawingReference(String entrada) {
+        salve.sketch.SketchScene scene = lastDrawnScene;
+        salve.core.research.RecentPublicVisualReference.Item item = lastDrawingReference.latest();
+        if (!motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess()
+                || scene == null || item == null || referenceDrawingFingerprint == null
+                || !salve.sketch.SketchReferenceDisplayIntent.matchesLastSubject(entrada, scene.title)
+                || !referenceDrawingFingerprint.equals(salve.sketch.SketchExecutionNote.fingerprint(scene))) {
+            return "No tengo disponible la imagen exacta del último dibujo. No buscaré otra ni volveré a dibujarlo sin que me lo pidas.";
+        }
+        String key = salve.core.research.TransientPublicImagePreview.remember(item);
+        if (key == null) return "No pude mostrar la referencia exacta; no la sustituiré por otra.";
+        motor.setPublicImagePreviewTag(key);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> salve.core.research.TransientPublicImagePreview.expire(key),
+                salve.core.research.TransientPublicImagePreview.TTL_MS + 1);
+        salve.core.trace.ExecutionTrace.note("REFERENCIA DEL DIBUJO MOSTRADA", item.imageUrl);
+        return "Esta es la imagen exacta que utilicé para mi dibujo de «" + scene.title
+                + "». No he buscado otra ni he generado otro dibujo.\\nReferencia: " + item.imageUrl;
+    }
+
     /** Motor con el que pensó el último dibujo («Gemini …» o su modelo local). */
     volatile String drawingThinker = "mi modelo local";
 
@@ -118,6 +250,19 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        String paintSubject = salve.sketch.SketchPaintProgram.requestedSubject(entrada);
+        if (paintSubject != null) {
+            drawingNoSearch.set(true);
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Pintura", entrada);
+            motor.literalDrawingReply.set(paintDrawing(paintSubject));
+            return "";
+        }
+        if (salve.sketch.SketchReferenceDisplayIntent.requested(entrada)) {
+            drawingNoSearch.set(true);
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Mostrar referencia", entrada);
+            motor.literalDrawingReply.set(salve.core.research.PublicImagePreviewProtocol.literalText(showDrawingReference(entrada)));
+            return "";
+        }
         drawingNoSearch.set(salve.sketch.ObservedSketchIntent.forbidsSearch(entrada));
         if (salve.sketch.ObservedSketchIntent.requested(entrada)
                 && (motor.activePhoto == null || salve.sketch.ObservedSketchIntent.explicitWebReference(entrada))) {
@@ -220,7 +365,7 @@ final class DrawingStudio {
             // 0) Antes de dibujar, piensa cómo es: qué es y qué partes tiene (lo guarda para la próxima vez).
             motor.estado("Pensando cómo es «" + subject + "» y qué partes tiene…");
             salve.sketch.VisualConcept concept = entender(subject, request.wish);
-            if (concept != null && !concept.name.isEmpty() && !concept.name.equals(subject)) {
+            if (!request.references && concept != null && !concept.name.isEmpty() && !concept.name.equals(subject)) {
                 subject = concept.name; // corrige erratas: «vesrido verano» → «vestido de verano»
                 lastSketchSubject = subject;
             }
@@ -337,6 +482,8 @@ final class DrawingStudio {
     private String dibujarComposicionOriginal(String brief) {
         registrarPeticionDibujo(brief, "Composición original: encargo completo, sin referencias externas.");
         if (motor.llm == null) return originalSketchReply("No tengo el modelo local preparado para componer el dibujo.");
+        if (DeviceModelMemory.severeHeat(motor.context))
+            return originalSketchReply("El dispositivo está demasiado caliente para iniciar la composición. Inténtalo cuando se enfríe.");
         try {
             motor.estado("Imaginando toda la composición…");
             ModelResult first = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, ""),
@@ -345,41 +492,143 @@ final class DrawingStudio {
             salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
             boolean usable = shapes != null && shapes.isUsable();
-            salve.sketch.SketchTalk.Look review = usable ? revisarComposicionOriginal(brief, shapes) : null;
+            salve.sketch.ShapeProgram.Result placedFirst =
+                    salve.sketch.CompositionGeometryEvidence.repairRows(brief, shapes);
+            boolean boxesAdjusted = placedFirst != null;
+            if (boxesAdjusted) {
+                shapes = placedFirst; usable = true;
+                salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL",
+                        "Separé las filas con cajas de los trazos existentes; no generé formas nuevas.");
+            }
+            salve.sketch.CompositionGeometryEvidence.Result geometry =
+                    salve.sketch.CompositionGeometryEvidence.check(brief, usable ? shapes.strokes : null);
+            salve.sketch.SketchTalk.Look review = null;
+            boolean reviewAttempted = false;
+            boolean heatDeferred = false;
+            // Do the independent geometric check before invoking the visual model. A known
+            // spatial defect already provides feedback and does not justify a projector reload.
+            if (salve.sketch.OriginalSketchRequest.reviewBeforeCorrection(usable, geometry.failures())) {
+                if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
+                else {
+                    reviewAttempted = true;
+                    review = revisarComposicionOriginal(brief, shapes);
+                }
+            } else if (usable) {
+                salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL",
+                        "Detecté un incumplimiento geométrico antes de activar la revisión visual.");
+            }
             if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
             int grade = salve.sketch.OriginalSketchRequest.reviewRank(review);
             boolean retried = false;
-            if (!usable || (grade > 0 && grade < 3)) {
-                motor.estado("Intentando completar o corregir los trazos…");
-                String feedback = usable ? (review.seen.isEmpty() ? "No se ven todos los requisitos." : review.seen)
-                        : "El programa no produjo suficientes formas geométricas válidas.";
-                ModelResult retry = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, feedback),
-                        SalveLLM.Role.CREADOR);
-                if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
-                salve.sketch.ShapeProgram.Result second = retry != null && retry.isSuccess()
-                        ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
-                if (second != null && second.isUsable()) {
-                    salve.sketch.SketchTalk.Look after = revisarComposicionOriginal(brief, second);
-                    if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
-                    if (!usable || salve.sketch.OriginalSketchRequest.reviewRank(after) > grade) {
-                        shapes = second; review = after; usable = true; retried = true;
+            if (salve.sketch.OriginalSketchRequest.needsCorrection(usable, geometry.failures(), grade)) {
+                if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
+                else {
+                    motor.estado("Intentando completar o corregir los trazos…");
+                    String feedback = !usable ? "El programa no produjo suficientes formas geométricas válidas."
+                            : geometry.failures() > 0 ? geometry.summary()
+                            : review == null || review.seen.isEmpty() ? "No se ven todos los requisitos." : review.seen;
+                    // Reuse the scene graph and part fitting on the correction, even without an image.
+                    // The model proposes the boxes and its own strokes; the geometry checker remains independent.
+                    motor.estado("Imaginando cajas para situar cada parte…");
+                    ModelResult plan = motor.llm.generateLocalResult(
+                            salve.sketch.ObservedComposition.imaginationPrompt(brief, feedback),
+                            SalveLLM.Role.CREADOR, null);
+                    if (originalSketchCancelled(plan)) return originalSketchReply("El dibujo se canceló.");
+                    salve.sketch.ObservedComposition composition = plan != null && plan.isSuccess()
+                            ? salve.sketch.ObservedComposition.from(salve.core.visual.SceneGraph.parse(plan.getText()), 1f) : null;
+                    salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL", composition == null
+                            ? "No pude proponer cajas válidas; intento directo."
+                            : "Partes propuestas: " + composition.partCount() + "; posiciones y tamaños imaginados.");
+                    // Thermal status can change during the planning inference.
+                    if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
+                    else {
+                        ModelResult retry = motor.llm.generateLocalResult(composition == null
+                                ? salve.sketch.OriginalSketchRequest.prompt(brief, feedback)
+                                : composition.originalDrawingPrompt(brief), SalveLLM.Role.CREADOR, null);
+                        if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
+                        salve.sketch.ShapeProgram.Result rawRetry = retry != null && retry.isSuccess()
+                                ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
+                        salve.sketch.ShapeProgram.Result second = composition == null ? rawRetry : composition.place(rawRetry);
+                        if (composition != null && second == null)
+                            salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL", "Las partes trazadas no encajan con el plano; se conserva el primer intento si es válido.");
+                        if (second != null && second.isUsable()) {
+                            salve.sketch.ShapeProgram.Result placedSecond =
+                                    salve.sketch.CompositionGeometryEvidence.repairRows(brief, second);
+                            if (placedSecond != null) {
+                                second = placedSecond;
+                                salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL",
+                                        "Ajusté las filas del candidato; conservé sus trazos y proporciones.");
+                            }
+                            salve.sketch.CompositionGeometryEvidence.Result secondGeometry =
+                                    salve.sketch.CompositionGeometryEvidence.check(brief, second.strokes);
+                            salve.sketch.OriginalSketchRequest.GeometryChoice choice =
+                                    salve.sketch.OriginalSketchRequest.compareGeometry(usable, geometry.failures(), secondGeometry.failures());
+                            if (choice == salve.sketch.OriginalSketchRequest.GeometryChoice.SECOND) {
+                                // Geometry wins irrespective of model opinions about the rejected draft.
+                                shapes = second; review = null; reviewAttempted = false;
+                                geometry = secondGeometry; usable = true; retried = true;
+                                boxesAdjusted = placedSecond != null;
+                            } else if (choice == salve.sketch.OriginalSketchRequest.GeometryChoice.REVIEW_BOTH) {
+                                // A genuine tie still needs the old visual comparison when possible.
+                                if (!reviewAttempted) {
+                                    if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
+                                    else {
+                                        reviewAttempted = true;
+                                        review = revisarComposicionOriginal(brief, shapes);
+                                        if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
+                                        grade = salve.sketch.OriginalSketchRequest.reviewRank(review);
+                                    }
+                                }
+                                if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
+                                else {
+                                    salve.sketch.SketchTalk.Look after = revisarComposicionOriginal(brief, second);
+                                    if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
+                                    if (salve.sketch.OriginalSketchRequest.preferOnTie(grade,
+                                            salve.sketch.OriginalSketchRequest.reviewRank(after))) {
+                                        shapes = second; review = after; reviewAttempted = true;
+                                        geometry = secondGeometry; usable = true; retried = true;
+                                        boxesAdjusted = placedSecond != null;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-            if (!usable) return originalSketchReply("No conseguí componer trazos válidos para toda la escena. No voy a sustituirla por un icono.");
+            if (!usable) return originalSketchReply(heatDeferred
+                    ? "El dispositivo está demasiado caliente para continuar la composición. No tengo trazos válidos para mostrarte."
+                    : "No conseguí componer trazos válidos para toda la escena. No voy a sustituirla por un icono.");
+            // Only the chosen candidate requires visual review after a decisive geometry result.
+            if (!reviewAttempted) {
+                if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
+                else review = revisarComposicionOriginal(brief, shapes);
+            }
+            if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
+            if (heatDeferred) salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL",
+                    "Omití inferencias adicionales por estado térmico severo; el boceto no se da por completo.");
             salve.sketch.SketchScene scene = salve.sketch.SketchScene.originalPreview(shapes);
             if (scene == null) return originalSketchReply("No pude preparar el boceto de la composición.");
             empezarDibujo(scene);
             int finalGrade = salve.sketch.OriginalSketchRequest.reviewRank(review);
-            String assessment = finalGrade == 0 ? "No pude comprobar visualmente todos los requisitos."
+            String assessment = geometry.failures() > 0
+                    ? geometry.summary() + " No puedo dar por completo el dibujo, aunque mi revisión visual crea reconocerlo."
+                    : finalGrade == 0 ? "No pude comprobar visualmente todos los requisitos."
                     : finalGrade == 3 ? "Mi revisión visual estima que se reconocen los elementos solicitados."
                     : "Mi revisión visual indica que todavía faltan elementos o posiciones.";
+            if (geometry.checks > 0 && geometry.failures() == 0) assessment = geometry.summary() + " " + assessment;
             String note = "Compuse este boceto con mi modelo local, sin copiar un icono ni buscar otra imagen. "
-                    + assessment + (review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
-                    + (retried ? " Elegí el segundo intento después de revisarlo." : "")
-                    + " Lo muestro como boceto temporal; mi revisión no es una validación independiente.";
+                    + assessment + (geometry.failures() == 0 && review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
+                    + (retried ? " Elegí el segundo intento al comparar sus trazos." : "")
+                    + (boxesAdjusted ? " Ajusté las cajas de mis propios trazos para respetar las filas." : "")
+                    + (heatDeferred ? " Aplacé inferencias adicionales por el estado térmico del dispositivo." : "")
+                    + " Lo muestro como boceto temporal; mi autoevaluación visual no es una validación independiente.";
             salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
-                    + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade);
+                    + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade
+                    + "; recuentos geométricos: " + geometry.checks + "; incumplimientos geométricos: " + geometry.failures());
+            if (!geometry.measurements().isEmpty())
+                salve.core.trace.ExecutionTrace.note("MEDIDAS GEOMÉTRICAS",
+                        "Coordenadas y dimensiones en unidades del lienzo normalizado 0..1000; área de caja, no área rellena.\n"
+                        + geometry.measurements());
             return originalSketchReply(note);
         } catch (Exception | OutOfMemoryError unavailable) {
             return originalSketchReply("No pude terminar los trazos de esta composición.");
@@ -392,7 +641,8 @@ final class DrawingStudio {
     }
 
     private salve.sketch.SketchTalk.Look revisarComposicionOriginal(String brief, salve.sketch.ShapeProgram.Result shapes) {
-        if (!motor.llm.supportsVision() || originalSketchCancelled(null)) return null;
+        if (!motor.llm.supportsVision() || originalSketchCancelled(null)
+                || DeviceModelMemory.severeHeat(motor.context)) return null;
         Bitmap image = null;
         try {
             motor.estado("Revisando si están todas las partes de la composición…");
@@ -1250,7 +1500,10 @@ final class DrawingStudio {
             List<String> used = improving ? journal.usedReferences(subject) : java.util.Collections.emptyList();
             List<salve.sketch.ImageReferenceSearch.Candidate> commons;
             java.io.IOException commonsError = null;
-            try { commons = search.search(subject, concept == null ? null : concept.english, 7, used); }
+            String translation = concept == null ? null : concept.english;
+            if (translation != null && !salve.core.identity.NetworkPrivacy.safeForNetwork(translation, known))
+                translation = null;
+            try { commons = search.search(subject, translation, 7, used); }
             catch (java.io.IOException failed) { commons = java.util.Collections.emptyList(); commonsError = failed; }
             // Las de Google van primero: las ha mirado con sus ojos y se parecen a lo que pidió Bryan.
             List<salve.sketch.ImageReferenceSearch.Candidate> fromGoogle = miraMiniaturas(google, subject, used, googleWhy);
@@ -1292,7 +1545,8 @@ final class DrawingStudio {
                             + "\nURL: " + c.imageUrl + "\nRecorte: " + (box == null ? "no" : java.util.Arrays.toString(box))
                             + "\nGeometría: " + traced.geometry.describe() + "\nPuntuación del selector: " + score
                             + "\nCandidata retenida: " + (score > 0));
-                    if (score > 0) scored.add(new Object[]{c, traced, score});
+                    if (score > 0) scored.add(new Object[]{c, traced, score,
+                            bytes.length <= salve.core.research.PublicWebImage.MAX_BYTES && !c.fromScreen() ? bytes : null});
                     if (c.drawing && score > 2.2f && scored.size() >= 2) break; // dos buenas siluetas bastan
                 } catch (java.io.IOException | RuntimeException | OutOfMemoryError skip) {
                     failed++;
@@ -1371,8 +1625,10 @@ final class DrawingStudio {
             ultimaMirada = finalLook;
             if (fuente != null && finalLook != null && finalLook.verdict == salve.sketch.SketchTalk.Verdict.YES)
                 aprenderFuente(fuente, true, "«" + best.label() + "»; reconocimiento visual provisional");
-            olvidarVersionesConPeticion(subject);
+            // Persist first: a rejected new name must not erase a related existing version.
             salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, subject, ordered, bestTrace.aspect, "web", parts);
+            if (salve.sketch.SketchLibrary.normalize(subject).length() <= 40)
+                olvidarVersionesConPeticion(subject, scene.motifs.get(0).id);
             String transform = vectors.segments() >= 2
                     ? (mine.strokes.size() >= 2 ? mine.describe() : "El suavizado no produjo suficientes líneas; usé los contornos originales")
                         + "; " + vectors.describe()
@@ -1390,6 +1646,8 @@ final class DrawingStudio {
             attempt.source = "web"; attempt.how = how; attempt.reference = best.label(); attempt.referenceUrl = best.imageUrl;
             attempt.selfCheck = finalLook == null ? null : finalLook.describe(subject); attempt.wish = wish;
             journal.record(subject, attempt);
+            try { rememberDrawingReference(scene, best, (byte[]) chosen[3]); }
+            catch (RuntimeException | OutOfMemoryError unavailable) { clearDrawingReference(); }
             motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.WEB_REFERENCE, subject, how);
             motor.turnSketchStatus = "Referencia: «" + best.label() + "» de " + best.source + " (" + analyzed + " analizadas"
                     + (cropped > 0 ? ", " + cropped + " recortadas" : "") + "); " + mine.describe() + "; "
@@ -1661,10 +1919,14 @@ final class DrawingStudio {
 
     /** Quita versiones aprendidas con la petición pegada al nombre («muñeco de nieve mejóralo»). */
     void olvidarVersionesConPeticion(String subject) {
+        olvidarVersionesConPeticion(subject, null);
+    }
+
+    private void olvidarVersionesConPeticion(String subject, String keepId) {
         String wanted = salve.sketch.SketchRequest.cleanName(subject);
         salve.sketch.LearnedSketches learned = salve.sketch.Sketches.learned(motor.context);
         for (salve.sketch.SketchLibrary.Motif m : new java.util.ArrayList<>(learned.all()))
-            if (!m.name.equals(wanted) && salve.sketch.SketchRequest.cleanName(m.name).equals(wanted))
+            if (!m.id.equals(keepId) && !m.name.equals(wanted) && salve.sketch.SketchRequest.cleanName(m.name).equals(wanted))
                 salve.sketch.Sketches.forget(motor.context, m.name);
     }
 

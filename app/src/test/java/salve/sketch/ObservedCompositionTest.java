@@ -51,4 +51,17 @@ public class ObservedCompositionTest {
         assertNull(ObservedComposition.from(null,1));
         assertNull(ObservedComposition.from(SceneGraph.parse("{\"objetos\":[{\"nombre\":\"objeto\",\"caja\":[0,0,90,90]}]}"),1));
     }
+
+    @Test public void imaginedPlanUsesSameBoxFittingAndIndependentGeometry() {
+        String brief="Crea un dibujo original de un triángulo grande arriba y dos círculos separados abajo.";
+        assertTrue(ObservedComposition.imaginationPrompt(brief,"círculos duplicados").contains("círculos duplicados"));
+        ObservedComposition c=ObservedComposition.from(SceneGraph.parse("{\"objetos\":[{\"nombre\":\"triangulo\",\"caja\":[10,5,90,40]},{\"nombre\":\"circulo\",\"caja\":[10,60,35,85]},{\"nombre\":\"circulo\",\"caja\":[65,60,90,85]}]}"),1f);
+        assertNotNull(c);
+        assertTrue(c.originalDrawingPrompt(brief).contains("composición imaginada"));
+        assertTrue(c.originalDrawingPrompt(brief).contains("pieza c"));
+        ShapeProgram.Result placed=c.place(ShapeProgram.parse("# pieza a\npoly 10 90 50 10 90 90\n# pieza b\ncircle 50 50 40\n# pieza c\ncircle 50 50 40"));
+        assertNotNull(placed);
+        assertEquals(0,CompositionGeometryEvidence.check(brief,placed.strokes).failures());
+        assertNull(c.place(ShapeProgram.parse("# pieza a\npoly 10 90 50 10 90 90\n# pieza b\ncircle 50 50 40\ncircle 50 25 15")));
+    }
 }

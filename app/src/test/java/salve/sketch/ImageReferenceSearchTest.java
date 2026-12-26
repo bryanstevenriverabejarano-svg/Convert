@@ -189,5 +189,46 @@ public class ImageReferenceSearchTest {
         assertEquals("Piglet line art", found.get(0).label());
         assertTrue(why.toString(), why.toString().contains("mapa/logo/texto"));
     }
-}
 
+    @Test public void actualNewHouseKeepsSpecificBriefThroughQuery() throws Exception {
+        SketchLibrary lib = SketchTestAssets.library();
+        SketchRequest r = SketchRequest.parse("Dibuja una casa de campo con porche y tejado inclinado. Busca referencias en internet y haz una version nueva, distinta del repertorio.", lib);
+        assertEquals(SketchRequest.Kind.UNKNOWN, r.kind);
+        assertTrue(r.references);
+        assertEquals("casa de campo con porche y tejado inclinado", r.unknown);
+        List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        ImageReferenceSearch search = new ImageReferenceSearch((url, max) -> {
+            asked.add(url);
+            return commons(url.contains("drawing")).getBytes(StandardCharsets.UTF_8);
+        });
+        search.search(r.unknown, "house", 7, java.util.Collections.emptyList());
+        assertTrue(asked.stream().anyMatch(u -> u.contains("openverse") && u.contains("porche+y+tejado+inclinado")));
+        assertFalse(asked.stream().anyMatch(u -> u.contains("openverse") && u.contains("q=house&")));
+    }
+
+    @Test public void zeroResultsReformulateWithoutRehammeringBusyCommons() throws Exception {
+        List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        ImageReferenceSearch search = new ImageReferenceSearch((url,max) -> {
+            asked.add(url);
+            String body = url.contains("commons.wikimedia.org")
+                    ? "{\"error\":{\"code\":\"cirrussearch-too-busy-error\"}}"
+                    : url.contains("api.openverse.org") && url.endsWith("q=casa+de+campo+con+porche")
+                    ? "{\"results\":[{\"title\":\"Country cottage with porch\",\"thumbnail\":\"https://images.example.org/porch.jpg\"}]}"
+                    : "{}";
+            return body.getBytes(StandardCharsets.UTF_8);
+        });
+        String original="casa de campo con porche y tejado inclinado";
+        List<ImageReferenceSearch.Candidate> found=search.search(original,null,7,java.util.Collections.emptyList());
+        assertEquals(1,found.size());
+        assertTrue(asked.stream().anyMatch(u->u.contains("api.openverse.org") && u.endsWith("q=casa+de+campo+con+porche+y+tejado+inclinado")));
+        assertTrue(asked.stream().anyMatch(u->u.contains("api.openverse.org") && u.endsWith("q=casa+de+campo+con+porche")));
+        assertFalse(asked.stream().anyMatch(u->u.contains("commons.wikimedia.org") && u.endsWith("gsrsearch=casa+de+campo+filetype%3Abitmap")));
+        assertTrue(search.diagnostic().contains("no cambia el encargo"));
+    }
+
+    @Test public void noReformulationIfDetailedSearchAlreadyHasCandidate() throws Exception {
+        ImageReferenceSearch search=new ImageReferenceSearch((url,max)->commons(true).getBytes(StandardCharsets.UTF_8));
+        assertFalse(search.search("faro blanco sobre un acantilado",4).isEmpty());
+        assertFalse(search.diagnostic().contains("Reformulación"));
+    }
+}

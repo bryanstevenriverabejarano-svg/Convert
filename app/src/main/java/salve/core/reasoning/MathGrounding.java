@@ -116,6 +116,8 @@ public final class MathGrounding {
 
     /** Bloque de contexto para el modelo; vacío si no hay cuenta. */
     public static String promptBlock(String input) {
+        WeightedUnitGrounding.Proof weighted = WeightedUnitGrounding.parse(input);
+        if (weighted != null) return " | CALCULO_EXACTO, valores vinculados al enunciado: " + weighted.answer();
         ExactCalculator.Result r = requested(input);
         if (r == null) return "";
         return " | CALCULO_EXACTO (hecho con calculadora, no lo rehagas ni lo redondees): "
@@ -126,6 +128,10 @@ public final class MathGrounding {
     /** Corrección para la reescritura, o null si las cuentas del borrador están bien. */
     public static String problem(String input, String draft) {
         if (draft == null || draft.trim().isEmpty()) return null;
+        WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
+        if(weighted!=null && (!mentions(draft, BigDecimal.valueOf(weighted.total))
+                || (weighted.missing>0 && !mentions(draft,BigDecimal.valueOf(weighted.missing)))))
+            return "usa la comprobación local de valores y cantidades: " + weighted.answer();
         ExactCalculator.Result r = requested(input);
         if (r != null && !mentions(draft, r.value))
             return "el resultado exacto de " + r.expression + " es " + r.spanish()
@@ -134,8 +140,25 @@ public final class MathGrounding {
         return wrong == null ? null : "escribiste " + wrong + ", y es falso: corrige esa cuenta";
     }
 
+    /** Local laboratory receipt: anonymous numerical evidence, no user text or personal labels.
+     * A match in a draft is not proof of its full semantic correctness. */
+    public static String weightedReceipt(String input, String modelDraft) {
+        WeightedUnitGrounding.Proof p=WeightedUnitGrounding.parse(input);
+        if(p==null) return null;
+        boolean matching = modelDraft != null && mentions(modelDraft,BigDecimal.valueOf(p.total))
+                && (p.missing==0 || mentions(modelDraft,BigDecimal.valueOf(p.missing)));
+        return "Cantidades y valores vinculados: "+p.expression
+                + "\nTotal comprobado: "+p.total+" puntos"
+                + "\nUmbral: "+p.minimum+" puntos"
+                + "\nPuntos faltantes: "+p.missing
+                + "\nBorrador: "+(matching?"contiene las cifras esperadas (no prueba toda la explicación)":"no coincide con las cifras verificadas")
+                + "\nEntrega: comprobación local con ExactCalculator; este recibo contiene solo cifras del ejercicio, no etiquetas ni recuerdos.";
+    }
+
     /** Último recurso tras la reescritura: garantiza que el número correcto llega a Bryan. */
     public static String ensureResult(String input, String reply) {
+        WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
+        if (weighted!=null) return weighted.answer(); // Native proof, never a model-invented total.
         ExactCalculator.Result r = requested(input);
         if (r == null || reply == null) return reply;
         if (mentions(reply, r.value) && falseEquation(reply) == null) return reply;
