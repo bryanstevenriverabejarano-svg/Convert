@@ -38,6 +38,25 @@ public final class PublicVisualResearch {
                 &&q.matches(".*\\b(?:muestra|muestrame|ensena|ensename|pon|pega|adjunta|incluye|trae|busca|real|reales)\\b.*");
     }
 
+    /** Presentation instructions are not search subjects. Preserve explicit visual analysis and URLs. */
+    public static String evidenceQuestion(String question){
+        if(question==null||question.contains("://")||requested(question)||!displayRequested(question))return question;
+        String normalized=ResearchIntent.normalized(question);
+        java.util.regex.Matcher tail=java.util.regex.Pattern.compile(
+            "(?:[.!?;]+\\s*|\\s+(?:y|ademas)\\s+)(?:me\\s+)?(?:muestra|muestrame|ensena|ensename|pon|pega|adjunta|incluye|trae)\\b[^.!?;]{0,80}\\b(?:foto|fotos|fotografia|fotografias|imagen|imagenes)\\b[^.!?;]{0,80}[.!?;]*$").matcher(normalized);
+        if(tail.find()){
+            String subject=normalized.substring(0,tail.start()).trim();
+            if(!ResearchQueryGrounding.terms(subject).isEmpty())return subject;
+        }
+        java.util.regex.Matcher withPhoto=java.util.regex.Pattern.compile(
+            "\\s+con\\s+(?:una?\\s+)?(?:foto|fotografia|imagen)(?:\\s+real|\\s+publica)?[.!?;]*$").matcher(normalized);
+        if(withPhoto.find()){
+            String subject=normalized.substring(0,withPhoto.start()).trim();
+            if(!ResearchQueryGrounding.terms(subject).isEmpty())return subject;
+        }
+        return question;
+    }
+
     /** At most six unique real sources; do not retain raw HTML or fetch a model-generated URL. */
     public static void collect(List<WikipediaResearchClient.Page> pages, WikipediaResearchClient.Page page) {
         if (page == null || pages.size() >= 6) return;
@@ -62,7 +81,7 @@ public final class PublicVisualResearch {
             "observa", "observar", "visible", "realmente", "cita", "lee", "leido", "ves", "muestra", "muestrame", "ensena", "ensename", "pon", "pega", "adjunta", "incluye", "trae", "real", "reales", "chat"));
     private static Set<String> topic(String question) {
         boolean direct = URL.matcher(question).find();
-        String withoutUrl = URL.matcher(question).replaceAll(" ");
+        String withoutUrl = URL.matcher(evidenceQuestion(question)).replaceAll(" ");
         String cleaned = ResearchConversation.lookupQuery(withoutUrl);
         // A direct URL contains dots and generic host names, not topic evidence.
         // Look at the user's descriptive words, including a clause after the URL.
@@ -76,6 +95,23 @@ public final class PublicVisualResearch {
         Set<String> found = ResearchQueryGrounding.terms(data);
         found.retainAll(anchors);
         return found.size();
+    }
+
+    /** A descriptive, unrelated filename must not be rescued by a broad gallery's SEO alt text. */
+    private static boolean contradictoryFilename(Set<String> anchors,String url){
+        try{
+            String path=java.net.URI.create(url).getPath();
+            if(path==null||path.isEmpty())return false;
+            String name=path.substring(path.lastIndexOf('/')+1).replaceFirst("(?i)\\.(?:jpg|jpeg|png|webp)$","");
+            Set<String> words=ResearchQueryGrounding.terms(name);
+            words.removeAll(VISUAL_FILLER);
+            words.removeAll(java.util.Arrays.asList("img","image","photo","picture","file","thumb","thumbnail","small","large","original","jpg","jpeg","png","webp"));
+            words.removeIf(word->word.matches("[0-9]+")||word.matches("[a-f0-9]{12,}"));
+            // Opaque IDs and one-word filenames are not contradictory evidence.
+            if(words.size()<2)return false;
+            Set<String> matching=new HashSet<>(words);matching.retainAll(anchors);
+            return matching.isEmpty();
+        }catch(RuntimeException malformed){return false;}
     }
 
     private static Set<String> sourceUrls(List<PublicResearchCoordinator.Source> sources) {
@@ -110,7 +146,7 @@ public final class PublicVisualResearch {
             if (!verified && title == 0 && text < Math.min(2, anchors.size())) continue;
             for (PublicWebImage image : page.images) {
                 int alt = overlap(anchors, image.alt);
-                if (alt == 0) continue;
+                if (alt == 0 || contradictoryFilename(anchors,image.imageUrl)) continue;
                 if (!verified) {
                     Set<String> pageTerms = ResearchQueryGrounding.terms(page.title + " " + page.text);
                     pageTerms.retainAll(anchors);

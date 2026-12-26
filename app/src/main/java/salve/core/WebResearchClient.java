@@ -17,6 +17,7 @@ public final class WebResearchClient extends WikipediaResearchClient {
     private final SearchEngine selected;
     private final String braveKey; // clave del dueño; null si no hay
     private final boolean compareSources;
+    private final boolean explanationSources;
     private static boolean asksComparison(String question) {
         String q = salve.core.text.FastText.stripMarks(java.text.Normalizer.normalize(
                 question == null ? "" : question, java.text.Normalizer.Form.NFD)).toLowerCase(Locale.ROOT);
@@ -27,6 +28,7 @@ public final class WebResearchClient extends WikipediaResearchClient {
         this.context = context.getApplicationContext(); selected = WebSearchSettings.load(this.context, question);
         braveKey = WebSearchKeyStore.braveKey(this.context);
         compareSources = asksComparison(question);
+        explanationSources=salve.core.research.ResearchSourceQuality.asksExplanation(question);
     }
     WebResearchClient(okhttp3.OkHttpClient client, SearchEngine selected) { this(client, selected, null); }
     WebResearchClient(okhttp3.OkHttpClient client, SearchEngine selected, String braveKey) {
@@ -34,6 +36,7 @@ public final class WebResearchClient extends WikipediaResearchClient {
     }
     WebResearchClient(okhttp3.OkHttpClient client, SearchEngine selected, String braveKey, boolean compareSources) {
         super(client); context = null; this.selected = selected; this.braveKey = braveKey; this.compareSources = compareSources;
+        this.explanationSources=false;
     }
     @Override public ResearchBatch researchResult(String question, BooleanSupplier stopped) {
         return researchResult(question, stopped, null);
@@ -89,7 +92,8 @@ public final class WebResearchClient extends WikipediaResearchClient {
                         try {
                             Page page = readPage(url, stopped, deadline);
                             if (salve.core.research.ResearchSourceQuality.usable(page.url, page.title, page.text)) {
-                                if (!salve.core.research.ResearchSourceQuality.topical(query, page.title, page.text)) {
+                                if (!salve.core.research.ResearchSourceQuality.topical(query, page.title, page.text)
+                                        || (explanationSources&&salve.core.research.ResearchSourceQuality.imageCatalog(page.title,page.text))) {
                                     offTopic++; failures++; continue;
                                 }
                                 if (pages.stream().anyMatch(old -> old.url.equals(page.url))
@@ -166,11 +170,12 @@ public final class WebResearchClient extends WikipediaResearchClient {
         } catch (RuntimeException invalid) { return ""; }
     }
 
-    private static ResearchBatch topicalBatch(String query, ResearchBatch batch) {
+    private ResearchBatch topicalBatch(String query, ResearchBatch batch) {
         if (batch == null || batch.status == Status.CANCELLED || batch.pages.isEmpty()) return batch;
         List<Page> accepted = new ArrayList<>();
         for (Page page : batch.pages)
-            if (salve.core.research.ResearchSourceQuality.topical(query, page.title, page.text)) accepted.add(page);
+            if (salve.core.research.ResearchSourceQuality.topical(query, page.title, page.text)
+                    && !(explanationSources&&salve.core.research.ResearchSourceQuality.imageCatalog(page.title,page.text))) accepted.add(page);
         int omitted = batch.pages.size() - accepted.size();
         if (omitted == 0) return batch;
         return new ResearchBatch(accepted.isEmpty() ? Status.EMPTY : Status.PARTIAL,
