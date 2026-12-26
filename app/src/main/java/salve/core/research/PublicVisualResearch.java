@@ -22,6 +22,22 @@ public final class PublicVisualResearch {
         return image && visual;
     }
 
+    /** Ordinary public research may show one relevant public image from a source, unless the user declines. */
+    public static boolean displayAllowed(String question) {
+        String q=ResearchIntent.normalized(question);
+        if (q.isEmpty() || ResearchIntent.fallback(question).person) return false;
+        // Don't automatically propose a picture for personal/private subject matter.
+        if(q.matches(".*\\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras)\\b.*"))return false;
+        return !q.matches(".*\\b(?:sin (?:foto|fotos|fotografia|fotografias|imagen|imagenes)|no (?:quiero|necesito|hace falta|me muestres|muestres|pongas|pegues|adjuntes|uses|busques|abras|analices|mires)\\b[^.!?]{0,48}\\b(?:foto|fotos|fotografia|fotografias|imagen|imagenes))\\b.*");
+    }
+
+    public static boolean displayRequested(String question) {
+        if(!displayAllowed(question))return false;
+        String q=ResearchIntent.normalized(question);
+        return q.matches(".*\\b(?:foto|fotos|fotografia|fotografias|imagen|imagenes)\\b.*")
+                &&q.matches(".*\\b(?:muestra|muestrame|ensena|ensename|pon|pega|adjunta|incluye|trae|busca|real|reales)\\b.*");
+    }
+
     /** At most six unique real sources; do not retain raw HTML or fetch a model-generated URL. */
     public static void collect(List<WikipediaResearchClient.Page> pages, WikipediaResearchClient.Page page) {
         if (page == null || pages.size() >= 6) return;
@@ -43,7 +59,7 @@ public final class PublicVisualResearch {
             "analiza", "analizar", "mirar", "mira", "describe", "describir", "fotografia", "fotografias",
             "foto", "fotos", "imagen", "imagenes", "ojos", "vision", "visualmente", "publica", "publicas",
             "publico", "publicos", "pagina", "paginas", "fuente", "fuentes", "enlace", "enlaces",
-            "observa", "observar", "visible", "realmente", "cita", "lee", "leido", "ves"));
+            "observa", "observar", "visible", "realmente", "cita", "lee", "leido", "ves", "muestra", "muestrame", "ensena", "ensename", "pon", "pega", "adjunta", "incluye", "trae", "real", "reales", "chat"));
     private static Set<String> topic(String question) {
         boolean direct = URL.matcher(question).find();
         String withoutUrl = URL.matcher(question).replaceAll(" ");
@@ -71,12 +87,24 @@ public final class PublicVisualResearch {
     public static Selection select(String question, List<WikipediaResearchClient.Page> pages,
                                    List<PublicResearchCoordinator.Source> sources) {
         if (!requested(question)) return null;
+        return selectInternal(question,pages,sources,false);
+    }
+
+    public static Selection selectForDisplay(String question,List<WikipediaResearchClient.Page> pages,
+                                             List<PublicResearchCoordinator.Source> sources) {
+        if(!displayAllowed(question))return null;
+        return selectInternal(question,pages,sources,!displayRequested(question)&&!requested(question));
+    }
+
+    private static Selection selectInternal(String question,List<WikipediaResearchClient.Page> pages,
+                                             List<PublicResearchCoordinator.Source> sources,boolean validatedOnly) {
         Set<String> anchors = topic(question), validated = sourceUrls(sources);
         if (anchors.isEmpty()) return null;
         Selection best = null;
         int bestScore = 0;
         for (WikipediaResearchClient.Page page : pages) {
             boolean verified = validated.contains(page.url);
+            if(validatedOnly&&!verified)continue;
             int title = overlap(anchors, page.title);
             int text = overlap(anchors, page.text);
             if (!verified && title == 0 && text < Math.min(2, anchors.size())) continue;
@@ -107,7 +135,8 @@ public final class PublicVisualResearch {
     /** A single re-read of a relevant public page is allowed if the search API only returned text. */
     public static WikipediaResearchClient.Page candidatePage(String question, List<WikipediaResearchClient.Page> pages,
                                                               List<PublicResearchCoordinator.Source> sources) {
-        if (!requested(question)) return null;
+        if (!requested(question) && !displayAllowed(question)) return null;
+        final boolean validatedOnly=!requested(question)&&!displayRequested(question);
         Set<String> anchors = topic(question), validated = sourceUrls(sources);
         if (anchors.isEmpty()) return null;
         WikipediaResearchClient.Page best = null;
@@ -115,6 +144,7 @@ public final class PublicVisualResearch {
         for (WikipediaResearchClient.Page page : pages) {
             if (!page.images.isEmpty()) continue;
             boolean verified = validated.contains(page.url);
+            if(validatedOnly&&!verified)continue;
             int title = overlap(anchors, page.title), text = overlap(anchors, page.text);
             if (!verified && title == 0 && text < Math.min(2, anchors.size())) continue;
             int score = (verified ? 20 : 0) + title * 2 + text;

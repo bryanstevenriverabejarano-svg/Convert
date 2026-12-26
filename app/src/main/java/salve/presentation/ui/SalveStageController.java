@@ -90,6 +90,9 @@ final class SalveStageController {
                 Sketches.removeListener(sketchesChanged);
                 if (drawingViewer != null) { drawingViewer.dismiss(); drawingViewer = null; }
                 thinkingHandler.removeCallbacks(thinkingTimeout);
+                publicImageHandler.removeCallbacksAndMessages(null);
+                for(PublicImageCard card:publicImageCards.values())card.release();
+                publicImageCards.clear();
                 if (presencePulse != null) { presencePulse.cancel(); presencePulse = null; }
             }
         });
@@ -485,7 +488,8 @@ final class SalveStageController {
         if (fromSalve) hideThinking();
         if (text == null || text.trim().isEmpty()) { if (fromSalve) { draft = null; renderMessages(); } return; }
         // Bound recreation state so a long session cannot exceed the Android Binder limit.
-        String visible = text.length() > 12000 ? text.substring(0, 12000) + "…" : text;
+        String safe=fromSalve?text:salve.core.research.PublicImagePreviewProtocol.literalText(text);
+        String visible = safe.length() > 12000 ? safe.substring(0, 12000) + "…" : safe;
         long serial = ++serialCounter;
         if (fromSalve) {
             // Los dibujos que ya se trazaban en el borrador continúan sin reiniciarse en el mensaje final.
@@ -547,6 +551,60 @@ final class SalveStageController {
     private final java.util.Map<Long, Integer> reveal = new java.util.HashMap<>();
     private salve.sketch.SketchViewerDialog drawingViewer;
     private final java.util.Map<String, SketchView> sketchViews = new java.util.HashMap<>();
+    private final java.util.Map<String,PublicImageCard> publicImageCards=new java.util.HashMap<>();
+    private final android.os.Handler publicImageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private final class PublicImageCard extends LinearLayout {
+        final ImageView picture;
+        android.graphics.Bitmap bitmap;
+        PublicImageCard(salve.core.research.RecentPublicVisualReference.Item item) {
+            super(activity);
+            setOrientation(LinearLayout.VERTICAL);
+            setPadding(dp(12),dp(10),dp(12),dp(10));
+            setBackgroundResource(R.drawable.salve_chat_bubble_salve);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(dp(12),dp(4),dp(24),dp(8));setLayoutParams(lp);
+            setSaveEnabled(false);
+            picture=new ImageView(activity);picture.setSaveEnabled(false);picture.setAdjustViewBounds(true);
+            picture.setScaleType(ImageView.ScaleType.FIT_CENTER);picture.setMaxHeight(dp(350));
+            picture.setContentDescription("Imagen pública temporal: "+item.label);
+            byte[] bytes=item.pixelsEncoded();
+            try{
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+                if(bounds.outWidth>=64&&bounds.outHeight>=64&&bounds.outWidth<=8192&&bounds.outHeight<=8192
+                   &&(long)bounds.outWidth*bounds.outHeight<=25_000_000L){
+                    android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=1;
+                    while(Math.max(bounds.outWidth,bounds.outHeight)/opts.inSampleSize>768)opts.inSampleSize*=2;
+                    bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+                }
+            }catch(RuntimeException|OutOfMemoryError unavailable){bitmap=null;}
+            if(bitmap!=null){picture.setImageBitmap(bitmap);addView(picture,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT));}
+            TextView credit=new TextView(activity);credit.setSaveEnabled(false);
+            credit.setText((bitmap==null?"Imagen temporal no disponible":"Imagen pública temporal")+"\nFuente: "+item.pageUrl);
+            credit.setTextColor(0xFFB8D3E5);credit.setTextSize(12);credit.setPadding(0,dp(6),0,0);addView(credit);
+        }
+        void release(){
+            picture.setImageDrawable(null);
+            if(bitmap!=null){bitmap.recycle();bitmap=null;}
+        }
+    }
+    private void prunePublicImageCards(java.util.Set<String> used) {
+        java.util.Iterator<java.util.Map.Entry<String,PublicImageCard>> it=publicImageCards.entrySet().iterator();
+        while(it.hasNext()){
+            java.util.Map.Entry<String,PublicImageCard> entry=it.next();
+            if(!used.contains(entry.getKey())||salve.core.research.TransientPublicImagePreview.resolve(entry.getKey())==null){entry.getValue().release();it.remove();}
+        }
+    }
+    private void schedulePublicImageRefresh(){
+        // A separate handler owns only preview refreshes, never voice or drawing callbacks.
+        publicImageHandler.removeCallbacksAndMessages(null);
+        long delay=Long.MAX_VALUE;
+        for(String key:publicImageCards.keySet())delay=Math.min(delay,Math.max(1,salve.core.research.TransientPublicImagePreview.remainingMillis(key)));
+        if(delay!=Long.MAX_VALUE)publicImageHandler.postDelayed(()->{
+            if(!activity.isFinishing()&&!activity.isDestroyed())renderMessages();
+        },delay);
+    }
     private final java.util.Map<String, SketchScene> scenes = new java.util.HashMap<>();
     private final java.util.Set<String> staged = new java.util.HashSet<>();
     private final ArrayList<TextView> textBlocks = new ArrayList<>();
@@ -556,6 +614,7 @@ final class SalveStageController {
         ViewGroup thread = activity.findViewById(R.id.chatThread);
         if (textBlocks.isEmpty()) textBlocks.add(transcript);
         if (messages.isEmpty() && draft == null) {
+            prunePublicImageCards(java.util.Collections.emptySet());schedulePublicImageRefresh();
             styleBubble(transcript, true);
             transcript.setText(R.string.salve_chat_empty);
             MessageRow welcome = rowFor(transcript, true);
@@ -568,6 +627,7 @@ final class SalveStageController {
             return;
         }
         java.util.List<View> desired = new ArrayList<>();
+        java.util.Set<String> seenPublicImages=new java.util.HashSet<>();
         int[] textIndex = {0};
         java.util.List<String> shown = new ArrayList<>(messages);
         if (draft != null) shown.add("Salve · escribiendo\n" + draft + " ▍");
@@ -584,7 +644,10 @@ final class SalveStageController {
             String body = heading > 0 ? message.substring(heading + 1) : "";
             long serial = isDraft ? -1 : serials.get(m);
             Integer limit = isDraft ? null : reveal.get(serial);
-            java.util.List<String[]> segments = SketchProtocol.segments(body);
+            // Display-only image tags are accepted only in completed Salve messages.
+            java.util.List<String[]> segments=fromSalve&&!isDraft&&limit==null?
+                    salve.core.research.PublicImagePreviewProtocol.segments(body):
+                    SketchProtocol.segments(salve.core.research.PublicImagePreviewProtocol.literalText(body));
             int ordinal = 0;
             for (int i = 0; i < segments.size(); i++) {
                 if (limit != null && i >= limit) break;
@@ -592,6 +655,16 @@ final class SalveStageController {
                 if ("text".equals(seg[0])) {
                     text.append(REGEX_1.matcher(seg[1]).replaceAll(""));
                     continue;
+                }
+                if("image".equals(seg[0])){
+                    salve.core.research.RecentPublicVisualReference.Item item=salve.core.research.TransientPublicImagePreview.resolve(seg[1]);
+                    if(item==null){text.append("[Imagen temporal ya no disponible]");continue;}
+                    flushText(text,desired,textIndex,fromSalve);lastRowOfMessage=null;
+                    // Repeated tags do not attach the same Android View twice.
+                    if(!seenPublicImages.add(seg[1]))continue;
+                    PublicImageCard card=publicImageCards.get(seg[1]);
+                    if(card==null){card=new PublicImageCard(item);publicImageCards.put(seg[1],card);}
+                    desired.add(card);continue;
                 }
                 SketchScene scene = scene(seg[1]);
                 String id = isDraft ? "draft:" + seg[1] : serial + ":" + ordinal;
@@ -632,6 +705,7 @@ final class SalveStageController {
                 lastRowOfMessage.show(lastRowOfMessage.avatarShown, when > 0 ? timeLabel(when, fromSalve) : null);
             }
         }
+        prunePublicImageCards(seenPublicImages);schedulePublicImageRefresh();
         // Reutiliza vistas y dibujos existentes para no reiniciar animaciones.
         int same = 0;
         while (same < desired.size() && same < thread.getChildCount()
@@ -942,13 +1016,15 @@ final class SalveStageController {
     }
 
     private static String plain(String text) {
-        return REGEX_2.matcher(text).replaceAll(" ").trim();
+        return REGEX_2.matcher(salve.core.research.PublicImagePreviewProtocol.strip(text)).replaceAll(" ").trim();
     }
 
     private void scrollToEnd() { scroll.post(() -> scroll.smoothScrollTo(0, scroll.getChildAt(0).getHeight())); }
 
     void save(Bundle state) {
-        state.putStringArrayList("stage_messages", new ArrayList<>(messages));
+        ArrayList<String> persistable=new ArrayList<>(messages.size());
+        for(String message:messages)persistable.add(salve.core.research.PublicImagePreviewProtocol.strip(message));
+        state.putStringArrayList("stage_messages",persistable);
         long[] stamps = new long[times.size()];
         for (int i = 0; i < stamps.length; i++) stamps[i] = times.get(i);
         state.putLongArray("stage_times", stamps);

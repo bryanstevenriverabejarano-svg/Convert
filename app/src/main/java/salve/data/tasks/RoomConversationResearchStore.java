@@ -11,7 +11,7 @@ import salve.data.db.RecuerdoEntity;
 import salve.data.db.SyncEventEntity;
 import salve.data.sync.CloudMemoryImporter;
 
-/** Ordinary chat research joins the same indexed memory and optional cloud outbox as tasks. */
+/** Explicitly saved chat research joins the indexed memory and optional cloud outbox as tasks. */
 public final class RoomConversationResearchStore {
     public static final String TAG = "busqueda_conversacional";
     private final MemoriaDatabase db;
