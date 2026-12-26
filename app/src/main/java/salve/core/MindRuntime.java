@@ -397,7 +397,8 @@ public final class MindRuntime {
             if (p != null) people.add(new salve.core.mind.MindMap.Person(p.name, salve.core.identity.PeopleGraph.display(rel.type)));
         }
         com.google.gson.JsonObject data = salve.core.mind.MindMap.build(journal.narrative(), biographySentence(), MISSION,
-                beliefs, questions, thoughts, people, mems, lessons.all(), graph.creator().name);
+                beliefs, questions, thoughts, people, mems, lessons.all(), graph.creator().name,
+                actions.episodes(0, SelfActionLog.MAX_ACTIONS));
         attachPhotos(data, rows);
         salve.core.mind.MindMap.attachConcepts(data, concepts.all());
         File dir = new File(app.getFilesDir(), "grafo_offline");
