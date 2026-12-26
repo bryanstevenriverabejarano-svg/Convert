@@ -68,4 +68,28 @@ public class CompositionGeometryEvidenceTest {
         assertEquals(1, check("Dibuja dos círculos separados.","circle 25 25 20\ncircle 45 25 20").failures());
         assertEquals(1, check("Dibuja un cuadrado arriba y un triángulo abajo.","rect 10 60 15 15\npoly 20 10 30 10 25 0").failures());
     }
+
+    @Test public void rowToolMovesActualShapesWithoutChangingTheirCountsOrProportions() {
+        String q="Crea un dibujo original de un triángulo grande arriba y dos círculos separados abajo.";
+        ShapeProgram.Result raw=ShapeProgram.parse("poly 40 0 90 60 10 60\ncircle 35 50 12\ncircle 65 50 12");
+        assertTrue(CompositionGeometryEvidence.check(q,raw.strokes).failures()>0);
+        float[] original=raw.strokes.get(0).clone();
+        ShapeProgram.Result corrected=CompositionGeometryEvidence.repairRows(q,raw);
+        assertNotNull(corrected);
+        assertEquals(0,CompositionGeometryEvidence.check(q,corrected.strokes).failures());
+        assertEquals(3,corrected.strokes.size());
+        assertArrayEquals(original,raw.strokes.get(0),0f);
+        float[] before=PartPlan.bounds(java.util.Collections.singletonList(raw.strokes.get(0)));
+        float[] after=PartPlan.bounds(java.util.Collections.singletonList(corrected.strokes.get(0)));
+        assertEquals((before[2]-before[0])/(before[3]-before[1]),(after[2]-after[0])/(after[3]-after[1]),.01f);
+    }
+
+    @Test public void rowLayoutGeneralizesAndDeclinesIncompleteOrConnectedScenes() {
+        String q="Dibuja un cuadrado arriba y tres círculos separados abajo.";
+        ShapeProgram.Result raw=ShapeProgram.parse("rect 20 30 30 30\ncircle 25 40 10\ncircle 50 40 10\ncircle 75 40 10");
+        assertNotNull(CompositionGeometryEvidence.repairRows(q,raw));
+        assertNull(CompositionGeometryEvidence.repairRows(q.replace("tres","dos"),raw));
+        assertNull(CompositionGeometryEvidence.repairRows(q+" Conéctalos entre sí.",raw));
+        assertNull(CompositionGeometryEvidence.repairRows(q,ShapeProgram.parse("rect 20 30 30 30\ncircle 25 40 10\ncircle 50 40 10")));
+    }
 }

@@ -84,6 +84,75 @@ public final class CompositionGeometryEvidence {
         return new Result(checks, missing, faults);
     }
 
+
+    /**
+     * A layout tool, not a shape generator. Only if the complete two-row geometric brief
+     * has exact counts and every existing stroke corresponds to a requested closed primitive.
+     * Move/scale the model's real strokes uniformly into separate boxes, keeping relative sizes.
+     * No invented shape, no change to drawings with connections or unclassified detail.
+     */
+    public static ShapeProgram.Result repairRows(String brief, ShapeProgram.Result raw) {
+        if(raw==null||!raw.isUsable()||raw.strokes.size()>8||check(brief,raw.strokes).failures()==0) return null;
+        String t=SketchLibrary.normalize(brief);
+        if(t.matches(".*\\b(?:conect\\w*|superpon\\w*|dentro|entre|izquierda|derecha|detras|delante|encima de|debajo de|tocando)\\b.*"))
+            return null;
+        Map<Form,Constraint> wanted=requested(brief);
+        Map<Form,Integer> seen=new EnumMap<>(Form.class);
+        List<Integer> top=new ArrayList<>(),bottom=new ArrayList<>();
+        int count=0;
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet()){
+            Constraint c=e.getValue();
+            if(!c.exact||c.vertical==0||e.getKey()==Form.DIAGONAL) return null;
+            count+=c.count;
+        }
+        if(wanted.size()<2||count!=raw.strokes.size())return null;
+        List<Box> original=new ArrayList<>();
+        for(int i=0;i<raw.strokes.size();i++){
+            float[] stroke=raw.strokes.get(i);
+            Form kind=classify(stroke);
+            Constraint c=wanted.get(kind);
+            if(c==null)return null;
+            seen.put(kind,seen.getOrDefault(kind,0)+1);
+            original.add(new Box(stroke));
+            (c.vertical==-1?top:bottom).add(i);
+        }
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet())
+            if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
+        if(top.isEmpty()||bottom.isEmpty())return null;
+        List<List<Integer>> rows=java.util.Arrays.asList(top,bottom);
+        // Keep all inter-object size ratios. Slots are derived from number of actual strokes.
+        double scale=Double.POSITIVE_INFINITY;
+        for(List<Integer> row:rows) {
+            double cell=960.0/row.size();
+            row.sort(java.util.Comparator.comparingDouble(i->(original.get(i).left+original.get(i).right)/2));
+            for(int i:row){
+                Box b=original.get(i);
+                double w=b.right-b.left, h=b.height();
+                if(w<=0||h<=0)return null;
+                scale=Math.min(scale,Math.min((cell-36)/w,400/h));
+            }
+        }
+        if(!Double.isFinite(scale)||scale<=0)return null;
+        List<float[]> moved=new ArrayList<>(Collections.nCopies(raw.strokes.size(),null));
+        for(int r=0;r<rows.size();r++){
+            List<Integer> row=rows.get(r);
+            double cell=960.0/row.size(), cy=r==0?240:760;
+            for(int j=0;j<row.size();j++){
+                int i=row.get(j); Box b=original.get(i);
+                double cx=20+cell*(j+.5), w=(b.right-b.left)*scale, h=b.height()*scale;
+                float[] target={(float)(cx-w/2),(float)(cy-h/2),(float)(cx+w/2),(float)(cy+h/2)};
+                List<float[]> fitted=PartPlan.fitInto(Collections.singletonList(raw.strokes.get(i)),target,false);
+                if(fitted.size()!=1)return null;
+                moved.set(i,fitted.get(0));
+            }
+        }
+        ShapeProgram.Result corrected=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
+        corrected.parts.addAll(raw.parts);
+        corrected.summary=raw.summary;
+        // Never select the layout just because the renderer could place it.
+        return check(brief,corrected.strokes).failures()==0?corrected:null;
+    }
+
     private static final class Box {
         double left, right, top, bottom;
         Box(float[] p) {
