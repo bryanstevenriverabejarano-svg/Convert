@@ -29,6 +29,7 @@ public final class PhotoObservationQuestion {
         String q = SPACES.matcher(MARKS.matcher(Normalizer.normalize(input.toLowerCase(Locale.ROOT),
                 Normalizer.Form.NFD)).replaceAll("")).replaceAll(" ").trim();
         if (ACTION.matcher(q).find()) return false;
+        if (VisualRegion.requested(input, attached)) return true;
         return SHORT.matcher(q).matches() || (OBSERVE.matcher(q).find() && (attached || PHOTO.matcher(q).find()));
     }
 

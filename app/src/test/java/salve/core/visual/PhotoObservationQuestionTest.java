@@ -30,6 +30,14 @@ public class PhotoObservationQuestionTest {
         assertFalse(PhotoObservationQuestion.matches("¿Qué tal estás?"));
         assertFalse(PhotoObservationQuestion.matches(null));
     }
+    @Test public void regionalObservationUsesSameDirectPhotoRoute() {
+        assertTrue(PhotoObservationQuestion.matches("Amplía la esquina superior de la foto"));
+        assertTrue(PhotoObservationQuestion.matches("Haz zoom"));
+        assertTrue(PhotoObservationQuestion.matchesAttached("Mira de cerca el texto pequeño"));
+        assertFalse(PhotoObservationQuestion.matches("Amplía el informe"));
+        assertFalse(PhotoObservationQuestion.matches("Amplía la foto y envía el resultado"));
+        assertFalse(PhotoObservationQuestion.matches("Amplía la foto para saber quién es"));
+    }
     @Test public void directPromptGroundsAnswerInPixels() {
         String prompt = PhotoObservationQuestion.prompt("¿Qué ves?");
         assertTrue(prompt.contains("píxeles"));
