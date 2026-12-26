@@ -1551,7 +1551,7 @@ public class MotorConversacional {
             LessonVocabulary glossary = memoria.vocabulary();
             if (glossary != null) responseContext += glossary.evidence(entrada);
         }
-        if (recallTurn) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
+        if (recallTurn || (alcancePersonal && evidence != null)) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
                 evidence != null && evidence.hasVerifiedPersonalSource(),
                 evidence != null && evidence.hasEvidence(), consultaMemoria.equals(entrada) ? null : consultaMemoria);
         // Room episodes remain the only factual source; verified source IDs may
