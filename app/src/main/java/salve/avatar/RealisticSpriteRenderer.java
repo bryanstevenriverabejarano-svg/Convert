@@ -28,14 +28,15 @@ import java.util.concurrent.Executors;
 final class RealisticSpriteRenderer {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9_]{1,40}");
-    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("base|views|turn_g[1-4]|walk|walk_inbetween|wave|bend|dance|poses|sleep|wake");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("base|views|view_hd_0[2-8]|turn_g[1-4]|walk|walk_inbetween|wave|bend|dance|poses|sleep|wake");
 
     private static final class Sheet {
         final Bitmap bitmap;
         final Rect[] frames;
         final float[] referenceHeights;
-        Sheet(Bitmap bitmap, Rect[] frames, float[] referenceHeights) {
-            this.bitmap = bitmap; this.frames = frames; this.referenceHeights = referenceHeights;
+        final float anchorX;
+        Sheet(Bitmap bitmap, Rect[] frames, float[] referenceHeights, float anchorX) {
+            this.bitmap = bitmap; this.frames = frames; this.referenceHeights = referenceHeights; this.anchorX=anchorX;
         }
     }
     /** Vistas que esperan a que termine de cargar cualquier cuerpo (o a que cambie la versión). */
@@ -60,12 +61,12 @@ final class RealisticSpriteRenderer {
                     JSONObject root = readJson(context, "avatar/" + folder + "/manifest.json");
                     JSONObject manifest = root.getJSONObject("sheets");
                     if (!manifest.has("base")) throw new java.io.IOException("Sprite base ausente en " + folder);
-                    loadSheets(context, folder, manifest, ready);
+                    loadSheets(context, folder, manifest, ready, true);
                     // Una variante (otro pecho, otra base) toma el resto de hojas de su cuerpo principal.
                     String parent = root.optString("extends", "");
                     if (REGEX_1.matcher(parent).matches() && !parent.equals(folder))
                         loadSheets(context, parent, readJson(context, "avatar/" + parent + "/manifest.json")
-                                .getJSONObject("sheets"), ready);
+                                .getJSONObject("sheets"), ready, false);
                     Astral living = loadAstral(context, folder, ready.get("base"));
                     main.post(() -> { sheets = ready; astral = living; notifyChanged(); });
                 } catch (Exception | OutOfMemoryError error) {
@@ -85,15 +86,18 @@ final class RealisticSpriteRenderer {
     }
 
     /** Carga las hojas del manifiesto de {@code folder} que aún no estén en {@code ready}. */
-    private static void loadSheets(Context context, String folder, JSONObject manifest, Map<String, Sheet> ready) throws Exception {
+    private static void loadSheets(Context context, String folder, JSONObject manifest, Map<String, Sheet> ready, boolean includeHd) throws Exception {
         for (java.util.Iterator<String> names = manifest.keys(); names.hasNext(); ) {
             String name = names.next();
             if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
+            boolean hd=name.startsWith("view_hd_");
+            if(hd&&!includeHd)continue; // do not apply a new body's art to another variant
             JSONObject spec = manifest.getJSONObject(name);
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle
             // para Canvas y evita gastar 24 MiB de RAM en solo cuatro giros.
-            int sample = name.startsWith("turn_g") ? 2 : 1;
+            int sample = hd?AvatarTurn.hdDecodeSample(spec.getInt("width"),spec.getInt("height")):
+                    name.startsWith("turn_g") ? 2 : 1;
             Bitmap bitmap;
             try (InputStream file = context.getAssets().open("avatar/" + folder + "/" + name + ".png")) {
                 BitmapFactory.Options options = new BitmapFactory.Options();
@@ -106,7 +110,10 @@ final class RealisticSpriteRenderer {
             JSONArray regions = spec.getJSONArray("frames");
             Rect[] frames = new Rect[regions.length()];
             float[] referenceHeights = new float[regions.length()];
-            ready.put(name, new Sheet(bitmap, frames, referenceHeights));
+            float anchorX=hd?(float)spec.optDouble("anchorX",.5):.5f;
+            ready.put(name, new Sheet(bitmap, frames, referenceHeights, anchorX));
+            if(!Float.isFinite(anchorX)||anchorX<.35f||anchorX>.65f)
+                throw new java.io.IOException("Invalid sprite anchor "+name);
             if (bitmap.getWidth() != spec.getInt("width") / sample
                     || bitmap.getHeight() != spec.getInt("height") / sample
                     || !bitmap.hasAlpha()) throw new java.io.IOException("Invalid sprite " + name);
@@ -120,6 +127,21 @@ final class RealisticSpriteRenderer {
                 if (frames[i].isEmpty() || frames[i].left < 0 || frames[i].top < 0
                         || frames[i].right > bitmap.getWidth() || frames[i].bottom > bitmap.getHeight())
                     throw new java.io.IOException("Invalid sprite region " + name);
+            }
+            if(hd){
+                if(frames.length!=1||frames[0].left!=0||frames[0].top!=0
+                    ||frames[0].width()!=bitmap.getWidth()||frames[0].height()!=bitmap.getHeight()
+                    ||Math.abs(referenceHeights[0]-bitmap.getHeight())>.01f)
+                    throw new java.io.IOException("Invalid individual HD view "+name);
+                int height=AvatarTurn.hdDisplayHeight(bitmap.getHeight());
+                if(height<bitmap.getHeight()){
+                    int width=Math.max(1,Math.round(bitmap.getWidth()*(height/(float)bitmap.getHeight())));
+                    Bitmap scaled=Bitmap.createScaledBitmap(bitmap,width,height,true);
+                    if(scaled!=bitmap){
+                        ready.put(name,new Sheet(scaled,new Rect[]{new Rect(0,0,width,height)},new float[]{height},anchorX));
+                        bitmap.recycle();
+                    }
+                }
             }
         }
     }
@@ -241,12 +263,13 @@ final class RealisticSpriteRenderer {
     boolean drawView(Canvas canvas, int index, float width, float height) {
         Map<String, Sheet> sheets = assets().sheets;
         if (sheets == null || width <= 0 || height <= 0) return false;
-        Sheet sheet = sheets.get(index == 0 ? "base" : "views");
-        if (sheet == null) { sheet = sheets.get("base"); index = 0; } // versión sin vistas giradas
-        Rect source = sheet.frames[index == 0 ? 0 : Math.max(0, Math.min(sheet.frames.length - 1, index))];
-        float scale = Math.min(width / source.width(), height / source.height()) * .94f;
+        String name=AvatarTurn.viewSheet(index,sheets.keySet());
+        Sheet sheet = sheets.get(name);
+        if (sheet == null) { sheet = sheets.get("base"); name="base"; index = 0; } // versión sin vistas giradas
+        Rect source = sheet.frames["views".equals(name)?Math.max(0,Math.min(sheet.frames.length-1,index)):0];
+        float scale = Math.min(width / (source.width()*AvatarTurn.anchorEnvelope(sheet.anchorX)), height / source.height()) * .94f;
         float w = source.width() * scale, h = source.height() * scale;
-        destination.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2);
+        destination.set(width/2-w*sheet.anchorX, (height - h) / 2, width/2+w*(1-sheet.anchorX), (height + h) / 2);
         canvas.drawBitmap(sheet.bitmap, source, destination, paint);
         return true;
     }
@@ -290,8 +313,9 @@ final class RealisticSpriteRenderer {
             else if (view >= 0) {
                 int base = AvatarTurn.fallback(view);
                 // De frente es su propia base (viva), no la vista 0: cada versión conserva su pecho y su cara.
-                if (base == 0) selected = new RealisticSpriteAnimation.Frame("base", 0, false, 1);
-                else if (base < sheets.get("views").frames.length)
+                String name=AvatarTurn.viewSheet(base,sheets.keySet());
+                if(!"views".equals(name))selected=new RealisticSpriteAnimation.Frame(name,0,false,1);
+                else if (base >= 0 && base < sheets.get("views").frames.length)
                     selected = new RealisticSpriteAnimation.Frame("views", base, false, 1);
             }
         }
@@ -336,11 +360,14 @@ final class RealisticSpriteRenderer {
         float width = drawnHeight * source.width() / source.height();
         // The source atlas regions are measured, not assumed to be equal-sized cells.
         // Fit their widest silhouette into the stage's existing safe envelope.
-        if (width > height * .76f) { drawnHeight *= height * .76f / width; width = height * .76f; }
+        float anchoredWidth=width*AvatarTurn.anchorEnvelope(sheet.anchorX);
+        if (anchoredWidth>height*.76f) {
+            float fit=height*.76f/anchoredWidth;drawnHeight*=fit;width*=fit;
+        }
         canvas.save();
         if (selected.mirror) canvas.scale(-1, 1);
         float breath = sleeping ? 0 : motion.breath * height * .0015f;
-        destination.set(-width / 2, -drawnHeight - breath, width / 2, -breath);
+        destination.set(-width*sheet.anchorX, -drawnHeight - breath, width*(1-sheet.anchorX), -breath);
         Astral living = assets.astral;
         if (body != null && living != null && "base".equals(selected.sheet) && !selected.mirror)
             drawLiving(canvas, sheet.bitmap, living, body, drawnHeight / source.height(), false);
