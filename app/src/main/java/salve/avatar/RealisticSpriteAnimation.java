@@ -44,12 +44,17 @@ public final class RealisticSpriteAnimation {
         return new Frame("base", 0, false, 1);
     }
 
-    /** H1 small opening, H2 wide 'a', H3 rounded 'o'; preserves older two-frame packs. */
+    /** Authored B1 closed, B2 small, B3 wide, B4 rounded; older packs retain their original selection. */
     public static int mouthFrame(float open, float time, int availableFrames) {
         if (availableFrames <= 1) return 0;
         int syllable = Float.isFinite(time) ? (int) Math.floor(time * 6.5f) : 0;
         if (availableFrames == 2) return Math.floorMod(syllable, 4) == 3 ? 1 : 0;
         float amplitude = Float.isFinite(open) ? Math.max(0, Math.min(1, open)) : 0;
+        if (availableFrames == 4) {
+            if (amplitude < .22f) return 0;
+            if (amplitude >= .35f && Math.floorMod(syllable, 5) == 4) return 3;
+            return amplitude >= .57f ? 2 : 1;
+        }
         if (amplitude >= .25f && Math.floorMod(syllable, 5) == 4) return 2;
         return amplitude >= .56f ? 1 : 0;
     }

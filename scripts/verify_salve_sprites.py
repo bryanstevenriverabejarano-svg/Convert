@@ -22,13 +22,24 @@ for body in BODIES:
     assert rig['size'] == list(base_image.size), (body, 'astral rig does not match base.png')
   if 'mouthBox' in rig:
     x0, y0, x1, y1 = rig['mouthBox']
-    # Tres bocas (H1-H3) viven en astral_mouth_h123.png; las versiones de dos, en astral_mouth.png.
-    mouth_file = 'astral_mouth_h123.png' if len(rig['mouthFrames']) == 3 else 'astral_mouth.png'
+    count = len(rig['mouthFrames'])
+    # El cuerpo actual tiene cuatro expresiones de Bryan; las variantes conservan sus atlas.
+    mouth_file = 'astral_mouth_b1234.png' if count == 4 else ('astral_mouth_h123.png' if count == 3 else 'astral_mouth.png')
     with Image.open(ASSETS / mouth_file) as mouth:
       # PNG RGBA o con paleta y transparencia: Android los decodifica con alfa igual.
       alpha = mouth.convert('RGBA').getchannel('A').getextrema()
       assert mouth.size == (x1 - x0, (y1 - y0) * len(rig['mouthFrames'])), (body, 'mouth frames')
       assert alpha[0] < 255, (body, 'mouth frames without transparency')
+      if count == 4:
+        assert body == 'realistic' and rig['mouthFrames'] == ['b1', 'b2', 'b3', 'b4']
+        rgba = mouth.convert('RGBA')
+        h = y1 - y0
+        frames = [rgba.crop((0, i*h, rgba.width, (i+1)*h)) for i in range(count)]
+        assert len({hashlib.sha256(f.tobytes()).hexdigest() for f in frames}) == 4, 'identical authored mouths'
+        for frame in frames:
+          a = frame.getchannel('A')
+          assert a.getextrema() == (0, 255), 'mouth overlay must blend and cover'
+          assert a.getpixel((0, 0)) == 0 and a.getpixel((frame.width-1, h-1)) == 0, 'mouth corners must be transparent'
   for name, spec in manifest['sheets'].items():
       path = ASSETS / (name + '.png')
       assert hashlib.sha256(path.read_bytes()).hexdigest() == spec['sha256'], name

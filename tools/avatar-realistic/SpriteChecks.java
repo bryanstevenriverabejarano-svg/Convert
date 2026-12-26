@@ -58,6 +58,15 @@ public final class SpriteChecks {
         check(RealisticSpriteAnimation.mouthFrame(.9f, 4f / 6.5f, 3) == 2, "H3 rounded vowel");
         check(RealisticSpriteAnimation.mouthFrame(.9f, 3f / 6.5f, 2) == 1, "Legacy two-frame mouth");
         check(RealisticSpriteAnimation.mouthFrame(Float.NaN, Float.NaN, 3) == 0, "Nonfinite speech");
+        check(RealisticSpriteAnimation.mouthFrame(0.10f, 0f, 4) == 0, "Authored B1 speech closure");
+        check(RealisticSpriteAnimation.mouthFrame(0.40f, 0f, 4) == 1, "Authored B2 small opening");
+        check(RealisticSpriteAnimation.mouthFrame(0.90f, 0f, 4) == 2, "Authored B3 wide opening");
+        check(RealisticSpriteAnimation.mouthFrame(0.90f, 4f / 6.5f, 4) == 3, "Authored B4 rounded opening");
+        check(RealisticSpriteAnimation.mouthFrame(Float.NaN, Float.NaN, 4) == 0, "Authored nonfinite input");
+        for (int i=0; i<=100; i++) for (int j=0; j<20; j++) {
+            int frame=RealisticSpriteAnimation.mouthFrame(i/100f, j/6.5f, 4);
+            check(frame>=0 && frame<4, "Authored mouth out of atlas");
+        }
         // Nuevos fotogramas: dos giros genuinos por lado, sin reflejos.
         check(java.util.Arrays.equals(AvatarTurn.RIGHT_PATH, new int[]{0,8,1,9,2}), "Right turn path changed");
         check(java.util.Arrays.equals(AvatarTurn.LEFT_PATH, new int[]{0,10,7,11,6}), "Left turn path changed");
