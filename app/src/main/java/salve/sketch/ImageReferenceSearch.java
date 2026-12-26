@@ -132,7 +132,7 @@ public final class ImageReferenceSearch {
         log.clear();
         // «improved gorilla»: la petición («mejóralo») no es parte del objeto y estropea la búsqueda.
         String hint = englishHint == null ? "" : withoutRequestWords(clean(englishHint));
-        String main = hint.isEmpty() ? es : hint;
+        String main = PublicDrawingBrief.preferredTerm(es, hint);
         Set<String> seen = new java.util.HashSet<>();
         if (exclude != null) seen.addAll(exclude);
         long deadline = System.currentTimeMillis() + budgetMs;
@@ -140,7 +140,8 @@ public final class ImageReferenceSearch {
         List<Query> wave = new ArrayList<>();
         wave.add(new Query("es→en", () -> {
             String en = englishTerm(es);
-            return en == null ? java.util.Collections.<Candidate>emptyList() : commons(en + " filetype:drawing", 8);
+            return en == null || !PublicDrawingBrief.preferredTerm(es, en).equals(en)
+                    ? java.util.Collections.<Candidate>emptyList() : commons(en + " filetype:drawing", 8);
         }));
         wave.add(new Query("silueta", () -> commons(main + " silhouette filetype:drawing", 6)));
         wave.add(new Query("line art", () -> commons(main + " line art filetype:drawing", 6)));
@@ -150,7 +151,10 @@ public final class ImageReferenceSearch {
         wave.add(new Query("wikipedia en", () -> wikipediaImage("en", main)));
         wave.add(new Query("wikipedia es", () -> wikipediaImage("es", es)));
         wave.add(new Query("openverse", () -> openverse(main, 8)));
-        if (!hint.isEmpty() && !hint.equals(es)) wave.add(new Query("dibujos es", () -> commons(es + " filetype:drawing", 6)));
+        if (!main.equals(es)) {
+            wave.add(new Query("dibujos es", () -> commons(es + " filetype:drawing", 6)));
+            wave.add(new Query("openverse es", () -> openverse(es, 5)));
+        }
         // Prioridad al juntar resultados: la fuente que mejor le ha funcionado (su laboratorio) va primero;
         // después siluetas y dibujos de línea, dibujos, fotos y el resto.
         List<Query> order = new ArrayList<>(wave);
@@ -523,7 +527,7 @@ public final class ImageReferenceSearch {
     static String clean(String subject) {
         if (subject == null) return "";
         String s = REGEX_12.matcher(REGEX_11.matcher(subject).replaceAll(" ").trim()).replaceFirst("").trim();
-        s = s.length() > 60 ? s.substring(0, 60).trim() : s;
+        s = s.length() > 100 ? s.substring(0, 100).trim() : s;
         return s.toLowerCase(Locale.ROOT);
     }
 

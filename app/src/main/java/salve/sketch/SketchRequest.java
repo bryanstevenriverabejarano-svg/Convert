@@ -193,7 +193,8 @@ public final class SketchRequest {
         }
         if (improve) {
             // Rehacerlo mejor: nunca la versión guardada; ella vuelve a buscar o a pensar sus partes.
-            String wanted = improvedSubject(input, library);
+            String wanted = references ? PublicDrawingBrief.detailedSubject(input) : "";
+            if (wanted.isEmpty()) wanted = improvedSubject(input, library);
             return wanted.isEmpty() ? new SketchRequest(Kind.AGAIN, null, null, true, true, wish)
                     : new SketchRequest(Kind.UNKNOWN, null, wanted, true, true, wish);
         }
@@ -203,7 +204,8 @@ public final class SketchRequest {
         if (meaningful(subject).isEmpty() && verb.start() > 0) subject = text.substring(0, verb.start()).trim();
         if (references) {
             // Con referencias, busca en internet aunque el motivo ya exista en su repertorio.
-            String wanted = meaningful(subject);
+            String wanted = PublicDrawingBrief.detailedSubject(input);
+            if (wanted.isEmpty()) wanted = meaningful(subject);
             if (wanted.isEmpty() && about.find(0)) wanted = meaningful(about.group(1));
             return wanted.isEmpty() ? new SketchRequest(Kind.AGAIN, null, null, true)
                     : new SketchRequest(Kind.UNKNOWN, null, wanted, true);
