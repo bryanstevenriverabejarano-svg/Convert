@@ -92,4 +92,24 @@ public class CompositionGeometryEvidenceTest {
         assertNull(CompositionGeometryEvidence.repairRows(q+" Conéctalos entre sí.",raw));
         assertNull(CompositionGeometryEvidence.repairRows(q,ShapeProgram.parse("rect 20 30 30 30\ncircle 25 40 10\ncircle 50 40 10")));
     }
+
+    @Test public void actualBoxMeasurementsIncludeCoordinatesAndDimensions() {
+        CompositionGeometryEvidence.Result r=check("Dibuja un cuadrado y un círculo.",
+                "rect 10 10 20 20\ncircle 60 60 10");
+        assertTrue(r.measurements().contains("caja ["));
+        assertTrue(r.measurements().contains("ancho"));
+        assertTrue(r.measurements().contains("alto"));
+        assertTrue(r.measurements().contains("área de caja"));
+    }
+
+    @Test public void explicitlyLargeAndSmallFiguresMustHaveDifferentMeasuredSizes() {
+        String q="Dibuja un cuadrado grande arriba y dos círculos pequeños separados abajo.";
+        CompositionGeometryEvidence.Result tooSmall=check(q,"rect 45 0 8 8\ncircle 20 75 13\ncircle 80 75 13");
+        assertTrue(tooSmall.failures()>0);
+        assertTrue(tooSmall.summary().contains("caja mayor"));
+        CompositionGeometryEvidence.Result ok=check(q,"rect 30 0 35 35\ncircle 20 75 8\ncircle 80 75 8");
+        assertEquals(0,ok.failures());
+        assertEquals(4,check("Dibuja un cuadrado grande arriba y dos círculos separados abajo.",
+                "rect 45 0 8 8\ncircle 20 75 13\ncircle 80 75 13").checks);
+    }
 }

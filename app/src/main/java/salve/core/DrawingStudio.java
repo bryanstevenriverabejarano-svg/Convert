@@ -424,6 +424,10 @@ final class DrawingStudio {
             salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
                     + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade
                     + "; recuentos geométricos: " + geometry.checks + "; incumplimientos geométricos: " + geometry.failures());
+            if (!geometry.measurements().isEmpty())
+                salve.core.trace.ExecutionTrace.note("MEDIDAS GEOMÉTRICAS",
+                        "Coordenadas y dimensiones en unidades del lienzo normalizado 0..1000; área de caja, no área rellena.\n"
+                        + geometry.measurements());
             return originalSketchReply(note);
         } catch (Exception | OutOfMemoryError unavailable) {
             return originalSketchReply("No pude terminar los trazos de esta composición.");

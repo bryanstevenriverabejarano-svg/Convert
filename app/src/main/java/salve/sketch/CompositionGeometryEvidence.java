@@ -29,12 +29,17 @@ public final class CompositionGeometryEvidence {
         public final int checks;
         public final List<String> missing;
         private final int shortfall;
-        Result(int checks, List<String> missing, int shortfall) {
+        private final String measurements;
+        Result(int checks, List<String> missing, int shortfall) { this(checks,missing,shortfall, ""); }
+        Result(int checks, List<String> missing, int shortfall, String measurements) {
             this.checks = checks;
             this.shortfall = shortfall;
+            this.measurements = measurements;
             this.missing = Collections.unmodifiableList(new ArrayList<>(missing));
         }
         public int failures() { return shortfall; }
+        /** Coordinates and size measured on the normalized 0..1000 trace canvas. */
+        public String measurements() { return measurements; }
         public String summary() {
             if (checks == 0) return "";
             return missing.isEmpty()
@@ -81,7 +86,34 @@ public final class CompositionGeometryEvidence {
                 if (x.bottom > y.top + Math.min(x.height(),y.height())*.03) ordered=false;
             if (!ordered) { faults++; missing.add(a.getKey().label+" deben quedar arriba de "+b.getKey().label+" sin invadir su espacio"); }
         }
-        return new Result(checks, missing, faults);
+
+        // An explicitly large vs small object has a relative size criterion. A lone
+        // adjective "large" has no objective reference, so only measure its box.
+        for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
+            if (a.getKey()==b.getKey() || a.getValue().size!=1 || b.getValue().size!=-1) continue;
+            List<Box> large=seen.getOrDefault(a.getKey(),Collections.emptyList());
+            List<Box> small=seen.getOrDefault(b.getKey(),Collections.emptyList());
+            if(large.isEmpty()||small.isEmpty()) continue;
+            checks++;
+            boolean ordered=true;
+            for(Box x:large) for(Box y:small) if(x.area()<=y.area()*1.05) ordered=false;
+            if(!ordered){ faults++; missing.add(a.getKey().label+" deben tener una caja mayor que "+b.getKey().label); }
+        }
+        StringBuilder measures=new StringBuilder();
+        int measured=0;
+        for(Map.Entry<Form,List<Box>> e:seen.entrySet()) {
+            for(int i=0;i<e.getValue().size()&&measured<12;i++){
+                Box b=e.getValue().get(i);
+                if(measured++>0)measures.append("\n");
+                measures.append(e.getKey().label).append(" ").append(i+1)
+                    .append(": caja [").append(Math.round(b.left)).append(", ").append(Math.round(b.top))
+                    .append(", ").append(Math.round(b.right)).append(", ").append(Math.round(b.bottom))
+                    .append("]; ancho ").append(Math.round(b.width())).append(", alto ").append(Math.round(b.height()))
+                    .append(", área de caja ").append(Math.round(b.area()));
+            }
+        }
+        return new Result(checks, missing, faults, measures.toString());
+
     }
 
 
@@ -162,7 +194,9 @@ public final class CompositionGeometryEvidence {
                 top=Math.min(top,p[i+1]); bottom=Math.max(bottom,p[i+1]);
             }
         }
+        double width(){return right-left;}
         double height(){return bottom-top;}
+        double area(){return width()*height();}
         double radius(){return (right-left+bottom-top)/4;}
         boolean circlesSeparate(Box b) {
             double d=Math.hypot((left+right-b.left-b.right)/2, (top+bottom-b.top-b.bottom)/2);
@@ -171,10 +205,10 @@ public final class CompositionGeometryEvidence {
     }
 
     private static final class Constraint {
-        int count, vertical;
+        int count, vertical, size;
         boolean exact, separate;
-        Constraint(int count, boolean exact, int vertical, boolean separate) {
-            this.count=count; this.exact=exact; this.vertical=vertical; this.separate=separate;
+        Constraint(int count, boolean exact, int vertical, boolean separate, int size) {
+            this.count=count; this.exact=exact; this.vertical=vertical; this.separate=separate; this.size=size;
         }
     }
 
@@ -183,6 +217,8 @@ public final class CompositionGeometryEvidence {
     private static final Pattern ABOVE=Pattern.compile("\\barriba\\b");
     private static final Pattern BELOW=Pattern.compile("\\babajo\\b");
     private static final Pattern SEPARATE=Pattern.compile("\\bseparad[oa]s?\\b");
+    private static final Pattern LARGE=Pattern.compile("\\bgrandes?\\b");
+    private static final Pattern SMALL=Pattern.compile("\\bpequen[oa]s?\\b");
 
     private static Map<Form,Constraint> requested(String raw) {
         String t = SketchLibrary.normalize(raw);
@@ -201,6 +237,8 @@ public final class CompositionGeometryEvidence {
             if (suffix.length()>38) suffix=suffix.substring(0,38);
             boolean up=ABOVE.matcher(suffix).find(), down=BELOW.matcher(suffix).find();
             boolean sep=SEPARATE.matcher(suffix).find();
+            boolean big=LARGE.matcher(suffix).find(),little=SMALL.matcher(suffix).find();
+            int size=big==little?0:big?1:-1;
             boolean exact=!MINIMUM.matcher(prefix).matches()
                     && !tail.matches("^(?:o mas|como minimo|al menos|por lo menos).*");
             Constraint previous=expected.get(kind);
@@ -208,9 +246,9 @@ public final class CompositionGeometryEvidence {
             // Repeated mentions are ambiguous (not additive) and are only lower bounds.
             if (previous!=null) {
                 count=Math.max(previous.count,count);
-                exact=false; vertical=0; sep=false;
+                exact=false; vertical=0; sep=false; size=0;
             }
-            expected.put(kind,new Constraint(count,exact,vertical,sep));
+            expected.put(kind,new Constraint(count,exact,vertical,sep,size));
         }
         return expected;
     }
