@@ -483,10 +483,14 @@ public class MemoriaEmocional {
 
     /** Reads after queued writes, including a just-saved fact in this same turn. */
     public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta) {
+        return recuperarContextoConversacional(consulta, ConversationMemoryGrounding.isPersonalHistoryQuery(consulta));
+    }
+
+    public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta, boolean alcancePersonal) {
         try {
             memoryWriteExecutor.awaitReady(3, TimeUnit.SECONDS);
-            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta);
-            if (ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
+            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal);
+            if (alcancePersonal || ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
                 if (CloudSyncManager.isEnabled(context)) salve.data.sync.SyncWorker.enqueueWhenOnline(context);
                 return result.withCloudStatus(CloudSyncManager.memoryStatus(context), CloudSyncManager.memoryRestoreComplete(context));
             }
