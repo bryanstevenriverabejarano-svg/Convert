@@ -64,7 +64,7 @@ public final class AutonomousToolLab {
         ToolLearningSupport.policy(value);
         ToolLearningSupport.enabled(value);
         JsonObject tools = value.getAsJsonObject("tools");
-        if (tools.size() > 4 || value.getAsJsonArray("receipts").size() > 24) throw new IllegalArgumentException();
+        if (tools.size() > ToolRegistry.families().size() || value.getAsJsonArray("receipts").size() > 24) throw new IllegalArgumentException();
         for (String family : tools.keySet()) {
             if (ToolKernels.strategies(family).isEmpty()) throw new IllegalArgumentException();
             JsonObject entry = tools.getAsJsonObject(family);
@@ -73,7 +73,7 @@ public final class AutonomousToolLab {
             counter(entry.get("version"), 1);
         }
         JsonObject regressions = value.getAsJsonObject("regressions");
-        if (regressions.size() > 4) throw new IllegalArgumentException();
+        if (regressions.size() > ToolRegistry.families().size()) throw new IllegalArgumentException();
         OperationBudget restoreBudget = new OperationBudget(ATTEMPT_OPERATIONS);
         for (String family : regressions.keySet()) {
             if (ToolKernels.strategies(family).isEmpty() || regressions.getAsJsonArray(family).size() > REGRESSION_CASES)
@@ -316,7 +316,7 @@ public final class AutonomousToolLab {
                     }
                 }
             }
-            // At most four current families exist, so a full 25-receipt window has a duplicate.
+            // The registry currently fits in the bounded receipt window; evict older duplicates first.
             if (removable < 0) throw new IllegalStateException("No se pudo acotar la memoria de herramientas");
             receipts.remove(removable);
         }
