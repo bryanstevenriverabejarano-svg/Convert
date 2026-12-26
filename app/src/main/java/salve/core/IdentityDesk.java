@@ -155,8 +155,10 @@ final class IdentityDesk {
      * lugar de sobrescribir el perfil. Devuelve true si quien habla no es el creador.
      */
     boolean registrarIdentidadDeclarada(String entrada) {
-        if (entrada == null || entrada.trim().endsWith("?")) return !m.creatorSide();
-        String declared = salve.core.mind.Interlocutor.extractName(entrada);
+        String declaration = salve.core.identity.DeclaredSpeaker.leadingDeclaration(entrada);
+        if (declaration == null) return !m.creatorSide();
+        String declared = salve.core.mind.Interlocutor.extractName(declaration);
+        if (declared == null) return !m.creatorSide();
         salve.core.mind.Interlocutor.Known profile = m.mind().interlocutor();
         String known = profile.name;
         salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(m.context).session();
@@ -175,7 +177,6 @@ final class IdentityDesk {
             salve.core.identity.IdentityManager.get(m.context).clearVerification();
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
             m.limpiarContextoConversacional();
-            m.conversationSession.addUser(entrada);
         }
         return !session.isCreatorSide();
     }

@@ -57,6 +57,13 @@ public final class StoryMode {
     public static boolean endsStory(String input) { return END.matcher(normalize(input)).matches(); }
     public static boolean delegates(String input) { return DELEGATE.matcher(normalize(input)).matches(); }
 
+    /** Side-effect-free counterpart for identity routing before any private data is read. */
+    public static boolean fictionalTurn(State state, String input, long now) {
+        if (state == null) return false;
+        if (state.active && now - state.lastAt <= IDLE_MS) return true;
+        return startsStory(input) || (resumesStory(input) && state.beats != null && !state.beats.isEmpty());
+    }
+
     /** ¿Este mensaje se juega dentro de la historia? Actualiza el estado (inicio, reanudación, caducidad). */
     public static boolean enter(State state, String input, long now) {
         if (state == null) return false;
