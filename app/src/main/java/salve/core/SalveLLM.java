@@ -37,6 +37,7 @@ public class SalveLLM {
         CONVERSACIONAL,
         RESEARCH_EVIDENCE, // contrato JSON de selección de extractos, solo fase controlada
         PARALLEL_SCHEDULE_INPUT, // extracción de datos numéricos con contrato del controlador
+        LOGIC_EXPLANATION, // explicación opcional, acotada y sólo sobre recibo lógico verificado
         REFLEXION,
         SISTEMA,
         PLANIFICADOR,   // para el grafo/planificador
@@ -439,6 +440,7 @@ public class SalveLLM {
      * escribe (LiteRT). Otros motores lo entregan de una vez al final.
      */
     public synchronized ModelResult generateResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
+        if (role == Role.LOGIC_EXPLANATION) return generateLocalResult(prompt, role, null);
         if (!activationInProgress && !isLocalOnly() && distributed.enabled()) {
             ModelResult result = distributed.generate(decoratePrompt(prompt, role == null ? Role.CONVERSACIONAL : role), role == null ? "CONVERSACIONAL" : role.name(),
                     () -> generateLocalResult(prompt, role, onChunk));
@@ -455,6 +457,8 @@ public class SalveLLM {
      */
     public ModelResult generateOnNodeOnly(String prompt, Role role) {
         Role chosen = role == null ? Role.CONVERSACIONAL : role;
+        if (chosen == Role.LOGIC_EXPLANATION)
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "La explicación lógica es sólo local", 0);
         if (activationInProgress || isLocalOnly() || !distributed.enabled())
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Nodos desactivados", 0);
         return distributed.generateOnNode(decoratePrompt(prompt, chosen), chosen.name());
@@ -467,6 +471,22 @@ public class SalveLLM {
                 ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
         if (prompt == null || prompt.trim().isEmpty()) return ModelResult.failure(
                 ModelResult.Status.ERROR, "Prompt vacío", 0L);
+        // Optional explanation: only the already-loaded local model, never
+        // download/activate a fallback just to elaborate an existing receipt.
+        final boolean logicExplanation = role == Role.LOGIC_EXPLANATION;
+        if (logicExplanation) {
+            onChunk = null; // No unverified explanation is streamed before checking it.
+            if (!modelAvailable || !engineInitialized || activationInProgress || getPendingFallbackFrom() != null)
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Conservo el recibo lógico; modelo local no listo", 0L);
+            ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(appContext);
+            if (!ram.known() || ram.low || ram.available < Math.max(ModelMemoryPolicy.RESERVE, ram.threshold))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Conservo el recibo lógico; memoria insuficiente", 0L);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.os.PowerManager power = (android.os.PowerManager) appContext.getSystemService(Context.POWER_SERVICE);
+                if (power == null || power.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE)
+                    return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Conservo el recibo lógico; pausa térmica", 0L);
+            }
+        }
         if (!activationInProgress && (LocalModelPolicy.idForPath(modelPath) != null || !modelAvailable)
                 && getPendingFallbackFrom() != null) {
             if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
@@ -509,7 +529,8 @@ public class SalveLLM {
                         text = GgufLlm.generate(decorated, identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual.",
                                 ggufContextTokens, null, watch, onChunk, role == Role.RESEARCH_EVIDENCE
                                         ? salve.core.research.ResearchEvidenceConstraints.gbnf()
-                                        : role == Role.PARALLEL_SCHEDULE_INPUT ? salve.core.autonomy.ParallelScheduleGrounding.gbnf() : null);
+                                        : role == Role.PARALLEL_SCHEDULE_INPUT ? salve.core.autonomy.ParallelScheduleGrounding.gbnf()
+                                        : logicExplanation ? salve.core.cognition.SyntheticLogicExplanation.gbnf() : null);
                     } finally {
                         if (onGpu && ggufGpuUnconfirmed) gpuGuard().fine();
                         if (onNpu && ggufNpuUnconfirmed) npuGuard().fine();
@@ -526,7 +547,7 @@ public class SalveLLM {
                     throw e;
                 }
                 catch (IllegalStateException acceleratorFailure) {
-                    if (!onGpu && !onNpu) throw acceleratorFailure;
+                    if (logicExplanation || !onGpu && !onNpu) throw acceleratorFailure;
                     // NPU failure retries via the existing GPU/CPU path; GPU failure retries via CPU.
                     String why = acceleratorFailure.getMessage() == null ? "" : acceleratorFailure.getMessage();
                     // Agotar el tiempo (Android en segundo plano, otra app usando la gráfica, memoria justa)
@@ -569,12 +590,20 @@ public class SalveLLM {
             return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
         } catch (IllegalArgumentException e) {
             if (confirming) contextGuard().loaded();
+            if (logicExplanation) return ModelResult.failure(ModelResult.Status.ERROR,
+                    "No pude explicar el recibo lógico con el formato acotado", (System.nanoTime() - start) / 1_000_000L);
             // Invalid/oversized input is not a broken model and must not download a fallback.
             lastErrorMessage = e.getMessage();
             publishStatus("entrada rechazada; revisa el tamaño del mensaje");
             return ModelResult.failure(ModelResult.Status.ERROR, e.getMessage(), 0L);
         } catch (Exception | LinkageError | OutOfMemoryError e) {
             if (confirming) contextGuard().loaded();
+            if (logicExplanation) {
+                Log.w(TAG, "Omití la explicación lógica opcional", e);
+                return ModelResult.failure(Thread.currentThread().isInterrupted()
+                        ? ModelResult.Status.CANCELLED : ModelResult.Status.ERROR,
+                        "Conservo el recibo lógico sin explicación adicional", (System.nanoTime() - start) / 1_000_000L);
+            }
             recordInference(ModelCatalog.Capability.TEXT, false);
             lastErrorMessage = e.getMessage();
             Log.e(TAG, "Falló la inferencia local", e);
