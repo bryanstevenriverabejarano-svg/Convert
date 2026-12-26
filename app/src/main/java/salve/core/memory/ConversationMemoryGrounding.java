@@ -68,21 +68,23 @@ public final class ConversationMemoryGrounding {
         private final String directAnswer;
         private final Status status;
         private final boolean evidence;
+        private final boolean personalSource;
         // Internal IDs of records ACTUALLY emitted within the context budget.
         // Not part of any normal user-facing or model-facing output.
         private final List<Integer> emittedMemoryIds;
         private final boolean cloudIncompleteForEvaluation;
         private Result(String context, String directAnswer, Status status, boolean evidence) {
-            this(context, directAnswer, status, evidence, Collections.emptyList(), false);
+            this(context, directAnswer, status, evidence, Collections.emptyList(), false, false);
         }
         private Result(String context, String directAnswer, Status status, boolean evidence,
                        List<Integer> emittedMemoryIds) {
-            this(context, directAnswer, status, evidence, emittedMemoryIds, false);
+            this(context, directAnswer, status, evidence, emittedMemoryIds, false, false);
         }
         private Result(String context, String directAnswer, Status status, boolean evidence,
-                       List<Integer> emittedMemoryIds, boolean cloudIncomplete) {
+                       List<Integer> emittedMemoryIds, boolean cloudIncomplete, boolean personalSource) {
             this.context = context; this.directAnswer = directAnswer;
             this.status = status; this.evidence = evidence;
+            this.personalSource = personalSource;
             this.emittedMemoryIds = Collections.unmodifiableList(new ArrayList<>(emittedMemoryIds));
             this.cloudIncompleteForEvaluation = cloudIncomplete;
         }
@@ -95,6 +97,8 @@ public final class ConversationMemoryGrounding {
         public String getDirectAnswer() { return directAnswer; }
         public Status getStatus() { return status; }
         public boolean hasEvidence() { return evidence; }
+        /** A retrieved source, not a proof of entailment or of the event itself. */
+        public boolean hasVerifiedPersonalSource() { return personalSource && status == Status.FOUND && !cloudIncompleteForEvaluation; }
         public Result withCloudStatus(String cloudStatus, boolean complete) {
             String answer = directAnswer;
             if (!complete && answer != null) {
@@ -105,7 +109,7 @@ public final class ConversationMemoryGrounding {
             return new Result(context + "\nESTADO_PERSISTENCIA: " + cloudStatus
                     + " No confundas una recuperación incompleta con ausencia de historia.",
                     answer, complete ? status : (evidence ? Status.PARTIAL : status),
-                    evidence, emittedMemoryIds, !complete || cloudIncompleteForEvaluation);
+                    evidence, emittedMemoryIds, !complete || cloudIncompleteForEvaluation, personalSource);
         }
         public static Result unavailable() { return unavailable(null); }
         public static Result unavailable(String input) {
@@ -166,7 +170,9 @@ public final class ConversationMemoryGrounding {
         return simpleChronology(input) != 0 || !profileCategories(text).isEmpty()
                 || REGEX_2.matcher(text).matches();
     }
-    public Result retrieve(String input) {
+    public Result retrieve(String input) { return retrieve(input, isPersonalHistoryQuery(input)); }
+    /** Scope is resolved from the original message before any topic rewrite. */
+    public Result retrieve(String input, boolean personalScope) {
         Evidence.now = clock.getAsLong();
         int chronological = simpleChronology(input);
         if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"));
@@ -180,6 +186,7 @@ public final class ConversationMemoryGrounding {
                 try {
                     RecuerdoEntity record = memories.ultimoPorEtiqueta("profile:" + category);
                     if (record == null) out.note("PERFIL_NO_ENCONTRADO: " + category + ". No lo reconstruyas desde el grafo.");
+                    else if (!MemoryProvenance.isPersonalCandidate(record)) out.note("PERFIL_SIN_FUENTE_PERSONAL: " + category);
                     else out.memory(record, "perfil:" + category);
                 } catch (RuntimeException e) { out.error(); }
             }
@@ -193,7 +200,7 @@ public final class ConversationMemoryGrounding {
             return out.result(null);
         }
         MemorySearchQuery query = MemorySearchQuery.parse(input);
-        boolean personal = REGEX_4.matcher(normalized).matches();
+        boolean personal = personalScope || REGEX_4.matcher(normalized).matches();
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
         MemorySearchService.Result search = new MemorySearchService(memories)
@@ -209,6 +216,8 @@ public final class ConversationMemoryGrounding {
             else out.memory(record, search.recovered ? "candidato_segunda_busqueda" : "recuerdo",
                     search.evidenceQuery == null ? query : search.evidenceQuery);
         }
+        if (personal) out.note("ALCANCE_PERSONAL: registros sin autor verificado son candidatos históricos, no hechos sobre Bryan. "
+                + "Si citas uno, di que el registro dice eso, sin confirmar quién lo dijo ni que ocurrió.");
         if (!semanticOnly.isEmpty()) out.note(
                 "COINCIDENCIA_POR_SIGNIFICADO: son candidatos, no respuestas confirmadas. Comprueba en el texto original "
                         + "la persona, fecha y negación de la pregunta; si ninguno la responde, dilo. No mezcles personas del mismo nombre.");
@@ -320,11 +329,12 @@ public final class ConversationMemoryGrounding {
                     "Encontré el registro " + qualifier + ", pero no tiene texto legible. No voy a inventar su contenido.");
             String answer = (isConfiguration(record) ? "El registro de configuración "
                     : MemoryProvenance.kind(record).equals("investigacion_publica") ? "El registro de investigación pública "
-                    : MemoryProvenance.kind(record).equals("sintesis_agente") ? "El registro de síntesis del agente " : "Mi recuerdo guardado ")
+                    : MemoryProvenance.kind(record).equals("sintesis_agente") ? "El registro de síntesis del agente " : "El registro guardado ")
                     + qualifier + " es: «" + shorten(record.frase.trim(), 900) + "». "
                     + (record.timestamp > 0 ? "Se registró el " + readable(record.timestamp) + "."
                     : "Su fecha de registro es desconocida.");
             if (isConfiguration(record)) answer += " Es configuración del sistema, no una vivencia compartida.";
+            else if (!MemoryProvenance.isVerifiedOwnerDeclaration(record)) answer += " No confirma quién lo dijo ni una vivencia compartida.";
             return out.result(answer);
         } catch (RuntimeException e) { out.error(); return out.result(ERROR); }
     }
@@ -451,7 +461,7 @@ public final class ConversationMemoryGrounding {
         static volatile long now;
         private final int budget;
         private final StringBuilder body = new StringBuilder();
-        private boolean failed, evidence, clipped;
+        private boolean failed, evidence, clipped, personalSource;
         private final List<Integer> emittedMemoryIds = new ArrayList<>();
         private Evidence(int budget) { this.budget = budget; }
         private boolean append(String line) {
@@ -467,11 +477,14 @@ public final class ConversationMemoryGrounding {
             if (append("{\"fuente\":\"recuerdos:" + r.id + "\",\"tipo\":" + json(kind)
                     + ",\"origen\":" + json(isConfiguration(r) ? "configuracion_sistema" : MemoryProvenance.storage(r))
                     + ",\"naturaleza\":" + json(MemoryProvenance.kind(r))
+                    + ",\"autor_propietario_verificado\":" + MemoryProvenance.isVerifiedOwnerDeclaration(r)
                     + ",\"fecha_registro\":" + json(date(r.timestamp)) + ",\"fecha_legible\":" + json(readable(r.timestamp))
                     + (now > 0 && r.timestamp > 0 ? ",\"cuando\":" + json(MemorySalience.ago(r.timestamp, now)) : "")
                     + (r.intensidad >= 7 ? ",\"importancia\":\"alta\"" : "") + ",\"texto\":"
                     + json(query == null ? shorten(r.frase, 620) : MemoryEvidenceExcerpt.extract(r.frase, query, 620)) + "}")) {
                 evidence = true;
+                personalSource |= MemoryProvenance.isVerifiedOwnerDeclaration(r)
+                        && ("recuerdo".equals(kind) || kind.startsWith("perfil:"));
                 emittedMemoryIds.add(r.id);
             }
         }
@@ -492,7 +505,7 @@ public final class ConversationMemoryGrounding {
             String terminal = (failed ? "ERROR_DE_LECTURA: consulta incompleta; no equivale a ausencia.\n" : "")
                     + (clipped ? "LIMITE_CONTEXTO: se omitieron datos.\n" : "");
             String context = body.length() == 0 && terminal.isEmpty() ? "" : HEADER + body + terminal;
-            return new Result(context, answer, status, evidence, emittedMemoryIds);
+            return new Result(context, answer, status, evidence, emittedMemoryIds, false, personalSource);
         }
     }
 }

@@ -28,7 +28,7 @@ public class MindContinuityTest {
     @Test public void aWeekLaterSalveStillKnowsWhatItLearnedAndWhy() {
         SelfModelJournal journal = MindTestSupport.journal(store, clock);
         List<Episode> day1 = new ArrayList<>();
-        day1.add(new Episode("recuerdos:21", "[declaracion_usuario] Cada lunes cuadro las facturas de la empresa", clock.get()));
+        day1.add(new Episode("recuerdos:21", "[declaracion_usuario] Bryan cuadra las facturas cada lunes", clock.get()));
         day1.add(new Episode("recuerdos:22", "[declaracion_usuario] Me agobia el cierre del trimestre", clock.get()));
 
         MindTestSupport.ScriptedGenerator model = new MindTestSupport.ScriptedGenerator()

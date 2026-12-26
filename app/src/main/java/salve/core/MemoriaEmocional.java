@@ -365,11 +365,21 @@ public class MemoriaEmocional {
      * antigua no contradiga a la más reciente durante la recuperación.
      */
     public void guardarDatoPerfil(String texto, String categoria) {
+        guardarDatoPerfil(texto, categoria, false);
+    }
+
+    /** Only the identity-aware conversation writer may call this overload. */
+    void guardarDatoPerfilVerificado(String texto, String categoria) {
+        guardarDatoPerfil(texto, categoria, true);
+    }
+
+    private void guardarDatoPerfil(String texto, String categoria, boolean verifiedOwner) {
         if (texto == null || texto.trim().isEmpty() || categoria == null || categoria.trim().isEmpty()) return;
         String etiqueta = "profile:" + categoria.trim().toLowerCase(Locale.ROOT);
         Recuerdo recuerdo = new Recuerdo(
                 texto.trim(), "neutral", 7, 7,
-                Arrays.asList("hecho_usuario", etiqueta), codificador
+                (verifiedOwner ? Arrays.asList("hecho_usuario", etiqueta, "autor_propietario_verificado")
+                        : Arrays.asList("hecho_usuario", etiqueta)), codificador
         );
         synchronized (recuerdos) {
             for (int i = recuerdos.size() - 1; i >= 0; i--) {
@@ -473,10 +483,14 @@ public class MemoriaEmocional {
 
     /** Reads after queued writes, including a just-saved fact in this same turn. */
     public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta) {
+        return recuperarContextoConversacional(consulta, ConversationMemoryGrounding.isPersonalHistoryQuery(consulta));
+    }
+
+    public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta, boolean alcancePersonal) {
         try {
             memoryWriteExecutor.awaitReady(3, TimeUnit.SECONDS);
-            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta);
-            if (ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
+            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal);
+            if (alcancePersonal || ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
                 if (CloudSyncManager.isEnabled(context)) salve.data.sync.SyncWorker.enqueueWhenOnline(context);
                 return result.withCloudStatus(CloudSyncManager.memoryStatus(context), CloudSyncManager.memoryRestoreComplete(context));
             }

@@ -155,8 +155,10 @@ final class IdentityDesk {
      * lugar de sobrescribir el perfil. Devuelve true si quien habla no es el creador.
      */
     boolean registrarIdentidadDeclarada(String entrada) {
-        if (entrada == null || entrada.trim().endsWith("?")) return !m.creatorSide();
-        String declared = salve.core.mind.Interlocutor.extractName(entrada);
+        String declaration = salve.core.identity.DeclaredSpeaker.leadingDeclaration(entrada);
+        if (declaration == null) return !m.creatorSide();
+        String declared = salve.core.mind.Interlocutor.extractName(declaration);
+        if (declared == null) return !m.creatorSide();
         salve.core.mind.Interlocutor.Known profile = m.mind().interlocutor();
         String known = profile.name;
         salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(m.context).session();
@@ -175,7 +177,6 @@ final class IdentityDesk {
             salve.core.identity.IdentityManager.get(m.context).clearVerification();
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
             m.limpiarContextoConversacional();
-            m.conversationSession.addUser(entrada);
         }
         return !session.isCreatorSide();
     }
@@ -188,11 +189,10 @@ final class IdentityDesk {
         if (entrada == null || !SELF_CONFIRMATION.matcher(entrada.trim()).matches()) return null;
         if (!m.creatorSide() || m.mind().interlocutor().name != null) return null;
         String name = m.mind().peopleGraph().creator().name;
-        m.memoria.guardarDatoPerfil("Me llamo " + name + ".", "name");
-        m.memoria.guardarDatoPerfil("Soy tu creador.", "relation");
-        m.mind().indexNewMemoriesAsync();
+        // A bare confirmation or a configured default name is not an explicit name declaration.
+        // Do not write a profile from guessed identity. Ask for the actual declaration instead.
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        return "Hola, " + name + ". Te tengo de nuevo: lo guardo para no volver a preguntártelo."
+        return "Hola, " + name + ". Para guardar tu nombre con certeza, dímelo explícitamente tras verificarte."
                 + (identity.biometricAvailable() && identity.session().state() != salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
                 ? " Si quieres abrir mis reflexiones contigo, di «verifícame»." : "");
     }
@@ -207,7 +207,7 @@ final class IdentityDesk {
         salve.core.mind.Interlocutor.Known before = m.mind().interlocutor();
         String update = salve.core.mind.Interlocutor.pairUpdate(before, entrada);
         if (update != null) {
-            m.memoria.guardarDatoPerfil(update, "name");
+            m.memoria.guardarDatoPerfilVerificado(update, "name");
             return "Entendido. " + salve.core.mind.Interlocutor.confirmedPair(before.name, update)
                     + " son tus dos nombres. Tu nombre completo sigue siendo " + before.name + ".";
         }
@@ -217,14 +217,14 @@ final class IdentityDesk {
         boolean nameIsNew = name != null && !name.equalsIgnoreCase(before.name == null ? "" : before.name);
         if (pair != null) {
             if (profileFact == null || !"name".equals(profileFact.getCategory()))
-                m.memoria.guardarDatoPerfil(entrada.trim(), "name");
+                m.memoria.guardarDatoPerfilVerificado(entrada.trim(), "name");
             return "Entendido, tu nombre completo es " + name + ". " + pair
                     + " son tus dos nombres y te llaman de ambas formas.";
         }
         if (nameIsNew && (profileFact == null || !"name".equals(profileFact.getCategory())))
-            m.memoria.guardarDatoPerfil("Me llamo " + name + ".", "name");
+            m.memoria.guardarDatoPerfilVerificado("Me llamo " + name + ".", "name");
         java.util.List<salve.core.mind.FamilyFacts.Member> family = salve.core.mind.FamilyFacts.parse(entrada);
-        for (salve.core.mind.FamilyFacts.Member member : family) m.memoria.guardarDatoPerfil(member.statement(), member.category());
+        for (salve.core.mind.FamilyFacts.Member member : family) m.memoria.guardarDatoPerfilVerificado(member.statement(), member.category());
         if (!nameIsNew && family.isEmpty()) return null;
         if (entrada.trim().split("\\s+").length > 16) return null;
         StringBuilder ack = new StringBuilder();

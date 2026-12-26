@@ -54,6 +54,14 @@ public interface RecuerdoDao {
     @Query("DELETE FROM recuerdos WHERE instr(etiquetas, '\"' || :etiqueta || '\"') > 0")
     int eliminarPorEtiqueta(String etiqueta);
 
+    /** Explicit profile tombstones revoke older canonical-profile archives, never raw chat. */
+    @Query("SELECT id FROM recuerdos WHERE timestamp <= :time AND instr(etiquetas, '\"' || :tag || '\"') > 0")
+    List<Integer> historicalProfileIdsUntil(String tag, long time);
+
+    @Query("DELETE FROM recuerdos WHERE timestamp <= :time AND instr(etiquetas, '\"' || :tag || '\"') > 0")
+    int deleteHistoricalProfileUntil(String tag, long time);
+
+
     /** IDs exactos antes del borrado: conectar citas y vectores, sin escanear memoria no restaurada. */
     @Query("SELECT id FROM recuerdos WHERE instr(etiquetas, '\"' || :etiqueta || '\"') > 0")
     List<Integer> idsPorEtiqueta(String etiqueta);
