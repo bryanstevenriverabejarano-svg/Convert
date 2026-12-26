@@ -65,4 +65,47 @@ public class LearningTest {
         assertEquals("toby", PhotoSketchRequest.parse("este se llama Toby, dibújalo", true).name);
         assertEquals(PhotoSketchRequest.Kind.NONE, PhotoSketchRequest.parse("dibújame un árbol", false).kind);
     }
+
+    @Test public void detailedWebNamesPersistExactlyWithoutShadowingShortMotifs() throws Exception {
+        File dir=Files.createTempDirectory("detailed-sketch").toFile();
+        LearnedSketches store=new LearnedSketches(dir);
+        String q="casa de campo con porche y tejado inclinado";
+        String q2="casa de campo con porche y tejado inclinado rojo";
+        SketchLibrary.Motif a=store.learn(q,square(),1f,"web");
+        SketchLibrary.Motif b=store.learn(q2,square(),1f,"web");
+        assertEquals(q,a.name); assertEquals(q2,b.name);
+        assertNotEquals(a.id,b.id); assertTrue(a.id.length()<=32);
+        assertEquals(java.util.Collections.singletonList(q),a.words);
+        SketchLibrary lib=SketchTestAssets.library().withLearned(new LearnedSketches(dir).all());
+        assertEquals(a.id,lib.find(q).id);
+        assertEquals(b.id,lib.find(q2).id);
+        assertEquals("builtin",lib.find("casa").source);
+        assertTrue(store.forget(q));
+        assertEquals(1,new LearnedSketches(dir).all().size());
+        assertEquals(b.id,new LearnedSketches(dir).all().get(0).id);
+    }
+
+    @Test public void detailedWebNameDoesNotSilentlyTruncateOrChangeLegacyIds() throws Exception {
+        File dir=Files.createTempDirectory("detailed-sketch").toFile();
+        LearnedSketches store=new LearnedSketches(dir);
+        String tooLong="casa "+String.join("", java.util.Collections.nCopies(20,"detalle "));
+        try { store.learn(tooLong,square(),1f,"web"); fail(); }
+        catch(IllegalArgumentException expected) { }
+        assertEquals("mueble",store.learn("un mueble",square(),1f,"hand").id);
+        assertEquals(1,new LearnedSketches(dir).all().size());
+    }
+
+    @Test public void legacyLongSubjectJournalMigratesOnlyExactName() throws Exception {
+        File dir=Files.createTempDirectory("detailed-journal").toFile();
+        String q="casa de campo con porche y tejado inclinado";
+        String old=LearnedSketches.legacySlug(q);
+        String fixture="{\"version\":1,\"subjects\":{\""+old+"\":{\"name\":\""+q+"\",\"parts\":[[\"tejado\",\"inclinado\"]],\"usedReferences\":[\"https://example.org/ref.png\"]}}}";
+        Files.write(new File(dir,"journal.json").toPath(),fixture.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        SketchJournal journal=new SketchJournal(dir);
+        assertNotNull(journal.concept(q));
+        assertNull(journal.concept(q+" rojo"));
+        SketchJournal.Attempt a=new SketchJournal.Attempt();a.source="web";journal.record(q,a);
+        assertTrue(new SketchJournal(dir).usedReferences(q).contains("https://example.org/ref.png"));
+        assertNotNull(new SketchJournal(dir).concept(q));
+    }
 }
