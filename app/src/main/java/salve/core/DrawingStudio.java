@@ -144,6 +144,11 @@ final class DrawingStudio {
                 return " | DIBUJO: no puedes abrir los píxeles de la foto guardada; pide que la envíe otra vez.";
             } finally { if (image != null) image.recycle(); }
         }
+        String originalBrief = salve.sketch.OriginalSketchRequest.brief(entrada);
+        if (!originalBrief.isEmpty()) {
+            drawingNoSearch.set(true);
+            return dibujarComposicionOriginal(originalBrief);
+        }
         salve.sketch.SketchRequest request = salve.sketch.SketchRequest.parse(entrada, library);
         boolean recent = dibujoReciente();
         if (request.implicit && !recent) request = salve.sketch.SketchRequest.parse("", library);
@@ -314,6 +319,82 @@ final class DrawingStudio {
             default:
                 return "";
         }
+    }
+
+    /** Compose the complete local brief directly; no single-icon or web fallback, no learned motif. */
+    private String dibujarComposicionOriginal(String brief) {
+        registrarPeticionDibujo(brief, "Composición original: encargo completo, sin referencias externas.");
+        if (motor.llm == null) return originalSketchReply("No tengo el modelo local preparado para componer el dibujo.");
+        try {
+            motor.estado("Imaginando toda la composición…");
+            ModelResult first = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, ""),
+                    SalveLLM.Role.CREADOR);
+            if (originalSketchCancelled(first)) return originalSketchReply("El dibujo se canceló.");
+            salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
+                    ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
+            boolean usable = shapes != null && shapes.isUsable();
+            salve.sketch.SketchTalk.Look review = usable ? revisarComposicionOriginal(brief, shapes) : null;
+            if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
+            int grade = salve.sketch.OriginalSketchRequest.reviewRank(review);
+            boolean retried = false;
+            if (!usable || (grade > 0 && grade < 3)) {
+                motor.estado("Intentando completar o corregir los trazos…");
+                String feedback = usable ? (review.seen.isEmpty() ? "No se ven todos los requisitos." : review.seen)
+                        : "El programa no produjo suficientes formas geométricas válidas.";
+                ModelResult retry = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, feedback),
+                        SalveLLM.Role.CREADOR);
+                if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
+                salve.sketch.ShapeProgram.Result second = retry != null && retry.isSuccess()
+                        ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
+                if (second != null && second.isUsable()) {
+                    salve.sketch.SketchTalk.Look after = revisarComposicionOriginal(brief, second);
+                    if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
+                    if (!usable || salve.sketch.OriginalSketchRequest.reviewRank(after) > grade) {
+                        shapes = second; review = after; usable = true; retried = true;
+                    }
+                }
+            }
+            if (!usable) return originalSketchReply("No conseguí componer trazos válidos para toda la escena. No voy a sustituirla por un icono.");
+            salve.sketch.SketchScene scene = salve.sketch.SketchScene.originalPreview(shapes);
+            if (scene == null) return originalSketchReply("No pude preparar el boceto de la composición.");
+            empezarDibujo(scene);
+            int finalGrade = salve.sketch.OriginalSketchRequest.reviewRank(review);
+            String assessment = finalGrade == 0 ? "No pude comprobar visualmente todos los requisitos."
+                    : finalGrade == 3 ? "Mi revisión visual estima que se reconocen los elementos solicitados."
+                    : "Mi revisión visual indica que todavía faltan elementos o posiciones.";
+            String note = "Compuse este boceto con mi modelo local, sin copiar un icono ni buscar otra imagen. "
+                    + assessment + (review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
+                    + (retried ? " Elegí el segundo intento después de revisarlo." : "")
+                    + " Lo muestro como boceto temporal; mi revisión no es una validación independiente.";
+            salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
+                    + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade);
+            return originalSketchReply(note);
+        } catch (Exception | OutOfMemoryError unavailable) {
+            return originalSketchReply("No pude terminar los trazos de esta composición.");
+        }
+    }
+
+    private boolean originalSketchCancelled(ModelResult result) {
+        return motor.closed || !motor.isVoiceContextCurrent()
+                || (result != null && result.getStatus() == ModelResult.Status.CANCELLED);
+    }
+
+    private salve.sketch.SketchTalk.Look revisarComposicionOriginal(String brief, salve.sketch.ShapeProgram.Result shapes) {
+        if (!motor.llm.supportsVision() || originalSketchCancelled(null)) return null;
+        Bitmap image = null;
+        try {
+            motor.estado("Revisando si están todas las partes de la composición…");
+            image = pintarTrazos(shapes.strokes);
+            ModelResult review = motor.llm.generateImageResult(salve.sketch.OriginalSketchRequest.reviewPrompt(brief), image);
+            return review != null && review.isSuccess()
+                    ? salve.sketch.SketchTalk.parseLook(review.getText(), brief) : null;
+        } catch (Exception | OutOfMemoryError unavailable) { return null; }
+        finally { if (image != null) image.recycle(); }
+    }
+
+    private String originalSketchReply(String message) {
+        motor.literalDrawingReply.set(message);
+        return " | " + message;
     }
 
     /** A public image already viewed in this conversation: make and compare a new sketch locally,
