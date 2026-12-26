@@ -72,12 +72,27 @@ public final class SketchLibrary {
         for (Motif motif : motifs) {
             if (byId.containsKey(motif.id)) continue;
             byId.put(motif.id, motif);
-            byWord.putIfAbsent(motif.id, motif);
+            registerWord(motif.id, motif);
             for (String w : motif.words) {
-                byWord.putIfAbsent(w, motif);
+                registerWord(w, motif);
                 longestWord = Math.max(longestWord, w.split(" ").length);
             }
         }
+    }
+
+    /** A precise object name wins over a broader alias, without forgetting either motif.
+     * Equal specificity retains the learned/user-taught entry's existing priority.
+     */
+    private void registerWord(String word, Motif candidate) {
+        Motif previous = byWord.get(word);
+        if (previous == null || (!exactWord(previous, word) && exactWord(candidate, word)))
+            byWord.put(word, candidate);
+    }
+
+    private static boolean exactWord(Motif motif, String word) {
+        String name = normalize(motif.name);
+        String withoutArticle = name.replaceFirst("^(?:un|una|el|la|los|las|unos|unas) ", "");
+        return word.equals(motif.id) || word.equals(name) || word.equals(withoutArticle);
     }
 
     public static SketchLibrary parse(String json) {
