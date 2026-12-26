@@ -57,11 +57,31 @@ public final class ObservedComposition {
 
     public int partCount() { return slots.size(); }
 
+    /** An imagined layout is a proposal, never a remembered or observed scene. */
+    public static String imaginationPrompt(String brief, String feedback) {
+        return "Imagina el encargo nuevo sin usar fotografías, recuerdos ni repertorio. "
+                + "Antes de trazar, enumera por separado cada objeto o parte esencial y decide su posición y tamaño. "
+                + "Respeta las cantidades y relaciones pedidas, sin duplicar objetos. Da de 2 a 8 partes "
+                + "con cajas [x1,y1,x2,y2] dentro de un lienzo 0..100, y crece hacia abajo. "
+                + "Responde solo JSON con claves objetos, nombre, color y caja con cuatro números. "
+                + "Encargo: «" + brief + "». "
+                + (feedback == null || feedback.isEmpty() ? "" : "Corrige este error del primer intento: " + feedback);
+    }
+
+    public String originalDrawingPrompt(String brief) {
+        return partDrawingPrompt("Dibuja tu composición imaginada, no busques imágenes ni reutilices motivos. "
+                + "Encargo completo: «" + brief + "». ");
+    }
+
     public String drawingPrompt() {
-        StringBuilder p = new StringBuilder("Mira la misma imagen. Dibuja cada una de las partes observadas, no busques imágenes. "
+        return partDrawingPrompt("Mira la misma imagen. Dibuja cada una de las partes observadas, no busques imágenes. ");
+    }
+
+    private String partDrawingPrompt(String introduction) {
+        StringBuilder p = new StringBuilder(introduction
                 + "La posición y tamaño se colocarán con las cajas visuales, así que dibuja cada parte en su propio lienzo 0..100. "
                 + "Escribe exactamente cada encabezado # pieza a, # pieza b, etc., en orden y sin repetir, seguido de una a tres formas de ESA parte. "
-                + "No agregues partes no observadas. Formas: circle x y r; ellipse x y rx ry; rect x y ancho alto; "
+                + "No agregues partes que no están en el plano. Formas: circle x y r; ellipse x y rx ry; rect x y ancho alto; "
                 + "line x1 y1 x2 y2; path x1 y1 x2 y2 ...; poly x1 y1 x2 y2 x3 y3 ...; "
                 + "curve x1 y1 cx1 cy1 cx2 cy2 x2 y2; blob x1 y1 x2 y2 x3 y3 ... .\n");
         for (Slot slot:slots) p.append(slot.key).append(": ").append(slot.label).append("\n");
