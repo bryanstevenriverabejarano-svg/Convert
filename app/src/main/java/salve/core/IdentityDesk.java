@@ -171,6 +171,8 @@ final class IdentityDesk {
             if (!sameSpeaker) session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), now);
         }
         if (wasCreator && !session.isCreatorSide()) {
+            // Revocar también la evidencia persistida para no restaurar al dueño al reiniciar.
+            salve.core.identity.IdentityManager.get(m.context).clearVerification();
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
             m.limpiarContextoConversacional();
             m.conversationSession.addUser(entrada);
