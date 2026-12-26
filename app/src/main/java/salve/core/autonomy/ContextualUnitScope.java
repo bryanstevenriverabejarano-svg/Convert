@@ -1,4 +1,4 @@
-package salve.core.conversation;
+package salve.core.autonomy;
 
 import java.text.Normalizer;
 import java.util.ArrayList;

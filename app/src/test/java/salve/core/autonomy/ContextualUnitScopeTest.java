@@ -1,4 +1,4 @@
-package salve.core.conversation;
+package salve.core.autonomy;
 import java.util.Arrays;
 import org.junit.Test;
 import static org.junit.Assert.*;
