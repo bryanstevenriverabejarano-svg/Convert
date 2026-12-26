@@ -265,6 +265,10 @@ final class RealisticSpriteRenderer {
             return current;
         }
     }
+    boolean hasReadyBody() {
+        Map<String, Sheet> sheets = assets().sheets;
+        return sheets != null && sheets.containsKey("base");
+    }
     static boolean supports(AvatarDesignSpec design) {
         return "core".equals(design.template) && design.palette == AvatarDesignSpec.Palette.ORIGINAL
                 && design.pattern == AvatarDesignSpec.Pattern.NONE;
