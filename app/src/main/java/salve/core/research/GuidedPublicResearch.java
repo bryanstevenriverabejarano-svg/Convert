@@ -158,8 +158,17 @@ final class GuidedPublicResearch {
                 ResearchEvidenceWindow window = ResearchEvidenceWindow.build(page.text,
                         intent.subject + " " + page.title, instructions, data, budget);
                 if (window.isEmpty()) return null;
-                ModelResult response = call(Phase.ANALYZE, window.prompt());
-                return response.isSuccess() ? window.validate(response.getText()) : null;
+                ModelResult response = call(Phase.ANALYZE_EXCERPTS, window.prompt());
+                if (!response.isSuccess()) {
+                    observer.onNote("VALIDACIÓN DE EVIDENCIA", "Estado del modelo: " + response.getStatus().name());
+                    return null;
+                }
+                try {
+                    return window.validate(response.getText());
+                } catch (IllegalArgumentException invalid) {
+                    observer.onNote("VALIDACIÓN DE EVIDENCIA", ResearchEvidenceWindow.failureCategory(invalid));
+                    return null;
+                }
             }
             ModelResult response = call(Phase.ANALYZE, analysisPrompt(page, recovery));
             return response.isSuccess() ? evidence(response.getText(), page) : null;

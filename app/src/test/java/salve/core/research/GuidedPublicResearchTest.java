@@ -101,7 +101,7 @@ public class GuidedPublicResearchTest {
         Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a",TEXT)),
                 (phase,prompt) -> {
                     if (phase == Phase.QUERY) return ok(PLAN);
-                    assertEquals(Phase.ANALYZE,phase);
+                    assertTrue(phase == Phase.ANALYZE || phase == Phase.ANALYZE_EXCERPTS);
                     return ok(evidence("Tiene treinta años y estudia física."));
                 }, 4000).runConversation("colada", () -> false);
         assertEquals(Status.MODEL_FAILED,result.status); assertTrue(result.sources.isEmpty());
@@ -118,9 +118,10 @@ public class GuidedPublicResearchTest {
             return batch(page("https://example.org/a", TEXT));
         }, (phase, prompt) -> {
             if (phase == Phase.QUERY) return ok(PLAN);
-            if (phase == Phase.ANALYZE) {
+            if (phase == Phase.ANALYZE || phase == Phase.ANALYZE_EXCERPTS) {
                 if (analyses.incrementAndGet() <= 2)
                     return ModelResult.failure(ModelResult.Status.TIMEOUT, "synthetic timeout", 0);
+                assertEquals(Phase.ANALYZE_EXCERPTS, phase);
                 assertTrue(prompt.contains("\"excerpts\""));
                 return ok("{\"relevant\":true,\"ids\":[\"E1\"]}");
             }
@@ -187,8 +188,9 @@ public class GuidedPublicResearchTest {
         Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a", TEXT)),
                 (phase,prompt) -> {
                     if (phase == Phase.QUERY) return ok(PLAN);
-                    if (phase == Phase.ANALYZE) {
-                        if (analyses.incrementAndGet() == 1) return ok(evidence("Una cita no literal sobre el lavado de ropa."));
+                    if (phase == Phase.ANALYZE || phase == Phase.ANALYZE_EXCERPTS) {
+                        if (analyses.incrementAndGet() == 1) { assertEquals(Phase.ANALYZE, phase); return ok(evidence("Una cita no literal sobre el lavado de ropa.")); }
+                        assertEquals(Phase.ANALYZE_EXCERPTS, phase);
                         assertTrue(prompt.contains("\"E1\":\"" + TEXT + "\""));
                         return ok("{\"relevant\":true,\"ids\":[\"E1\"]}");
                     }
@@ -204,7 +206,7 @@ public class GuidedPublicResearchTest {
         Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a", TEXT)),
                 (phase,prompt) -> {
                     if (phase == Phase.QUERY) return ok(PLAN);
-                    if (phase == Phase.ANALYZE) return ok("{\"relevant\":true,\"ids\":[\"E99\"]}");
+                    if (phase == Phase.ANALYZE || phase == Phase.ANALYZE_EXCERPTS) return ok("{\"relevant\":true,\"ids\":[\"E99\"]}");
                     fail("No synthesis without valid evidence"); return null;
                 }, 4000).runConversation("Busca colada", () -> false);
         assertEquals(Status.MODEL_FAILED, result.status);

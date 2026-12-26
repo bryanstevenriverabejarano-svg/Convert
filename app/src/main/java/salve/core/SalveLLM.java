@@ -35,6 +35,7 @@ public class SalveLLM {
 
     public enum Role {
         CONVERSACIONAL,
+        RESEARCH_EVIDENCE, // contrato JSON de selección de extractos, solo fase controlada
         REFLEXION,
         SISTEMA,
         PLANIFICADOR,   // para el grafo/planificador
@@ -505,7 +506,8 @@ public class SalveLLM {
                 try {
                     try {
                         text = GgufLlm.generate(decorated, identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual.",
-                                ggufContextTokens, null, watch, onChunk);
+                                ggufContextTokens, null, watch, onChunk, role == Role.RESEARCH_EVIDENCE
+                                        ? salve.core.research.ResearchEvidenceConstraints.gbnf() : null);
                     } finally {
                         if (onGpu && ggufGpuUnconfirmed) gpuGuard().fine();
                         if (onNpu && ggufNpuUnconfirmed) npuGuard().fine();

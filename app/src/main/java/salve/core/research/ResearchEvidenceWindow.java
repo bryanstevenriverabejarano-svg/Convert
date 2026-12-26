@@ -44,28 +44,37 @@ final class ResearchEvidenceWindow {
 
     JsonObject validate(String reply) {
         JsonObject selected = ResearchJson.object(reply);
-        if (selected.size() != 2) throw new IllegalArgumentException();
+        if (selected.size() != 2) throw new IllegalArgumentException("FIELDS");
         boolean relevant = ResearchJson.bool(selected, "relevant");
         JsonElement ids = selected.get("ids");
-        if (ids == null || !ids.isJsonArray() || ids.getAsJsonArray().size() > 3) throw new IllegalArgumentException();
+        if (ids == null || !ids.isJsonArray() || ids.getAsJsonArray().size() > 3) throw new IllegalArgumentException("IDS");
         JsonArray quotes = new JsonArray();
         Set<String> seen = new HashSet<>();
         int count = 0;
         for (JsonElement element : ids.getAsJsonArray()) {
-            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) throw new IllegalArgumentException();
+            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("ID_TYPE");
             String id = element.getAsString();
             String quote = offered.get(id);
-            if (quote == null || !seen.add(id)) throw new IllegalArgumentException();
+            if (quote == null) throw new IllegalArgumentException("UNKNOWN_ID");
+            if (!seen.add(id)) throw new IllegalArgumentException("DUPLICATE_ID");
             count += quote.length();
             quotes.add(quote);
         }
-        if (count > 500 || relevant != !quotes.isEmpty()) throw new IllegalArgumentException();
+        if (count > 500 || relevant != !quotes.isEmpty()) throw new IllegalArgumentException("INCONSISTENT_SELECTION");
         JsonObject note = new JsonObject();
         note.addProperty("relevant", relevant);
         note.addProperty("identity", "not_applicable");
         note.addProperty("identity_quote", "");
         note.add("quotes", quotes);
         return note;
+    }
+
+    // Only fixed codes are logged; never log malformed model text or page contents.
+    static String failureCategory(IllegalArgumentException failure) {
+        String code = failure.getMessage();
+        if (code != null && Arrays.asList("FIELDS", "IDS", "ID_TYPE", "UNKNOWN_ID",
+                "DUPLICATE_ID", "INCONSISTENT_SELECTION").contains(code)) return code;
+        return "INVALID_JSON_OR_SCHEMA";
     }
 
     private static int score(String span, Set<String> anchors) {

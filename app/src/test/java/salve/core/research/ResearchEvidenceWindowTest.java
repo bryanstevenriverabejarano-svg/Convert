@@ -45,4 +45,12 @@ public class ResearchEvidenceWindowTest {
             String span = e.getAsString(); assertTrue(span.length() <= 220); assertTrue(text.contains(span));
         }
     }
+
+    @Test public void diagnosticsNeverEchoModelText() {
+        ResearchEvidenceWindow w = build("La Luna gira alrededor de la Tierra.", "Luna", 600);
+        try { w.validate("{\"relevant\":true,\"ids\":[\"private-data\"]}"); fail(); }
+        catch (IllegalArgumentException ex) { assertEquals("UNKNOWN_ID", ResearchEvidenceWindow.failureCategory(ex)); }
+        try { w.validate("raw text that must not be logged"); fail(); }
+        catch (IllegalArgumentException ex) { assertEquals("INVALID_JSON_OR_SCHEMA", ResearchEvidenceWindow.failureCategory(ex)); }
+    }
 }
