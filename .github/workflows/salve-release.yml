@@ -60,7 +60,11 @@ jobs:
       # build/validation recipe; the submodule SHA covers the native source revision.
       - name: Identify the pinned Hexagon inputs
         id: hexagon-inputs
-        run: echo "llama_sha=$(git -C third_party/llama.cpp rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          llama_sha=$(git -C third_party/llama.cpp rev-parse --verify HEAD)
+          [[ "$llama_sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "llama_sha=$llama_sha" >> "$GITHUB_OUTPUT"
 
       - name: Restore exact Hexagon native outputs
         id: hexagon-cache
