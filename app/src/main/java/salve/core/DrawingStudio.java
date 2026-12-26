@@ -341,15 +341,29 @@ final class DrawingStudio {
             if (source == null) return observedSketchFailure("No pude abrir los píxeles de la imagen original.");
             motor.estado("Mirando la referencia original y creando mis propios trazos…");
             salve.core.trace.ExecutionTrace.note("REFERENCIA ORIGINAL REUTILIZADA", ref.pageUrl + "\n" + ref.imageUrl);
-            ModelResult first = motor.llm.generateImageResult(salve.sketch.ObservedSketchReview.drawingPrompt(null), source);
-            salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
+            // Build an image-relative plan with the existing scene graph, then let the model create its own strokes.
+            motor.estado("Separando el contorno y los detalles visibles…");
+            ModelResult layout = motor.llm.generateObservedLayout(salve.sketch.ObservedComposition.observationPrompt(), source);
+            if (motor.closed || !motor.isVoiceContextCurrent() || (layout != null && layout.getStatus() == ModelResult.Status.CANCELLED))
+                return observedSketchFailure("El boceto fue cancelado o el dispositivo necesita descansar.");
+            salve.sketch.ObservedComposition composition = layout != null && layout.isSuccess()
+                    ? salve.sketch.ObservedComposition.from(salve.core.visual.SceneGraph.parse(layout.getText()),
+                        (float) source.getWidth() / source.getHeight()) : null;
+            salve.core.trace.ExecutionTrace.note("PLANO VISUAL", composition == null
+                    ? "No pude separar las partes; intento un boceto directo."
+                    : "Partes visibles propuestas: " + composition.partCount() + "; posiciones y tamaños relativos.");
+            motor.estado("Dibujando mis propios trazos…");
+            ModelResult first = motor.llm.generateImageResult(composition == null
+                    ? salve.sketch.ObservedSketchReview.drawingPrompt(null) : composition.drawingPrompt(), source);
+            salve.sketch.ShapeProgram.Result raw = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
+            salve.sketch.ShapeProgram.Result shapes = composition == null ? raw : composition.place(raw);
             if (motor.closed || !motor.isVoiceContextCurrent()) return observedSketchFailure("El boceto fue cancelado.");
             if (shapes == null || !shapes.isUsable())
                 return observedSketchFailure("Miré la imagen original, pero no pude generar suficientes trazos válidos. No afirmo haberla dibujado.");
             salve.sketch.ObservedSketchReview review = compareObservedSketch(source, shapes);
             boolean improved = false;
-            if (review != null && review.grade != salve.sketch.ObservedSketchReview.Grade.MATCH
+            if (composition == null && review != null && review.grade != salve.sketch.ObservedSketchReview.Grade.MATCH
                     && !motor.closed && motor.isVoiceContextCurrent()) {
                 motor.estado("Intento corregir las diferencias mirando la misma imagen…");
                 ModelResult retry = motor.llm.generateImageResult(salve.sketch.ObservedSketchReview.drawingPrompt(review), source);
@@ -368,7 +382,10 @@ final class DrawingStudio {
             String assessment = review == null ? "No pude validar una comparación visual."
                     : "Mi autoevaluación visual: " + review.grade.name() + ". Diferencia observada: " + review.difference + ".";
             String note = "Compuse un boceto propio de la imagen original sin buscar otra: " + shapes.shapes
-                    + " formas, " + shapes.strokes.size() + " trazos. Lo muestro temporalmente en pantalla y en el chat. "
+                    + " formas, " + shapes.strokes.size() + " trazos. "
+                    + (composition == null ? "No conseguí un plano espacial válido; usé un boceto directo. "
+                        : "Separé las partes y situé los trazos con las cajas que propuse al mirar la imagen. ")
+                    + "Lo muestro temporalmente en pantalla y en el chat. "
                     + assessment + (improved ? " Elegí mi segundo intento por la mejor autoevaluación." : "")
                     + " Es una valoración del modelo, no una prueba independiente de fidelidad. No lo guardé como habilidad validada.";
             empezarDibujo(scene);

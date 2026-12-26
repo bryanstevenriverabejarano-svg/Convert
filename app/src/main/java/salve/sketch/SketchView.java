@@ -44,7 +44,7 @@ public final class SketchView extends View {
         scene = value;
         finished = alreadyFinished;
         startedAt = alreadyFinished ? 0 : -1;
-        setContentDescription("Dibujo de Salve: " + value.title);
+        setContentDescription("Dibujo de Salve: " + value.title + ". Toca para ampliar.");
         Sketches.animation(value);
         requestLayout();
         invalidate();
@@ -80,10 +80,11 @@ public final class SketchView extends View {
         boolean done = animation != null && animation.finished(seconds);
         String caption = done || animation == null ? null : animation.caption(seconds);
         String text = done ? "✎ " + scene.title : caption != null ? "✎ " + caption : "✎ trazando " + scene.title + "…";
-        float room = frame.width() - 24 * density;
+        float room = frame.width() - 50 * density;
         int fits = label.breakText(text, true, room, null);
         if (fits < text.length()) text = text.substring(0, Math.max(1, fits - 1)) + "…";
         canvas.drawText(text, frame.left + 12 * density, frame.bottom - 9 * density, label);
+        canvas.drawText("⤢", frame.right - 25 * density, frame.bottom - 9 * density, label);
         if (!done) postInvalidateOnAnimation();
         else if (!finished) {
             finished = true;
