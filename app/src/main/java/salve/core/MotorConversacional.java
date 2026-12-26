@@ -480,6 +480,11 @@ public class MotorConversacional {
         encolarEntrada(entrada, entradaPorVoz, false);
     }
 
+    /** The UI and canonical writer share this explicitly dispatched episode, not timestamps. */
+    public void procesarEntradaConEpisodio(String entrada, boolean entradaPorVoz, salve.core.memory.EpisodeOrigin origin) {
+        encolarEntrada(entrada, entradaPorVoz, false, origin);
+    }
+
     /** The UI has already classified this turn; keep it private even if pending state changes. */
     public void procesarEntradaPresupuesto(String entrada, boolean entradaPorVoz) {
         encolarEntrada(entrada, entradaPorVoz, true);
@@ -525,12 +530,25 @@ public class MotorConversacional {
     }
 
      void encolarEntrada(String entrada, boolean entradaPorVoz, boolean forcePrivateBudget) {
-        encolarEntrada(entrada, entradaPorVoz, forcePrivateBudget, null, null);
+        encolarEntrada(entrada, entradaPorVoz, forcePrivateBudget, salve.core.memory.EpisodeOrigin.dispatch(entradaPorVoz));
+    }
+
+     void encolarEntrada(String entrada, boolean entradaPorVoz, boolean forcePrivateBudget, salve.core.memory.EpisodeOrigin origin) {
+        encolarEntrada(entrada, entradaPorVoz, forcePrivateBudget, null, null, origin);
     }
 
      void encolarEntrada(String entrada, boolean entradaPorVoz, boolean forcePrivateBudget,
                                 salve.core.voice.LiveVoiceChannel.Ticket ticket,
                                 salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch) {
+        encolarEntrada(entrada, entradaPorVoz, forcePrivateBudget, ticket, batch,
+                salve.core.memory.EpisodeOrigin.dispatch(entradaPorVoz));
+    }
+
+     private void encolarEntrada(String entrada, boolean entradaPorVoz, boolean forcePrivateBudget,
+                                salve.core.voice.LiveVoiceChannel.Ticket ticket,
+                                salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch,
+                                salve.core.memory.EpisodeOrigin origin) {
+        if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
         goalAutonomy.userActivity();
         salve.core.tasks.TaskCommand taskControl = salve.core.tasks.TaskCommand.parse(entrada);
@@ -622,7 +640,7 @@ public class MotorConversacional {
                 goalAutonomy.beginUserTurn();
                 auditTurnInput.set(entrada);
                 try {
-                    procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn, memoryDispatchStamp);
+                    procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn, memoryDispatchStamp, origin);
                 } catch (RuntimeException error) {
                     salve.core.trace.ExecutionTrace.note("ERROR", "El turno se interrumpió: " + error.getClass().getSimpleName());
                     salve.core.trace.ExecutionTrace.finish("ERROR");
@@ -691,7 +709,8 @@ public class MotorConversacional {
         return sensores.obtenerEstadoFisico();
     }
 
-    private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn, long memoryDispatchStamp) {
+    private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn, long memoryDispatchStamp,
+                                        salve.core.memory.EpisodeOrigin origin) {
         if (entrada == null || entrada.trim().isEmpty()) return;
         deliveryEvidence.remove();
         turnSketchTag.set(null); // un dibujo de un turno anterior nunca se cuela en esta respuesta
@@ -710,7 +729,7 @@ public class MotorConversacional {
         final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
         final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = salve.core.identity.IdentityManager.get(context).session()
                 .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
-        String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
+        String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
         String feedback = !fictionalAtDispatch && creatorSide() ? entrada : "";
@@ -1498,18 +1517,18 @@ public class MotorConversacional {
             MemoryProfileFact profileFact = MemoryWritePolicy.extractProfileFact(entrada);
             if (!entrada.trim().endsWith("?") && salve.core.mind.Interlocutor.declaresCreator(entrada)) {
                 // Declaración en una sesión ya verificada; la verificación no prueba el contenido.
-                memoria.guardarDatoPerfilVerificado(entrada.trim(), "relation");
+                memoria.guardarDatoPerfilVerificado(entrada.trim(), "relation", origin);
             }
             if (profileFact != null) {
                 if (!"name".equals(profileFact.getCategory())
                         || salve.core.mind.Interlocutor.explicitNameCorrection(entrada)
                         || !salve.core.mind.Interlocutor.keepProfile(mind().interlocutor(), entrada))
-                    memoria.guardarDatoPerfilVerificado(profileFact.getStatement(), profileFact.getCategory());
+                    memoria.guardarDatoPerfilVerificado(profileFact.getStatement(), profileFact.getCategory(), origin);
             } else if (MemoryWritePolicy.shouldPersist(entrada)) {
                 memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
-                        Arrays.asList("hecho_usuario", "declaracion_directa", "autor_propietario_verificado"));
+                        origin.tags(Arrays.asList("hecho_usuario", "declaracion_directa", "autor_propietario_verificado")));
             }
-            String learned = mesaIdentidad.aprenderDatosPersonales(entrada, profileFact);
+            String learned = mesaIdentidad.aprenderDatosPersonales(entrada, profileFact, origin);
             if (learned != null) {
                 mind().indexNewMemoriesAsync();
                 deliverResponse(learned, AvatarMotionProtocol.parse(""), true, true, false);
@@ -1519,7 +1538,7 @@ public class MotorConversacional {
                 && MemoryWritePolicy.shouldPersist(entrada)) {
             // Preserve a direct statement as a candidate, without replacing an authenticated profile.
             memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
-                    Arrays.asList("hecho_usuario", "declaracion_directa", "autor_desconocido"));
+                    origin.tags(Arrays.asList("hecho_usuario", "declaracion_directa", "autor_desconocido")));
         }
         mind().indexNewMemoriesAsync();
         String resumenAccion = storyTurn ? null : procesarIntencion(intent, entrada, emocionDetectada);

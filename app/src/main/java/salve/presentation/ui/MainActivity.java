@@ -642,8 +642,9 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        motorConversacional.procesarEntrada(limpio, porVoz);
-        guardarEventoNube(porVoz ? "voice_message" : "user_message", limpio, null);
+        salve.core.memory.EpisodeOrigin episode = salve.core.memory.EpisodeOrigin.dispatch(porVoz);
+        motorConversacional.procesarEntradaConEpisodio(limpio, porVoz, episode);
+        guardarEventoNube(porVoz ? "voice_message" : "user_message", limpio, null, episode);
         inputChat.setText("");
         // Genera y sube el grafo en su propio trabajador (agrupa peticiones seguidas).
         GrafoRecuerdos.generar(getApplicationContext());
@@ -2183,6 +2184,10 @@ public class MainActivity extends AppCompatActivity {
 
     // ===================== NUBE: MÓDULO =========================
     private void guardarEventoNube(String tipo, String contenido, Integer emocion) {
+        guardarEventoNube(tipo, contenido, emocion, null);
+    }
+
+    private void guardarEventoNube(String tipo, String contenido, Integer emocion, salve.core.memory.EpisodeOrigin episode) {
         if (!CloudSyncManager.isEnabled(getApplicationContext())) {
             Log.d("Salve/Nube", "Sincronización omitida: falta consentimiento explícito.");
             return;
@@ -2190,6 +2195,10 @@ public class MainActivity extends AppCompatActivity {
         try {
             JSONObject obj = new JSONObject();
             obj.put("type", tipo);
+            if (episode != null) {
+                obj.put("episode_id", episode.id());
+                obj.put("origin_modality", episode.modality());
+            }
             if (contenido != null) obj.put("content", contenido);
             if (emocion != null) obj.put("emotion", emocion);
             obj.put("time_ms", System.currentTimeMillis());

@@ -3,8 +3,8 @@
 ## Alcance actual
 
 Este incremento prepara una proyección **en memoria, sólo lectura** del diario local.
-No crea una base nueva, no modifica archivos, recuerdos ni grafo existente, no sincroniza
-con pCloud, y no guarda identificadores ni metadatos adicionales. La llamada de diagnóstico
+El diagnóstico no crea una base nueva, no modifica archivos, recuerdos ni grafo existente
+ni sincroniza con pCloud. La llamada de diagnóstico
 `EpisodeInventoryReader.latest(context)` debe realizarse fuera del hilo UI.
 
 Desde **Registro de Salve → Ejecución → Diagnóstico de memoria · Episodios** se obtiene
@@ -26,21 +26,44 @@ se emite una referencia estructural al registro visual. Se conserva el flag decl
 haya sido protegido o no enviado al servidor. El enlace no prueba identidad, presencia
 del archivo original, ni que el contenido generado por el modelo sea correcto.
 
-`CloudMemoryImporter.serialize` serializa memorias como texto y etiquetas, sin preservar
-su ID Room. `ConversationSession` dispone de rol, contenido y fecha, pero el checkpoint
-no preserva modalidad ni un ID de episodio compartido. El reconocimiento de voz devuelve
-una transcripción temporal, sin referencia durable a una grabación. Por tanto el
-inventario no afirma que un texto venga de voz, no vincula eventos distintos por mera
-coincidencia horaria y no inventa enlaces multimodales. La lista de asociaciones
-aproximadas permanece vacía. No incluye texto, nombres, descripciones, imágenes, audio,
-rutas remotas ni credenciales.
+## Origen explícito de los nuevos turnos
+
+En nuevos envíos del chat, la UI genera un UUID de episodio y una modalidad explícita
+(`written` o `voice_transcript`) al despachar el texto. El motor conserva ese mismo
+UUID en los recuerdos declarativos canónicos que escribe a partir de ese turno,
+incluidas las reanudaciones del mismo turno tras una verificación. Si no hay evento
+bruto en el diario (por ejemplo un turno de voz en directo), se mantiene el UUID
+canónico pero no se afirma relación con un evento inexistente.
+
+El diario existente, con sus mismos permisos y rutas, añade sólo esos dos campos al
+evento bruto. Room guarda la referencia, modalidad y clase de fuente como etiquetas
+`episode_id:`, `origin_modality:` y `episode_source:`. La restauración conserva sólo
+metadatos válidos; un texto bruto reserializado continúa siendo una copia del
+transcript, no una declaración canónica. No cambia la autoría: el mensaje bruto
+continúa siendo de autor desconocido, y la escritura de hechos sigue requiriendo
+las comprobaciones de identidad del motor. No se da autoridad a invitados o ficción
+por compartir la modalidad o el UUID.
+
+El inventario muestra los recuentos separados de escritura, transcripción y origen
+desconocido. `episode_links` relaciona únicamente un evento bruto no ambiguo con
+registros canónicos que declaran el mismo UUID y modalidad. Es una relación estructural
+de despacho, no prueba de que el hecho, reconocimiento de voz o autor sean correctos.
+Los eventos viejos sin metadatos explícitos permanecen desconocidos. No se vincula
+por coincidencia de fechas ni palabras. Los anteriores enlaces visuales estructurales
+permanecen separados en `verified_links`.
+
+No se capturan ni suben nuevas grabaciones, fotos ni archivos. El reconocimiento de
+voz sigue siendo una transcripción temporal, sin referencia durable a una grabación;
+por ello `audio_linkage_available` permanece falso. El diagnóstico no incluye textos,
+nombres, descripciones, imágenes, audio, rutas remotas ni credenciales; los UUID
+internos se muestran únicamente como recuentos en la interfaz.
 
 ## Próxima fase, no incluida en esta PR
 
 1. Auditar permisos de captura y almacenamiento, semántica real de `localOnly` y cifrado
    de originales antes de permitir cualquier subida nueva.
-2. Diseñar identificadores estables por episodio y referencias de evidencia en el momento
-   de la captura consentida, con distinción entre observación, transcripción y deducción.
+2. Extender los identificadores explícitos de despacho a referencias de evidencia visual
+   y, sólo tras la auditoría de permisos, audio. Distinguir observación y deducción.
 3. Diseñar recuperación semántica con validación posterior por evidencia exacta, control
    de acceso y pruebas de falsas asociaciones. Un timestamp cercano no demuestra un vínculo.
 4. Evaluar un eventual índice remoto versionado cifrado como un cambio independiente;
