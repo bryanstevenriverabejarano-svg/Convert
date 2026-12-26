@@ -19,6 +19,10 @@ public final class CognitiveTurn {
         private final Operation operation;
         public Tool(String description, Operation operation) { this.description = description; this.operation = operation; }
     }
+    /** Controller validation rejected a proposal before entering the executor. */
+    static final class PreDispatchRejection extends IllegalArgumentException {
+        PreDispatchRejection() { super("Argumentos rechazados antes de ejecutar"); }
+    }
     public static final class Receipt {
         public final String data;
         public final boolean handoff;
@@ -38,6 +42,17 @@ public final class CognitiveTurn {
         }
         /** Controller-generated tool receipts, never untrusted model thoughts. */
         public JsonArray receipts() { return receipts.deepCopy(); }
+        /** Only a single certified pre-dispatch failure may be recovered without duplicating work.
+         * Ordinary execution errors, previous receipts, cancellation and handoffs are not eligible. */
+        public boolean rejectedBeforeDispatch(String toolName) {
+            if (toolName == null || handedOff || result.getStatus() != ModelResult.Status.ERROR
+                    || receipts.size() != 1) return false;
+            JsonObject receipt = receipts.get(0).getAsJsonObject();
+            return toolName.equals(receipt.get("name").getAsString())
+                    && "failed".equals(receipt.get("status").getAsString())
+                    && receipt.has("pre_dispatch_rejected")
+                    && receipt.get("pre_dispatch_rejected").getAsBoolean();
+        }
         /** Controller fallback: a factual, locally retrieved answer after model routing failed. */
         public static Outcome groundedText(String text) {
             if (text == null || text.isEmpty()) throw new IllegalArgumentException("Falta evidencia.");
@@ -166,6 +181,8 @@ public final class CognitiveTurn {
             } catch (RuntimeException failure) {
                 // No exception text or model-generated arguments become higher-priority instructions.
                 receipt.addProperty("status", "failed");
+                if (failure instanceof PreDispatchRejection)
+                    receipt.addProperty("pre_dispatch_rejected", true);
                 receipt.addProperty("data", "El controlador rechazó los argumentos o la operación falló. No hay éxito confirmado.");
                 if (reply.name.equals(mustRun)) {
                     receipts.add(receipt);
