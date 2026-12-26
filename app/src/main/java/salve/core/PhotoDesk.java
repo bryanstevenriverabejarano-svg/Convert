@@ -118,6 +118,7 @@ final class PhotoDesk {
                     String visualInput = entrada + " [Foto guardada y adjunta: " + saved.id + "]";
                     m.conversationSession.addUser(visualInput);
                     ModelResult result;
+                    boolean regional = photoSketch == null && salve.core.visual.VisualRegion.requested(entrada, true);
                     if (photoSketch == null && salve.core.visual.PhotoObservationQuestion.matchesAttached(entrada)) {
                         // OBSERVATION is not a memory/tool turn: give the small multimodal model the pixels
                         // and the question, not a long history that can replace the actual observation.
@@ -133,10 +134,10 @@ final class PhotoDesk {
                     String respuesta = result.isSuccess() ? result.getText() : m.modelFailureMessage(result);
                     AvatarMotionProtocol.Result motion = AvatarMotionProtocol.parse("");
                     if (!result.isSuccess() && session != null) AvatarMotionController.get().error(session, turn);
-                    if (result.isSuccess()) m.setActivePhoto(m.visualMemories.update(saved.withAnalysis(respuesta)));
+                    if (result.isSuccess() && !regional) m.setActivePhoto(m.visualMemories.update(saved.withAnalysis(respuesta)));
                     m.hablarPreparado(ResponseLimiter.limit(respuesta, VoiceResponsePolicy.maxResponseChars(false)), motion);
                     // Después, con calma: los objetos, dónde está cada uno y cómo se relacionan.
-                    if (result.isSuccess() && scene) mirarEscenaLuego(saved, hints);
+                    if (result.isSuccess() && scene && !regional) mirarEscenaLuego(saved, hints);
                 } catch (Exception failure) {
                     m.hablar("No pude completar el guardado o análisis de la foto. "
                             + "Revisa Fotos guardadas antes de volver a enviarla.");
@@ -157,7 +158,46 @@ final class PhotoDesk {
     /** Re-open actual pixels for each clear observation, without retrieving memories or invoking tools. */
     ModelResult observe(VisualMemoryRecord photo, String question) {
         m.estado("Miro los detalles de la foto…");
+        if (salve.core.visual.VisualRegion.requested(question, true)) return observeRegion(photo, question);
         return m.verFoto(photo, salve.core.visual.PhotoObservationQuestion.prompt(question));
+    }
+
+    /** Two local-only passes at most: choose a region on the full frame, then analyze its original pixels. */
+    private ModelResult observeRegion(VisualMemoryRecord photo, String question) {
+        if (photo == null || m.llm == null || !m.llm.supportsVision())
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Necesito visión local para ampliar la foto sin enviarla a otros servicios.", 0L);
+        Bitmap original = null, crop = null;
+        try {
+            original = m.visualMemories.loadImage(photo);
+            if (original == null) return ModelResult.failure(ModelResult.Status.ERROR, "No pude abrir los píxeles originales.", 0L);
+            String q = question == null ? "" : question.trim();
+            if (q.length() > 900) q = q.substring(0, 900);
+            m.estado("Busco en la imagen completa qué zona conviene ampliar…");
+            ModelResult selected = m.llm.generateImageRegionSelection(salve.core.visual.VisualRegion.selectionPrompt(q), original);
+            if (m.closed || !m.isVoiceContextCurrent() || Thread.currentThread().isInterrupted())
+                return ModelResult.failure(ModelResult.Status.CANCELLED, "Se canceló la inspección de la foto.", 0L);
+            if (selected == null) return ModelResult.failure(ModelResult.Status.ERROR, "No pude localizar una zona.", 0L);
+            if (!selected.isSuccess()) return selected;
+            salve.core.visual.VisualRegion region = salve.core.visual.VisualRegion.parse(selected.getText());
+            int[] box = region == null ? null : region.crop(original.getWidth(), original.getHeight());
+            if (box == null) {
+                ModelResult global = m.llm.generateImageResult(salve.core.visual.PhotoObservationQuestion.prompt(q), original);
+                return global.isSuccess() ? global.withDisplayText("No pude localizar una zona adecuada para ampliarla; esta es mi observación general:\n" + global.getText()) : global;
+            }
+            crop = Bitmap.createBitmap(original, box[0], box[1], box[2], box[3]);
+            m.estado("Examino el recorte de los píxeles originales…");
+            ModelResult detail = m.llm.generateImageResult(salve.core.visual.VisualRegion.detailPrompt(q), crop);
+            if (m.closed || !m.isVoiceContextCurrent() || Thread.currentThread().isInterrupted())
+                return ModelResult.failure(ModelResult.Status.CANCELLED, "Se canceló la inspección de la foto.", 0L);
+            if (!detail.isSuccess()) return detail;
+            return detail.withDisplayText("Amplié una zona de la imagen original (" + region.coordinates() + "). "
+                    + "No añadí píxeles ni reconstruí detalles.\n" + detail.getText());
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError unavailable) {
+            return ModelResult.failure(ModelResult.Status.ERROR, "No pude ampliar la imagen original de forma segura.", 0L);
+        } finally {
+            if (crop != null && crop != original) crop.recycle();
+            if (original != null) original.recycle();
+        }
     }
 
     /** En la cola de la conversación (no compite con ella por el modelo): mira la escena tras responder. */
