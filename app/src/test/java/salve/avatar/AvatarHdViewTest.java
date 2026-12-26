@@ -26,6 +26,20 @@ public class AvatarHdViewTest {
         assertEquals(1536,AvatarTurn.hdDisplayHeight(2048));
         assertEquals(1024,AvatarTurn.hdDisplayHeight(1024));
     }
+    @Test public void correctedFrontUsesExistingRigOnlyAtExactLogicalSize() {
+        assertTrue(AvatarTurn.isAuthoredHd("base_hd"));
+        assertTrue(AvatarTurn.isAuthoredHd("view_hd_02"));
+        assertFalse(AvatarTurn.isAuthoredHd("base"));
+        assertFalse(AvatarTurn.isAuthoredHd("turn_g1"));
+        int height=AvatarTurn.hdDisplayHeight(2048);
+        int width=Math.round(1365*(height/2048f));
+        assertEquals(1024,width);
+        assertEquals(1536,height);
+        assertTrue(AvatarTurn.compatibleFrontTexture(1024,1536,width,height));
+        assertFalse(AvatarTurn.compatibleFrontTexture(1024,1536,832,1248));
+        assertFalse(AvatarTurn.compatibleFrontTexture(1024,1536,1023,1536));
+        assertFalse(AvatarTurn.compatibleFrontTexture(0,0,0,0));
+    }
     @Test public void offsetFootAnchorIsInsideSymmetricSafeEnvelope(){
         assertEquals(1f,AvatarTurn.anchorEnvelope(.5f),.0001f);
         assertEquals(1.1f,AvatarTurn.anchorEnvelope(.55f),.0001f);

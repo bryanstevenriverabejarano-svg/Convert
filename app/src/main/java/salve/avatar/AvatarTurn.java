@@ -131,6 +131,13 @@ public final class AvatarTurn {
         return sample;
     }
     static int hdDisplayHeight(int decodedHeight){return Math.min(decodedHeight,1536);}
+    static boolean isAuthoredHd(String name) {
+        return "base_hd".equals(name) || name != null && name.startsWith("view_hd_");
+    }
+    /** The living rig and overlay pixel positions remain in the legacy base coordinate system. */
+    static boolean compatibleFrontTexture(int rigWidth,int rigHeight,int textureWidth,int textureHeight) {
+        return rigWidth > 0 && rigHeight > 0 && rigWidth == textureWidth && rigHeight == textureHeight;
+    }
     static float anchorEnvelope(float anchorX){
         return 2f*Math.max(anchorX,1f-anchorX);
     }

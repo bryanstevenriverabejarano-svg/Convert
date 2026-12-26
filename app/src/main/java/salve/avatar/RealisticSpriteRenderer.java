@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 final class RealisticSpriteRenderer {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[a-z0-9_]{1,40}");
-    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("base|views|view_hd_0[2-8]|turn_g[1-4]|walk|walk_inbetween|wave|bend|dance|poses|sleep|wake");
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("base|base_hd|views|view_hd_0[2-8]|turn_g[1-4]|walk|walk_inbetween|wave|bend|dance|poses|sleep|wake");
 
     private static final class Sheet {
         final Bitmap bitmap;
@@ -67,6 +67,23 @@ final class RealisticSpriteRenderer {
                     if (REGEX_1.matcher(parent).matches() && !parent.equals(folder))
                         loadSheets(context, parent, readJson(context, "avatar/" + parent + "/manifest.json")
                                 .getJSONObject("sheets"), ready, false);
+                    // The corrected authored front is retained at its native resolution in assets.
+                    // Its decoded 1024x1536 texture replaces the old logical base only when the
+                    // existing rig coordinate system matches exactly. No inherited variant sees it.
+                    Sheet correctedFront = ready.remove("base_hd");
+                    if (correctedFront != null) {
+                        Sheet legacy = ready.get("base");
+                        if (legacy != null && AvatarTurn.compatibleFrontTexture(
+                                legacy.bitmap.getWidth(), legacy.bitmap.getHeight(),
+                                correctedFront.bitmap.getWidth(), correctedFront.bitmap.getHeight())
+                                && legacy.frames.length == 1 && correctedFront.frames.length == 1
+                                && correctedFront.anchorX == .5f) {
+                            ready.put("base", correctedFront);
+                            legacy.bitmap.recycle();
+                        } else {
+                            correctedFront.bitmap.recycle();
+                        }
+                    }
                     Astral living = loadAstral(context, folder, ready.get("base"));
                     main.post(() -> { sheets = ready; astral = living; notifyChanged(); });
                 } catch (Exception | OutOfMemoryError error) {
@@ -91,7 +108,7 @@ final class RealisticSpriteRenderer {
             String name = names.next();
             if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
-            boolean hd=name.startsWith("view_hd_");
+            boolean hd=AvatarTurn.isAuthoredHd(name);
             if(hd&&!includeHd)continue; // do not apply a new body's art to another variant
             JSONObject spec = manifest.getJSONObject(name);
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle

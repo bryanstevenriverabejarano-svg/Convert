@@ -179,4 +179,51 @@ public class ToolExperienceMemoryTest {
         for (com.google.gson.JsonElement receipt : receipts)
             assertFalse("first".equals(receipt.getAsJsonObject().get("id").getAsString()));
     }
+
+    @Test public void everyRegisteredFamilyKeepsProceduralContextWhenFifthToolIsLearnedAndRestored() {
+        MemoryStore store = new MemoryStore();
+        AutonomousToolLab lab = new AutonomousToolLab(store);
+        String[][] cases = {
+                {"route", "{\"nodes\":3,\"source\":0,\"target\":2,\"edges\":[[0,1,1],[1,2,2]]}"},
+                {"knapsack", "{\"capacity\":4,\"items\":[{\"weight\":2,\"value\":3},{\"weight\":3,\"value\":7}]}"},
+                {"schedule", "{\"jobs\":[{\"start\":0,\"end\":2,\"value\":3},{\"start\":2,\"end\":4,\"value\":5}]}"},
+                {"dependencies", "{\"nodes\":3,\"edges\":[[0,1],[1,2]]}"},
+                {"parallel_schedule", "{\"durations\":[2,2,2,1],\"edges\":[[0,3],[1,3],[2,3]],\"workers\":2}"}
+        };
+        assertEquals(ToolRegistry.families().size(), cases.length);
+        java.util.Map<String, String> originalContexts = new java.util.LinkedHashMap<>();
+        for (String[] row : cases) {
+            JsonObject challenge = new JsonObject();
+            challenge.addProperty("schema", 1);
+            challenge.addProperty("id", "PRIVATE_CATALOG_" + row[0]);
+            challenge.addProperty("family", row[0]);
+            challenge.add("input", JsonParser.parseString(row[1]));
+            JsonObject report = lab.solve(challenge, () -> false);
+            assertTrue(row[0], report.get("verified").getAsBoolean());
+            assertTrue(row[0], report.get("promoted").getAsBoolean());
+            String context = lab.proceduralContext(row[0]);
+            assertFalse("Context missing for " + row[0], context.isEmpty());
+            assertTrue(context.contains("\"recibos_verificados_conservados\":1"));
+            assertFalse(context.contains("PRIVATE_CATALOG_"));
+            originalContexts.put(row[0], context);
+            for (java.util.Map.Entry<String, String> old : originalContexts.entrySet())
+                assertEquals("Learning " + row[0] + " must not hide " + old.getKey(),
+                        old.getValue(), lab.proceduralContext(old.getKey()));
+        }
+        assertEquals(cases.length, store.snapshot().getAsJsonObject("tools").size());
+        String before = store.value;
+        AutonomousToolLab restarted = new AutonomousToolLab(store);
+        assertEquals("Restoring should not rewrite the journal", before, store.value);
+        for (java.util.Map.Entry<String, String> old : originalContexts.entrySet())
+            assertEquals(old.getKey(), old.getValue(), restarted.proceduralContext(old.getKey()));
+    }
+
+    @Test public void unknownFamiliesCannotBecomeProceduralContextEvenBelowRegistryBound() {
+        JsonObject state = snapshot();
+        state.getAsJsonObject("tools").add("unknown_capability",
+                state.getAsJsonObject("tools").getAsJsonObject("route").deepCopy());
+        assertTrue(state.getAsJsonObject("tools").size() < ToolRegistry.families().size());
+        assertEquals("", ToolExperienceMemory.contextFor(state, "route"));
+        assertEquals("", ToolExperienceMemory.contextFor(state, "unknown_capability"));
+    }
 }
