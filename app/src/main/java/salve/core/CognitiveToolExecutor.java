@@ -152,17 +152,32 @@ final class CognitiveToolExecutor {
             case "SOLVE_CHALLENGE": {
                 JsonObject challenge = args.getAsJsonObject("challenge");
                 String family = salve.core.autonomy.AutonomousToolCommand.offeredFamilyFor(input);
-                if (!family.equals(CognitiveReply.string(challenge, "family")))
-                    throw new IllegalArgumentException("Familia distinta");
                 salve.core.autonomy.ParallelScheduleGrounding.Interpretation frame = "parallel_schedule".equals(family)
                         ? salve.core.autonomy.ParallelScheduleGrounding.interpret(input) : null;
-                if (frame != null && !salve.core.autonomy.ParallelScheduleGrounding.matches(
-                        frame.data(), challenge.getAsJsonObject("input")))
-                    throw new IllegalArgumentException("La interpretación no coincide con los datos explícitos");
-                JsonObject legacy = args.deepCopy();
+                String explanation="";
+                JsonObject legacy;
+                if(frame!=null){
+                    salve.core.autonomy.ParallelScheduleGrounding.CheckedProposal checked=
+                        salve.core.autonomy.ParallelScheduleGrounding.checkProposal(frame,challenge);
+                    legacy=checked.arguments();
+                    salve.core.trace.ExecutionTrace.begin(m.context,"Propuesta matemática",
+                            "Comparación local de datos numéricos de planificación; no se guarda texto libre del modelo.");
+                    salve.core.trace.ExecutionTrace.note("PROPUESTA ORIGINAL Y CONTRASTE",checked.audit);
+                    if(checked.corrected){
+                        explanation=checked.explanation;
+                        salve.core.trace.ExecutionTrace.note("PROPUESTA MATEMÁTICA CORREGIDA",explanation);
+                    }
+                }else{
+                    if(!family.equals(CognitiveReply.string(challenge,"family")))
+                        throw new IllegalArgumentException("Familia distinta");
+                    legacy=args.deepCopy();
+                }
                 legacy.addProperty("tool", "SOLVE_CHALLENGE");
                 String result = m.autonomousTools.respondToModel(legacy.toString(),
                         () -> m.closed || !m.isVoiceContextCurrent(), frame);
+                if(frame!=null)salve.core.trace.ExecutionTrace.note("RESULTADO DEL RETO",
+                        result.substring(0,Math.min(3000,result.length())));
+                if(!explanation.isEmpty())result+="\n\n"+explanation;
                 m.deliverResponse(result, AvatarMotionProtocol.parse(""), false, true, true);
                 return CognitiveTurn.Receipt.handoff();
             }
