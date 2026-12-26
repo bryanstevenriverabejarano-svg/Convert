@@ -36,6 +36,22 @@ public class ParallelScheduleProposalTest {
         assertFalse(ParallelScheduleGrounding.checkProposal(frame,proposal).explanation.contains("<raw untrusted>"));
         assertFalse(ParallelScheduleGrounding.checkProposal(frame,proposal).audit.contains("<raw untrusted>"));
     }
+    @Test public void actualModelAttemptIsSeparateFromAControllerRecovery(){
+        var frame=frame();
+        String raw="{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"SOLVE_CHALLENGE\",\"arguments\":"+
+                ParallelScheduleGrounding.challenge(frame.data())+"}}";
+        String audit=ParallelScheduleGrounding.auditModelAttempt(frame,raw);
+        assertTrue(audit.contains("Familia propuesta: parallel_schedule"));
+        assertTrue(audit.contains("COINCIDE"));
+        assertFalse(ParallelScheduleGrounding.auditModelAttempt(frame,"propuesta inválida <privado>").contains("<privado>"));
+        assertTrue(ParallelScheduleGrounding.auditModelAttempt(frame,"{\"mode\":\"respond\",\"message\":\"hola\",\"action\":null}").contains("no propuso"));
+        JsonObject bad=frame.data();bad.addProperty("workers",3);
+        String recovery=ParallelScheduleGrounding.auditRecovery(frame,bad);
+        assertTrue(recovery.contains("\"workers\":3"));
+        assertTrue(recovery.contains("respaldo del controlador"));
+        assertTrue(ParallelScheduleGrounding.auditRecovery(frame,frame.data()).contains("extracción focalizada del modelo, contrastada"));
+        assertTrue(ParallelScheduleGrounding.auditRecovery(frame,null).contains("respaldo del controlador"));
+    }
     @Test(expected=IllegalArgumentException.class) public void ambiguousWithoutGroundedFrameIsNotAutoCorrected(){
         ParallelScheduleGrounding.checkProposal(null,new JsonObject());
     }
