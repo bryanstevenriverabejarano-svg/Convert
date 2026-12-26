@@ -162,10 +162,19 @@ final class CognitiveToolExecutor {
                     legacy=checked.arguments();
                     salve.core.trace.ExecutionTrace.begin(m.context,"Propuesta matemática",
                             "Comparación local de datos numéricos de planificación; no se guarda texto libre del modelo.");
-                    salve.core.trace.ExecutionTrace.note("PROPUESTA ORIGINAL Y CONTRASTE",checked.audit);
-                    if(checked.corrected){
-                        explanation=checked.explanation;
-                        salve.core.trace.ExecutionTrace.note("PROPUESTA MATEMÁTICA CORREGIDA",explanation);
+                    String recovery=m.currentMathRecoveryAudit();
+                    if(recovery!=null){
+                        // This argument was supplied by the controller's recovery path, not by the
+                        // original tool-call proposal. Keep that origin separate in chat and journal.
+                        explanation=recovery;
+                        salve.core.trace.ExecutionTrace.note("ENTRADA FINAL Y PROCEDENCIA",recovery
+                                +"\nEntrada efectiva: "+legacy.getAsJsonObject("challenge").getAsJsonObject("input"));
+                    }else{
+                        salve.core.trace.ExecutionTrace.note("PROPUESTA ORIGINAL Y CONTRASTE",checked.audit);
+                        if(checked.corrected){
+                            explanation=checked.explanation;
+                            salve.core.trace.ExecutionTrace.note("PROPUESTA MATEMÁTICA CORREGIDA",explanation);
+                        }
                     }
                 }else{
                     if(!family.equals(CognitiveReply.string(challenge,"family")))

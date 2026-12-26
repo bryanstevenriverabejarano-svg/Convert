@@ -176,6 +176,17 @@ public final class ParallelScheduleGrounding {
         return new CheckedProposal(challenge(frame.data()),true,note,audit);
     }
 
+    /** Record the actual focused extraction before substituting the verified user frame. */
+    public static String auditRecovery(Interpretation frame,JsonObject extracted){
+        if(frame==null)throw new IllegalArgumentException("Marco no disponible");
+        boolean agrees=matches(frame.data(),extracted);
+        return "Extracción focalizada del modelo: "+proposalSnapshot(extracted)
+                +"\nDatos explícitos de referencia: "+frame.data()
+                +"\nProcedencia de la entrada final: "+(agrees?
+                "extracción focalizada del modelo, contrastada con los datos del usuario.":
+                "respaldo del controlador: la extracción del modelo no coincidió o no pudo leerse. No es una propuesta validada del modelo.");
+    }
+
     // Persist only bounded, known mathematical fields and numeric literals; never arbitrary
     // model text, identifiers, private data, or tool commands. Invalid fields become null.
     private static final List<String> NUMERIC_KEYS=java.util.Arrays.asList("workers","durations","edges","nodes","source","target",

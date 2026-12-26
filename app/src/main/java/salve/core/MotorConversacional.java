@@ -191,6 +191,8 @@ public class MotorConversacional {
     private final salve.core.voice.LiveVoiceChannel liveVoiceChannel = new salve.core.voice.LiveVoiceChannel();
     final ThreadLocal<salve.core.voice.LiveVoiceChannel.Ticket> liveVoiceTurn = new ThreadLocal<>();
     private final ThreadLocal<salve.core.voice.VoiceReplyBatch<PendingVoiceResponse>> liveVoiceBatch = new ThreadLocal<>();
+    private final ThreadLocal<String> mathRecoveryAudit = new ThreadLocal<>();
+    String currentMathRecoveryAudit(){return mathRecoveryAudit.get();}
     private final ThreadLocal<String> pendingPublicImageKey = new ThreadLocal<>();
     void setPublicImagePreviewTag(String key) {
         if (salve.core.research.TransientPublicImagePreview.validKey(key)) pendingPublicImageKey.set(key);
@@ -2424,6 +2426,10 @@ public class MotorConversacional {
         final long turnStarted = System.nanoTime();
         final long[] modelNanos = {0L};
         final int[] inferences = {0};
+        final salve.core.autonomy.ParallelScheduleGrounding.Interpretation proposalFrame=
+            "SOLVE_CHALLENGE".equals(requiredAction)?salve.core.autonomy.ParallelScheduleGrounding.interpret(input):null;
+        if(proposalFrame!=null)salve.core.trace.ExecutionTrace.begin(context,"Propuesta matemática",
+            "Propuestas numéricas del modelo y datos contrastados, sin guardar texto libre.");
         CognitiveTurn.Outcome outcome = CognitiveTurn.run((results, repair, remaining) -> {
             int budget = llm == null ? 10500 : llm.getConversationPromptBudgetChars();
             // Solo para el mensaje de Bryan de este turno (no para fotos ni exámenes que reutilizan el turno cognitivo).
@@ -2438,7 +2444,14 @@ public class MotorConversacional {
             String engineBefore = GgufLlm.getLastStats();
             long started = System.nanoTime();
             try {
-                return generateWithConversationPhoto(prompt);
+                ModelResult generated=generateWithConversationPhoto(prompt);
+                if(proposalFrame!=null){
+                    String snapshot=generated!=null&&generated.isSuccess()?
+                        salve.core.cognition.MathProposalAudit.auditModelAttempt(proposalFrame,generated.getText()):
+                        "No se recibió una propuesta matemática válida del modelo.";
+                    salve.core.trace.ExecutionTrace.note("PROPUESTA MODELO INFERENCIA "+(inferences[0]+1),snapshot);
+                }
+                return generated;
             } finally {
                 long took = System.nanoTime() - started;
                 modelNanos[0] += took;
@@ -2460,6 +2473,7 @@ public class MotorConversacional {
                 && !closed && isVoiceContextCurrent()) {
             com.google.gson.JsonObject fallbackArgs = null;
             boolean recoveredModelExtraction = false;
+            String recoveryAudit=null;
             if ("SOLVE_CHALLENGE".equals(requiredAction)) {
                 salve.core.autonomy.ParallelScheduleGrounding.Interpretation frame =
                         salve.core.autonomy.ParallelScheduleGrounding.interpret(input);
@@ -2475,6 +2489,8 @@ public class MotorConversacional {
                             proposed = salve.core.autonomy.AutonomousToolCommand.parseObject(extracted.getText());
                         } catch (IllegalArgumentException invalid) { /* raw output is not logged */ }
                         recoveredModelExtraction = salve.core.autonomy.ParallelScheduleGrounding.matches(frame.data(), proposed);
+                        recoveryAudit=salve.core.autonomy.ParallelScheduleGrounding.auditRecovery(frame,proposed);
+                        salve.core.trace.ExecutionTrace.note("EXTRACCIÓN FOCALIZADA Y PROCEDENCIA",recoveryAudit);
                         fallbackArgs = salve.core.autonomy.ParallelScheduleGrounding.challenge(
                                 recoveredModelExtraction ? proposed : frame.data());
                         salve.core.trace.ExecutionTrace.note("INTERPRETACIÓN DEL RETO",
@@ -2487,6 +2503,7 @@ public class MotorConversacional {
                 fallbackArgs = salve.core.cognition.ActionToolExpectation.directFallbackArguments(input, requiredAction);
             if (fallbackArgs != null && !closed && isVoiceContextCurrent()) {
                 try {
+                    if(recoveryAudit!=null)mathRecoveryAudit.set(recoveryAudit);
                     CognitiveTurn.Receipt performed =
                             executeObserved(requiredAction, fallbackArgs, input, historyOverride == null);
                     salve.core.trace.ExecutionTrace.note("RESPALDO DE HERRAMIENTA",
@@ -2499,6 +2516,8 @@ public class MotorConversacional {
                 } catch (RuntimeException rejected) {
                     salve.core.trace.ExecutionTrace.note("RESPALDO DE HERRAMIENTA",
                             "El controlador rechazó " + requiredAction + "; no se ejecutó.");
+                } finally {
+                    mathRecoveryAudit.remove();
                 }
             }
         }
