@@ -1,6 +1,6 @@
 {
-  "version": 7,
-  "identity": "Salve — giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); demás animaciones aún con el cuerpo anterior; seis vistas HD de Bryan (26-12-2026), base y demás vistas originales intactas",
+  "version": 8,
+  "identity": "Salve — giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); siete vistas HD de Bryan, frontal y 02 con ojos corregidos (26-12-2026); base histórica y otras animaciones intactas",
   "rendering": "Native Canvas 2D; generated RGBA sprites, no 3D mesh. base.png es además el cuerpo vivo (capa astral).",
   "sheets": {
     "base": {
@@ -580,7 +580,7 @@
     "view_hd_02": {
       "width": 1365,
       "height": 2048,
-      "sha256": "0a4579057c42781b3a370819bc31b68eb3ace9150528f9da19ca779bb1ba1ed4",
+      "sha256": "57ef6533f8c69416499e328d50660e5a00360db3a472bb539a4bc7163b47c462",
       "frames": [
         [
           0,
@@ -678,6 +678,23 @@
         2048
       ],
       "anchorX": 0.4336
+    },
+    "base_hd": {
+      "width": 1365,
+      "height": 2048,
+      "sha256": "edec84a48d8759f2caeb7e4d36a8b63e1ee7de9073299f4e51d8f931bab1279f",
+      "frames": [
+        [
+          0,
+          0,
+          1365,
+          2048
+        ]
+      ],
+      "frameHeights": [
+        2048
+      ],
+      "anchorX": 0.5
     }
   }
 }
