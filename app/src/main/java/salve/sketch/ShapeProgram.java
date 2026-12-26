@@ -168,21 +168,23 @@ public final class ShapeProgram {
             case "poly": case "poligono": case "path": case "camino": {
                 if (v.length < 4 || v.length % 2 != 0 || v.length > 80) return null;
                 boolean closed = kind.startsWith("pol");
+                // A path may be straight; a closed polygon needs three non-collinear vertices.
+                if (closed ? !hasNonCollinearPoints(v) : !hasDistinctPoints(v)) return null;
                 float[] p = java.util.Arrays.copyOf(v, closed ? v.length + 2 : v.length);
                 if (closed) { p[v.length] = v[0]; p[v.length + 1] = v[1]; }
                 return p;
             }
             case "curve": case "curva": {
-                if (v.length != 8) return null;
+                if (v.length != 8 || !hasDistinctPoints(v)) return null;
                 float[] p = new float[2 * 25];
                 for (int i = 0; i < 25; i++) {
                     float[] q = BezierSketch.point(v, i / 24f);
                     p[2 * i] = q[0]; p[2 * i + 1] = q[1];
                 }
-                return p;
+                return hasDistinctPoints(p) ? p : null;
             }
             case "blob": case "mancha":
-                if (v.length < 6 || v.length % 2 != 0 || v.length > 60) return null;
+                if (v.length < 6 || v.length % 2 != 0 || v.length > 60 || !hasNonCollinearPoints(v)) return null;
                 return catmullRom(v);
             case "arc": case "arco":
                 if (v.length != 5 || !ok(v[0]) || !ok(v[1]) || v[2] <= 0 || v[2] > 70 || !Float.isFinite(v[3]) || !Float.isFinite(v[4]))
@@ -193,6 +195,30 @@ public final class ShapeProgram {
             default:
                 return null;
         }
+    }
+
+    /** Exact point comparisons preserve short intentional strokes; coincident points draw nothing. */
+    private static boolean hasDistinctPoints(float[] coordinates) {
+        for (int i = 2; i < coordinates.length; i += 2)
+            if (coordinates[i] != coordinates[0] || coordinates[i + 1] != coordinates[1]) return true;
+        return false;
+    }
+
+    /** Closed contours need at least one non-collinear triple, but no minimum pixel area. */
+    private static boolean hasNonCollinearPoints(float[] coordinates) {
+        if (coordinates.length < 6) return false;
+        int second = 2;
+        while (second < coordinates.length && coordinates[second] == coordinates[0]
+                && coordinates[second + 1] == coordinates[1]) second += 2;
+        if (second == coordinates.length) return false;
+        double dx = (double) coordinates[second] - coordinates[0];
+        double dy = (double) coordinates[second + 1] - coordinates[1];
+        for (int i = second + 2; i < coordinates.length; i += 2) {
+            double ux = (double) coordinates[i] - coordinates[0];
+            double uy = (double) coordinates[i + 1] - coordinates[1];
+            if (dx * uy - dy * ux != 0d) return true;
+        }
+        return false;
     }
 
     /** Contorno suave y cerrado que pasa por los puntos (Catmull-Rom). */
