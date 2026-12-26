@@ -12,6 +12,13 @@ public class AvatarHdViewTest {
         assertEquals("view_hd_06",AvatarTurn.viewSheet(5,sheets));
         for(int i:new int[]{3,4,6,7})assertEquals("views",AvatarTurn.viewSheet(i,sheets));
     }
+    @Test public void sixAuthoredAnglesChooseExactAngleAndKeepLastFallback(){
+        Set<String> sheets=new java.util.HashSet<>(java.util.Arrays.asList("base","views","view_hd_02","view_hd_03","view_hd_04","view_hd_05","view_hd_06","view_hd_07"));
+        assertEquals("base",AvatarTurn.viewSheet(0,sheets));
+        for(int i=1;i<=6;i++)assertEquals("view_hd_0"+(i+1),AvatarTurn.viewSheet(i,sheets));
+        assertEquals("views",AvatarTurn.viewSheet(7,sheets));
+        for(int i=8;i<=11;i++)assertEquals("views",AvatarTurn.viewSheet(i,sheets));
+    }
     @Test public void limitsBitmapMemoryWhileRetainingDetail(){
         assertEquals(1,AvatarTurn.hdDecodeSample(1365,2048));
         assertEquals(2,AvatarTurn.hdDecodeSample(2048,3072));
