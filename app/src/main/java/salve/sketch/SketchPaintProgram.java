@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 public final class SketchPaintProgram {
     private SketchPaintProgram() {}
     public static final int MAX_REGIONS = 12;
-    private static final Pattern LINE = Pattern.compile("^\\s*(?:fill|relleno)\\s+#([0-9A-Fa-f]{6})\\s+([0-9\\s]+)\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LINE = Pattern.compile("^\\s*(fill|relleno|rect)\\s+#([0-9A-Fa-f]{6})\\s+([0-9\\s]+)\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern INTENT = Pattern.compile("^\\s*(?:por favor[, ]+)?(?:pinta|pintame|colorea|coloreame)\\s+(?:(?:el|ese|este|mi|tu)\\s+)?(?:ultimo\\s+)?(?:dibujo|boceto)(?:\\s+anterior)?(?:\\s+de\\s+([^.!?]+))?(?:[.!?].*)?$");
 
     public static String requestedSubject(String input) {
@@ -46,9 +46,9 @@ public final class SketchPaintProgram {
                 : "Solo ves el dibujo; propone colores plausibles, no afirmes que vienen de una foto. ")
                 + "Las coordenadas son enteros 0 a 100 del lienzo, x de izquierda a derecha, y de arriba abajo. "
                 + "Elige pocas regiones sencillas que respeten los contornos: primero fondo y superficies grandes visibles, despues detalles. "
-                + "Cada linea tiene exactamente fill #RRGGBB x1 y1 x2 y2 x3 y3 ... hasta 12 vertices. "
+                + "Usa rect #RRGGBB x y ancho alto para zonas rectangulares, o fill #RRGGBB x1 y1 x2 y2 x3 y3 ... hasta 12 vertices para formas libres. Ejemplo de sintaxis: rect #4499CC 10 10 30 20. "
                 + "Cierra las regiones sin cruzar lados; no repitas el primer punto; maximo 12 regiones. "
-                + "No dibujes ni inventes objetos. Responde solo lineas fill. Dibujo: «" + title.replaceAll("[\\r\\n«»]", " ") + "»";
+                + "No dibujes ni inventes objetos. Responde solo lineas rect o fill. Dibujo: «" + title.replaceAll("[\\r\\n«»]", " ") + "»";
     }
     public static Result parse(String raw) {
         List<Region> out = new ArrayList<>(); int rejected = 0;
@@ -57,8 +57,9 @@ public final class SketchPaintProgram {
             if (line.trim().isEmpty() || line.trim().matches("```[A-Za-z]*")) continue;
             Matcher m = LINE.matcher(line);
             if (!m.matches() || out.size() >= MAX_REGIONS) { rejected++; continue; }
-            String[] values = m.group(2).trim().split("\\s+");
-            if (values.length < 6 || values.length > 24 || values.length % 2 != 0) { rejected++; continue; }
+            String[] values = m.group(3).trim().split("\\s+");
+            boolean rect=m.group(1).equalsIgnoreCase("rect");
+            if (rect ? values.length != 4 : (values.length < 6 || values.length > 24 || values.length % 2 != 0)) { rejected++; continue; }
             float[] xy = new float[values.length]; boolean valid = true;
             try {
                 for (int i = 0; i < values.length; i++) {
@@ -67,8 +68,13 @@ public final class SketchPaintProgram {
                     xy[i] = n / 100f;
                 }
             } catch (NumberFormatException ex) { valid = false; }
+            if (rect && valid) {
+                float x=xy[0],y=xy[1],w=xy[2],h=xy[3];
+                if(w<=0||h<=0||x+w>1.00001f||y+h>1.00001f){rejected++;continue;}
+                xy=new float[]{x,y,x+w,y,x+w,y+h,x,y+h};
+            }
             if (!valid || !polygon(xy)) { rejected++; continue; }
-            out.add(new Region(0xFF000000 | Integer.parseInt(m.group(1),16), xy));
+            out.add(new Region(0xFF000000 | Integer.parseInt(m.group(2),16), xy));
         }
         return new Result(out,rejected);
     }

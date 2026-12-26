@@ -129,11 +129,25 @@ final class DrawingStudio {
             return "Ahora no puedo usar mis ojos para planificar la pintura. No cambiaré tu dibujo.";
         salve.core.research.RecentPublicVisualReference.Item ref = lastDrawingReference.latest();
         if (ref != null && !salve.sketch.SketchExecutionNote.fingerprint(original).equals(referenceDrawingFingerprint)) ref=null;
+        boolean reopenedReference=false;
         Bitmap drawing=null, photo=null, input=null;
         try {
             drawing=paintCanvas(original);
-            if (ref!=null) {
-                byte[] bytes=ref.pixelsEncoded();
+            byte[] referenceBytes=ref==null?null:ref.pixelsEncoded();
+            if(referenceBytes==null && original.motifs.size()==1) {
+                salve.sketch.SketchJournal.Attempt attempt=salve.sketch.Sketches.journal(motor.context).latest(original.title);
+                if(attempt!=null && "web".equals(attempt.source) && attempt.referenceUrl!=null
+                        && salve.sketch.SketchExecutionNote.fingerprint(original).equals(attempt.drawingFingerprint)) {
+                    try {
+                        salve.core.research.PublicWebImage.Raster restored=new WikipediaResearchClient()
+                                .readRecordedPublicImage(attempt.referenceUrl,()->motor.closed||!motor.isVoiceContextCurrent()||DeviceModelMemory.severeHeat(motor.context));
+                        referenceBytes=restored.bytes; reopenedReference=true;
+                        salve.core.trace.ExecutionTrace.note("REFERENCIA REABIERTA PARA PINTURA","URL del dibujo registrado; no se repitió la búsqueda.");
+                    } catch(java.io.IOException|RuntimeException unavailable) { /* Palette may be proposed instead. */ }
+                }
+            }
+            if (referenceBytes!=null) {
+                byte[] bytes=referenceBytes;
                 android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
                 bounds.inJustDecodeBounds=true;
                 android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
@@ -151,14 +165,24 @@ final class DrawingStudio {
                 c.drawBitmap(drawing,448,0,null);
             } else input=drawing;
             motor.estado("Eligiendo regiones y colores para mi dibujo…");
-            ModelResult result=motor.llm.generateImageResult(salve.sketch.SketchPaintProgram.prompt(original.title,photo!=null),input);
+            String prompt=salve.sketch.SketchPaintProgram.prompt(original.title,photo!=null);
+            ModelResult result=motor.llm.generateImageResult(prompt,input);
             if (motor.closed || !motor.isVoiceContextCurrent() || !motor.creatorSide()
                 || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
                 return "He detenido la pintura sin cambiar el dibujo.";
             salve.sketch.SketchPaintProgram.Result plan=salve.sketch.SketchPaintProgram.parse(
                     result!=null&&result.isSuccess()?result.getText():null);
+            if(!plan.usable() && !DeviceModelMemory.severeHeat(motor.context) && !motor.closed && motor.isVoiceContextCurrent()){
+                salve.core.trace.ExecutionTrace.note("REINTENTO PLAN DE PINTURA","Primer formato inválido; solicita pocas regiones rectangulares.");
+                ModelResult retry=motor.llm.generateImageResult(prompt+"\nIntenta solo 2 a 4 rect cerrados sencillos; responde rect y los números, sin explicación.",input);
+                if(retry!=null && retry.isSuccess()) plan=salve.sketch.SketchPaintProgram.parse(retry.getText());
+            }
+            if(motor.closed||!motor.isVoiceContextCurrent()||!motor.creatorSide()
+                    ||!salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+                return "He detenido la pintura sin cambiar el dibujo.";
             salve.core.trace.ExecutionTrace.note("PLAN DE PINTURA","Regiones válidas: "+plan.regions.size()
-                    +"; rechazadas: "+plan.rejected+"; referencia exacta temporal: "+(photo!=null));
+                    +"; rechazadas: "+plan.rejected+"; fuente presente: "+(photo!=null)+"; reabierta: "+reopenedReference
+                    +"; estado inicial del modelo: "+(result==null?"sin resultado":result.getStatus()));
             if(!plan.usable()) return "No conseguí un plan de colores con regiones válidas. Dejo tu dibujo original intacto.";
             salve.sketch.SketchScene preview=salve.sketch.SketchScene.paintedPreview(original,plan);
             if(preview==null) return "No pude preparar la pintura. Tu dibujo no se ha cambiado.";
@@ -169,7 +193,7 @@ final class DrawingStudio {
                     ()->salve.sketch.TransientSketchPreview.expire(key),salve.sketch.TransientSketchPreview.TTL_MS+1);
             salve.core.trace.ExecutionTrace.note("PINTURA TEMPORAL",plan.regions.size()+" regiones de color; trazos originales conservados");
             return "Aquí tienes mi propuesta de pintura sobre «"+original.title+"». "
-                    +(photo!=null?"Elegí los colores mirando la referencia original. ":"Los colores son una propuesta mía porque no tengo los píxeles de la referencia exacta. ")
+                    +(photo!=null?(reopenedReference?"Elegí los colores mirando la imagen recuperada desde la URL registrada; no puedo garantizar que sus píxeles no hayan cambiado. ":"Elegí los colores mirando la referencia original. "):"Los colores son una propuesta mía porque no tengo los píxeles de la referencia exacta. ")
                     +"Es una vista temporal; no cambié ni borré el dibujo original. Todavía no he validado la fidelidad de todos sus colores.";
         } catch(Exception|OutOfMemoryError unavailable) {
             return "No pude terminar la pintura sin errores; el dibujo original permanece intacto.";
