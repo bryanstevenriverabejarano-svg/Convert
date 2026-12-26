@@ -25,8 +25,27 @@ public class ObservedCompositionTest {
     @Test public void promptUsesUniqueExplicitLabelsWithoutDescriptionsInHeadings() {
         ObservedComposition c=plan(); assertEquals(3,c.partCount());
         assertTrue(c.drawingPrompt().contains("pieza a: superficie"));
-        assertTrue(c.drawingPrompt().contains("exactamente el encabezado # pieza a"));
+        assertTrue(c.drawingPrompt().contains("exactamente cada encabezado # pieza a"));
         assertTrue(ObservedComposition.gbnf().contains("coord ::= "));
+    }
+    @Test public void grammarRequiresEveryPartAndRejectsTruncatedOutput() {
+        ObservedComposition c=plan();
+        String g=c.drawingGrammar();
+        assertTrue(g.startsWith("root ::= groupa \"\\n\" groupb \"\\n\" groupc"));
+        assertTrue(g.contains("groupa ::= \"# pieza a\\n\" shape"));
+        assertTrue(g.contains("groupc ::= \"# pieza c\\n\" shape"));
+        ShapeProgram.Result incomplete=ShapeProgram.parse("# pieza a\ncircle 50 50 45\nline 20 20 80 80\n# pieza b\ncircle 50 50 25");
+        assertNotNull(incomplete);
+        assertNull(c.place(incomplete)); // cannot silently ignore the third observed part
+        ShapeProgram.Result complete=ShapeProgram.parse("# pieza a\ncircle 50 50 45\n# pieza b\nellipse 50 50 30 20\n# pieza c\npoly 0 0 100 0 50 100");
+        assertNotNull(c.place(complete));
+    }
+    @Test public void twoPartsRequireAtLeastThreeStrokes() {
+        ObservedComposition c=ObservedComposition.from(SceneGraph.parse("{\"objetos\":[{\"nombre\":\"figura\",\"caja\":[5,5,95,95]},{\"nombre\":\"detalle\",\"caja\":[15,20,30,40]}]}"),1f);
+        assertNotNull(c);
+        assertTrue(c.drawingGrammar().contains("groupa ::= \"# pieza a\\n\" shape \"\\n\" shape"));
+        assertNull(c.place(ShapeProgram.parse("# pieza a\ncircle 50 50 45\n# pieza b\ncircle 50 50 25")));
+        assertNotNull(c.place(ShapeProgram.parse("# pieza a\ncircle 50 50 45\nline 20 20 80 80\n# pieza b\ncircle 50 50 25")));
     }
     @Test public void rejectsAbsentOrInsufficientLayout() {
         assertNull(ObservedComposition.from(null,1));
