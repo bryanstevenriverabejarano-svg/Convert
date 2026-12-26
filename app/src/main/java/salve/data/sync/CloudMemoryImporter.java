@@ -2,6 +2,7 @@ package salve.data.sync;
 
 import com.google.gson.*;
 import java.util.*;
+import salve.core.memory.EpisodeOrigin;
 import salve.data.db.*;
 
 /** Projects journal data into the same evidence store used by every conversation model.
@@ -82,11 +83,16 @@ public final class CloudMemoryImporter {
         if (text.isEmpty() || text.length() > 64000) throw new IllegalArgumentException("Texto del recuerdo inválido");
         boolean legacy = type.equals("memoria_manual") || type.equals("memoria_auto");
         List<String> tags = tags(event);
+        // Explicit new journal metadata survives restore. Raw tags cannot forge it;
+        // older records remain unknown, and modality cannot authenticate an author.
+        EpisodeOrigin origin = user ? EpisodeOrigin.fromRawEvent(event) : EpisodeOrigin.fromMemoryEvent(event);
+        tags = origin == null ? EpisodeOrigin.strip(tags) : origin.tags(tags);
         // Raw chat is queued before the conversation worker identifies the speaker.
         // Never reconstruct a profile from its wording, even if it includes forged tags.
         // Only a canonical writer record can carry owner provenance. Legacy profile
         // text is preserved as historical evidence without changing the current profile.
         boolean canonicalOwner = (type.equals("memory") || type.equals("profile"))
+                && (origin == null || origin.isCanonicalMemory())
                 && tags.contains("hecho_usuario") && tags.contains("autor_propietario_verificado")
                 && !tags.contains("autor_desconocido") && !tags.contains("autor_invitado")
                 && !tags.contains("ficcion") && !tags.contains("sintesis_agente")
@@ -135,7 +141,9 @@ public final class CloudMemoryImporter {
             return profile(category, time, record);
         }
         record.etiquetas = new Gson().toJson(new LinkedHashSet<>(tags));
-        if (memories.countExact(time, text) > 0) return false;
+        int duplicates = origin == null ? memories.countExact(time, text)
+                : memories.countExactEpisode(time, text, origin.idTag(), origin.modalityTag(), origin.sourceTag());
+        if (duplicates > 0) return false;
         memories.insertRecuerdo(record);
         return true;
     }

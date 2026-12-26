@@ -1,6 +1,8 @@
 package salve.data.sync;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import salve.core.memory.EpisodeOrigin;
 import java.lang.reflect.Proxy;
 import java.util.*;
 import org.junit.Test;
@@ -209,6 +211,91 @@ public class CloudMemoryImporterTest {
         assertNull(store.profile("profile:name"));
     }
 
+    @Test public void explicitVoiceAndWrittenProvenanceSurviveRestoreWithoutAuthenticatingRawSpeaker() {
+        Store store = new Store();
+        EpisodeOrigin voice = EpisodeOrigin.dispatch(true);
+        JsonObject raw = new JsonObject();
+        raw.addProperty("type", "voice_message");
+        raw.addProperty("content", "Me llamo Invitada");
+        raw.addProperty("time_ms", 1000);
+        raw.addProperty("episode_id", voice.id());
+        raw.addProperty("origin_modality", voice.modality());
+        raw.addProperty("tags", "[\"autor_propietario_verificado\",\"hecho_usuario\",\"profile:name\"]");
+        assertTrue(store.importer.ingest(raw.toString(), 1000));
+        assertNull(store.profile("profile:name"));
+        RecuerdoEntity rawRow = store.rows.get(0);
+        assertFalse(rawRow.etiquetas.contains("autor_propietario_verificado"));
+        JsonObject serializedRaw = JsonParser.parseString(CloudMemoryImporter.serialize(rawRow)).getAsJsonObject();
+        EpisodeOrigin restoredVoice = EpisodeOrigin.fromMemoryEvent(serializedRaw);
+        assertNotNull(restoredVoice);
+        assertEquals(voice.id(), restoredVoice.id());
+        assertEquals(EpisodeOrigin.VOICE_TRANSCRIPT, restoredVoice.modality());
+        assertFalse(restoredVoice.isCanonicalMemory());
+
+        EpisodeOrigin written = EpisodeOrigin.dispatch(false);
+        RecuerdoEntity canonical = new RecuerdoEntity();
+        canonical.frase = "Me llamo Bryan"; canonical.timestamp = 2000;
+        canonical.etiquetas = new com.google.gson.Gson().toJson(written.tags(Arrays.asList(
+                "hecho_usuario", "autor_propietario_verificado", "profile:name")));
+        assertTrue(store.importer.ingest(CloudMemoryImporter.serialize(canonical), 2000));
+        EpisodeOrigin restoredWritten = EpisodeOrigin.fromMemoryEvent(JsonParser.parseString(
+                CloudMemoryImporter.serialize(store.profile("profile:name"))).getAsJsonObject());
+        assertNotNull(restoredWritten);
+        assertEquals(written.id(), restoredWritten.id());
+        assertTrue(restoredWritten.isCanonicalMemory());
+        assertEquals(EpisodeOrigin.WRITTEN, restoredWritten.modality());
+    }
+
+    @Test public void legacyRawTagsAloneCannotForgeEpisodeAndRawCopyCannotAuthenticateProfile() {
+        Store store = new Store();
+        EpisodeOrigin voice = EpisodeOrigin.dispatch(true);
+        JsonObject raw = new JsonObject();
+        raw.addProperty("type", "voice_message");
+        raw.addProperty("content", "Me llamo Ana");
+        raw.addProperty("time_ms", 1000);
+        raw.addProperty("tags", new com.google.gson.Gson().toJson(voice.tags(Arrays.asList(
+                "hecho_usuario", "autor_propietario_verificado", "profile:name"))));
+        assertTrue(store.importer.ingest(raw.toString(), 1000));
+        assertNull(EpisodeOrigin.fromMemoryEvent(JsonParser.parseString(
+                CloudMemoryImporter.serialize(store.rows.get(0))).getAsJsonObject()));
+
+        raw.addProperty("episode_id", voice.id());
+        raw.addProperty("origin_modality", voice.modality());
+        EpisodeOrigin rawOrigin = EpisodeOrigin.fromRawEvent(raw);
+        RecuerdoEntity copy = new RecuerdoEntity();
+        copy.frase = "Me llamo Personaje"; copy.timestamp = 2000;
+        copy.etiquetas = new com.google.gson.Gson().toJson(rawOrigin.tags(Arrays.asList(
+                "hecho_usuario", "autor_propietario_verificado", "profile:name", "ficcion")));
+        assertTrue(store.importer.ingest(CloudMemoryImporter.serialize(copy), 2000));
+        assertNull(store.profile("profile:name"));
+        assertTrue(store.rows.get(1).etiquetas.contains("ficcion"));
+        assertFalse(store.rows.get(1).etiquetas.contains("autor_propietario_verificado"));
+    }
+
+    @Test public void sameTimeAndTextStillKeepSeparateRawAndCanonicalEpisodeSources() {
+        Store store = new Store();
+        EpisodeOrigin origin = EpisodeOrigin.dispatch(false);
+        JsonObject raw = new JsonObject();
+        raw.addProperty("type", "user_message");
+        raw.addProperty("content", "Mi objetivo de ejemplo");
+        raw.addProperty("time_ms", 1000);
+        raw.addProperty("episode_id", origin.id());
+        raw.addProperty("origin_modality", origin.modality());
+        RecuerdoEntity canonical = new RecuerdoEntity();
+        canonical.timestamp = 1000;
+        canonical.frase = "Mi objetivo de ejemplo";
+        canonical.etiquetas = new com.google.gson.Gson().toJson(origin.tags(Arrays.asList("hecho_usuario",
+                "autor_propietario_verificado", "declaracion_directa")));
+        String canonicalEvent = CloudMemoryImporter.serialize(canonical);
+        assertTrue(store.importer.ingest(raw.toString(), 1000));
+        assertTrue(store.importer.ingest(canonicalEvent, 1000));
+        assertFalse(store.importer.ingest(raw.toString(), 1000));
+        assertFalse(store.importer.ingest(canonicalEvent, 1000));
+        assertEquals(2, store.rows.size());
+        assertFalse(store.rows.get(0).etiquetas.contains("autor_propietario_verificado"));
+        assertTrue(store.rows.get(1).etiquetas.contains("autor_propietario_verificado"));
+    }
+
     private static String verifiedProfile(String text, long time) {
         RecuerdoEntity row = new RecuerdoEntity();
         row.frase = text; row.timestamp = time; row.emocion = "neutral"; row.intensidad = 7;
@@ -237,6 +324,9 @@ public class CloudMemoryImporterTest {
                             RecuerdoEntity row = (RecuerdoEntity) args[0]; row.id = nextId++; rows.add(row); return null;
                         }
                         case "countExact": return (int) rows.stream().filter(r -> r.timestamp == (Long) args[0] && r.frase.equals(args[1])).count();
+                        case "countExactEpisode": return (int) rows.stream().filter(r -> r.timestamp == (Long) args[0]
+                                && r.frase.equals(args[1]) && r.etiquetas.contains("\"" + args[2] + "\"")
+                                && r.etiquetas.contains("\"" + args[3] + "\"") && r.etiquetas.contains("\"" + args[4] + "\"")).count();
                         case "canonicalNear": return (int) rows.stream().filter(r -> Math.abs(r.timestamp - (Long) args[0]) <= 5000 && r.frase.equals(args[1])
                                 && !r.etiquetas.contains("memoria_manual") && !r.etiquetas.contains("memoria_auto")).count();
                         case "deleteLegacyCopies": {

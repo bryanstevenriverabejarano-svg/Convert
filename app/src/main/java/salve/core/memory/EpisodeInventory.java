@@ -8,6 +8,8 @@ import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.regex.Pattern;
 
 /** Read-only projection of an existing local journal. No content, cloud paths or media are copied. */
@@ -32,6 +34,7 @@ public final class EpisodeInventory {
                 .thenComparing(Comparator.comparingLong((Entry e) -> e.id).reversed()));
         JsonArray events = new JsonArray();
         JsonArray links = new JsonArray();
+        Map<String, List<EpisodeReference>> episodeRefs = new LinkedHashMap<>();
         int unresolvedVisual = 0;
         for (Entry entry : ordered.subList(0, Math.min(MAX_EVENTS, ordered.size()))) {
             JsonObject item = new JsonObject();
@@ -44,8 +47,14 @@ public final class EpisodeInventory {
                 JsonObject event = JsonParser.parseString(entry.payload).getAsJsonObject();
                 String type = string(event, "type");
                 if ("memory".equals(type)) {
-                    // Stored as text, but no way to recover whether it came from speech or typing.
                     item.addProperty("kind", "text_record");
+                    addEpisodeReference(item, source, EpisodeOrigin.fromMemoryEvent(event), false, episodeRefs);
+                } else if ("user_message".equals(type) || "voice_message".equals(type)) {
+                    EpisodeOrigin origin = EpisodeOrigin.fromRawEvent(event);
+                    if (origin != null) {
+                        item.addProperty("kind", "text_record");
+                        addEpisodeReference(item, source, origin, true, episodeRefs);
+                    }
                 } else if ("visual_memory".equals(type)) {
                     item.addProperty("kind", "visual_record_event");
                     JsonObject photo = event.getAsJsonObject("visual_record");
@@ -87,9 +96,58 @@ public final class EpisodeInventory {
         manifest.addProperty("unresolved_visual_events", unresolvedVisual);
         manifest.add("events", events);
         manifest.add("verified_links", links);
+        manifest.add("episode_links", episodeLinks(episodeRefs));
         // Legacy times alone do not identify a shared episode or support a semantic association.
         manifest.add("approximate_associations", new JsonArray());
         return manifest;
+    }
+
+    private static final class EpisodeReference {
+        final String source, modality;
+        final boolean raw;
+        EpisodeReference(String source, String modality, boolean raw) {
+            this.source = source; this.modality = modality; this.raw = raw;
+        }
+    }
+
+    private static void addEpisodeReference(JsonObject item, String source, EpisodeOrigin origin, boolean raw,
+                                            Map<String,List<EpisodeReference>> refs) {
+        if (origin == null) return;
+        String episode = "episode:" + origin.id();
+        item.addProperty("origin_modality", origin.modality());
+        item.addProperty("episode_ref", episode);
+        item.addProperty("text_source", raw ? "raw_conversation"
+                : origin.isCanonicalMemory() ? "canonical_memory" : "raw_transcript_copy");
+        // A restored raw transcript may itself be re-serialized as a text memory.
+        // It is still a copy of the input, not a canonical declaration written by the motor.
+        if (!raw && !origin.isCanonicalMemory()) return;
+        refs.computeIfAbsent(episode, ignored -> new ArrayList<>())
+                .add(new EpisodeReference(source, origin.modality(), raw));
+    }
+
+    /** Only links a unique raw event to canonical memories bearing the same explicit ID
+     * and modality. No timestamp, text, identity claims or media are compared. */
+    private static JsonArray episodeLinks(Map<String,List<EpisodeReference>> groups) {
+        JsonArray links = new JsonArray();
+        for (Map.Entry<String,List<EpisodeReference>> group : groups.entrySet()) {
+            EpisodeReference raw = null;
+            boolean ambiguous = false;
+            String modality = group.getValue().get(0).modality;
+            for (EpisodeReference ref : group.getValue()) {
+                if (!modality.equals(ref.modality) || (ref.raw && raw != null)) { ambiguous = true; break; }
+                if (ref.raw) raw = ref;
+            }
+            if (ambiguous || raw == null) continue;
+            for (EpisodeReference ref : group.getValue()) if (!ref.raw && !raw.source.equals(ref.source)) {
+                JsonObject link = new JsonObject();
+                link.addProperty("source", raw.source);
+                link.addProperty("target", ref.source);
+                link.addProperty("episode_ref", group.getKey());
+                link.addProperty("relation", "explicit_shared_episode_reference");
+                links.add(link);
+            }
+        }
+        return links;
     }
 
     private static String string(JsonObject object, String field) {

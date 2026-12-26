@@ -131,7 +131,7 @@ final class IdentityDesk {
      * PIN). Si se confirma, el mismo turno se repite ya verificado; si no, lo privado no se toca.
      * Sin biometría configurada en el teléfono se mantiene el comportamiento anterior.
      */
-    String puntoCriticoPrivado(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn) {
+    String puntoCriticoPrivado(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn, salve.core.memory.EpisodeOrigin origin) {
         if (!salve.core.identity.SensitiveRequest.needsVerification(entrada, privateBudgetTurn)
                 && salve.core.mind.Interlocutor.givenName(entrada) == null
                 && !salve.core.mind.Interlocutor.asksOwnName(entrada)
@@ -143,7 +143,7 @@ final class IdentityDesk {
         String first = m.mind().peopleGraph().creator().name.split(" ")[0];
         identity.requestVerification("Para hablar de algo privado de " + first, ok -> m.toolHandler.post(() -> {
             if (m.closed) return;
-            if (ok) m.encolarEntrada(entrada, entradaPorVoz, privateBudgetTurn);
+            if (ok) m.encolarEntrada(entrada, entradaPorVoz, privateBudgetTurn, origin);
             else m.hablar("No he podido confirmar que eres " + first + ", así que eso lo guardo para él. "
                     + "Si eres tú, di «verifícame» cuando quieras.");
         }));
@@ -202,12 +202,12 @@ final class IdentityDesk {
      * «Bueno sí, me llamo Bryan…», «mi hermana se llama Ana»). Devuelve un acuse breve cuando el
      * mensaje es solo una presentación; si trae además una petición, devuelve null y responde el modelo.
      */
-    String aprenderDatosPersonales(String entrada, MemoryProfileFact profileFact) {
+    String aprenderDatosPersonales(String entrada, MemoryProfileFact profileFact, salve.core.memory.EpisodeOrigin origin) {
         if (entrada == null || entrada.trim().endsWith("?")) return null;
         salve.core.mind.Interlocutor.Known before = m.mind().interlocutor();
         String update = salve.core.mind.Interlocutor.pairUpdate(before, entrada);
         if (update != null) {
-            m.memoria.guardarDatoPerfilVerificado(update, "name");
+            m.memoria.guardarDatoPerfilVerificado(update, "name", origin);
             return "Entendido. " + salve.core.mind.Interlocutor.confirmedPair(before.name, update)
                     + " son tus dos nombres. Tu nombre completo sigue siendo " + before.name + ".";
         }
@@ -217,14 +217,14 @@ final class IdentityDesk {
         boolean nameIsNew = name != null && !name.equalsIgnoreCase(before.name == null ? "" : before.name);
         if (pair != null) {
             if (profileFact == null || !"name".equals(profileFact.getCategory()))
-                m.memoria.guardarDatoPerfilVerificado(entrada.trim(), "name");
+                m.memoria.guardarDatoPerfilVerificado(entrada.trim(), "name", origin);
             return "Entendido, tu nombre completo es " + name + ". " + pair
                     + " son tus dos nombres y te llaman de ambas formas.";
         }
         if (nameIsNew && (profileFact == null || !"name".equals(profileFact.getCategory())))
-            m.memoria.guardarDatoPerfilVerificado("Me llamo " + name + ".", "name");
+            m.memoria.guardarDatoPerfilVerificado("Me llamo " + name + ".", "name", origin);
         java.util.List<salve.core.mind.FamilyFacts.Member> family = salve.core.mind.FamilyFacts.parse(entrada);
-        for (salve.core.mind.FamilyFacts.Member member : family) m.memoria.guardarDatoPerfilVerificado(member.statement(), member.category());
+        for (salve.core.mind.FamilyFacts.Member member : family) m.memoria.guardarDatoPerfilVerificado(member.statement(), member.category(), origin);
         if (!nameIsNew && family.isEmpty()) return null;
         if (entrada.trim().split("\\s+").length > 16) return null;
         StringBuilder ack = new StringBuilder();

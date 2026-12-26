@@ -1,6 +1,7 @@
 package salve.core.memory;
 
 import com.google.gson.JsonObject;
+import com.google.gson.Gson;
 import org.junit.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,6 +15,79 @@ public class EpisodeInventoryTest {
                 "{\"type\":\"visual_memory\",\"time_ms\":" + at + ",\"content\":\"private caption\",\"visual_record\":{"
                 + "\"id\":\"" + ID + "\",\"createdAt\":" + created + ",\"revision\":2,\"localOnly\":" + localOnly + "}}");
     }
+    private static EpisodeInventory.Entry raw(long id, long at, EpisodeOrigin origin, String type) {
+        JsonObject event = new JsonObject();
+        event.addProperty("type", type);
+        event.addProperty("episode_id", origin.id());
+        event.addProperty("origin_modality", origin.modality());
+        event.addProperty("content", "synthetic input");
+        return new EpisodeInventory.Entry(id, at, event.toString());
+    }
+
+    private static EpisodeInventory.Entry canonical(long id, long at, EpisodeOrigin origin) {
+        JsonObject event = new JsonObject();
+        event.addProperty("type", "memory");
+        event.addProperty("tags", new Gson().toJson(origin.tags(Arrays.asList("hecho_usuario", "autor_propietario_verificado"))));
+        event.addProperty("content", "synthetic fact");
+        return new EpisodeInventory.Entry(id, at, event.toString());
+    }
+
+    @Test public void explicitWrittenAndVoiceTranscriptionLinkByDispatchIdNotTime() {
+        EpisodeOrigin written = EpisodeOrigin.dispatch(false), voice = EpisodeOrigin.dispatch(true);
+        assertNotEquals(written.id(), voice.id());
+        JsonObject manifest = EpisodeInventory.project(Arrays.asList(
+                raw(1, 1000, written, "user_message"), canonical(2, 9000, written),
+                raw(3, 9000, voice, "voice_message"), canonical(4, 1000, voice),
+                new EpisodeInventory.Entry(5, 1000, "{\"type\":\"memory\",\"content\":\"legacy\"}")));
+        assertEquals(2, manifest.getAsJsonArray("episode_links").size());
+        String links = manifest.getAsJsonArray("episode_links").toString();
+        assertTrue(links.contains("\"source\":\"evt:1\",\"target\":\"evt:2\""));
+        assertTrue(links.contains("\"source\":\"evt:3\",\"target\":\"evt:4\""));
+        assertFalse(links.contains("evt:5"));
+        assertFalse(manifest.get("audio_linkage_available").getAsBoolean());
+        assertEquals(0, manifest.getAsJsonArray("verified_links").size());
+        String summary = EpisodeInventorySummary.describe(manifest);
+        assertTrue(summary.contains("escritura: 2, transcripción de voz: 2, origen desconocido: 1"));
+        assertTrue(summary.contains("Referencias compartidas de episodio explícito: 2"));
+        assertFalse(summary.contains(written.id()));
+        assertFalse(manifest.toString().contains("synthetic"));
+    }
+
+    @Test public void conflictingMetadataAndCopiedRawTranscriptCannotCreateCanonicalLink() {
+        EpisodeOrigin written = EpisodeOrigin.dispatch(false);
+        EpisodeInventory.Entry raw = raw(1, 1000, written, "user_message");
+        JsonObject rawJson = com.google.gson.JsonParser.parseString(raw.payload).getAsJsonObject();
+        EpisodeOrigin rawOrigin = EpisodeOrigin.fromRawEvent(rawJson);
+        assertNotNull(rawOrigin);
+        assertFalse(rawOrigin.isCanonicalMemory());
+        JsonObject manifest = EpisodeInventory.project(Arrays.asList(raw, canonical(2, 2000, rawOrigin),
+                raw(3, 1000, written, "voice_message"),
+                new EpisodeInventory.Entry(4, 1000, "{\"type\":\"voice_message\"}"),
+                canonical(5, 1000, EpisodeOrigin.dispatch(false))));
+        assertEquals(0, manifest.getAsJsonArray("episode_links").size());
+        assertTrue(manifest.toString().contains("raw_transcript_copy"));
+        assertFalse(manifest.get("audio_linkage_available").getAsBoolean());
+    }
+
+    @Test public void ambiguousDuplicateDispatchDoesNotLinkEvenWithIdenticalTime() {
+        EpisodeOrigin origin = EpisodeOrigin.dispatch(false);
+        JsonObject manifest = EpisodeInventory.project(Arrays.asList(
+                raw(1, 1000, origin, "user_message"), raw(2, 1000, origin, "user_message"),
+                canonical(3, 1000, origin)));
+        assertEquals(0, manifest.getAsJsonArray("episode_links").size());
+    }
+
+    @Test public void sameIdWithDifferentExplicitModalityIsNotLinked() {
+        EpisodeOrigin written = EpisodeOrigin.dispatch(false);
+        JsonObject memory = new JsonObject();
+        memory.addProperty("type", "memory");
+        memory.addProperty("tags", new Gson().toJson(Arrays.asList("episode_id:" + written.id(),
+                "origin_modality:voice_transcript", "episode_source:canonical_memory")));
+        JsonObject manifest = EpisodeInventory.project(Arrays.asList(raw(1, 1000, written, "user_message"),
+                new EpisodeInventory.Entry(2, 1000, memory.toString())));
+        assertEquals(0, manifest.getAsJsonArray("episode_links").size());
+    }
+
     @Test public void exactReferenceDoesNotExposeContentOrAssertAudio() {
         EpisodeInventory.Entry text = new EpisodeInventory.Entry(8, 999,
                 "{\"type\":\"memory\",\"content\":\"private transcript\",\"tags\":\"[\\\"visual:" + ID + "\\\"]\"}");

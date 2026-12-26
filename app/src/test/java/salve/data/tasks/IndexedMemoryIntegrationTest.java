@@ -105,6 +105,30 @@ public class IndexedMemoryIntegrationTest {
         assertTrue(context.contains("1970-01-01T00:00:01Z"));
         assertTrue(context.contains("1970-01-01T00:00:02Z")); assertTrue(context.contains("contradicciones"));
     }
+    @Test public void explicitEpisodeSourcesRemainSeparateAndSearchableAfterRestoreReplay() {
+        salve.core.memory.EpisodeOrigin origin = salve.core.memory.EpisodeOrigin.dispatch(true);
+        com.google.gson.JsonObject raw = new com.google.gson.JsonObject();
+        raw.addProperty("type", "voice_message");
+        raw.addProperty("content", "Mi objetivo de ejemplo");
+        raw.addProperty("time_ms", 1000);
+        raw.addProperty("episode_id", origin.id());
+        raw.addProperty("origin_modality", origin.modality());
+        RecuerdoEntity canonical = new RecuerdoEntity();
+        canonical.timestamp = 1000;
+        canonical.frase = "Mi objetivo de ejemplo";
+        canonical.etiquetas = new com.google.gson.Gson().toJson(origin.tags(java.util.Arrays.asList(
+                "hecho_usuario", "declaracion_directa", "autor_propietario_verificado")));
+        String canonicalEvent = CloudMemoryImporter.serialize(canonical);
+        ingest(raw.toString()); ingest(canonicalEvent); db.close(); open();
+        ingest(raw.toString()); ingest(canonicalEvent);
+        assertEquals(2, db.recuerdoDao().contarTodos());
+        assertTrue(indexed("objetivo"));
+        assertEquals(1, db.recuerdoDao().countExactEpisode(1000, canonical.frase,
+                origin.idTag(), origin.modalityTag(), origin.sourceTag()));
+        assertEquals(1, db.recuerdoDao().countExactEpisode(1000, canonical.frase,
+                origin.idTag(), origin.modalityTag(), "episode_source:raw_conversation"));
+    }
+
     @Test public void profileCorrectionRemovesObsoleteIndexEntries() {
         // Local canonical verified write: the later verified pCloud revision may replace it.
         add("Vivo en Quito", 1000, "[\"hecho_usuario\",\"autor_propietario_verificado\",\"profile:residence\"]");

@@ -365,21 +365,22 @@ public class MemoriaEmocional {
      * antigua no contradiga a la más reciente durante la recuperación.
      */
     public void guardarDatoPerfil(String texto, String categoria) {
-        guardarDatoPerfil(texto, categoria, false);
+        guardarDatoPerfil(texto, categoria, false, null);
     }
 
     /** Only the identity-aware conversation writer may call this overload. */
-    void guardarDatoPerfilVerificado(String texto, String categoria) {
-        guardarDatoPerfil(texto, categoria, true);
+    void guardarDatoPerfilVerificado(String texto, String categoria, salve.core.memory.EpisodeOrigin origin) {
+        guardarDatoPerfil(texto, categoria, true, origin);
     }
 
-    private void guardarDatoPerfil(String texto, String categoria, boolean verifiedOwner) {
+    private void guardarDatoPerfil(String texto, String categoria, boolean verifiedOwner, salve.core.memory.EpisodeOrigin origin) {
         if (texto == null || texto.trim().isEmpty() || categoria == null || categoria.trim().isEmpty()) return;
         String etiqueta = "profile:" + categoria.trim().toLowerCase(Locale.ROOT);
+        List<String> tags = verifiedOwner ? Arrays.asList("hecho_usuario", etiqueta, "autor_propietario_verificado")
+                : Arrays.asList("hecho_usuario", etiqueta);
         Recuerdo recuerdo = new Recuerdo(
                 texto.trim(), "neutral", 7, 7,
-                (verifiedOwner ? Arrays.asList("hecho_usuario", etiqueta, "autor_propietario_verificado")
-                        : Arrays.asList("hecho_usuario", etiqueta)), codificador
+                origin == null ? tags : origin.tags(tags), codificador
         );
         synchronized (recuerdos) {
             for (int i = recuerdos.size() - 1; i >= 0; i--) {
