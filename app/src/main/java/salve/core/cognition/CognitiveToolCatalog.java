@@ -102,13 +102,28 @@ public final class CognitiveToolCatalog {
             add(tools, salve.core.mind.SelfFunctions.TOOL, salve.core.mind.SelfFunctions.description(), dispatch, "accion");
 
         String family = AutonomousToolCommand.offeredFamilyFor(safeInput);
-        if (!family.isEmpty()) add(tools, "SOLVE_CHALLENGE",
-                "{challenge:{schema:1,id:'consulta',family:'" + family + "',input:"
-                + ToolRegistry.inputTemplate(family)
-                + ("parallel_schedule".equals(family)
-                    ? "}}; tareas en orden del usuario, índices 0, duración entera, hasta 10 tareas/8 trabajadores; no inventes datos"
-                    : "}}; enteros explícitos, <=14 elementos, capacidad<=100"),
-                dispatch, "challenge");
+        if (!family.isEmpty()) {
+            String description = "{challenge:{schema:1,id:'consulta',family:'" + family + "',input:"
+                    + ToolRegistry.inputTemplate(family)
+                    + ("parallel_schedule".equals(family)
+                        ? "}}; tareas en orden del usuario, índices 0, duración entera, hasta 10 tareas/8 trabajadores; no inventes datos"
+                        : "}}; enteros explícitos, <=14 elementos, capacidad<=100");
+            if ("parallel_schedule".equals(family)
+                    && salve.core.autonomy.ParallelScheduleGrounding.interpret(safeInput) != null) {
+                tools.put("SOLVE_CHALLENGE", new CognitiveTurn.Tool(description, args -> {
+                    // This is the only pre-dispatch rejection that may trigger the existing
+                    // independently grounded mathematical recovery. Nothing reached the executor.
+                    try {
+                        CognitiveReply.fields(args, "challenge");
+                        if (!args.get("challenge").isJsonObject())
+                            throw new IllegalArgumentException("Reto no estructurado");
+                    } catch (IllegalArgumentException malformed) {
+                        throw new CognitiveTurn.PreDispatchRejection();
+                    }
+                    return dispatch.execute("SOLVE_CHALLENGE", args.deepCopy());
+                }));
+            } else add(tools, "SOLVE_CHALLENGE", description, dispatch, "challenge");
+        }
 
         // A draft is a narrow, model-selected capability. The executor independently
         // checks the original request and resolves the contact in the existing UI;

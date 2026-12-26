@@ -181,4 +181,84 @@ public class CognitiveToolCatalogTest {
         assertTrue(seen.get(1).contains("buscador"));
         assertFalse(seen.toString().contains("oculto"));
     }
+
+    private static final String GROUNDED_SCHEDULE =
+            "2 trabajadores. J dura 6 minutos, K dura 4, L dura 2. Calcula el tiempo minimo y verifica con una herramienta. Da horarios y explica.";
+
+    private static String solverReply(String arguments) {
+        return "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"SOLVE_CHALLENGE\",\"arguments\":" + arguments + "}}";
+    }
+
+    @Test public void groundedMalformedSolverEnvelopeIsRejectedBeforeDispatch() {
+        AtomicInteger calls = new AtomicInteger();
+        Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(
+                GROUNDED_SCHEDULE, false, true, false, (name, args) -> {
+                    calls.incrementAndGet();
+                    return CognitiveTurn.Receipt.handoff();
+                });
+        assertTrue(tools.containsKey("SOLVE_CHALLENGE"));
+        for (String invalid : new String[]{"{}", "{\"challenge\":null}", "{\"challenge\":\"texto\"}",
+                "{\"challenge\":{},\"extra\":true}"}) {
+            CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
+                    salve.core.ModelResult.success(solverReply(invalid), 0), tools, () -> false, "SOLVE_CHALLENGE");
+            assertEquals(0, calls.get());
+            assertFalse(result.handedOff);
+            assertTrue(result.rejectedBeforeDispatch("SOLVE_CHALLENGE"));
+            assertFalse(result.rejectedBeforeDispatch("web.search"));
+        }
+    }
+
+    @Test public void groundedSolverRuntimeFailureCannotBeMistakenForPreDispatchRejection() {
+        AtomicInteger calls = new AtomicInteger();
+        Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(
+                GROUNDED_SCHEDULE, false, true, false, (name, args) -> {
+                    calls.incrementAndGet();
+                    throw new IllegalStateException("unknown execution outcome");
+                });
+        CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
+                salve.core.ModelResult.success(solverReply("{\"challenge\":{}}"), 0),
+                tools, () -> false, "SOLVE_CHALLENGE");
+        assertEquals(1, calls.get());
+        assertFalse(result.rejectedBeforeDispatch("SOLVE_CHALLENGE"));
+    }
+
+    @Test public void ambiguousMixedUnitsDoesNotOpenGroundedRecovery() {
+        String mixed = "2 trabajadores. J dura 6 minutos, K dura 4 horas, L dura 2. Calcula el tiempo minimo y verifica con una herramienta. Da horarios y explica.";
+        assertNull(salve.core.autonomy.ParallelScheduleGrounding.interpret(mixed));
+        AtomicInteger calls = new AtomicInteger();
+        Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(mixed, false, true, false,
+                (name, args) -> { calls.incrementAndGet(); return CognitiveTurn.Receipt.handoff(); });
+        CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
+                salve.core.ModelResult.success(solverReply("{}"), 0), tools, () -> false, "SOLVE_CHALLENGE");
+        assertEquals(0, calls.get());
+        assertFalse(result.rejectedBeforeDispatch("SOLVE_CHALLENGE"));
+    }
+
+    @Test public void validGroundedEnvelopeDispatchesOnceAndNeverRecoversAfterHandoff() {
+        AtomicInteger calls = new AtomicInteger();
+        Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(GROUNDED_SCHEDULE, false, true, false,
+                (name, args) -> { calls.incrementAndGet(); return CognitiveTurn.Receipt.handoff(); });
+        JsonObject frame = salve.core.autonomy.ParallelScheduleGrounding.parse(GROUNDED_SCHEDULE);
+        assertNotNull(frame);
+        CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
+                salve.core.ModelResult.success(solverReply(
+                        salve.core.autonomy.ParallelScheduleGrounding.challenge(frame).toString()), 0),
+                tools, () -> false, "SOLVE_CHALLENGE");
+        assertEquals(1, calls.get());
+        assertTrue(result.handedOff);
+        assertFalse(result.rejectedBeforeDispatch("SOLVE_CHALLENGE"));
+    }
+
+    @Test public void previousToolReceiptPreventsGroundedRecovery() {
+        AtomicInteger calls = new AtomicInteger();
+        Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(GROUNDED_SCHEDULE, false, true, false,
+                (name, args) -> { calls.incrementAndGet(); return new CognitiveTurn.Receipt("checked"); });
+        String runtime = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"runtime.status\",\"arguments\":{}}}";
+        CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
+                salve.core.ModelResult.success(receipts.size()==0 ? runtime : solverReply("{}"), 0),
+                tools, () -> false, "SOLVE_CHALLENGE");
+        assertEquals(1, calls.get());
+        assertEquals(2, result.receipts().size());
+        assertFalse(result.rejectedBeforeDispatch("SOLVE_CHALLENGE"));
+    }
 }
