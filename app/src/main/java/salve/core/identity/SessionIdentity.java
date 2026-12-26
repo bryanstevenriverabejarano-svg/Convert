@@ -39,7 +39,7 @@ public final class SessionIdentity {
 
     /** Restaura una verificación anterior (persistida) si sigue vigente. */
     public synchronized void restore(long verifiedAt, long now) {
-        if (verifiedAt > 0 && now - verifiedAt < VERIFICATION_TTL) {
+        if (verifiedAt > 0 && now >= verifiedAt && now - verifiedAt < VERIFICATION_TTL) {
             this.verifiedAt = verifiedAt;
             state = State.VERIFIED_CREATOR;
             method = Method.BIOMETRIA;
@@ -91,6 +91,9 @@ public final class SessionIdentity {
             relation = null;
             return;
         }
+        // A newly declared non-owner cannot inherit evidence from the previous session.
+        verifiedAt = 0;
+        claimedCreator = false;
         if (family != null) for (String[] member : family) {
             if (member.length >= 2 && matches(declared, member[1])) {
                 state = State.FAMILY;
@@ -108,6 +111,8 @@ public final class SessionIdentity {
 
     /** «No soy Bryan», «te está hablando otra persona». */
     public synchronized void onNotCreator() {
+        verifiedAt = 0;
+        claimedCreator = false;
         state = State.GUEST;
         method = Method.DECLARACION;
         name = null;
@@ -148,7 +153,7 @@ public final class SessionIdentity {
     public synchronized boolean claimedCreator() { return claimedCreator; }
 
     private boolean verifiedRecently(long now) {
-        return verifiedAt > 0 && now - verifiedAt < VERIFICATION_TTL;
+        return verifiedAt > 0 && now >= verifiedAt && now - verifiedAt < VERIFICATION_TTL;
     }
 
     /** Coincide si el nombre completo o el primer nombre son iguales (sin tildes ni mayúsculas). */
