@@ -31,6 +31,18 @@ public class SketchRequestTest {
         assertEquals(SketchRequest.Kind.NONE, parse("cuéntame un cuento de dragones").kind);
     }
 
+    @Test public void explicitShortSubjectSurvivesLaterNegativeRepertoireInstruction() throws Exception {
+        SketchRequest apple = parse("Dibuja una manzana roja. Busca una fotografia real en internet y dibuja tu propia version, sin reutilizar dibujos de tu repertorio.");
+        assertEquals(SketchRequest.Kind.UNKNOWN, apple.kind);
+        assertEquals("manzana roja", apple.unknown);
+        assertTrue(apple.references);
+        SketchRequest bike = parse("Dibuja una bicicleta azul. Busca referencias en internet y haz una versión nueva, distinta del repertorio.");
+        assertEquals("bicicleta azul", bike.unknown);
+        assertTrue(bike.references);
+        SketchRequest snowman = parse("Dibuja un muñeco de nieve. Busca referencias en internet.");
+        assertEquals("muñeco de nieve", snowman.unknown);
+    }
+
     @Test public void freeChoiceFollowsTheSky() throws Exception {
         SketchScene night = SketchRequest.choose(SketchTestAssets.library(), 23, new java.util.Random(3));
         assertNotNull(night);
