@@ -15,6 +15,7 @@ class DownloadOverlayFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: ModelDownloadViewModel by activityViewModels()
     private var hiddenState: Class<*>? = null
+    private val visibilityPolicy = DownloadBannerVisibility()
     private val hideBanner = Runnable { _binding?.overlayRoot?.visibility = View.GONE }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -30,7 +31,13 @@ class DownloadOverlayFragment : Fragment() {
         }
         viewModel.uiState.observe(viewLifecycleOwner) { state ->
             binding.overlayRoot.removeCallbacks(hideBanner)
-            if (state is DownloadUiState.Idle || state.javaClass == hiddenState) {
+            val presentation = when (state) {
+                is DownloadUiState.Running -> DownloadBannerVisibility.State.RUNNING
+                is DownloadUiState.Success -> DownloadBannerVisibility.State.SUCCESS
+                is DownloadUiState.Error -> DownloadBannerVisibility.State.ERROR
+                is DownloadUiState.Idle -> DownloadBannerVisibility.State.IDLE
+            }
+            if (!visibilityPolicy.shouldShow(presentation) || state.javaClass == hiddenState) {
                 binding.overlayRoot.visibility = View.GONE
                 return@observe
             }
@@ -56,7 +63,7 @@ class DownloadOverlayFragment : Fragment() {
                     binding.overlayActionButton.setOnClickListener { viewModel.pauseDownload() }
                 }
                 is DownloadUiState.Success -> {
-                    binding.overlayTitle.text = "Modelo local activo"
+                    binding.overlayTitle.text = if (state.model == null) "Modelo local preparado" else "Componente preparado"
                     binding.overlayProgress.isIndeterminate = false
                     binding.overlayProgress.progress = 100
                     binding.overlayMessage.text = state.message ?: "Inferencia comprobada"
