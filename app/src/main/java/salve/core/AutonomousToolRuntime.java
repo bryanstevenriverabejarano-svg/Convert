@@ -447,6 +447,12 @@ public final class AutonomousToolRuntime {
     }
     /** Called exclusively on a model-generated tool reply, never on user text or retrieved memories. */
     public String respondToModel(String reply, BooleanSupplier stopped) {
+        return respondToModel(reply, stopped, null);
+    }
+
+    /** Natural answers precede technical evidence when the controller supplies grounded labels. */
+    public String respondToModel(String reply, BooleanSupplier stopped,
+                                 salve.core.autonomy.ParallelScheduleGrounding.Interpretation frame) {
         try {
             JsonObject call = AutonomousToolCommand.parseObject(reply);
             if (call.size() != 2 || !call.has("tool") || !call.get("tool").isJsonPrimitive()
@@ -458,8 +464,11 @@ public final class AutonomousToolRuntime {
             String interpreted = challenge.toString();
             if (interpreted.length() > 2048)
                 return "El reto interpretado es demasiado extenso para mostrarlo en esta respuesta. Usa resuelve reto: seguido del JSON explícito, hasta 64 KiB.";
-            return solve(challenge, stopped) + "\nDatos interpretados: " + interpreted
-                    + "\nComprueba estos datos: el verificador comprueba el cálculo, no que el modelo haya interpretado correctamente tu petición.";
+            if (frame != null && !salve.core.autonomy.ParallelScheduleGrounding.matches(frame.data(), challenge.getAsJsonObject("input")))
+                throw new IllegalArgumentException("La interpretación no coincide con los datos explícitos.");
+            if (paused.get()) return "El laboratorio está pausado. Di reanuda el laboratorio para aceptar nuevos retos.";
+            JsonObject report = solveReport(challenge, stopped);
+            return salve.core.autonomy.ToolConversationPresentation.compose(report, frame, interpreted);
         } catch (IllegalArgumentException invalid) {
             return "El modelo propuso un reto inválido. No lo ejecuté. " + help();
         } catch (Exception unavailable) {
@@ -475,11 +484,14 @@ public final class AutonomousToolRuntime {
     }
 
     private String solve(JsonObject challenge, BooleanSupplier stopped) throws Exception {
-        long epoch = cancellationEpoch.get();
         if (paused.get()) return "El laboratorio está pausado. Di reanuda el laboratorio para aceptar nuevos retos.";
-        JsonObject report = lab().solve(challenge, () -> paused.get() || cancellationEpoch.get() != epoch
+        return AutonomousToolReply.summarize(solveReport(challenge, stopped));
+    }
+
+    private JsonObject solveReport(JsonObject challenge, BooleanSupplier stopped) throws Exception {
+        long epoch = cancellationEpoch.get();
+        return lab().solve(challenge, () -> paused.get() || cancellationEpoch.get() != epoch
                 || Thread.currentThread().isInterrupted() || (stopped != null && stopped.getAsBoolean()));
-        return AutonomousToolReply.summarize(report);
     }
     private AutonomousToolLab lab() throws Exception {
         if (laboratory == null) {
