@@ -70,6 +70,13 @@ final class CognitiveToolExecutor {
      * use their specific confirmation or per-tool policy. */
     CognitiveTurn.Receipt executeCognitiveTool(String name, JsonObject args, String input) {
         switch (name) {
+            case salve.core.cognition.SyntheticContradictionCheck.TOOL: {
+                // No model-supplied propositions or external data: compare only the
+                // two bounded notes in the actual fictional user request again.
+                CognitiveReply.fields(args);
+                return new CognitiveTurn.Receipt(
+                        salve.core.cognition.SyntheticContradictionCheck.verifiedReceipt(input));
+            }
             case "evidence.inspect": {
                 // Arguments from Gemma are never an authorization. The real, verified
                 // creator must ask in the current turn for private local evidence.
