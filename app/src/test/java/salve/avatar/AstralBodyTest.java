@@ -148,7 +148,11 @@ public class AstralBodyTest {
         // Ojos y auriculares, en la cabeza.
         assertEquals(1f, rig.headWeight(Math.round(510f / rig.width * rig.cols), Math.round(145f / rig.height * rig.rows)), 1e-6f);
         assertTrue("la luz llega hasta los pies", rig.reach > rig.feetY - rig.heartY);
-        assertEquals("bocas H1 entreabierta, H2 «a» y H3 «o» para hablar", 3, rig.mouthFrames);
+        assertEquals("cuatro bocas de Bryan: cerrada, entreabierta, abierta y redonda", 4, rig.mouthFrames);
+        assertEquals(478, rig.mouthLeft);
+        assertEquals(188, rig.mouthTop);
+        assertEquals(548, rig.mouthRight);
+        assertEquals(228, rig.mouthBottom);
         assertTrue("la boca está bajo los ojos", (rig.mouthTop + rig.mouthBottom) / 2 > rig.eyeBottom);
         assertEquals("y en la cabeza", 1f, rig.headWeight(Math.round((rig.mouthLeft + rig.mouthRight) / 2f / rig.width * rig.cols),
                 Math.round(rig.mouthTop / (float) rig.height * rig.rows)), 1e-6f);

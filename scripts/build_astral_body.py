@@ -101,7 +101,8 @@ STRAIGHT = dict(NEW_BASE,
     ],
     neck=(512, 248), heart=(510, 274), feet=(518, 1510), head=(198, 262),
     mouth_box=(478, 188, 548, 228),
-    synth_mouths=dict(center=(513, 208), angle=0, sizes=[(11, 2.6), (12, 5.5), (6.5, 5)]),
+    synth_mouths=None,
+    authored_mouths="astral_mouth_b1234.png",
     capsules=[
         ((410, 310), (355, 590), 44), ((355, 590), (250, 790), 40), ((250, 790), (230, 850), 50),
         ((615, 310), (680, 590), 44), ((680, 590), (785, 790), 40), ((785, 790), (805, 850), 50),
@@ -343,6 +344,12 @@ def main():
     cv2.imwrite(os.path.join(assets, "astral_glow.png"), glow)
     if BODY.get("mouths"):
         cv2.imwrite(os.path.join(assets, "astral_mouth.png"), mouth_frames(base))
+    if BODY.get("authored_mouths"):
+        # The supplied PNG is authoritative; rebuilding the rig must not regenerate synthetic lips.
+        atlas = cv2.imread(os.path.join(assets, BODY["authored_mouths"]), cv2.IMREAD_UNCHANGED)
+        x0, y0, x1, y1 = BODY["mouth_box"]
+        if atlas is None or atlas.shape != ((y1-y0)*4, x1-x0, 4):
+            sys.exit("Falta el atlas de cuatro bocas aprobado o tiene dimensiones incorrectas.")
     if BODY.get("synth_mouths"):
         cv2.imwrite(os.path.join(assets, "astral_mouth_h123.png"), synth_mouth_frames(base))
     hair, head = mesh_weights(w, h)
@@ -357,6 +364,7 @@ def main():
         "hairTop": BODY["hair_top"], "hairSpan": BODY["hair_span"],
         **({"mouthBox": list(BODY["mouth_box"]), "mouthFrames": ["a", "o"]} if BODY.get("mouths") else {}),
         **({"mouthBox": list(BODY["mouth_box"]), "mouthFrames": ["h1", "h2", "h3"]} if BODY.get("synth_mouths") else {}),
+        **({"mouthBox": list(BODY["mouth_box"]), "mouthFrames": ["b1", "b2", "b3", "b4"]} if BODY.get("authored_mouths") else {}),
         "mesh": {"cols": cols, "rows": rows,
                  "hair": hair.flatten().tolist(), "head": head.flatten().tolist(),
                  "depth": depth_weights(w, h).flatten().tolist(), "depthRange": DEPTH_RANGE},

@@ -147,7 +147,8 @@ final class RealisticSpriteRenderer {
             if (eyes == null || glow == null) return null;
             Bitmap mouth = null;
             if (rig.mouthFrames > 0) {
-                try { mouth = decode(context, "avatar/" + folder + (rig.mouthFrames == 3 ? "/astral_mouth_h123.png" : "/astral_mouth.png")); }
+                try { mouth = decode(context, "avatar/" + folder + (rig.mouthFrames == 4 ? "/astral_mouth_b1234.png"
+                        : rig.mouthFrames == 3 ? "/astral_mouth_h123.png" : "/astral_mouth.png")); }
                 catch (java.io.IOException missing) { mouth = null; }
                 int frameHeight = rig.mouthBottom - rig.mouthTop;
                 if (mouth != null && (mouth.getWidth() != rig.mouthRight - rig.mouthLeft
@@ -521,13 +522,16 @@ final class RealisticSpriteRenderer {
     private void drawMouth(Canvas canvas, Astral living, AstralBody.Snapshot body, boolean asleep) {
         AstralBodyRig rig = living.rig;
         if (living.mouth == null || asleep || !talking) return;
-        float open = Math.max(0, Math.min(1, mouthOpen / .45f));
+        float open = Math.max(0, Math.min(1, mouthOpen / (rig.mouthFrames == 4 ? .75f : .45f)));
         if (open < .05f) return;
         int frame = RealisticSpriteAnimation.mouthFrame(open, talkClock, rig.mouthFrames);
         int h = rig.mouthBottom - rig.mouthTop;
         eyeSource.set(0, frame * h, rig.mouthRight - rig.mouthLeft, (frame + 1) * h);
         eyeDestination.set(rig.mouthLeft, rig.mouthTop, rig.mouthRight, rig.mouthBottom);
-        mouthPaint.setAlpha(Math.round(255 * open * open * (3 - 2 * open)));
+        // The new authored atlas contains a genuinely closed frame. Blend only near silence;
+        // the opaque center replaces the resting lips, while the feathered edges preserve the face.
+        float blend = rig.mouthFrames == 4 ? Math.max(0, Math.min(1, (open - .05f) / .16f)) : open;
+        mouthPaint.setAlpha(Math.round(255 * blend * blend * (3 - 2 * blend)));
         rig.parallax((rig.mouthLeft + rig.mouthRight) * .5f, (rig.mouthTop + rig.mouthBottom) * .5f, body, faceShift);
         canvas.save();
         canvas.translate(body.headShiftX + faceShift[0], body.headShiftY + faceShift[1]);
