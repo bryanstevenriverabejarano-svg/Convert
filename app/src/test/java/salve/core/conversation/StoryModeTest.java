@@ -45,4 +45,15 @@ public class StoryModeTest {
         assertEquals(StoryMode.MAX_BEATS, s.beats.size());
         assertTrue(StoryMode.promptBlock(s, "sigo").contains("HISTORIA_HASTA_AHORA: Escena número 4"));
     }
+
+    @Test public void earlyIdentityCheckDoesNotInterpretRoleplayAsRealSpeaker() {
+        StoryMode.State s = new StoryMode.State();
+        assertFalse(StoryMode.fictionalTurn(s, "Soy Ana.", 1));
+        assertTrue(StoryMode.fictionalTurn(s, "juguemos a una fantasía épica", 2));
+        assertFalse(s.active);
+        StoryMode.enter(s, "juguemos a una fantasía épica", 2);
+        assertTrue(StoryMode.fictionalTurn(s, "Soy Ana.", 3));
+        assertEquals(2, s.lastAt);
+        assertFalse(StoryMode.fictionalTurn(s, "Soy Ana.", StoryMode.IDLE_MS + 3));
+    }
 }
