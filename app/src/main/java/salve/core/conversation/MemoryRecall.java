@@ -88,11 +88,18 @@ public final class MemoryRecall {
 
     /** Lo que se le dice al modelo junto a lo que encontró. */
     public static String note(boolean open, boolean found, String searched) {
+        return note(open, found, found, searched);
+    }
+    public static String note(boolean open, boolean found, boolean candidates, String searched) {
         String what = searched == null || searched.trim().isEmpty() ? "lo que te pregunta" : "«" + searched.trim() + "»";
         if (!open) return "RECUERDOS_CERRADOS: tus recuerdos privados se abren cuando Bryan se verifica con la huella o la cara. "
                 + "Díselo así de simple; no digas que no tienes recuerdos ni que no puedes acceder a ellos.";
+        if (!found && candidates) return "BUSCASTE_EN_TUS_RECUERDOS " + what
+                + ": encontraste registros candidatos sin autor verificado o coincidencias aproximadas. "
+                + "Puedes citar literalmente lo que dice un registro y su fecha, pero no atribuirlo a Bryan, "
+                + "confirmar que ocurrió ni afirmar que recuerdas esa conversación.";
         if (found) return "BUSCASTE_EN_TUS_RECUERDOS " + what + ": lo que encontraste está arriba. Cuéntale lo que dice ese recuerdo, "
-                + "con sus palabras y su fecha si la tiene. No digas que no puedes acceder a tus recuerdos: acabas de hacerlo.";
+                + "solo si su texto responde exactamente a la pregunta, con sus palabras y su fecha si la tiene. No digas que no puedes acceder a tus recuerdos: acabas de hacerlo.";
         return "BUSCASTE_EN_TUS_RECUERDOS " + what
                 + " Y NO ENCONTRASTE EVIDENCIA EN LOS REGISTROS DISPONIBLES AHORA. "
                 + "Esto NO demuestra que ese recuerdo nunca se haya guardado: podrían faltar recuerdos de la nube "

@@ -1529,10 +1529,11 @@ public class MotorConversacional {
         final boolean memoryOpen = salve.core.identity.IdentityManager.get(context).privateAccess();
         boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested && !TurnFocus.independent(entrada)
                 && (reasoningPlan.shouldRetrieveLongTermMemory() || recallTurn) && memoryOpen;
+        final boolean alcancePersonal = recallTurn || ConversationMemoryGrounding.isPersonalHistoryQuery(entrada);
         String consultaMemoria = recallTurn ? salve.core.conversation.MemoryRecall.query(entrada, hilo) : entrada;
         if (recordar) estado(recallTurn && !consultaMemoria.equals(entrada)
                 ? "Buscando «" + consultaMemoria + "» en mis recuerdos…" : "Buscando en mis recuerdos…");
-        ConversationMemoryGrounding.Result evidence = recordar ? memoria.recuperarContextoConversacional(consultaMemoria) : null;
+        ConversationMemoryGrounding.Result evidence = recordar ? memoria.recuperarContextoConversacional(consultaMemoria, alcancePersonal) : null;
         // After an explicit recall miss, clean conversational filler from the
         // *same* user-derived topic for one semantic second pass. This is not
         // a new memory, web query, model guess or unlimited retry. Never retry
@@ -1543,7 +1544,7 @@ public class MotorConversacional {
             salve.core.trace.ExecutionTrace.note("RECUPERACIÓN MEMORIA",
                     "Segundo intento acotado con términos del tema original; sin transmitir recuerdos a la red.");
             ConversationMemoryGrounding.Result secondEvidence =
-                    memoria.recuperarContextoConversacional(secondMemoryQuery);
+                    memoria.recuperarContextoConversacional(secondMemoryQuery, alcancePersonal);
             if (secondEvidence != null && secondEvidence.hasEvidence()) {
                 evidence = secondEvidence;
                 responseContext += "\nMEMORIA_BUSQUEDA_ITERATIVA: segunda consulta local basada solo en palabras del usuario. "
@@ -1557,13 +1558,15 @@ public class MotorConversacional {
             LessonVocabulary glossary = memoria.vocabulary();
             if (glossary != null) responseContext += glossary.evidence(entrada);
         }
-        if (recallTurn) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
+        if (recallTurn || (alcancePersonal && evidence != null)) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
+                evidence != null && evidence.hasVerifiedPersonalSource(),
                 evidence != null && evidence.hasEvidence(), consultaMemoria.equals(entrada) ? null : consultaMemoria);
         // Room episodes remain the only factual source; verified source IDs may
         // point to beliefs, lessons and adopted strategies as *separate* layers.
         if (!storyTurn && memoryOpen && evidence != null && evidence.hasEvidence())
             responseContext += "\n" + mind().memoryLayersForPrompt(consultaMemoria, evidence);
-        final Boolean memoryFound = evidence == null ? null : evidence.hasEvidence();
+        final Boolean memoryFound = evidence == null ? null : (alcancePersonal
+                ? evidence.hasVerifiedPersonalSource() : evidence.hasEvidence());
         // Charla corta sin memoria ni verificación: prompt ligero para que empiece a hablar antes.
         turnPromptBudgetInput = entrada;
         turnPromptBudget = salve.core.conversation.PromptBudgetPolicy.forTurn(
