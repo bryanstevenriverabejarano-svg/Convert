@@ -1479,8 +1479,10 @@ final class DrawingStudio {
             ultimaMirada = finalLook;
             if (fuente != null && finalLook != null && finalLook.verdict == salve.sketch.SketchTalk.Verdict.YES)
                 aprenderFuente(fuente, true, "«" + best.label() + "»; reconocimiento visual provisional");
-            olvidarVersionesConPeticion(subject);
+            // Persist first: a rejected new name must not erase a related existing version.
             salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, subject, ordered, bestTrace.aspect, "web", parts);
+            if (salve.sketch.SketchLibrary.normalize(subject).length() <= 40)
+                olvidarVersionesConPeticion(subject, scene.motifs.get(0).id);
             String transform = vectors.segments() >= 2
                     ? (mine.strokes.size() >= 2 ? mine.describe() : "El suavizado no produjo suficientes líneas; usé los contornos originales")
                         + "; " + vectors.describe()
@@ -1769,10 +1771,14 @@ final class DrawingStudio {
 
     /** Quita versiones aprendidas con la petición pegada al nombre («muñeco de nieve mejóralo»). */
     void olvidarVersionesConPeticion(String subject) {
+        olvidarVersionesConPeticion(subject, null);
+    }
+
+    private void olvidarVersionesConPeticion(String subject, String keepId) {
         String wanted = salve.sketch.SketchRequest.cleanName(subject);
         salve.sketch.LearnedSketches learned = salve.sketch.Sketches.learned(motor.context);
         for (salve.sketch.SketchLibrary.Motif m : new java.util.ArrayList<>(learned.all()))
-            if (!m.name.equals(wanted) && salve.sketch.SketchRequest.cleanName(m.name).equals(wanted))
+            if (!m.id.equals(keepId) && !m.name.equals(wanted) && salve.sketch.SketchRequest.cleanName(m.name).equals(wanted))
                 salve.sketch.Sketches.forget(motor.context, m.name);
     }
 
