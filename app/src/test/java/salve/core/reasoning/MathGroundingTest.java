@@ -82,4 +82,16 @@ public class MathGroundingTest {
         assertNull(WeightedUnitGrounding.parse(ACTUAL+" Haz otra cosa."));
         assertEquals("Respuesta.",MathGrounding.ensureResult("¿Qué son las fichas Azur?", "Respuesta."));
     }
+
+    @Test public void laboratoryReceiptShowsOnlyNumericalEvidence() {
+        String receipt=MathGrounding.weightedReceipt(ACTUAL,"No, te llegan 11 puntos. Faltan 7.");
+        assertNotNull(receipt);
+        assertTrue(receipt.contains("2×4 + 1×7"));
+        assertTrue(receipt.contains("Total comprobado: 15"));
+        assertTrue(receipt.contains("Puntos faltantes: 3"));
+        assertTrue(receipt.contains("no coincide"));
+        assertFalse(receipt.toLowerCase(java.util.Locale.ROOT).contains("azur"));
+        assertFalse(receipt.contains("te llegan 11"));
+        assertNull(MathGrounding.weightedReceipt("hola", "4"));
+    }
 }

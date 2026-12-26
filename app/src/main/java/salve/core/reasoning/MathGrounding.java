@@ -140,6 +140,21 @@ public final class MathGrounding {
         return wrong == null ? null : "escribiste " + wrong + ", y es falso: corrige esa cuenta";
     }
 
+    /** Local laboratory receipt: anonymous numerical evidence, no user text or personal labels.
+     * A match in a draft is not proof of its full semantic correctness. */
+    public static String weightedReceipt(String input, String modelDraft) {
+        WeightedUnitGrounding.Proof p=WeightedUnitGrounding.parse(input);
+        if(p==null) return null;
+        boolean matching = modelDraft != null && mentions(modelDraft,BigDecimal.valueOf(p.total))
+                && (p.missing==0 || mentions(modelDraft,BigDecimal.valueOf(p.missing)));
+        return "Cantidades y valores vinculados: "+p.expression
+                + "\nTotal comprobado: "+p.total+" puntos"
+                + "\nUmbral: "+p.minimum+" puntos"
+                + "\nPuntos faltantes: "+p.missing
+                + "\nBorrador: "+(matching?"contiene las cifras esperadas (no prueba toda la explicación)":"no coincide con las cifras verificadas")
+                + "\nEntrega: comprobación local con ExactCalculator; este recibo contiene solo cifras del ejercicio, no etiquetas ni recuerdos.";
+    }
+
     /** Último recurso tras la reescritura: garantiza que el número correcto llega a Bryan. */
     public static String ensureResult(String input, String reply) {
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
