@@ -119,4 +119,18 @@ public class CreativeRequestTest {
         assertEquals(2, CreativeRequest.requestedIllustrations("Cuéntame un relato con dos ilustraciones"));
         assertEquals(0, CreativeRequest.requestedIllustrations("Cuéntame una historia"));
     }
+
+    @Test public void greetingWithPreambleDoesNotBecomeAStory() {
+        String request = "Di una frase corta de saludo de unas doce palabras.";
+        assertFalse(CreativeRequest.isCreative(request, NONE));
+        assertFalse(CreativeRequest.shouldRetryWithNarrator(false, false, true,
+                "Aquí tienes un saludo: Hola, Bryan, qué alegría volver a verte."));
+    }
+    @Test public void acknowledgedMissingStoryStillCanRecover() {
+        assertTrue(CreativeRequest.shouldRetryWithNarrator(true, false, true,
+                "Claro que sí. Aquí tienes uno corto:"));
+        assertFalse(CreativeRequest.shouldRetryWithNarrator(true, true, true,
+                "Aquí tienes uno corto:"));
+        assertFalse(CreativeRequest.shouldRetryWithNarrator(true, false, false, null));
+    }
 }
