@@ -368,7 +368,7 @@ final class DrawingStudio {
             String assessment = review == null ? "No pude validar una comparación visual."
                     : "Mi autoevaluación visual: " + review.grade.name() + ". Diferencia observada: " + review.difference + ".";
             String note = "Compuse un boceto propio de la imagen original sin buscar otra: " + shapes.shapes
-                    + " formas, " + shapes.strokes.size() + " trazos. Lo muestro temporalmente en pantalla. "
+                    + " formas, " + shapes.strokes.size() + " trazos. Lo muestro temporalmente en pantalla y en el chat. "
                     + assessment + (improved ? " Elegí mi segundo intento por la mejor autoevaluación." : "")
                     + " Es una valoración del modelo, no una prueba independiente de fidelidad. No lo guardé como habilidad validada.";
             empezarDibujo(scene);
@@ -398,10 +398,11 @@ final class DrawingStudio {
             android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
             fitPanel(c, original, 0, p);
             fitPanel(c, sketch, 448, p);
-            ModelResult result = motor.llm.generateImageResult(salve.sketch.ObservedSketchReview.prompt(), comparison);
+            ModelResult result = motor.llm.generateObservedSketchReview(salve.sketch.ObservedSketchReview.prompt(), comparison);
             salve.sketch.ObservedSketchReview review = result != null && result.isSuccess()
                     ? salve.sketch.ObservedSketchReview.parse(result.getText()) : null;
-            salve.core.trace.ExecutionTrace.note("COMPARACIÓN VISUAL", review == null ? "No validada"
+            salve.core.trace.ExecutionTrace.note("COMPARACIÓN VISUAL", review == null
+                    ? (result == null ? "Sin resultado" : result.isSuccess() ? "Formato de revisión inválido" : "Estado: " + result.getStatus().name())
                     : review.grade.name() + ": " + review.difference);
             return review;
         } catch (RuntimeException | OutOfMemoryError unavailable) {
@@ -1667,14 +1668,25 @@ final class DrawingStudio {
     }
 
     void empezarDibujo(salve.sketch.SketchScene scene) {
-        salve.sketch.Sketches.show(scene);
         if (scene.isObservedPreview()) {
-            // No persistent drawing key, learned motif, chat tag or archival claim for an unverified preview.
+            // Only a live in-memory reference can appear in the chat. Never persist the motif or its pixels.
+            if (salve.sketch.TransientSketchPreview.resolve(scene.key) == null) {
+                motor.literalDrawingReply.set("El boceto temporal ya no está disponible. Pídeme otro si quieres verlo.");
+                return;
+            }
+            salve.sketch.Sketches.show(scene);
+            motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(scene));
             lastDrawnScene = scene;
             lastSketchSubject = scene.title;
             motor.lastDrawnAt = System.currentTimeMillis();
+            String key = scene.key;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                salve.sketch.SketchScene latest = lastDrawnScene;
+                if (latest != null && key.equals(latest.key)) { lastDrawnScene = null; lastSketchSubject = null; }
+            }, salve.sketch.TransientSketchPreview.TTL_MS);
             return;
         }
+        salve.sketch.Sketches.show(scene);
         motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE).edit()
                 .putString("key", scene.key).putLong("at", System.currentTimeMillis()).apply();
         motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(scene));

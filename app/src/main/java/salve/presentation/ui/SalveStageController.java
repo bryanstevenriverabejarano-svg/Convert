@@ -594,7 +594,14 @@ final class SalveStageController {
                 SketchScene scene = scene(seg[1]);
                 String id = isDraft ? "draft:" + seg[1] : serial + ":" + ordinal;
                 ordinal++;
-                if (scene == null) continue;
+                if (scene == null) {
+                    if (salve.sketch.TransientSketchPreview.isKey(seg[1])) {
+                        sketchViews.remove(id);
+                        staged.remove(id);
+                        text.append("[Boceto temporal ya no disponible]");
+                    }
+                    continue;
+                }
                 flushText(text, desired, textIndex, fromSalve);
                 lastRowOfMessage = null; // tras un dibujo, la hora ya no va en el bloque anterior
                 SketchView view = sketchViews.get(id);
@@ -870,6 +877,7 @@ final class SalveStageController {
     private int sketchVersion = -1;
 
     private SketchScene scene(String key) {
+        if (salve.sketch.TransientSketchPreview.isKey(key)) return salve.sketch.TransientSketchPreview.resolve(key);
         if (sketchVersion != Sketches.version()) { scenes.clear(); sketchVersion = Sketches.version(); }
         SketchScene cached = scenes.get(key);
         if (cached != null) return cached;

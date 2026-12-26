@@ -38,10 +38,10 @@ public final class SketchProtocol {
         public boolean hasSketches() { return !scenes.isEmpty(); }
         /** Nota breve para el historial: así Salve recuerda qué dibujó. */
         public String historyNote() {
-            if (scenes.isEmpty()) return "";
-            StringBuilder b = new StringBuilder(" [dibujo mostrado: ");
-            for (int i = 0; i < scenes.size(); i++) b.append(i == 0 ? "" : "; ").append(scenes.get(i).title);
-            return b.append(']').toString();
+            List<String> durable = new ArrayList<>();
+            for (SketchScene scene : scenes) if (!scene.isObservedPreview()) durable.add(scene.title);
+            if (durable.isEmpty()) return "";
+            return " [dibujo mostrado: " + String.join("; ", durable) + "]";
         }
     }
 
