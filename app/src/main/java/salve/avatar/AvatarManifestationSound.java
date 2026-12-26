@@ -47,6 +47,7 @@ final class AvatarManifestationSound {
                     || (notifications != null && notifications.getCurrentInterruptionFilter()
                     != NotificationManager.INTERRUPTION_FILTER_ALL)) return;
             stream = current.play(soundId, .72f, .72f, 0, 0, 1f);
+            android.util.Log.d("SalveManifestation", stream != 0 ? "Entrance sound started" : "Entrance sound unavailable");
         } catch (RuntimeException ignored) {
             // A decorative effect must never block the portrait or conversation.
         }
