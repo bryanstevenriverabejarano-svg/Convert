@@ -62,7 +62,7 @@ public final class ReasoningPlanner {
             default:
                 base = "Responde de forma coherente con el contexto disponible.";
         }
-        return verify ? base + " Verifica la conclusión con el contexto disponible." : base;
+        return verify ? base + " Verifica la conclusión con el contexto disponible. Separa datos explícitos, inferencias contextuales razonables y datos que faltan. Si una unidad o condición es compartida y clara, interprétala sin repetir preguntas; no inventes restricciones ni decidas entre alternativas ambiguas sin señalarlo." : base;
     }
 
     private static String normalize(String input) {

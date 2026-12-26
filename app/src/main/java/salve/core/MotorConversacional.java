@@ -2429,14 +2429,40 @@ public class MotorConversacional {
                 && outcome.result.getStatus() != ModelResult.Status.CANCELLED
                 && outcome.receipts().size() == 0
                 && !closed && isVoiceContextCurrent()) {
-            com.google.gson.JsonObject fallbackArgs =
-                    salve.core.cognition.ActionToolExpectation.directFallbackArguments(input, requiredAction);
-            if (fallbackArgs != null) {
+            com.google.gson.JsonObject fallbackArgs = null;
+            boolean recoveredModelExtraction = false;
+            if ("SOLVE_CHALLENGE".equals(requiredAction)) {
+                salve.core.autonomy.ParallelScheduleGrounding.Interpretation frame =
+                        salve.core.autonomy.ParallelScheduleGrounding.interpret(input);
+                if (frame != null) {
+                    // A second, focused interpretation rather than another long reasoning prompt.
+                    // Independent text grounding checks the model's extracted input, not its math.
+                    ModelResult extracted = llm == null ? null : llm.generateLocalResult(
+                            salve.core.autonomy.ParallelScheduleGrounding.extractionPrompt(input),
+                            SalveLLM.Role.PARALLEL_SCHEDULE_INPUT, null);
+                    if (extracted == null || extracted.getStatus() != ModelResult.Status.CANCELLED) {
+                        com.google.gson.JsonObject proposed = null;
+                        if (extracted != null && extracted.isSuccess()) try {
+                            proposed = salve.core.autonomy.AutonomousToolCommand.parseObject(extracted.getText());
+                        } catch (IllegalArgumentException invalid) { /* raw output is not logged */ }
+                        recoveredModelExtraction = salve.core.autonomy.ParallelScheduleGrounding.matches(frame.data(), proposed);
+                        fallbackArgs = salve.core.autonomy.ParallelScheduleGrounding.challenge(
+                                recoveredModelExtraction ? proposed : frame.data());
+                        salve.core.trace.ExecutionTrace.note("INTERPRETACIÓN DEL RETO",
+                                (recoveredModelExtraction ? "Extracción del modelo contrastada con los datos explícitos. "
+                                        : "Extracción no validada; respaldo del controlador solo con datos explícitos. ") + frame.note());
+                    }
+                }
+            }
+            if (fallbackArgs == null)
+                fallbackArgs = salve.core.cognition.ActionToolExpectation.directFallbackArguments(input, requiredAction);
+            if (fallbackArgs != null && !closed && isVoiceContextCurrent()) {
                 try {
                     CognitiveTurn.Receipt performed =
                             executeObserved(requiredAction, fallbackArgs, input, historyOverride == null);
                     salve.core.trace.ExecutionTrace.note("RESPALDO DE HERRAMIENTA",
-                            "La selección del modelo falló; el controlador usó la herramienta autorizada "
+                            (recoveredModelExtraction ? "El modelo extrajo los datos en un turno focalizado; verificación de entrada válida. "
+                                    : "La selección del modelo falló; el controlador usó la herramienta autorizada ")
                                     + requiredAction + " sin repetir operaciones.");
                     outcome = performed.handoff
                             ? CognitiveTurn.Outcome.controllerHandoff(requiredAction)

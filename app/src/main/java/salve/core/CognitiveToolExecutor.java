@@ -154,10 +154,16 @@ final class CognitiveToolExecutor {
                 String family = salve.core.autonomy.AutonomousToolCommand.offeredFamilyFor(input);
                 if (!family.equals(CognitiveReply.string(challenge, "family")))
                     throw new IllegalArgumentException("Familia distinta");
+                salve.core.autonomy.ParallelScheduleGrounding.Interpretation frame = "parallel_schedule".equals(family)
+                        ? salve.core.autonomy.ParallelScheduleGrounding.interpret(input) : null;
+                if (frame != null && !salve.core.autonomy.ParallelScheduleGrounding.matches(
+                        frame.data(), challenge.getAsJsonObject("input")))
+                    throw new IllegalArgumentException("La interpretación no coincide con los datos explícitos");
                 JsonObject legacy = args.deepCopy();
                 legacy.addProperty("tool", "SOLVE_CHALLENGE");
                 String result = m.autonomousTools.respondToModel(legacy.toString(),
                         () -> m.closed || !m.isVoiceContextCurrent());
+                if (frame != null) result = frame.note() + "\n" + result;
                 m.deliverResponse(result, AvatarMotionProtocol.parse(""), false, true, true);
                 return CognitiveTurn.Receipt.handoff();
             }
