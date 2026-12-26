@@ -24,6 +24,24 @@ public final class VisualRegion {
                 && (attached || IMAGE_HINT.matcher(q).find() || q.trim().matches("(?:salve[ ,]+)?(?:ampliala|amplialo|acercala|acercalo|haz zoom)[.!? ]*"));
     }
 
+    /** When the user explicitly names a corner of the current image, that spatial cue is evidence.
+     * Do not substitute a speculative model box or interpret a corner of another object as global.
+     */
+    public static VisualRegion explicitCorner(String question) {
+        if (question == null) return null;
+        String q = MARKS.matcher(Normalizer.normalize(question.toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD)).replaceAll("");
+        java.util.regex.Matcher m = Pattern.compile("\\b(?:esquina|cuadrante|zona|parte)\\s+(superior|inferior)\\s+(izquierda|derecha)\\b").matcher(q);
+        if (!m.find()) return null;
+        String upDown=m.group(1), side=m.group(2);
+        String before=q.substring(0,m.start()).trim();
+        String after=q.substring(m.end()).trim();
+        if (before.matches(".*\\b(?:no|excepto|salvo)\\b[^.!?]{0,40}$") || m.find()) return null;
+        if (after.matches("^(?:de|del)\\b.*") && !after.matches("^de\\s+(?:la\\s+)?(?:imagen|foto|fotografia|captura)\\b.*")) return null;
+        int x=side.equals("izquierda")?0:50, y=upDown.equals("superior")?0:50;
+        return new VisualRegion(x,y,x+50,y+50);
+    }
+
     public static String selectionPrompt(String question) {
         return "Mira la imagen completa. Para responder la pregunta, elige UNA zona que convenga ampliar para ver mejor un detalle. "
                 + "Indica su caja en porcentaje de los píxeles de la imagen: x1,y1 (esquina superior izquierda), x2,y2 (inferior derecha), enteros 0..100. "
