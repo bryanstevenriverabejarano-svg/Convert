@@ -16,14 +16,24 @@ public final class WebResearchClient extends WikipediaResearchClient {
     private final Context context;
     private final SearchEngine selected;
     private final String braveKey; // clave del dueño; null si no hay
+    private final boolean compareSources;
+    private static boolean asksComparison(String question) {
+        String q = salve.core.text.FastText.stripMarks(java.text.Normalizer.normalize(
+                question == null ? "" : question, java.text.Normalizer.Form.NFD)).toLowerCase(Locale.ROOT);
+        return q.matches("(?s).*\\b(?:contrasta|contrastar|compara|comparar|dos fuentes|varias fuentes|fuentes independientes)\\b.*");
+    }
     public WebResearchClient(Context context) { this(context, ""); }
     public WebResearchClient(Context context, String question) {
         this.context = context.getApplicationContext(); selected = WebSearchSettings.load(this.context, question);
         braveKey = WebSearchKeyStore.braveKey(this.context);
+        compareSources = asksComparison(question);
     }
     WebResearchClient(okhttp3.OkHttpClient client, SearchEngine selected) { this(client, selected, null); }
     WebResearchClient(okhttp3.OkHttpClient client, SearchEngine selected, String braveKey) {
-        super(client); context = null; this.selected = selected; this.braveKey = braveKey;
+        this(client, selected, braveKey, false);
+    }
+    WebResearchClient(okhttp3.OkHttpClient client, SearchEngine selected, String braveKey, boolean compareSources) {
+        super(client); context = null; this.selected = selected; this.braveKey = braveKey; this.compareSources = compareSources;
     }
     @Override public ResearchBatch researchResult(String question, BooleanSupplier stopped) {
         return researchResult(question, stopped, null);
@@ -34,9 +44,12 @@ public final class WebResearchClient extends WikipediaResearchClient {
         String explicit = SearchEngine.explicitEngine(question);
         SearchEngine engine = explicit == null ? selected : new SearchEngine(explicit, "");
         String query = SearchEngine.cleanQuery(question);
-        if (engine.id.equals("wikipedia")) return deliverPages(super.researchResult(query, stopped), stopped, consumer);
+        if (engine.id.equals("wikipedia")) return deliverPages(topicalBatch(query, super.researchResult(query, stopped)), stopped, consumer);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         List<Page> pages = new ArrayList<>();
+        Set<String> hosts = new HashSet<>(), readUrls = new HashSet<>();
+        final boolean diversify = compareSources && engine.id.equals("auto");
+        int totalFailures = 0;
         List<String> attempts = new ArrayList<>();
         List<SearchEngine> choices = new ArrayList<>();
         if (engine.id.equals("auto")) {
@@ -65,15 +78,24 @@ public final class WebResearchClient extends WikipediaResearchClient {
                         urls = SearchEngine.links(document.text, document.url, salve.core.research.ResearchSourceQuality::candidate);
                         if (urls.isEmpty()) { attempts.add(candidate.id + ": no devolvió enlaces legibles; puede requerir JavaScript o consentimiento"); continue; }
                     }
-                    int failures = 0;
+                    int failures = 0, offTopic = 0;
+                    int before = pages.size();
                     for (String url : urls) {
                         checkSearch(stopped, deadline);
                         if (pages.size() == MAX_PAGES) break;
                         if (!salve.core.research.ResearchSourceQuality.candidate(url)) { failures++; continue; }
+                        if (!readUrls.add(url)) continue;
+                        if (diversify && hosts.contains(host(url))) continue;
                         try {
                             Page page = readPage(url, stopped, deadline);
                             if (salve.core.research.ResearchSourceQuality.usable(page.url, page.title, page.text)) {
+                                if (!salve.core.research.ResearchSourceQuality.topical(query, page.title, page.text)) {
+                                    offTopic++; failures++; continue;
+                                }
+                                if (pages.stream().anyMatch(old -> old.url.equals(page.url))
+                                        || diversify && hosts.contains(host(page.url))) continue;
                                 pages.add(page);
+                                hosts.add(host(page.url));
                                 if (consumer != null) {
                                     long analysisStarted = System.nanoTime();
                                     consumer.accept(page); // Analyze now, before requesting the next link.
@@ -84,13 +106,17 @@ public final class WebResearchClient extends WikipediaResearchClient {
                         }
                         catch (java.io.IOException failed) { failures++; }
                     }
-                    if (!pages.isEmpty()) {
-                        String info = "Búsqueda mediante " + candidate.id + "; " + pages.size() + " páginas leídas."
+                    totalFailures += failures;
+                    if (offTopic > 0) attempts.add(candidate.id + ": " + offTopic + " páginas fuera del tema descartadas");
+                    if (!pages.isEmpty() && (!diversify || hosts.size() >= 2 || pages.size() == MAX_PAGES)) {
+                        String info = "Búsqueda mediante " + candidate.id + "; " + pages.size() + " páginas relacionadas leídas."
                                 + (attempts.isEmpty() ? "" : " Intentos previos: " + String.join("; ", attempts));
                         remember(lastUrl, info);
-                        return new ResearchBatch(failures == 0 ? Status.COMPLETE : Status.PARTIAL, pages, failures, info);
+                        return new ResearchBatch(totalFailures == 0 ? Status.COMPLETE : Status.PARTIAL, pages, totalFailures, info);
                     }
-                    attempts.add(candidate.id + ": los resultados no pudieron leerse");
+                    if (pages.size() > before)
+                        attempts.add(candidate.id + ": busco otro dominio para contrastar");
+                    else if (offTopic == 0) attempts.add(candidate.id + ": los resultados no pudieron leerse");
                 } catch (java.io.IOException failed) {
                     // Our transport emits fixed messages, never credentials, response bodies or private context.
                     String reason = failed.getMessage();
@@ -102,22 +128,55 @@ public final class WebResearchClient extends WikipediaResearchClient {
             }
             checkSearch(stopped, deadline);
             if (engine.id.equals("auto")) {
-                ResearchBatch fallback = super.researchResult(query, stopped);
-                if (!fallback.pages.isEmpty()) {
-                    String info = "Buscadores generales sin resultados legibles; se consultó Wikipedia como respaldo. " + String.join("; ", attempts);
+                ResearchBatch fallback = topicalBatch(query, super.researchResult(query, stopped));
+                if (fallback.status == Status.CANCELLED) throw new CancellationException();
+                for (Page page : fallback.pages) {
+                    checkSearch(stopped, deadline);
+                    if (pages.size() >= MAX_PAGES) break;
+                    if (pages.stream().anyMatch(old -> old.url.equals(page.url))
+                            || diversify && hosts.contains(host(page.url))) continue;
+                    pages.add(page);
+                    hosts.add(host(page.url));
+                    if (consumer != null) {
+                        long analysisStarted = System.nanoTime();
+                        consumer.accept(page);
+                        deadline += System.nanoTime() - analysisStarted;
+                    }
+                }
+                if (!pages.isEmpty()) {
+                    String info = "Búsqueda parcial; se intentó Wikipedia como respaldo. " + String.join("; ", attempts);
                     remember(lastUrl, info);
-                    return deliverPages(new ResearchBatch(Status.PARTIAL, fallback.pages, attempts.size(), info), stopped, consumer);
+                    return new ResearchBatch(Status.PARTIAL, pages, totalFailures + attempts.size(), info);
                 }
             }
             String info = String.join("; ", attempts) + ". Abre IA y cámara → Buscadores web → Abrir última búsqueda para continuar en el navegador.";
             remember(lastUrl, info);
-            return new ResearchBatch(Status.ERROR, pages, Math.max(1, attempts.size()), info);
+            return new ResearchBatch(pages.isEmpty() ? Status.ERROR : Status.PARTIAL, pages, Math.max(1, totalFailures + attempts.size()), info);
         } catch (CancellationException cancelled) { return new ResearchBatch(Status.CANCELLED, pages, 0); }
         catch (SearchTimeout timeout) {
             String info = "Se agotó el tiempo de búsqueda. " + String.join("; ", attempts);
             remember(lastUrl, info); return new ResearchBatch(Status.BUDGET_EXHAUSTED, pages, attempts.size(), info);
         }
     }
+    private static String host(String url) {
+        try {
+            String h = java.net.URI.create(url).getHost();
+            if (h == null) return "";
+            return h.toLowerCase(Locale.ROOT).replaceFirst("^(?:www|amp)\\.", "");
+        } catch (RuntimeException invalid) { return ""; }
+    }
+
+    private static ResearchBatch topicalBatch(String query, ResearchBatch batch) {
+        if (batch == null || batch.status == Status.CANCELLED || batch.pages.isEmpty()) return batch;
+        List<Page> accepted = new ArrayList<>();
+        for (Page page : batch.pages)
+            if (salve.core.research.ResearchSourceQuality.topical(query, page.title, page.text)) accepted.add(page);
+        int omitted = batch.pages.size() - accepted.size();
+        if (omitted == 0) return batch;
+        return new ResearchBatch(accepted.isEmpty() ? Status.EMPTY : Status.PARTIAL,
+                accepted, batch.failures + omitted, batch.diagnostic + " Resultados fuera del tema: " + omitted);
+    }
+
     private void remember(String url, String diagnostic) { if (context != null) WebSearchSettings.lastSearch(context, url, diagnostic); }
     private static void checkSearch(BooleanSupplier stopped, long deadline) {
         if (Thread.currentThread().isInterrupted() || stopped != null && stopped.getAsBoolean()) throw new CancellationException();

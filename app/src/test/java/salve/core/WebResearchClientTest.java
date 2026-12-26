@@ -11,6 +11,60 @@ public class WebResearchClientTest {
         return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("fixture")
                 .header("Content-Type", type).body(ResponseBody.create(body, MediaType.get(type))).build();
     }
+    @Test public void wrongTopicFromBingDoesNotStopAutomaticSearch() {
+        List<String> calls = new ArrayList<>(), analyzed = new ArrayList<>();
+        OkHttpClient transport = new OkHttpClient.Builder().addInterceptor(chain -> {
+            String host = chain.request().url().host(); calls.add(host);
+            if (host.equals("www.google.com"))
+                return response(chain.request(), 200, "text/html", "<div>sin enlaces</div>");
+            if (host.equals("www.bing.com"))
+                return response(chain.request(), 200, "text/xml", "<rss><channel><item><link>https://example.org/desde</link></item></channel></rss>");
+            if (host.equals("html.duckduckgo.com"))
+                return response(chain.request(), 200, "text/html", "<a href='https://example.net/luna'>Luna</a>");
+            if (host.equals("example.org"))
+                return response(chain.request(), 200, "text/html", "<title>Desde definición</title><article>Desde es una preposición.</article>");
+            return response(chain.request(), 200, "text/html", "<title>La cara de la Luna</title><article>La rotación de la Luna mantiene su cara hacia la Tierra.</article>");
+        }).build();
+        WikipediaResearchClient.ResearchBatch result = new WebResearchClient(transport, new SearchEngine("auto", ""))
+                .researchResult("por que desde la tierra vemos casi siempre la misma cara de la luna", () -> false,
+                        page -> analyzed.add(page.url));
+        assertEquals(Arrays.asList("www.google.com", "www.bing.com", "example.org", "html.duckduckgo.com", "example.net"), calls);
+        assertEquals(Collections.singletonList("https://example.net/luna"), analyzed);
+        assertEquals(1, result.pages.size());
+        assertTrue(result.diagnostic.contains("fuera del tema"));
+    }
+
+    @Test public void explicitlySelectedProviderDoesNotSwitchEvenWhenItsResultsAreIrrelevant() {
+        List<String> calls = new ArrayList<>();
+        OkHttpClient transport = new OkHttpClient.Builder().addInterceptor(chain -> {
+            String host = chain.request().url().host(); calls.add(host);
+            if (host.equals("www.bing.com"))
+                return response(chain.request(), 200, "text/xml", "<rss><channel><item><link>https://example.org/otro</link></item></channel></rss>");
+            return response(chain.request(), 200, "text/html", "<title>Desde</title><article>Desde es una preposición.</article>");
+        }).build();
+        WikipediaResearchClient.ResearchBatch result = new WebResearchClient(transport, new SearchEngine("auto", ""))
+                .researchResult("en bing rotacion sincronica de la luna", () -> false);
+        assertEquals(Arrays.asList("www.bing.com", "example.org"), calls);
+        assertTrue(result.pages.isEmpty());
+        assertTrue(result.diagnostic.contains("fuera del tema"));
+    }
+
+    @Test public void comparisonCanContinueToAnotherHostWithoutDuplicatingPages() {
+        List<String> analyzed = new ArrayList<>();
+        OkHttpClient transport = new OkHttpClient.Builder().addInterceptor(chain -> {
+            String host = chain.request().url().host();
+            if (host.equals("www.google.com"))
+                return response(chain.request(), 200, "text/html", "<a href='https://example.org/a'>A</a><a href='https://example.org/b'>B</a>");
+            if (host.equals("www.bing.com"))
+                return response(chain.request(), 200, "text/xml", "<rss><channel><item><link>https://example.org/a</link></item><item><link>https://example.net/c</link></item></channel></rss>");
+            return response(chain.request(), 200, "text/html", "<title>Rotación lunar</title><article>La rotación de la Luna.</article>");
+        }).build();
+        WikipediaResearchClient.ResearchBatch result = new WebResearchClient(transport, new SearchEngine("auto", ""), null, true)
+                .researchResult("rotacion de la luna", () -> false, page -> analyzed.add(page.url));
+        assertEquals(Arrays.asList("https://example.org/a", "https://example.net/c"), analyzed);
+        assertEquals(2, result.pages.size());
+    }
+
     @Test public void automaticSearchRecoversFromGoogleRateLimitThenReadsBingResult() {
         List<String> calls = new ArrayList<>();
         OkHttpClient transport = new OkHttpClient.Builder().addInterceptor(chain -> {
@@ -140,7 +194,7 @@ public class WebResearchClientTest {
             String host = chain.request().url().host(); calls.add(host);
             if (host.equals("api.search.brave.com")) return response(chain.request(),401,"application/json","{\"error\":\"" + KEY + "\"}");
             if (host.equals("www.google.com")) return response(chain.request(),200,"text/html","<a href='/url?q=https%3A%2F%2Fexample.org%2Fa'>a</a>");
-            return response(chain.request(),200,"text/html","<article>Texto público.</article>");
+            return response(chain.request(),200,"text/html","<article>Texto público sobre colada.</article>");
         }).build();
         WikipediaResearchClient.ResearchBatch result = new WebResearchClient(transport, new SearchEngine("auto", ""), KEY)
                 .researchResult("colada", () -> false);

@@ -21,6 +21,9 @@ public class ResearchQueryGroundingTest {
         assertTrue(fallback.queries.get(0).toLowerCase().contains("luna"));
         assertTrue(fallback.queries.get(0).toLowerCase().contains("tierra"));
         assertFalse(fallback.queries.get(0).contains("Contrasta"));
+        assertTrue(fallback.queries.size() >= 2);
+        assertTrue(fallback.queries.get(1).contains("luna"));
+        assertFalse(fallback.queries.get(1).contains("desde"));
     }
     @Test public void validScientificExpansionStillWorks() {
         ResearchIntent intent = ResearchIntent.parse(plan("Luna", "Luna rotación síncrona acoplamiento marea"), REQUEST);
