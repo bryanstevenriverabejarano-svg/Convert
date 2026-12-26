@@ -60,12 +60,34 @@ public final class ObservedComposition {
     public String drawingPrompt() {
         StringBuilder p = new StringBuilder("Mira la misma imagen. Dibuja cada una de las partes observadas, no busques imágenes. "
                 + "La posición y tamaño se colocarán con las cajas visuales, así que dibuja cada parte en su propio lienzo 0..100. "
-                + "Escribe exactamente el encabezado # pieza a, etc., seguido de formas de ESA parte. "
+                + "Escribe exactamente cada encabezado # pieza a, # pieza b, etc., en orden y sin repetir, seguido de una a tres formas de ESA parte. "
                 + "No agregues partes no observadas. Formas: circle x y r; ellipse x y rx ry; rect x y ancho alto; "
                 + "line x1 y1 x2 y2; path x1 y1 x2 y2 ...; poly x1 y1 x2 y2 x3 y3 ...; "
-                + "curve x1 y1 cx1 cy1 cx2 cy2 x2 y2; arc x y r gradosInicio gradosFin.\n");
+                + "curve x1 y1 cx1 cy1 cx2 cy2 x2 y2; blob x1 y1 x2 y2 x3 y3 ... .\n");
         for (Slot slot:slots) p.append(slot.key).append(": ").append(slot.label).append("\n");
         return p.toString();
+    }
+
+    /** The model chooses the shapes and coordinates; the native grammar fixes only syntax and part coverage. */
+    public String drawingGrammar() {
+        StringBuilder g = new StringBuilder("root ::=");
+        for (int i=0;i<slots.size();i++) {
+            if (i>0) g.append(" \"\\n\"");
+            g.append(" group").append((char)('a'+i));
+        }
+        g.append(" \"\\n\"?\n");
+        for (int i=0;i<slots.size();i++) {
+            g.append("group").append((char)('a'+i)).append(" ::= \"# ").append(slots.get(i).key)
+                    .append("\\n\" shape");
+            if (slots.size()==2 && i==0) g.append(" \"\\n\" shape (\"\\n\" shape)?\n");
+            else g.append(" (\"\\n\" shape){0,2}\n");
+        }
+        g.append("shape ::= \"circle \" point \" \" radius | \"ellipse \" point \" \" radius \" \" radius | \"rect \" point \" \" positive \" \" positive | \"line \" point \" \" point | \"poly \" point \" \" point \" \" point (\" \" point){0,5} | \"path \" point \" \" point (\" \" point){0,6} | \"curve \" point \" \" point \" \" point \" \" point | \"blob \" point \" \" point \" \" point (\" \" point){0,5}\n")
+                .append("point ::= coord \" \" coord\n")
+                .append("coord ::= \"0\" | positive\n")
+                .append("positive ::= \"100\" | [1-9] [0-9]?\n")
+                .append("radius ::= \"70\" | [1-6] [0-9] | [1-9]\n");
+        return g.toString();
     }
 
     /** Fit the model's own local strokes into its previously observed boxes. Never invent missing strokes. */
@@ -83,7 +105,7 @@ public final class ObservedComposition {
             }
         }
         for (boolean included:covered) if (!included) return null;
-        if (!groups.containsKey(slots.get(0).key) || groups.size()<2) return null;
+        if (!groups.containsKey(slots.get(0).key) || groups.size()!=slots.size()) return null;
         List<float[]> strokes = new ArrayList<>();
         List<SketchLibrary.Part> parts = new ArrayList<>();
         // Largest silhouette first, then details in their fixed relative positions.

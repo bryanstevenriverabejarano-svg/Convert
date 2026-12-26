@@ -353,14 +353,20 @@ final class DrawingStudio {
                     ? "No pude separar las partes; intento un boceto directo."
                     : "Partes visibles propuestas: " + composition.partCount() + "; posiciones y tamaños relativos.");
             motor.estado("Dibujando mis propios trazos…");
-            ModelResult first = motor.llm.generateImageResult(composition == null
-                    ? salve.sketch.ObservedSketchReview.drawingPrompt(null) : composition.drawingPrompt(), source);
+            ModelResult first = composition == null
+                    ? motor.llm.generateImageResult(salve.sketch.ObservedSketchReview.drawingPrompt(null), source)
+                    : motor.llm.generateObservedPartDrawing(composition.drawingPrompt(), source, composition);
             salve.sketch.ShapeProgram.Result raw = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
             salve.sketch.ShapeProgram.Result shapes = composition == null ? raw : composition.place(raw);
             if (motor.closed || !motor.isVoiceContextCurrent()) return observedSketchFailure("El boceto fue cancelado.");
-            if (shapes == null || !shapes.isUsable())
-                return observedSketchFailure("Miré la imagen original, pero no pude generar suficientes trazos válidos. No afirmo haberla dibujado.");
+            if (shapes == null || !shapes.isUsable()) {
+                salve.core.trace.ExecutionTrace.note("VALIDACIÓN DE TRAZOS", raw == null
+                        ? "Sin resultado válido; estado " + (first == null ? "ausente" : first.getStatus().name())
+                        : "Formas válidas: " + raw.shapes + "; rechazadas: " + raw.rejected + "; partes etiquetadas: " + raw.parts.size()
+                          + (composition == null ? "" : "; partes propuestas: " + composition.partCount()));
+                return observedSketchFailure("Miré la imagen original, pero no pude completar los trazos y partes con suficiente validez. No afirmo haberla dibujado.");
+            }
             salve.sketch.ObservedSketchReview review = compareObservedSketch(source, shapes);
             boolean improved = false;
             if (composition == null && review != null && review.grade != salve.sketch.ObservedSketchReview.Grade.MATCH
