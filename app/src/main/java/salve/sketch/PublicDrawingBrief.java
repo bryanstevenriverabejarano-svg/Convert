@@ -34,10 +34,21 @@ final class PublicDrawingBrief {
         return tail;
     }
 
+    /** Leave short canonical motif names to the existing parser (e.g. muñeco de nieve). */
+    static String detailedSubject(String input) {
+        String value = subject(input);
+        return hasDetails(value) ? value : ""; 
+    }
+
+    private static boolean hasDetails(String value) {
+        return value != null && (WORDS.split(value.trim()).length >= 4
+                || value.matches("(?iu).*\\b(?:con|sobre|junto)\\b.*"));
+    }
+
     /** Keep a detailed original-language query when the model offers only a generic translation. */
     static String preferredTerm(String subject, String hint) {
         if (hint == null || hint.trim().isEmpty()) return subject;
-        if (subject != null && WORDS.split(subject.trim()).length >= 4
+        if (hasDetails(subject)
                 && WORDS.split(hint.trim()).length <= 2) return subject;
         return hint;
     }

@@ -27,4 +27,9 @@ public class PublicDrawingBriefTest {
         assertEquals("casa roja con chimenea",PublicDrawingBrief.subject("Pinta una casa roja con chimenea. Después busca otras cosas y envía un informe."));
         assertEquals("",PublicDrawingBrief.subject("Dibuja una "+"palabra ".repeat(20)));
     }
+
+    @Test public void shortCanonicalMotifsRetainHistoricalParsing() {
+        assertEquals("", PublicDrawingBrief.detailedSubject("Dibuja un muñeco de nieve. Umm busca refwrencias que el que te enseñe a dibujar estaba muy feo."));
+        assertEquals("casa con porche", PublicDrawingBrief.detailedSubject("Dibuja una casa con porche. Busca referencias."));
+    }
 }
