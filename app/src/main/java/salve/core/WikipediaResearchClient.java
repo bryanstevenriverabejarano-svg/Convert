@@ -301,8 +301,18 @@ public class WikipediaResearchClient {
     public PublicWebImage.Raster readPublicImage(Page page, PublicWebImage image, BooleanSupplier stopped) throws IOException {
         if (page == null || image == null || !page.url.equals(image.pageUrl) || !page.images.contains(image))
             throw new IOException("La imagen no procede de una página pública leída");
+        return readRaster(page.url, image.imageUrl, stopped);
+    }
+
+    /** Reopen a known public reference recorded by the sketch journal; caller checks exact drawing fingerprint. */
+    PublicWebImage.Raster readRecordedPublicImage(String url, BooleanSupplier stopped) throws IOException {
+        if (PublicWebImage.publicRasterUrl(url) == null) throw new IOException("Referencia registrada no pública");
+        return readRaster(url, url, stopped);
+    }
+
+    private PublicWebImage.Raster readRaster(String pageUrl, String imageUrl, BooleanSupplier stopped) throws IOException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
-        String current = image.imageUrl;
+        String current = imageUrl;
         for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
             check(stopped, deadline);
             String url = PublicWebImage.publicRasterUrl(current);
@@ -329,7 +339,7 @@ public class WikipediaResearchClient {
                 if (body.contentLength() > PublicWebImage.MAX_BYTES) throw new IOException("Imagen demasiado grande");
                 byte[] bytes = readLimited(body.byteStream(), stopped, deadline);
                 if (!PublicWebImage.validRaster(type, bytes)) throw new IOException("Contenido de imagen inválido");
-                return new PublicWebImage.Raster(page.url, url, type, bytes);
+                return new PublicWebImage.Raster(pageUrl, url, type, bytes);
             } finally { call.cancel(); }
         }
         throw new IOException("Demasiadas redirecciones de imagen");
