@@ -52,4 +52,23 @@ final class PublicDrawingBrief {
                 && WORDS.split(hint.trim()).length <= 2) return subject;
         return hint;
     }
+
+    /** Bounded public search reformulation: never replaces the full brief used for visual review. */
+    static java.util.List<String> reformulations(String subject) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (!hasDetails(subject)) return out;
+        String t = subject.trim();
+        // Keep the first distinguishing attribute while dropping a later conjunction.
+        Matcher conjunction = Pattern.compile("\\s+(?:y|and)\\s+", OPTIONS).matcher(t);
+        if (conjunction.find()) addShorter(out, t.substring(0, conjunction.start()), t);
+        // Keep the object and its noun phrase (e.g. "casa de campo"), not just the first word.
+        Matcher relation = Pattern.compile("\\s+(?:con|sobre|junto a|detr[aá]s de|delante de|debajo de|encima de|with|on|beside)\\s+", OPTIONS).matcher(t);
+        if (relation.find()) addShorter(out, t.substring(0, relation.start()), t);
+        return out;
+    }
+
+    private static void addShorter(java.util.List<String> out, String raw, String full) {
+        String q=raw.trim();
+        if (!q.isEmpty() && q.length() < full.length() && !out.contains(q)) out.add(q);
+    }
 }

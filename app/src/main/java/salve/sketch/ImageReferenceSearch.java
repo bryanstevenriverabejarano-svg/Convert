@@ -155,6 +155,40 @@ public final class ImageReferenceSearch {
             wave.add(new Query("dibujos es", () -> commons(es + " filetype:drawing", 6)));
             wave.add(new Query("openverse es", () -> openverse(es, 5)));
         }
+        List<Candidate> out = new ArrayList<>();
+        IOException last = collectWave(wave, deadline, seen, out, max);
+        // Only when the detailed search yields nothing. The same total deadline still applies;
+        // the original subject remains the only visual acceptance criterion in DrawingStudio.
+        if (out.isEmpty() && !Thread.currentThread().isInterrupted()
+                && System.currentTimeMillis() + 250 < deadline) {
+            List<String> alternatives = PublicDrawingBrief.reformulations(es);
+            if (!alternatives.isEmpty()) {
+                List<Query> fallback = new ArrayList<>();
+                String core = alternatives.get(alternatives.size()-1);
+                boolean commonsBusy = diagnostic().contains("cirrussearch-too-busy-error");
+                log.add("Reformulación (solo candidatos, no cambia el encargo): " + String.join(" / ", alternatives));
+                // Try fewer, distinct sources rather than hammering an overloaded search service.
+                for (String term : alternatives)
+                    fallback.add(new Query("openverse reformulado", () -> openverse(term, 5)));
+                fallback.add(new Query("wikipedia reformulada", () -> wikipediaImage("es", core)));
+                fallback.add(new Query("es→en reformulado", () -> {
+                    String en = englishTerm(core);
+                    if (en == null || en.isEmpty()) return java.util.Collections.emptyList();
+                    return openverse(en, 5);
+                }));
+                if (!commonsBusy)
+                    fallback.add(new Query("commons reformulado", () -> commons(core + " filetype:bitmap", 5)));
+                IOException broadened = collectWave(fallback, deadline, seen, out, max);
+                if (broadened != null) last = broadened;
+            }
+        }
+        if (out.isEmpty() && last != null) throw last; // sin red o todo caído: que se sepa
+        return out;
+    }
+
+    private IOException collectWave(List<Query> wave, long deadline, Set<String> seen,
+            List<Candidate> out, int max) {
+        if (wave.isEmpty()) return null;
         // Prioridad al juntar resultados: la fuente que mejor le ha funcionado (su laboratorio) va primero;
         // después siluetas y dibujos de línea, dibujos, fotos y el resto.
         List<Query> order = new ArrayList<>(wave);
@@ -163,7 +197,6 @@ public final class ImageReferenceSearch {
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
                 Math.min(PARALLEL, wave.size()), r -> { Thread t = new Thread(r, "salve-referencias"); t.setDaemon(true); return t; });
         IOException last = null;
-        List<Candidate> out = new ArrayList<>();
         try {
             for (Query q : wave) q.future = pool.submit(q.call);
             for (Query q : order) {
@@ -186,8 +219,7 @@ public final class ImageReferenceSearch {
                 }
             }
         } finally { pool.shutdownNow(); }
-        if (out.isEmpty() && last != null) throw last; // sin red o todo caído: que se sepa
-        return out;
+        return last;
     }
 
     /** Peticiones simultáneas y presupuesto total de la búsqueda. */
