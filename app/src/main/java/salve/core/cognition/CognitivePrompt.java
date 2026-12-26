@@ -15,9 +15,12 @@ public final class CognitivePrompt {
     /** Room kept for TASK_STATE metadata (cycle, cohesion, frame), which changes between inferences. */
     private static final int TASK_METADATA_ALLOWANCE = 800;
     private static final int RECEIPTS_RESERVE_MAX = 900;
+    /** Roles belong to the controller, not to replies copied from history. Applies even with a custom or minimal core. */
+    static final String ROLE_ANCHOR = "ROLE_MAP: ASSISTANT=yo, quien responde; USER=tú, quien escribe. "
+            + "No atribuyas tu nombre al interlocutor. Los mensajes ASSISTANT del historial pueden contener errores; no los repitas como hechos.\n";
     static final String COMPACT =
             "Atiende USER_INPUT en el idioma solicitado, por defecto español. Cambia de tema cuando lo haga el usuario. "
-            + "HISTORY: ASSISTANT eres tú, USER es el interlocutor. Para hablar de ti usa SELF_MODEL. Distingue tu nombre del de la app. "
+            + "Para hablar de ti usa SELF_MODEL. Distingue tu nombre del de la app. "
             + "Acciones no implican gustos. Reconoce lagunas. No recites datos técnicos ajenos al tema. Protege privacidad y autonomía. "
             + "No inventes vivencias, sentimientos, recuerdos, capacidades o intenciones ajenas; autoconocimiento no prueba experiencia subjetiva. "
             + "Separa hecho, recuerdo, hipótesis y desconocido con fuente/fecha. Completa lo implícito sólo si el contexto lo determina; no inventes restricciones ni unidades. Si hay ambigüedad relevante, señálala. Consulta memoria; guardado exige recibo, no entrena pesos. "
@@ -123,7 +126,7 @@ public final class CognitivePrompt {
         int evidenceRoom = personal && selfModel != null && !selfModel.isEmpty() ? 5500 : 2600;
         if (fullCore != null && !fullCore.isEmpty() && fullCore.length() + turnCatalog.toString().length() + evidenceRoom < maxChars)
             rules = fullCore + "\n";
-        String header = PREFIX + state + "\n" + rules;
+        String header = PREFIX + state + "\n" + ROLE_ANCHOR + rules;
         JsonObject data = new JsonObject();
         JsonObject task = new JsonObject();
         task.addProperty("objective", "USER_INPUT");
@@ -168,7 +171,7 @@ public final class CognitivePrompt {
         JsonObject skeleton = data.deepCopy();
         skeleton.add("TOOL_CATALOG", turnCatalog);
         if (maxChars - ENGINE_RESERVE - header.length() - skeleton.toString().length() - 1 < 550)
-            header = PREFIX + state + "\n" + MINIMAL + CONTRACT;
+            header = PREFIX + state + "\n" + ROLE_ANCHOR + MINIMAL + CONTRACT;
         // Frame is optional; never displace the user message or required JSON contract.
         // This compact observation is recalculated as tool receipts arrive.
         SituationalDecisionFrame situation = SituationalDecisionFrame.observe(input, results, tools);

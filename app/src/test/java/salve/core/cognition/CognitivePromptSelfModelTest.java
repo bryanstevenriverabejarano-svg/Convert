@@ -14,6 +14,18 @@ import salve.core.conversation.ChatMessage;
 public class CognitivePromptSelfModelTest {
     private static final String SELF = "YO_PERSISTENTE v3\nNarrativa: Soy Salve.\nCreencias:\n- [b1 bryan 0.60 fuentes:recuerdos:4] Bryan revisa facturas los lunes";
 
+    @Test public void roleMapSurvivesCustomCoreAndConstrainedBudget() {
+        String custom=CognitivePrompt.build("Regla personal del núcleo.", "Explica un ejemplo nuevo", new JsonObject(), SELF,
+                "", "", Collections.emptyList(), Collections.emptyMap(), new JsonArray(), false, 2, 8000);
+        assertTrue(custom.contains(CognitivePrompt.ROLE_ANCHOR));
+        assertTrue(custom.contains("Regla personal del núcleo."));
+        String small=CognitivePrompt.build("", "Explica un ejemplo nuevo", new JsonObject(), SELF,
+                "dato ".repeat(1000), "", Collections.emptyList(), Collections.emptyMap(), new JsonArray(), false, 2, 3500);
+        assertTrue(small.contains(CognitivePrompt.ROLE_ANCHOR));
+        assertTrue(small.contains("Explica un ejemplo nuevo"));
+        assertTrue(small.length() <= 3500);
+    }
+
     @Test public void selfModelKeepsItsPlaceUnderHeavyMemoryAndHistory() {
         List<ChatMessage> history = new ArrayList<>();
         for (int i = 0; i < 16; i++) history.add(new ChatMessage(i % 2 == 0 ? ChatMessage.Role.USER : ChatMessage.Role.ASSISTANT,
