@@ -231,4 +231,51 @@ public class GuidedPublicResearchTest {
         assertEquals(Status.MODEL_FAILED, result.status);
         assertTrue(result.sources.isEmpty());
     }
+
+    private static Result comparisonFixture(String leftUrl, String rightUrl, String rightText, String answer, String question) {
+        return new PublicResearchCoordinator((q,s) -> batch(page(leftUrl, TEXT),page(rightUrl, rightText)),
+                (phase,prompt) -> {
+                    if (phase == Phase.QUERY) return ok(PLAN);
+                    if (phase == Phase.ANALYZE) return ok(evidence(prompt.contains(leftUrl) ? TEXT : rightText));
+                    return ok(answer);
+                }, 5000).runConversation(question, () -> false);
+    }
+    @Test public void readingTwoDomainsDoesNotCompleteContrastIfOnlyOneIsCited() {
+        Result result = comparisonFixture("https://example.org/a","https://example.net/b",
+                "La colada también puede ser lava.", "Lavado de ropa [1].",
+                "Busca colada y contrasta dos fuentes");
+        assertEquals(2,result.sources.size());
+        assertEquals(Status.PARTIAL,result.status);
+        assertTrue(result.answer.contains("No pude completar el contraste pedido"));
+        assertTrue(result.answer.contains("Lavado de ropa [1]."));
+    }
+    @Test public void differentSubdomainsOfWikipediaAreNotDifferentRegistrableDomains() {
+        Result result = comparisonFixture("https://es.wikipedia.org/wiki/Colada","https://en.wikipedia.org/wiki/Colada",
+                "La colada también puede ser lava.", "Se usa para ropa [1] y lava [2].",
+                "Busca colada y contrasta dos fuentes");
+        assertEquals(Status.PARTIAL,result.status);
+        assertTrue(result.answer.contains("No pude completar el contraste pedido"));
+    }
+    @Test public void identicalEvidenceOnDifferentDomainsDoesNotCompleteContrast() {
+        Result result = comparisonFixture("https://example.org/a","https://example.net/b",TEXT,
+                "Ambas fuentes hablan de la ropa [1] [2].","Busca colada y contrasta dos fuentes");
+        assertEquals(Status.PARTIAL,result.status);
+        assertTrue(result.answer.contains("No pude completar el contraste pedido"));
+    }
+    @Test public void distinctCitedDomainsAndDifferentExcerptsReachCoverageButDoNotProveTruth() {
+        Result result = comparisonFixture("https://example.org/a","https://example.net/b",
+                "La colada también puede ser lava.", "Ropa [1] o lava [2].",
+                "Busca colada y contrasta dos fuentes");
+        assertEquals(Status.ANSWERED,result.status);
+        assertFalse(result.answer.contains("No pude completar el contraste pedido"));
+        assertTrue(result.toUserText().contains("no demuestran por sí solas"));
+    }
+    @Test public void ordinaryOneSourceRequestIsNotDowngradedForLackOfComparison() {
+        Result result = new PublicResearchCoordinator((q,s) -> batch(page("https://example.org/a",TEXT)),
+                (phase,prompt) -> ok(phase == Phase.QUERY ? PLAN : phase == Phase.ANALYZE ? evidence(TEXT)
+                        : "Lavado de ropa [1]."), 5000).runConversation("Busca colada", () -> false);
+        assertEquals(1,result.sources.size());
+        assertEquals(Status.ANSWERED,result.status);
+        assertFalse(result.answer.contains("No pude completar el contraste pedido"));
+    }
 }
