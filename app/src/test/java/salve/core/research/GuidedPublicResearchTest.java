@@ -278,4 +278,31 @@ public class GuidedPublicResearchTest {
         assertEquals(Status.ANSWERED,result.status);
         assertFalse(result.answer.contains("No pude completar el contraste pedido"));
     }
+    @Test public void unavailableSuffixDatabaseFallsBackUniformlyWithoutClaimingIndependence() {
+        Run run = new Run();
+        Source one = new Source(1,"https://es.wikipedia.org/wiki/Colada",TEXT);
+        Source two = new Source(2,"https://en.wikipedia.org/wiki/Colada","La colada también puede ser lava.");
+        run.sources.put(one.url,one); run.sources.put(two.url,two);
+        run.visibleSourceIds.add(1); run.visibleSourceIds.add(2);
+        // Even if the first classification succeeded, the fallback must replace the entire group.
+        java.util.function.Function<String,String> unavailable = url -> {
+            if (url.equals(one.url)) return "es.wikipedia.org";
+            throw new IllegalStateException("Public suffix data unavailable");
+        };
+        assertFalse(hasComparisonCoverage("Ropa [1] lava [2].",run,unavailable));
+        run.sources.remove(two.url);
+        Source three = new Source(2,"https://example.net/colada",two.excerpt);
+        run.sources.put(three.url,three);
+        assertTrue(hasComparisonCoverage("Ropa [1] lava [2].",run,unavailable));
+    }
+    @Test public void conservativeFallbackDoesNotInventDistinctPublishersUnderMultiLabelSuffix() {
+        Run run = new Run();
+        Source one = new Source(1,"https://foo.co.uk/a",TEXT);
+        Source two = new Source(2,"https://bar.co.uk/b","La colada también puede ser lava.");
+        run.sources.put(one.url,one); run.sources.put(two.url,two);
+        run.visibleSourceIds.add(1); run.visibleSourceIds.add(2);
+        assertFalse(hasComparisonCoverage("Ropa [1] lava [2].",run,url -> {
+            throw new IllegalStateException("Public suffix data unavailable");
+        }));
+    }
 }
