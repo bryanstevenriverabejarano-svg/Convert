@@ -120,6 +120,10 @@ public final class ResearchIntent {
             if (query.isEmpty()) query = clean.substring(0, Math.min(160, clean.length()));
             queries.add(query);
             if (person && goals.size() > 1) queries.add(query + " " + (text.contains("estudios") ? "estudios" : "biografía"));
+            if (!person && !instagram) {
+                String compact = ResearchQueryGrounding.compactTopic(query);
+                if (!compact.isEmpty() && !normalized(query).equals(compact)) queries.add(compact);
+            }
         }
         if (subject.isEmpty()) subject = clean.substring(0, Math.min(100, clean.length()));
         return new ResearchIntent(person ? "Identificar a " + subject + " y comprobar los datos públicos solicitados"

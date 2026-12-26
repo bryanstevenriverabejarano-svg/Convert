@@ -50,6 +50,13 @@ public class PublicVisualResearchTest {
                 Collections.singletonList(new PublicResearchCoordinator.Source(1,page.url,page.text)));
         assertTrue(verified.textValidated);
     }
+    @Test public void directUrlDoesNotReplaceTopicWithItsHostName() {
+        String q = "Investiga https://example.org/article. Analiza una imagen pública de glaciares.";
+        WikipediaResearchClient.Page page = new WikipediaResearchClient.Page(
+                "https://example.org/article", "Los glaciares son masas de hielo", 200, 300, "Glaciares");
+        page.images.addAll(PublicWebImage.extract("<img src='/ice.jpg' alt='Glaciares de montaña'>", page.url));
+        assertNotNull(PublicVisualResearch.select(q, Collections.singletonList(page), Collections.emptyList()));
+    }
     @Test public void personLookupAndNegativeVisualRequestsDoNotEnableImageFetch() {
         assertFalse(PublicVisualResearch.requested("Busca información de Mireya Prado y analiza una foto"));
         assertFalse(PublicVisualResearch.requested("Investiga los glaciares; no analices imagen alguna"));

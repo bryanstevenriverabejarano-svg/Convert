@@ -68,8 +68,21 @@ final class ResearchQueryGrounding {
         return true;
     }
 
+    /** Compact original keywords, in the order the user supplied, never invented by the model. */
+    static String compactTopic(String topic) {
+        Set<String> words = terms(topic);
+        if (words.size() < 3) return "";
+        StringBuilder out = new StringBuilder();
+        for (String word : words) {
+            if (out.length() + word.length() + 1 > 160) break;
+            if (out.length() > 0) out.append(' ');
+            out.append(word);
+        }
+        return out.toString();
+    }
+
     static Set<String> terms(String text) {
-        Set<String> words = new HashSet<>();
+        Set<String> words = new java.util.LinkedHashSet<>();
         for (String word : WORDS.split(ResearchIntent.normalized(text))) {
             if (word.length() > 1 && !STOP.contains(word)) words.add(word);
         }

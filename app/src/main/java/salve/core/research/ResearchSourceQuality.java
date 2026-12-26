@@ -22,6 +22,23 @@ public final class ResearchSourceQuality {
             return !portal || !(path.isEmpty() || path.equals("/"));
         } catch (RuntimeException malformed) { return false; }
     }
+    /**
+     * A returned page must retain the query's topic before it uses the reading/model budget.
+     * This is a conservative lexical gate, not evidence that the page's claims are true.
+     */
+    public static boolean topical(String query, String title, String text) {
+        java.util.Set<String> anchors = ResearchQueryGrounding.terms(query);
+        if (anchors.isEmpty()) return true; // exact literal dictionary queries use the normal verifier
+        // Search operators do not count as topical evidence.
+        anchors.removeAll(java.util.Arrays.asList("site", "com", "org", "net", "www", "instagram",
+                "google", "bing", "duckduckgo", "wikipedia", "brave"));
+        if (anchors.isEmpty()) return true;
+        java.util.Set<String> body = ResearchQueryGrounding.terms(
+                (title == null ? "" : title) + " " + (text == null ? "" : text));
+        body.retainAll(anchors);
+        return body.size() >= (anchors.size() >= 3 ? 2 : 1);
+    }
+
     public static boolean usable(String url, String title, String text) {
         if (!candidate(url) || text == null || text.trim().isEmpty()) return false;
         String heading = ResearchIntent.normalized(title);

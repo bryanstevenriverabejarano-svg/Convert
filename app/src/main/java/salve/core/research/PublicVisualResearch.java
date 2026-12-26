@@ -37,8 +37,23 @@ public final class PublicVisualResearch {
         }
     }
 
+    private static final java.util.regex.Pattern URL = java.util.regex.Pattern.compile(
+            "https?://[^\\s<>\\[\\](){}]+", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.Set<String> VISUAL_FILLER = new HashSet<>(java.util.Arrays.asList(
+            "analiza", "analizar", "mirar", "mira", "describe", "describir", "fotografia", "fotografias",
+            "foto", "fotos", "imagen", "imagenes", "ojos", "vision", "visualmente", "publica", "publicas",
+            "publico", "publicos", "pagina", "paginas", "fuente", "fuentes", "enlace", "enlaces",
+            "observa", "observar", "visible", "realmente", "cita", "lee", "leido", "ves"));
     private static Set<String> topic(String question) {
-        return ResearchQueryGrounding.terms(ResearchConversation.lookupQuery(question).split("[.!?;\\n]", 2)[0]);
+        boolean direct = URL.matcher(question).find();
+        String withoutUrl = URL.matcher(question).replaceAll(" ");
+        String cleaned = ResearchConversation.lookupQuery(withoutUrl);
+        // A direct URL contains dots and generic host names, not topic evidence.
+        // Look at the user's descriptive words, including a clause after the URL.
+        String topic = direct ? cleaned : cleaned.split("[.!?;\\n]", 2)[0];
+        Set<String> anchors = ResearchQueryGrounding.terms(topic);
+        anchors.removeAll(VISUAL_FILLER);
+        return anchors;
     }
 
     private static int overlap(Set<String> anchors, String data) {
