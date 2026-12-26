@@ -1604,58 +1604,73 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void mostrarAjustesIA() {
-        // Solo se descargan los dos Gemma sin censura: E2B (pequeño) y E4B (más listo).
-        String downloadLabel = "Descargar Gemma 4 sin censura (E2B o E4B)";
         new AlertDialog.Builder(this).setTitle("IA y cámara")
-                .setItems(new String[]{downloadLabel, "Usar modelo local",
-                        "Probar modelo local", "Importar otro modelo", "Tomar foto y preguntar",
-                        "Configurar Gemini", "Usar Gemini", "Probar Gemini", "Voz de Salve", "Equipo de programación", "Finanzas del negocio", "Registro de modelos", "Nube pCloud", "Fotos guardadas", "Planes y resultados", "Buscadores web", "Memoria en español", "Nodos de cómputo", "Salventes (génesis)", "Continuidad (Guardián)", "Mi casa (Home Assistant)", "Registro de ejecución", "PRs de Salve (GitHub)", "Vida (gym, comidas, sueño…)"}, (dialog, which) -> {
-                    switch (which) {
-                        case 0: mostrarDescargaModeloPrincipal(); break;
-                        case 1:
-                            String selected = getPreferredModelPath(this);
-                            if (selected == null || !new File(selected).exists()) mostrarDescargaModeloPrincipal();
-                            else {
-                                SalveLLM.getInstance(this).setLocalOnly(true);
-                                Toast.makeText(this, "Modo local activado.", Toast.LENGTH_SHORT).show();
-                            }
-                            break;
-                        case 2: probarModelo(true); break;
-                        case 3: localModelPicker.launch(new String[]{"*/*"}); break;
-                        case 4: solicitarFotoAnalisis(); break;
-                        case 5: ajustesWeb.configurarGemini(); break;
-                        case 6:
-                            if (!GeminiService.getInstance(this).isAvailable()) ajustesWeb.configurarGemini();
-                            else {
-                                SalveLLM.getInstance(this).setLocalOnly(false);
-                                Toast.makeText(this, "Chat con Gemini activado.", Toast.LENGTH_SHORT).show();
-                            }
-                            break;
-                        case 7: probarModelo(false); break;
-                        case 8: mostrarVozSalve(); break;
-                        case 9: mostrarEquipoProgramacion(); break;
-                        case 10: startActivity(new Intent(this, BusinessFinanceActivity.class)); break;
-                        case 11: mostrarRegistroModelos(); break;
-                        case 12: mostrarPCloud(); break;
-                        case 13: mostrarFotosGuardadas(); break;
-                        case 14: plansLauncher.launch(new Intent(this, AgentPlansActivity.class)); break;
-                        case 15: ajustesWeb.mostrarBuscadoresWeb(); break;
-                        case 16: mostrarMemoriaEspanol(); break;
-                        case 17: salve.presentation.ui.ComputeNodesDialog.show(this); break;
-                        case 18: startActivity(new Intent(this, SalventeGenesisActivity.class)); break;
-                        case 19: startActivity(new Intent(this, ContinuityActivity.class)); break;
-                        case 20: startActivity(new Intent(this, HomeActivity.class)); break;
-                        case 21: startActivity(new Intent(this, ExecutionJournalActivity.class)); break;
-                        case 22: ajustesWeb.editarTokenGitHub(); break;
-                        case 23: startActivity(new Intent(this, VidaActivity.class)); break;
-                        default: break;
-                    }
+                .setItems(AiSettingsMenu.categoryLabels(), (dialog, which) -> {
+                    AiSettingsMenu.Category category = AiSettingsMenu.categoryAt(which);
+                    if (category != null) mostrarCategoriaIA(category);
                 })
                 .setNeutralButton("Estado", (dialog, which) -> new AlertDialog.Builder(this)
                         .setTitle("Estado de los motores")
                         .setMessage(motorConversacional.getModelStatusDescription() + "\n" + motorConversacional.getVoiceStatus())
                         .setPositiveButton("Cerrar", null).show())
                 .setNegativeButton("Cerrar", null).show();
+    }
+
+    private void mostrarCategoriaIA(AiSettingsMenu.Category category) {
+        List<AiSettingsMenu.Action> entries = AiSettingsMenu.entries(category);
+        new AlertDialog.Builder(this).setTitle(category.label)
+                .setItems(AiSettingsMenu.actionLabels(entries), (dialog, which) -> {
+                    AiSettingsMenu.Action action = AiSettingsMenu.actionAt(entries, which);
+                    if (action != null) ejecutarAjusteIA(action);
+                })
+                .setNegativeButton("Atrás", (dialog, which) -> mostrarAjustesIA())
+                .setNeutralButton("Cerrar", null)
+                .setOnCancelListener(dialog -> mostrarAjustesIA())
+                .show();
+    }
+
+    // Only invoked by selecting a concrete leaf. Keep all existing handlers and permission checks.
+    private void ejecutarAjusteIA(AiSettingsMenu.Action action) {
+        switch (action) {
+            case DOWNLOAD_MODEL: mostrarDescargaModeloPrincipal(); break;
+            case USE_LOCAL:
+                String selected = getPreferredModelPath(this);
+                if (selected == null || !new File(selected).exists()) mostrarDescargaModeloPrincipal();
+                else {
+                    SalveLLM.getInstance(this).setLocalOnly(true);
+                    Toast.makeText(this, "Modo local activado.", Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case TEST_LOCAL: probarModelo(true); break;
+            case IMPORT_MODEL: localModelPicker.launch(new String[]{"*/*"}); break;
+            case PHOTO_QUESTION: solicitarFotoAnalisis(); break;
+            case CONFIGURE_GEMINI: ajustesWeb.configurarGemini(); break;
+            case USE_GEMINI:
+                if (!GeminiService.getInstance(this).isAvailable()) ajustesWeb.configurarGemini();
+                else {
+                    SalveLLM.getInstance(this).setLocalOnly(false);
+                    Toast.makeText(this, "Chat con Gemini activado.", Toast.LENGTH_SHORT).show();
+                }
+                break;
+            case TEST_GEMINI: probarModelo(false); break;
+            case VOICE: mostrarVozSalve(); break;
+            case PROGRAMMING_TEAM: mostrarEquipoProgramacion(); break;
+            case BUSINESS_FINANCE: startActivity(new Intent(this, BusinessFinanceActivity.class)); break;
+            case MODEL_REGISTRY: mostrarRegistroModelos(); break;
+            case PCLOUD: mostrarPCloud(); break;
+            case SAVED_PHOTOS: mostrarFotosGuardadas(); break;
+            case PLANS: plansLauncher.launch(new Intent(this, AgentPlansActivity.class)); break;
+            case WEB_SEARCH: ajustesWeb.mostrarBuscadoresWeb(); break;
+            case SPANISH_MEMORY: mostrarMemoriaEspanol(); break;
+            case COMPUTE_NODES: salve.presentation.ui.ComputeNodesDialog.show(this); break;
+            case SALVENTE_GENESIS: startActivity(new Intent(this, SalventeGenesisActivity.class)); break;
+            case CONTINUITY: startActivity(new Intent(this, ContinuityActivity.class)); break;
+            case HOME_ASSISTANT: startActivity(new Intent(this, HomeActivity.class)); break;
+            case EXECUTION_JOURNAL: startActivity(new Intent(this, ExecutionJournalActivity.class)); break;
+            case GITHUB_PRS: ajustesWeb.editarTokenGitHub(); break;
+            case LIFE: startActivity(new Intent(this, VidaActivity.class)); break;
+            default: break;
+        }
     }
 
     private void mostrarMemoriaEspanol() {
