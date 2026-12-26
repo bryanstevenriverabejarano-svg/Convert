@@ -54,4 +54,47 @@ public class OriginalSketchRequestTest {
         assertTrue(OriginalSketchRequest.reviewRank(SketchTalk.parseLook("VEO: círculo y rectángulo\nPARECE_OBJETIVO: si"))
                 > OriginalSketchRequest.reviewRank(SketchTalk.parseLook("VEO: círculo\nPARECE_OBJETIVO: un poco")));
     }
+
+    @Test public void independentGeometryCanGiveCorrectionFeedbackWithoutVision() {
+        assertFalse(OriginalSketchRequest.reviewBeforeCorrection(true, 2));
+        assertTrue(OriginalSketchRequest.needsCorrection(true, 2, 0));
+        assertFalse(OriginalSketchRequest.reviewBeforeCorrection(false, 0));
+        assertTrue(OriginalSketchRequest.needsCorrection(false, 0, 0));
+        // With no geometry defect or no applicable geometric checks, review is still needed.
+        assertTrue(OriginalSketchRequest.reviewBeforeCorrection(true, 0));
+        assertFalse(OriginalSketchRequest.needsCorrection(true, 0, 3));
+        assertTrue(OriginalSketchRequest.needsCorrection(true, 0, 2));
+        assertFalse(OriginalSketchRequest.needsCorrection(true, 0, 0));
+    }
+
+    @Test public void worseGeometryNeverNeedsVisionToLoseAndBetterGeometryWins() {
+        assertEquals(OriginalSketchRequest.GeometryChoice.FIRST,
+                OriginalSketchRequest.compareGeometry(true, 1, 2));
+        assertEquals(OriginalSketchRequest.GeometryChoice.SECOND,
+                OriginalSketchRequest.compareGeometry(true, 2, 1));
+        assertEquals(OriginalSketchRequest.GeometryChoice.SECOND,
+                OriginalSketchRequest.compareGeometry(false, 0, 1));
+    }
+
+    @Test public void equalGeometryRetainsTheComparisonAndPrefersOnlyStrictlyBetterVisualGrade() {
+        assertEquals(OriginalSketchRequest.GeometryChoice.REVIEW_BOTH,
+                OriginalSketchRequest.compareGeometry(true, 0, 0));
+        assertEquals(OriginalSketchRequest.GeometryChoice.REVIEW_BOTH,
+                OriginalSketchRequest.compareGeometry(true, 1, 1));
+        assertFalse(OriginalSketchRequest.preferOnTie(3, 0));
+        assertFalse(OriginalSketchRequest.preferOnTie(2, 2));
+        assertTrue(OriginalSketchRequest.preferOnTie(1, 3));
+    }
+
+    @Test public void actualGeometryDefectIsDecisiveEvenWhenModelReviewWouldHaveSaidYes() {
+        String brief = "Crea un dibujo original de un triángulo arriba y dos círculos separados abajo.";
+        ShapeProgram.Result incomplete = ShapeProgram.parse("circle 25 25 10\nline 15 15 80 80");
+        ShapeProgram.Result full = ShapeProgram.parse("poly 20 30 50 0 80 30\ncircle 25 75 12\ncircle 75 75 12");
+        CompositionGeometryEvidence.Result before = CompositionGeometryEvidence.check(brief, incomplete.strokes);
+        CompositionGeometryEvidence.Result after = CompositionGeometryEvidence.check(brief, full.strokes);
+        assertTrue(before.failures() > after.failures());
+        assertFalse(OriginalSketchRequest.reviewBeforeCorrection(true, before.failures()));
+        assertEquals(OriginalSketchRequest.GeometryChoice.SECOND,
+                OriginalSketchRequest.compareGeometry(true, before.failures(), after.failures()));
+    }
 }
