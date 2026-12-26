@@ -601,6 +601,8 @@ public class MotorConversacional {
             hablar("He descartado el paso pendiente. Los pasos ya realizados se mantienen.");
             return;
         }
+        final long memoryDispatchStamp = salve.core.identity.IdentityManager.get(context).session()
+                .memoryVerificationStamp(System.currentTimeMillis());
         if (batch != null) batch.retain();
         try {
             conversationExecutor.execute(() -> {
@@ -620,7 +622,7 @@ public class MotorConversacional {
                 goalAutonomy.beginUserTurn();
                 auditTurnInput.set(entrada);
                 try {
-                    procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn);
+                    procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn, memoryDispatchStamp);
                 } catch (RuntimeException error) {
                     salve.core.trace.ExecutionTrace.note("ERROR", "El turno se interrumpió: " + error.getClass().getSimpleName());
                     salve.core.trace.ExecutionTrace.finish("ERROR");
@@ -689,7 +691,7 @@ public class MotorConversacional {
         return sensores.obtenerEstadoFisico();
     }
 
-    private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn) {
+    private void procesarEntradaInterna(String entrada, boolean entradaPorVoz, boolean privateBudgetTurn, long memoryDispatchStamp) {
         if (entrada == null || entrada.trim().isEmpty()) return;
         deliveryEvidence.remove();
         turnSketchTag.set(null); // un dibujo de un turno anterior nunca se cuela en esta respuesta
@@ -699,6 +701,14 @@ public class MotorConversacional {
         turnSketchStatus = null;
         turnSketchSubject = null;
         estado("Leyendo lo que me dices…");
+        // Resolve an explicit change of speaker before private checkpoints or retrieval.
+        // Fictional characters in an ongoing/new story are not real interlocutor declarations.
+        salve.core.conversation.StoryMode.State story = storyState();
+        long identityStoryTime = System.currentTimeMillis();
+        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime);
+        final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
+        final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = salve.core.identity.IdentityManager.get(context).session()
+                .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
@@ -1010,6 +1020,10 @@ public class MotorConversacional {
             return;
         }
         if (salve.core.research.ResearchRecallCommand.matches(entrada)) {
+            if (!salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                hablar("Para consultar una búsqueda guardada necesito una sesión autorizada.");
+                return;
+            }
             conversationSession.addUser(entrada);
             researchConversation.clear();
             String response;
@@ -1026,11 +1040,11 @@ public class MotorConversacional {
         }
         long turnStartedAtNanos = System.nanoTime();
         // Las fotos guardadas y los recuerdos son de Bryan: solo se abren a su lado de la sesión.
-        VisualMemoryRecord recalled = creatorSide() ? visualMemories.store.recall(entrada) : null;
+        VisualMemoryRecord recalled = salve.core.identity.IdentityManager.get(context).privateAccess()
+                ? visualMemories.store.recall(entrada) : null;
         if (recalled != null) setActivePhoto(recalled);
         boolean hasPriorContext = conversationSession.hasPriorContext() || activePhoto != null;
         // Historias interactivas: mientras hay una en marcha, lo que escribe Bryan es ficción.
-        salve.core.conversation.StoryMode.State story = storyState();
         if (story.active && salve.core.conversation.StoryMode.endsStory(entrada)) {
             story.active = false;
             saveStory(story);
@@ -1038,7 +1052,7 @@ public class MotorConversacional {
             hablar("Cerramos aquí la historia. La guardo tal como quedó: cuando quieras, di «continuemos la historia».");
             return;
         }
-        final boolean storyTurn = salve.core.conversation.StoryMode.enter(story, entrada, System.currentTimeMillis());
+        final boolean storyTurn = salve.core.conversation.StoryMode.enter(story, entrada, identityStoryTime);
         if (storyTurn) saveStory(story);
         conversationSession.addUser(entrada);
         // Keep explicit photo questions separate from autobiographical retrieval and identity shortcuts.
@@ -1468,11 +1482,11 @@ public class MotorConversacional {
                 + salve.core.reasoning.MathGrounding.promptBlock(entrada) + sketchContext;
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
-        // Si quien habla se presenta como otra persona, cambia el estado y no se pisa el perfil de Bryan.
-        // En una historia, «soy el explorador Aric» es su personaje: no cambia quién habla ni su perfil.
-        boolean otherSpeaker = !storyTurn && mesaIdentidad.registrarIdentidadDeclarada(entrada);
         if (storyTurn) responseContext += salve.core.conversation.StoryMode.promptBlock(story, entrada);
-        if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()) {
+        final boolean verifiedMemoryWriter = memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+                && salve.core.identity.IdentityManager.get(context).session().memoryAuthor(memoryDispatchStamp, storyTurn,
+                        System.currentTimeMillis()) == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
+        if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && verifiedMemoryWriter) {
             // Solo aprende causas que afirma Bryan (no preguntas, ni respuestas del modelo, ni páginas web).
             if (memoriaCausal != null) {
                 java.util.List<salve.core.reasoning.CausalMemory.Relation> retiradas = memoriaCausal.revise(entrada);
@@ -1482,16 +1496,16 @@ public class MotorConversacional {
             }
             MemoryProfileFact profileFact = MemoryWritePolicy.extractProfileFact(entrada);
             if (!entrada.trim().endsWith("?") && salve.core.mind.Interlocutor.declaresCreator(entrada)) {
-                // Declarado, no verificado: se guarda como presentación del usuario.
-                memoria.guardarDatoPerfil(entrada.trim(), "relation");
+                // Declaración en una sesión ya verificada; la verificación no prueba el contenido.
+                memoria.guardarDatoPerfilVerificado(entrada.trim(), "relation");
             }
             if (profileFact != null) {
                 if (!"name".equals(profileFact.getCategory())
                         || !salve.core.mind.Interlocutor.keepProfile(mind().interlocutor(), entrada))
-                    memoria.guardarDatoPerfil(profileFact.getStatement(), profileFact.getCategory());
+                    memoria.guardarDatoPerfilVerificado(profileFact.getStatement(), profileFact.getCategory());
             } else if (MemoryWritePolicy.shouldPersist(entrada)) {
                 memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
-                        Arrays.asList("hecho_usuario", "declaracion_directa"));
+                        Arrays.asList("hecho_usuario", "declaracion_directa", "autor_propietario_verificado"));
             }
             String learned = mesaIdentidad.aprenderDatosPersonales(entrada, profileFact);
             if (learned != null) {
@@ -1499,6 +1513,11 @@ public class MotorConversacional {
                 deliverResponse(learned, AvatarMotionProtocol.parse(""), true, true, false);
                 return;
             }
+        } else if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()
+                && MemoryWritePolicy.shouldPersist(entrada)) {
+            // Preserve a direct statement as a candidate, without replacing an authenticated profile.
+            memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
+                    Arrays.asList("hecho_usuario", "declaracion_directa", "autor_desconocido"));
         }
         mind().indexNewMemoriesAsync();
         String resumenAccion = storyTurn ? null : procesarIntencion(intent, entrada, emocionDetectada);
@@ -1519,13 +1538,14 @@ public class MotorConversacional {
                 != salve.core.cognition.ConversationEvidenceIntent.Scope.NONE;
         final boolean recallTurn = !storyTurn && !evidenceRequested
                 && salve.core.conversation.MemoryRecall.isRecallTurn(entrada, hilo);
-        final boolean memoryOpen = creatorSide();
+        final boolean memoryOpen = salve.core.identity.IdentityManager.get(context).privateAccess();
         boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested && !TurnFocus.independent(entrada)
                 && (reasoningPlan.shouldRetrieveLongTermMemory() || recallTurn) && memoryOpen;
+        final boolean alcancePersonal = recallTurn || ConversationMemoryGrounding.isPersonalHistoryQuery(entrada);
         String consultaMemoria = recallTurn ? salve.core.conversation.MemoryRecall.query(entrada, hilo) : entrada;
         if (recordar) estado(recallTurn && !consultaMemoria.equals(entrada)
                 ? "Buscando «" + consultaMemoria + "» en mis recuerdos…" : "Buscando en mis recuerdos…");
-        ConversationMemoryGrounding.Result evidence = recordar ? memoria.recuperarContextoConversacional(consultaMemoria) : null;
+        ConversationMemoryGrounding.Result evidence = recordar ? memoria.recuperarContextoConversacional(consultaMemoria, alcancePersonal) : null;
         // After an explicit recall miss, clean conversational filler from the
         // *same* user-derived topic for one semantic second pass. This is not
         // a new memory, web query, model guess or unlimited retry. Never retry
@@ -1536,7 +1556,7 @@ public class MotorConversacional {
             salve.core.trace.ExecutionTrace.note("RECUPERACIÓN MEMORIA",
                     "Segundo intento acotado con términos del tema original; sin transmitir recuerdos a la red.");
             ConversationMemoryGrounding.Result secondEvidence =
-                    memoria.recuperarContextoConversacional(secondMemoryQuery);
+                    memoria.recuperarContextoConversacional(secondMemoryQuery, alcancePersonal);
             if (secondEvidence != null && secondEvidence.hasEvidence()) {
                 evidence = secondEvidence;
                 responseContext += "\nMEMORIA_BUSQUEDA_ITERATIVA: segunda consulta local basada solo en palabras del usuario. "
@@ -1550,13 +1570,15 @@ public class MotorConversacional {
             LessonVocabulary glossary = memoria.vocabulary();
             if (glossary != null) responseContext += glossary.evidence(entrada);
         }
-        if (recallTurn) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
+        if (recallTurn || (alcancePersonal && evidence != null)) responseContext += "\n" + salve.core.conversation.MemoryRecall.note(memoryOpen,
+                evidence != null && evidence.hasVerifiedPersonalSource(),
                 evidence != null && evidence.hasEvidence(), consultaMemoria.equals(entrada) ? null : consultaMemoria);
         // Room episodes remain the only factual source; verified source IDs may
         // point to beliefs, lessons and adopted strategies as *separate* layers.
         if (!storyTurn && memoryOpen && evidence != null && evidence.hasEvidence())
             responseContext += "\n" + mind().memoryLayersForPrompt(consultaMemoria, evidence);
-        final Boolean memoryFound = evidence == null ? null : evidence.hasEvidence();
+        final Boolean memoryFound = evidence == null ? null : (alcancePersonal
+                ? evidence.hasVerifiedPersonalSource() : evidence.hasEvidence());
         // Charla corta sin memoria ni verificación: prompt ligero para que empiece a hablar antes.
         turnPromptBudgetInput = entrada;
         turnPromptBudget = salve.core.conversation.PromptBudgetPolicy.forTurn(

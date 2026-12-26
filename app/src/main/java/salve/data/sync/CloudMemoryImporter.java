@@ -2,7 +2,6 @@ package salve.data.sync;
 
 import com.google.gson.*;
 import java.util.*;
-import salve.core.memory.MemoryProfileFact;
 import salve.data.db.*;
 
 /** Projects journal data into the same evidence store used by every conversation model.
@@ -30,8 +29,13 @@ public final class CloudMemoryImporter {
                     || !event.has("category")) return Collections.emptyList();
             String category = event.get("category").getAsString();
             requireCategory(category);
-            List<Integer> ids = memories.idsPorEtiqueta("profile:" + category);
-            return ids == null ? Collections.emptyList() : ids;
+            List<Integer> ids = new ArrayList<>();
+            List<Integer> current = memories.idsPorEtiqueta("profile:" + category);
+            long time = number(event, "time_ms", 0);
+            List<Integer> historical = time > 0 ? memories.historicalProfileIdsUntil("perfil_historico:" + category, time) : Collections.emptyList();
+            if (current != null) ids.addAll(current);
+            if (historical != null) ids.addAll(historical);
+            return ids;
         } catch (RuntimeException malformed) {
             return Collections.emptyList();
         }
@@ -78,13 +82,41 @@ public final class CloudMemoryImporter {
         if (text.isEmpty() || text.length() > 64000) throw new IllegalArgumentException("Texto del recuerdo inválido");
         boolean legacy = type.equals("memoria_manual") || type.equals("memoria_auto");
         List<String> tags = tags(event);
+        // Raw chat is queued before the conversation worker identifies the speaker.
+        // Never reconstruct a profile from its wording, even if it includes forged tags.
+        // Only a canonical writer record can carry owner provenance. Legacy profile
+        // text is preserved as historical evidence without changing the current profile.
+        boolean canonicalOwner = (type.equals("memory") || type.equals("profile"))
+                && tags.contains("hecho_usuario") && tags.contains("autor_propietario_verificado")
+                && !tags.contains("autor_desconocido") && !tags.contains("autor_invitado")
+                && !tags.contains("ficcion") && !tags.contains("sintesis_agente")
+                && !tags.contains("consolidacion_semantica") && !tags.contains("investigacion_publica")
+                && !tags.contains("fuentes_externas") && !tags.contains("manifiesto")
+                && !tags.contains("identidad_creativa");
         if (type.equals("profile")) requireCategory(category);
-        else {
-            // Older versions sent complete profile text in user_message, but only the category
-            // in memoria_perfil. Never interpret the latter as a person's actual name.
-            MemoryProfileFact fact = (user || tags.contains("hecho_usuario")) ? MemoryProfileFact.parse(text) : null;
-            if (fact != null) category = fact.getCategory();
-            for (String tag : tags) if (tag.startsWith("profile:")) category = tag.substring(8);
+        if (!user) {
+            for (String tag : tags) if (tag.startsWith("profile:")) {
+                String taggedCategory = tag.substring(8);
+                requireCategory(taggedCategory);
+                if (!category.isEmpty() && !category.equals(taggedCategory))
+                    throw new IllegalArgumentException("Categorías de perfil contradictorias");
+                category = taggedCategory;
+            }
+        } else category = "";
+        tags.removeIf(tag -> tag.startsWith("profile:"));
+        if (!canonicalOwner) {
+            tags.remove("autor_propietario_verificado");
+            if (!category.isEmpty()) {
+                requireCategory(category);
+                MemorySyncStateEntity revision = states.get("profile:" + category);
+                if (revision != null && revision.deleted && time <= revision.updatedAt) return false;
+                tags.add("perfil_historico:" + category);
+            }
+            category = "";
+        }
+        if (user) {
+            tags.remove("hecho_usuario");
+            tags.add("autor_desconocido");
         }
         RecuerdoEntity record = new RecuerdoEntity();
         record.frase = text; record.timestamp = time; record.binario = "";
@@ -115,8 +147,10 @@ public final class CloudMemoryImporter {
         long latest = Math.max(state == null ? 0 : state.updatedAt, current == null ? 0 : current.timestamp);
         // A deletion wins a timestamp tie; old cloud snapshots cannot resurrect a forgotten fact.
         if (time < latest || (time == latest && (record != null || (state != null && state.deleted)))) return false;
-        if (record == null) memories.eliminarPorEtiqueta(key);
-        else memories.reemplazarPorEtiqueta(key, record);
+        if (record == null) {
+            memories.eliminarPorEtiqueta(key);
+            memories.deleteHistoricalProfileUntil("perfil_historico:" + category, time);
+        } else memories.reemplazarPorEtiqueta(key, record);
         states.put(MemorySyncStateEntity.of(key, time, record == null));
         return true;
     }

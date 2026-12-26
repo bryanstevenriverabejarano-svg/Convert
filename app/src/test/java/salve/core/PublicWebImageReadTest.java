@@ -40,6 +40,21 @@ public class PublicWebImageReadTest {
         assertEquals(PAGE, raster.pageUrl);
         assertArrayEquals(PNG, raster.bytes);
     }
+    @Test public void recordedReferenceUsesOnlyExactPublicUrlAndRejectsPrivate() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        OkHttpClient transport = new OkHttpClient.Builder().addInterceptor(chain -> {
+            requests.incrementAndGet();
+            assertEquals("https://example.org/sample.png", chain.request().url().toString());
+            assertNull(chain.request().header("Authorization"));
+            return response(chain.request(), 200, "image/png", PNG, null);
+        }).build();
+        WikipediaResearchClient reader = new WikipediaResearchClient(transport);
+        try { reader.readRecordedPublicImage("https://127.0.0.1/x.png", () -> false); fail(); }
+        catch (IOException expected) { }
+        assertEquals(0,requests.get());
+        assertArrayEquals(PNG,reader.readRecordedPublicImage("https://example.org/sample.png", () -> false).bytes);
+        assertEquals(1,requests.get());
+    }
     @Test public void redirectToPrivateOrSignedDestinationCannotBeFetched() {
         for (String location : new String[]{"https://127.0.0.1/x.png", "https://example.org/x.png?token=abc"}) {
             AtomicInteger requests = new AtomicInteger();

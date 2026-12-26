@@ -12,6 +12,27 @@ public class SessionIdentityTest {
     private static final long NOW = 1_000_000_000L;
     private static final List<String[]> FAMILY = Collections.singletonList(new String[]{"hermana", "Ana"});
 
+    @Test public void queuedTurnsCannotInheritLaterAuthenticationAndFictionNeverBecomesOwner() {
+        SessionIdentity identity = new SessionIdentity();
+        long now = 100000L;
+        long beforeVerification = identity.memoryVerificationStamp(now);
+        assertEquals(0L, beforeVerification);
+        identity.onBiometricSuccess(now + 100);
+        assertEquals(SessionIdentity.MemoryAuthor.UNKNOWN,
+                identity.memoryAuthor(beforeVerification, false, now + 101));
+        long current = identity.memoryVerificationStamp(now + 101);
+        assertEquals(SessionIdentity.MemoryAuthor.VERIFIED_OWNER,
+                identity.memoryAuthor(current, false, now + 102));
+        assertEquals(SessionIdentity.MemoryAuthor.FICTION,
+                identity.memoryAuthor(current, true, now + 102));
+        identity.onNotCreator();
+        assertEquals(SessionIdentity.MemoryAuthor.GUEST,
+                identity.memoryAuthor(current, false, now + 103));
+        identity.onBiometricSuccess(now + 104);
+        assertEquals(SessionIdentity.MemoryAuthor.UNKNOWN,
+                identity.memoryAuthor(current, false, now + 105));
+    }
+
     @Test public void startsPresumingTheCreatorOnHisDevice() {
         SessionIdentity s = new SessionIdentity();
         assertEquals(SessionIdentity.State.PRESUMED_CREATOR, s.state());

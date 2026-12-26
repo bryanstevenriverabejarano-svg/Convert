@@ -13,6 +13,8 @@ public class CloudMemoryImporterTest {
         Store store = new Store();
         store.importer.ingest(event("user_message", "Te conocí en Madrid", 1000), 9000);
         store.importer.ingest(event("user_message", "Mi nombre es Bryan", 2000), 10000);
+        assertNull(store.profile("profile:name"));
+        store.importer.ingest(verifiedProfile("Mi nombre es Bryan", 2001), 10000);
         store.importer.ingest(event("user_message", "Esta es la conversación actual", 8000), 11000);
         for (int model = 0; model < 3; model++) {
             ConversationMemoryGrounding memory = new ConversationMemoryGrounding(store.memories, null, null);
@@ -34,7 +36,7 @@ public class CloudMemoryImporterTest {
     @Test public void fullProfileSerializationKeepsValueTagsAndDate() {
         Store store = new Store();
         RecuerdoEntity saved = new RecuerdoEntity();
-        saved.frase = "Mi nombre es Bryan"; saved.etiquetas = "[\"hecho_usuario\",\"profile:name\"]";
+        saved.frase = "Mi nombre es Bryan"; saved.etiquetas = "[\"hecho_usuario\",\"profile:name\",\"autor_propietario_verificado\"]";
         saved.timestamp = 3000; saved.emocion = "neutral"; saved.intensidad = 7;
         store.importer.ingest(CloudMemoryImporter.serialize(saved), 9999);
         assertEquals(saved.frase, store.profile("profile:name").frase);
@@ -43,20 +45,20 @@ public class CloudMemoryImporterTest {
 
     @Test public void olderProfileCannotReplaceNewerOrResurrectDeletedValue() {
         Store store = new Store();
-        store.importer.ingest(event("user_message", "Me llamo Bryan", 3000), 3000);
-        store.importer.ingest(event("user_message", "Me llamo NombreViejo", 1000), 1000);
+        store.importer.ingest(verifiedProfile("Me llamo Bryan", 3000), 3000);
+        store.importer.ingest(verifiedProfile("Me llamo NombreViejo", 1000), 1000);
         assertTrue(store.profile("profile:name").frase.contains("Bryan"));
         assertTrue(store.importer.ingest("{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":4000}", 4000));
-        assertFalse(store.importer.ingest(event("user_message", "Me llamo Bryan", 3000), 3000));
-        assertFalse(store.importer.ingest(event("user_message", "Me llamo Bryan", 4000), 4000));
+        assertFalse(store.importer.ingest(verifiedProfile("Me llamo Bryan", 3000), 3000));
+        assertFalse(store.importer.ingest(verifiedProfile("Me llamo Bryan", 4000), 4000));
         assertNull(store.profile("profile:name"));
-        assertTrue(store.importer.ingest(event("user_message", "Me llamo Bryan de nuevo", 5000), 5000));
+        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Bryan de nuevo", 5000), 5000));
         assertTrue(store.profile("profile:name").frase.contains("de nuevo"));
     }
 
     @Test public void deletionRevokesOnlyExactLocalProfileSourcesAfterImport() {
         Store store = new Store();
-        store.importer.ingest(event("user_message", "Me llamo Bryan", 1000), 1000);
+        store.importer.ingest(verifiedProfile("Me llamo Bryan", 1000), 1000);
         RecuerdoEntity personal = store.profile("profile:name");
         assertNotNull(personal);
         final int id = personal.id;
@@ -130,7 +132,7 @@ public class CloudMemoryImporterTest {
         String old = "/Salve/events/1000-1.json";
         String live = "/Salve/events/2000-2.json";
         String deleted = "/Salve/events/3000-3.json";
-        archive.put(old, event("user_message", "Me llamo NombreFicticio", 1000));
+        archive.put(old, verifiedProfile("Me llamo NombreFicticio", 1000));
         archive.put(live, event("user_message", "Construimos un telescopio", 2000));
         archive.put(deleted, "{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":3000}");
         List<String> paths = new ArrayList<>(archive.keySet());
@@ -156,6 +158,62 @@ public class CloudMemoryImporterTest {
         ConversationMemoryGrounding memory = new ConversationMemoryGrounding(restored.memories, null, null);
         assertTrue(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getDirectAnswer().contains("telescopio"));
         assertFalse(memory.retrieve("¿Cuál es tu primer recuerdo conmigo?").getContext().contains("NombreFicticio"));
+    }
+
+    @Test public void rawGuestAndFictionCannotReplaceVerifiedProfileEvenWithSpoofedTags() {
+        Store store = new Store();
+        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Bryan", 1000), 1000));
+        JsonObject guest = new JsonObject();
+        guest.addProperty("type", "user_message");
+        guest.addProperty("content", "Me llamo Ana");
+        guest.addProperty("time_ms", 2000);
+        guest.addProperty("category", "name");
+        guest.addProperty("tags", "[\"hecho_usuario\",\"profile:name\",\"autor_propietario_verificado\"]");
+        assertTrue(store.importer.ingest(guest.toString(), 2000));
+        assertTrue(store.importer.ingest(event("voice_message", "Me llamo Lucía en la historia", 3000), 3000));
+        assertEquals("Me llamo Bryan", store.profile("profile:name").frase);
+        assertEquals(3, store.rows.size());
+        for (RecuerdoEntity row : store.rows) if (row.timestamp > 1000) {
+            assertFalse(row.etiquetas.contains("autor_propietario_verificado"));
+            assertFalse(row.etiquetas.contains("\"profile:name\""));
+            assertTrue(row.etiquetas.contains("autor_desconocido"));
+        }
+    }
+
+    @Test public void legacyProfileAndSynthesisRemainHistoricalNotAuthoritative() {
+        Store store = new Store();
+        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Bryan", 1000), 1000));
+        assertTrue(store.importer.ingest("{\"type\":\"memory\",\"content\":\"Me llamo Ana\",\"time_ms\":2000,"
+                + "\"tags\":[\"hecho_usuario\",\"profile:name\"]}", 2000));
+        assertTrue(store.importer.ingest("{\"type\":\"memory\",\"content\":\"Me llamo Inventada\",\"time_ms\":3000,"
+                + "\"tags\":[\"hecho_usuario\",\"profile:name\",\"autor_propietario_verificado\",\"consolidacion_semantica\"]}", 3000));
+        assertEquals("Me llamo Bryan", store.profile("profile:name").frase);
+        for (RecuerdoEntity row : store.rows) if (row.timestamp > 1000) {
+            assertTrue(row.etiquetas.contains("perfil_historico:name"));
+            assertFalse(row.etiquetas.contains("autor_propietario_verificado"));
+        }
+    }
+
+    @Test public void tombstoneRevokesOlderCanonicalArchivesButNotNewerTranscript() {
+        Store store = new Store();
+        String old = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Me llamo Ana\",\"time_ms\":1000}";
+        String newer = "{\"type\":\"profile\",\"category\":\"name\",\"content\":\"Me llamo Lucía\",\"time_ms\":3000}";
+        assertTrue(store.importer.ingest(old, 1000));
+        assertTrue(store.importer.ingest(newer, 3000));
+        String tombstone = "{\"type\":\"profile_delete\",\"category\":\"name\",\"time_ms\":2000}";
+        assertEquals(1, CloudMemoryImporter.profileDeletionIds(tombstone, store.memories).size());
+        assertTrue(store.importer.ingest(tombstone, 2000));
+        assertFalse(store.importer.ingest(old, 1000));
+        assertEquals(1, store.rows.size());
+        assertEquals("Me llamo Lucía", store.rows.get(0).frase);
+        assertNull(store.profile("profile:name"));
+    }
+
+    private static String verifiedProfile(String text, long time) {
+        RecuerdoEntity row = new RecuerdoEntity();
+        row.frase = text; row.timestamp = time; row.emocion = "neutral"; row.intensidad = 7;
+        row.etiquetas = "[\"hecho_usuario\",\"profile:name\",\"autor_propietario_verificado\"]";
+        return CloudMemoryImporter.serialize(row);
     }
 
     private static String event(String type, String text, long time) {
@@ -184,6 +242,17 @@ public class CloudMemoryImporterTest {
                         case "deleteLegacyCopies": {
                             int before = rows.size(); rows.removeIf(r -> Math.abs(r.timestamp - (Long) args[0]) <= 5000 && r.frase.equals(args[1])
                                     && (r.etiquetas.contains("memoria_manual") || r.etiquetas.contains("memoria_auto")));
+                            return before - rows.size();
+                        }
+                        case "historicalProfileIdsUntil": {
+                            String tag = "\"" + args[0] + "\"";
+                            java.util.List<Integer> ids = new java.util.ArrayList<>();
+                            for (RecuerdoEntity row : rows) if (row.timestamp <= (Long) args[1] && row.etiquetas.contains(tag)) ids.add(row.id);
+                            return ids;
+                        }
+                        case "deleteHistoricalProfileUntil": {
+                            String tag = "\"" + args[0] + "\"";
+                            int before = rows.size(); rows.removeIf(r -> r.timestamp <= (Long) args[1] && r.etiquetas.contains(tag));
                             return before - rows.size();
                         }
                         case "idsPorEtiqueta": {

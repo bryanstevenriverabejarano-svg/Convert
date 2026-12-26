@@ -28,6 +28,24 @@ public class TurnFocusTest {
         assertTrue(TurnFocus.guide("¿Cómo aprenderías sin internet?", Collections.emptyList()).contains("local"));
         assertNotNull(TurnChecks.problem("Utiliza ejemplos de esta conversación", "La memoria es el cimiento.", true));
     }
+    @Test public void selfContainedFictionUsesCurrentFactsNotOldReply() {
+        String previous="Luna es un personaje ficticio mientras tú, Salve, eres la entidad que responde.";
+        List<ChatMessage> h=Arrays.asList(new ChatMessage(ChatMessage.Role.USER,"Imagina una historia de Luna",1),
+                new ChatMessage(ChatMessage.Role.ASSISTANT,previous,2));
+        String next="En un cuento ficticio un personaje vive en Ciudad Marfil. Ese dato pertenece solo al cuento y no a la persona real que te habla. Como distinguimos estos dos datos?";
+        assertTrue(TurnFocus.freshScenario(next));
+        assertTrue(TurnFocus.independent(next));
+        assertTrue(TurnFocus.historyForPrompt(next,h).isEmpty());
+        assertEquals(previous,h.get(1).getContent());
+        assertTrue(TurnFocus.guide(next,h).contains("Caso nuevo"));
+        assertTrue(TurnFocus.guide(next,h).contains("primera persona"));
+        assertNotNull(TurnFocus.problem(next,"Luna es ficticia mientras tú, Salve, eres la entidad que responde."));
+        assertNull(TurnFocus.problem(next,"Ciudad Marfil pertenece al cuento. Yo soy quien responde; el interlocutor es quien me escribe."));
+        assertFalse(TurnFocus.freshScenario("En un cuento ficticio como el anterior, ¿cómo continúa la historia?"));
+        assertSame(h,TurnFocus.historyForPrompt("¿Recuerdas el personaje de antes?",h));
+        assertFalse(TurnFocus.freshScenario("En una historia ficticia vive Ada. Continúa la historia."));
+        assertTrue(TurnFocus.freshScenario("En un ejemplo hipotético una ciudad cambia de nombre, ¿cómo distinguimos dato real y suposición?"));
+    }
     @Test public void keepQuestionAndUnfinishedTailWithoutEditingSession() {
         String longAnswer = "1. " + String.join("",Collections.nCopies(250,"texto ")) + "2....";
         List<ChatMessage> history = Arrays.asList(new ChatMessage(ChatMessage.Role.USER,"Dame tres ejemplos",1),
