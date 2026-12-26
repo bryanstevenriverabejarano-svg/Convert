@@ -29,12 +29,17 @@ public final class CompositionGeometryEvidence {
         public final int checks;
         public final List<String> missing;
         private final int shortfall;
-        Result(int checks, List<String> missing, int shortfall) {
+        private final String measurements;
+        Result(int checks, List<String> missing, int shortfall) { this(checks,missing,shortfall, ""); }
+        Result(int checks, List<String> missing, int shortfall, String measurements) {
             this.checks = checks;
             this.shortfall = shortfall;
+            this.measurements = measurements;
             this.missing = Collections.unmodifiableList(new ArrayList<>(missing));
         }
         public int failures() { return shortfall; }
+        /** Coordinates and size measured on the normalized 0..1000 trace canvas. */
+        public String measurements() { return measurements; }
         public String summary() {
             if (checks == 0) return "";
             return missing.isEmpty()
@@ -81,7 +86,103 @@ public final class CompositionGeometryEvidence {
                 if (x.bottom > y.top + Math.min(x.height(),y.height())*.03) ordered=false;
             if (!ordered) { faults++; missing.add(a.getKey().label+" deben quedar arriba de "+b.getKey().label+" sin invadir su espacio"); }
         }
-        return new Result(checks, missing, faults);
+
+        // An explicitly large vs small object has a relative size criterion. A lone
+        // adjective "large" has no objective reference, so only measure its box.
+        for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
+            if (a.getKey()==b.getKey() || a.getValue().size!=1 || b.getValue().size!=-1) continue;
+            List<Box> large=seen.getOrDefault(a.getKey(),Collections.emptyList());
+            List<Box> small=seen.getOrDefault(b.getKey(),Collections.emptyList());
+            if(large.isEmpty()||small.isEmpty()) continue;
+            checks++;
+            boolean ordered=true;
+            for(Box x:large) for(Box y:small) if(x.area()<=y.area()*1.05) ordered=false;
+            if(!ordered){ faults++; missing.add(a.getKey().label+" deben tener una caja mayor que "+b.getKey().label); }
+        }
+        StringBuilder measures=new StringBuilder();
+        int measured=0;
+        for(Map.Entry<Form,List<Box>> e:seen.entrySet()) {
+            for(int i=0;i<e.getValue().size()&&measured<12;i++){
+                Box b=e.getValue().get(i);
+                if(measured++>0)measures.append("\n");
+                measures.append(e.getKey().label).append(" ").append(i+1)
+                    .append(": caja [").append(Math.round(b.left)).append(", ").append(Math.round(b.top))
+                    .append(", ").append(Math.round(b.right)).append(", ").append(Math.round(b.bottom))
+                    .append("]; ancho ").append(Math.round(b.width())).append(", alto ").append(Math.round(b.height()))
+                    .append(", área de caja ").append(Math.round(b.area()));
+            }
+        }
+        return new Result(checks, missing, faults, measures.toString());
+
+    }
+
+
+    /**
+     * A layout tool, not a shape generator. Only if the complete two-row geometric brief
+     * has exact counts and every existing stroke corresponds to a requested closed primitive.
+     * Move/scale the model's real strokes uniformly into separate boxes, keeping relative sizes.
+     * No invented shape, no change to drawings with connections or unclassified detail.
+     */
+    public static ShapeProgram.Result repairRows(String brief, ShapeProgram.Result raw) {
+        if(raw==null||!raw.isUsable()||raw.strokes.size()>8||check(brief,raw.strokes).failures()==0) return null;
+        String t=SketchLibrary.normalize(brief);
+        if(t.matches(".*\\b(?:conect\\w*|superpon\\w*|dentro|entre|izquierda|derecha|detras|delante|encima de|debajo de|tocando)\\b.*"))
+            return null;
+        Map<Form,Constraint> wanted=requested(brief);
+        Map<Form,Integer> seen=new EnumMap<>(Form.class);
+        List<Integer> top=new ArrayList<>(),bottom=new ArrayList<>();
+        int count=0;
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet()){
+            Constraint c=e.getValue();
+            if(!c.exact||c.vertical==0||e.getKey()==Form.DIAGONAL) return null;
+            count+=c.count;
+        }
+        if(wanted.size()<2||count!=raw.strokes.size())return null;
+        List<Box> original=new ArrayList<>();
+        for(int i=0;i<raw.strokes.size();i++){
+            float[] stroke=raw.strokes.get(i);
+            Form kind=classify(stroke);
+            Constraint c=wanted.get(kind);
+            if(c==null)return null;
+            seen.put(kind,seen.getOrDefault(kind,0)+1);
+            original.add(new Box(stroke));
+            (c.vertical==-1?top:bottom).add(i);
+        }
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet())
+            if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
+        if(top.isEmpty()||bottom.isEmpty())return null;
+        List<List<Integer>> rows=java.util.Arrays.asList(top,bottom);
+        // Keep all inter-object size ratios. Slots are derived from number of actual strokes.
+        double scale=Double.POSITIVE_INFINITY;
+        for(List<Integer> row:rows) {
+            double cell=960.0/row.size();
+            row.sort(java.util.Comparator.comparingDouble(i->(original.get(i).left+original.get(i).right)/2));
+            for(int i:row){
+                Box b=original.get(i);
+                double w=b.right-b.left, h=b.height();
+                if(w<=0||h<=0)return null;
+                scale=Math.min(scale,Math.min((cell-36)/w,400/h));
+            }
+        }
+        if(!Double.isFinite(scale)||scale<=0)return null;
+        List<float[]> moved=new ArrayList<>(Collections.nCopies(raw.strokes.size(),null));
+        for(int r=0;r<rows.size();r++){
+            List<Integer> row=rows.get(r);
+            double cell=960.0/row.size(), cy=r==0?240:760;
+            for(int j=0;j<row.size();j++){
+                int i=row.get(j); Box b=original.get(i);
+                double cx=20+cell*(j+.5), w=(b.right-b.left)*scale, h=b.height()*scale;
+                float[] target={(float)(cx-w/2),(float)(cy-h/2),(float)(cx+w/2),(float)(cy+h/2)};
+                List<float[]> fitted=PartPlan.fitInto(Collections.singletonList(raw.strokes.get(i)),target,false);
+                if(fitted.size()!=1)return null;
+                moved.set(i,fitted.get(0));
+            }
+        }
+        ShapeProgram.Result corrected=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
+        corrected.parts.addAll(raw.parts);
+        corrected.summary=raw.summary;
+        // Never select the layout just because the renderer could place it.
+        return check(brief,corrected.strokes).failures()==0?corrected:null;
     }
 
     private static final class Box {
@@ -93,7 +194,9 @@ public final class CompositionGeometryEvidence {
                 top=Math.min(top,p[i+1]); bottom=Math.max(bottom,p[i+1]);
             }
         }
+        double width(){return right-left;}
         double height(){return bottom-top;}
+        double area(){return width()*height();}
         double radius(){return (right-left+bottom-top)/4;}
         boolean circlesSeparate(Box b) {
             double d=Math.hypot((left+right-b.left-b.right)/2, (top+bottom-b.top-b.bottom)/2);
@@ -102,10 +205,10 @@ public final class CompositionGeometryEvidence {
     }
 
     private static final class Constraint {
-        int count, vertical;
+        int count, vertical, size;
         boolean exact, separate;
-        Constraint(int count, boolean exact, int vertical, boolean separate) {
-            this.count=count; this.exact=exact; this.vertical=vertical; this.separate=separate;
+        Constraint(int count, boolean exact, int vertical, boolean separate, int size) {
+            this.count=count; this.exact=exact; this.vertical=vertical; this.separate=separate; this.size=size;
         }
     }
 
@@ -114,6 +217,8 @@ public final class CompositionGeometryEvidence {
     private static final Pattern ABOVE=Pattern.compile("\\barriba\\b");
     private static final Pattern BELOW=Pattern.compile("\\babajo\\b");
     private static final Pattern SEPARATE=Pattern.compile("\\bseparad[oa]s?\\b");
+    private static final Pattern LARGE=Pattern.compile("\\bgrandes?\\b");
+    private static final Pattern SMALL=Pattern.compile("\\bpequen[oa]s?\\b");
 
     private static Map<Form,Constraint> requested(String raw) {
         String t = SketchLibrary.normalize(raw);
@@ -132,6 +237,8 @@ public final class CompositionGeometryEvidence {
             if (suffix.length()>38) suffix=suffix.substring(0,38);
             boolean up=ABOVE.matcher(suffix).find(), down=BELOW.matcher(suffix).find();
             boolean sep=SEPARATE.matcher(suffix).find();
+            boolean big=LARGE.matcher(suffix).find(),little=SMALL.matcher(suffix).find();
+            int size=big==little?0:big?1:-1;
             boolean exact=!MINIMUM.matcher(prefix).matches()
                     && !tail.matches("^(?:o mas|como minimo|al menos|por lo menos).*");
             Constraint previous=expected.get(kind);
@@ -139,9 +246,9 @@ public final class CompositionGeometryEvidence {
             // Repeated mentions are ambiguous (not additive) and are only lower bounds.
             if (previous!=null) {
                 count=Math.max(previous.count,count);
-                exact=false; vertical=0; sep=false;
+                exact=false; vertical=0; sep=false; size=0;
             }
-            expected.put(kind,new Constraint(count,exact,vertical,sep));
+            expected.put(kind,new Constraint(count,exact,vertical,sep,size));
         }
         return expected;
     }
