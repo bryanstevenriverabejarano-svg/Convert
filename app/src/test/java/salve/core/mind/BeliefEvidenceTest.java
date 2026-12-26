@@ -65,6 +65,57 @@ public class BeliefEvidenceTest {
         assertEquals(UNCERTAIN, BeliefEvidence.classify(CLAIM,new Episode("recuerdos:1","[sintesis_agente] " + CLAIM,2)));
     }
 
+    @Test public void lexicalOverlapCannotEstablishABiographicalClaim() {
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan compró un ordenador portátil rojo",
+                user(11,"Bryan vendió un ordenador portátil azul")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan trabaja en un hospital público",
+                user(12,"Marta trabaja en un hospital público")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan visitó Madrid en octubre",
+                user(13,"Bryan visitó Madrid en noviembre")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan revisa las facturas los lunes",
+                user(14,"Los lunes reviso las facturas de la empresa")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan tiene un perro grande",
+                user(15,"Supongamos que Bryan tiene un perro grande")));
+        assertEquals(NEUTRAL, BeliefEvidence.classify("Bryan tiene un perro grande",
+                user(16,"¿Bryan tiene un perro grande?")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan tiene un perro grande",
+                user(17,"Pedro dijo \"Bryan tiene un perro grande\"")));
+    }
+
+    @Test public void literalAndPreviouslyTypedRulesRemainSupported() {
+        assertEquals(SUPPORT, BeliefEvidence.classify("Bryan compró un ordenador portátil rojo",
+                user(20,"Bryan compró un ordenador portátil rojo.")));
+        assertEquals(SUPPORT, BeliefEvidence.classify("Bryan vive en Bilbao",
+                user(21,"Vivo en Bilbao")));
+        assertEquals(SUPPORT, BeliefEvidence.classify("Bryan trabaja en un hospital público",
+                user(22,"Trabajo en un hospital público")));
+        assertEquals(SUPPORT, BeliefEvidence.classify("Bryan prefiere respuestas cortas",
+                user(23,"Prefiero que me respondas corto")));
+        assertEquals(AGAINST, BeliefEvidence.classify("Bryan tiene un perro grande",
+                user(24,"Bryan no tiene un perro grande")));
+        assertEquals(UNCERTAIN, BeliefEvidence.classify("Bryan compró un ordenador portátil rojo",
+                new Episode("recuerdos:25","[sintesis_agente] Bryan compró un ordenador portátil rojo",25)));
+    }
+
+    @Test public void uncertainCitationsDoNotBecomeBeliefsOrRewriteDisputedMemory() {
+        MindTestSupport.ScriptedGenerator model = new MindTestSupport.ScriptedGenerator();
+        model.then("{\"beliefs\":[{\"about\":\"bryan\",\"statement\":\"Bryan compró un ordenador portátil rojo\",\"sources\":[\"recuerdos:30\"]},"
+                + "{\"about\":\"bryan\",\"statement\":\"Bryan vive en Bilbao\",\"sources\":[\"recuerdos:31\"]}]}");
+        new DreamCycle(journal, model).run(asList(user(30,"Bryan vendió un ordenador portátil azul"),user(31,"Vivo en Bilbao")),()->false);
+        assertEquals(1,journal.beliefs().size());
+        assertEquals("Bryan vive en Bilbao",journal.beliefs().get(0).statement);
+
+        journal.apply(new MindPatch("test").belief("bryan","Bryan trabaja en un hospital público",.6,asList("recuerdos:40")));
+        String id = journal.beliefs().stream().filter(b -> b.statement.contains("hospital")).findFirst().get().id;
+        journal.apply(new MindPatch("test").contradiction(id,asList("recuerdos:41"),"pendiente"));
+        long version = journal.version();
+        // La auditoría no debe borrar ni cambiar los enlaces si las pruebas son ambiguas.
+        journal.auditDisputes(asList(user(40,"Marta trabaja en un hospital público"),user(41,"Bryan trabaja en una clínica privada")));
+        assertEquals(version,journal.version());
+        assertTrue(journal.referencedSources().contains("recuerdos:40"));
+        assertTrue(journal.referencedSources().contains("recuerdos:41"));
+    }
+
     @Test public void repairsLegacyLinksOnlyWhenCompleteAndOnlyOnce() {
         journal.apply(new MindPatch("test").belief("bryan",CLAIM,.7,asList("recuerdos:3","recuerdos:4")));
         journal.apply(new MindPatch("test").contradiction("b1",asList("recuerdos:40","recuerdos:76"),""));
