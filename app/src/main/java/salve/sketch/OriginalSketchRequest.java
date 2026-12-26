@@ -13,6 +13,7 @@ public final class OriginalSketchRequest {
             + "(?:un|una) (?:composicion|escena)\\b");
     private static final Pattern RELATION = Pattern.compile("\\b(?:sobre|encima de|debajo de|a la derecha de|a la izquierda de|detras de|delante de)\\b");
     private static final Pattern REFERENCES = Pattern.compile("\\b(?:busca|buscar|consulta|consultar|usa|utiliza|con)\\b(?: \\w+){0,4} (?:referencias|imagenes|fotos|internet)\\b");
+    private static final Pattern OBSERVED = Pattern.compile("\\b(?:de memoria|lo que (?:ves|viste|hay)|(?:de|segun|desde|como) (?:la|esta|esa|mi|tu|una) (?:foto|imagen)|(?:foto|imagen) (?:anterior|adjunta|seleccionada|que))\\b");
     private static final Pattern ADDITION = Pattern.compile("\\b(?:con|junto a|y)\\b");
 
     private OriginalSketchRequest() { }
@@ -23,7 +24,7 @@ public final class OriginalSketchRequest {
         String raw = input.trim();
         if (raw.isEmpty() || raw.length() > 400) return "";
         String t = SketchLibrary.normalize(raw);
-        if (!DIRECT.matcher(t).find()) return "";
+        if (!DIRECT.matcher(t).find() || OBSERVED.matcher(t).find()) return "";
         if (!ObservedSketchIntent.forbidsSearch(raw) && REFERENCES.matcher(t).find()) return "";
         if (COMPOSITION.matcher(t).find()) return raw;
         // A spatially specified, compound local request should not be reduced to the first icon.

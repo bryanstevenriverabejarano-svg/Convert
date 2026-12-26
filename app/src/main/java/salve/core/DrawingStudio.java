@@ -126,6 +126,12 @@ final class DrawingStudio {
         }
         salve.sketch.SketchLibrary library = salve.sketch.Sketches.library(motor.context);
         if (library == null) return "";
+        String originalBrief = salve.sketch.OriginalSketchRequest.brief(entrada);
+        // No photo is active: an explicit invented scene is not a request for a previously seen scene graph.
+        if (motor.activePhoto == null && !originalBrief.isEmpty()) {
+            drawingNoSearch.set(true);
+            return dibujarComposicionOriginal(originalBrief);
+        }
         // «Dibuja la escena», «dibuja mi escritorio de memoria»: un dibujo con plano, cada cosa en su sitio.
         if (salve.core.visual.SceneGraph.isDrawRequest(entrada)) {
             registrarPeticionDibujo(entrada, "Dibujo con plano: escena medida de una foto + cómo es cada objeto");
@@ -144,7 +150,6 @@ final class DrawingStudio {
                 return " | DIBUJO: no puedes abrir los píxeles de la foto guardada; pide que la envíe otra vez.";
             } finally { if (image != null) image.recycle(); }
         }
-        String originalBrief = salve.sketch.OriginalSketchRequest.brief(entrada);
         if (!originalBrief.isEmpty()) {
             drawingNoSearch.set(true);
             return dibujarComposicionOriginal(originalBrief);

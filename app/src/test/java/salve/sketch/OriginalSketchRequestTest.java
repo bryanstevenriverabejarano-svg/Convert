@@ -31,6 +31,9 @@ public class OriginalSketchRequestTest {
         assertEquals("", OriginalSketchRequest.brief("Dibuja una escena con referencias de internet."));
         assertEquals("", OriginalSketchRequest.brief("Cuéntame un cuento y crea un dibujo original."));
         assertEquals("", OriginalSketchRequest.brief("Crea un plan de investigación."));
+        assertEquals("", OriginalSketchRequest.brief("Dibuja una escena de la foto."));
+        assertEquals("", OriginalSketchRequest.brief("Dibuja una escena de mi escritorio de memoria."));
+        assertEquals("Dibuja una escena inventada con un cohete y una luna", OriginalSketchRequest.brief("Dibuja una escena inventada con un cohete y una luna"));
     }
 
     @Test public void temporaryOriginalPreviewNeverBecomesLearnedMotif() {
