@@ -235,4 +235,35 @@ public class AutonomousToolLabTest {
         assertEquals(Long.MAX_VALUE, JsonParser.parseString(store.value).getAsJsonObject().get("revision").getAsLong());
         assertTrue(new AutonomousToolLab(store).describe().contains("route"));
     }
+
+    @Test public void restoresEveryRegisteredFamilyWithoutDiscardingLearnedTools() {
+        Store store = new Store(); AutonomousToolLab lab = new AutonomousToolLab(store);
+        String[][] cases = {
+            {"route", "{\"nodes\":3,\"source\":0,\"target\":2,\"edges\":[[0,1,1],[1,2,2]]}"},
+            {"knapsack", "{\"capacity\":4,\"items\":[{\"weight\":2,\"value\":3},{\"weight\":3,\"value\":7}]}"},
+            {"schedule", "{\"jobs\":[{\"start\":0,\"end\":2,\"value\":3},{\"start\":2,\"end\":4,\"value\":5}]}"},
+            {"dependencies", "{\"nodes\":3,\"edges\":[[0,1],[1,2]]}"},
+            {"parallel_schedule", "{\"durations\":[2,2,2,1],\"edges\":[[0,3],[1,3],[2,3]],\"workers\":2}"}
+        };
+        assertEquals(ToolRegistry.families().size(), cases.length);
+        for (String[] row : cases) {
+            JsonObject input = JsonParser.parseString(row[1]).getAsJsonObject();
+            JsonObject c = new JsonObject(); c.addProperty("schema",1); c.addProperty("id","restore-"+row[0]);
+            c.addProperty("family",row[0]); c.add("input",input);
+            JsonObject r = lab.solve(c,()->false);
+            assertTrue(row[0],r.get("verified").getAsBoolean()); assertTrue(r.get("promoted").getAsBoolean());
+        }
+        String before=store.value;
+        int writes=store.writes;
+        AutonomousToolLab restarted = new AutonomousToolLab(store);
+        assertEquals("Restore must not rewrite learned state",before,store.value);
+        assertEquals(writes,store.writes);
+        JsonObject challenge = JsonParser.parseString("{\"schema\":1,\"id\":\"restore-new\",\"family\":\"parallel_schedule\",\"input\":{\"durations\":[3,5,4,2,6,3],\"edges\":[[0,2],[0,3],[1,4],[2,4],[3,5]],\"workers\":2}}").getAsJsonObject();
+        JsonObject report = restarted.solve(challenge,()->false);
+        assertTrue(report.get("verified").getAsBoolean());
+        assertEquals(13,report.getAsJsonObject("result").get("makespan").getAsInt());
+        JsonObject persisted=JsonParser.parseString(store.value).getAsJsonObject();
+        assertEquals(cases.length,persisted.getAsJsonObject("tools").size());
+        assertEquals(cases.length,persisted.getAsJsonObject("regressions").size());
+    }
 }
