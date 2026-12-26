@@ -43,7 +43,7 @@ public class MindMapTest {
         assertTrue(edge(map, "p:bryan", "p:vivina_rivera")); // familia
         assertTrue(node(map, "tema:familia"));               // tema repetido
         assertFalse(node(map, "tema:hecho_usuario"));        // etiqueta técnica no es tema
-        assertTrue(edge(map, "p:vivina_rivera", "m:9"));     // aparece en el recuerdo
+        assertTrue(edge(map, "p:vivina_rivera", "m:9"));     // sólo mención textual, no identificación
         for (JsonElement e : map.getAsJsonArray("edges")) {  // nunca aristas colgando
             JsonObject o = e.getAsJsonObject();
             assertTrue(node(map, o.get("from").getAsString()) && node(map, o.get("to").getAsString()));
@@ -84,6 +84,76 @@ public class MindMapTest {
         assertFalse(node(map, "m:8"));
         assertEquals(Arrays.asList(1, 2, 3, 4, 5, 6),
                 MindMap.referencedMemories(Arrays.asList(b), Arrays.asList(q), Arrays.asList(th)));
+    }
+
+    static String provenance(JsonObject map, String from, String to, String kind) {
+        for (JsonElement el : map.getAsJsonArray("edges")) {
+            JsonObject e = el.getAsJsonObject();
+            if (from.equals(e.get("from").getAsString()) && to.equals(e.get("to").getAsString())
+                    && kind.equals(e.get("kind").getAsString())) return e.get("provenance").getAsString();
+        }
+        return null;
+    }
+
+    @Test public void separatesTagAndNameCoincidencesFromExactReferences() {
+        List<String> tags = Arrays.asList("busqueda_conversacional", "mi_cuento", "fuentes_externas",
+                "archivo_automatico", "vocabulario_usuario", "astronomía", "astronomía");
+        List<MindMap.Memory> memories = Arrays.asList(
+                new MindMap.Memory(1, "La Luna es un satélite", tags, 10, 8),
+                new MindMap.Memory(2, "Un eclipse", tags, 11, 8));
+        JsonObject map = MindMap.build(null,
+                Arrays.asList(belief("x", "yo", "Hipótesis astronómica", 0.4, "recuerdos:1")),
+                null, null, Arrays.asList(new MindMap.Person("Luna", "amiga")), memories, null, "Bryan");
+        assertTrue(node(map, "tema:astronomia"));
+        for (String technical : tags.subList(0, 5)) assertFalse(node(map, "tema:" + technical));
+        assertEquals("referencia_explicita", provenance(map, "b:x", "m:1", "se basa en"));
+        assertEquals("etiqueta_compartida", provenance(map, "tema:astronomia", "m:1", "comparte etiqueta (asociación)"));
+        assertEquals("mencion_textual_no_verificada", provenance(map, "p:luna", "m:1", "mención de nombre (sin identificar)"));
+        assertEquals(0, countEdges(map, "p:luna", "m:1", "aparece en"));
+        assertEquals(1, countEdges(map, "tema:astronomia", "m:1", "comparte etiqueta (asociación)"));
+        String html = MindMap.html(map);
+        assertTrue(html.contains("los enlaces no prueban hechos"));
+        assertTrue(html.contains("setLineDash"));
+    }
+
+    @Test public void multiplePeopleSharingFirstNameDoNotGetAnArbitraryMention() {
+        JsonObject map = MindMap.build(null, null, null, null,
+                Arrays.asList(new MindMap.Person("Luna Ruiz", "amiga"), new MindMap.Person("Luna García", "prima")),
+                Arrays.asList(new MindMap.Memory(3, "Luna nueva", new ArrayList<>(), 10, 9)), null, "Bryan");
+        assertTrue(node(map, "p:luna_ruiz"));
+        assertTrue(node(map, "p:luna_garcia"));
+        assertFalse(edge(map, "p:luna_ruiz", "m:3"));
+        assertFalse(edge(map, "p:luna_garcia", "m:3"));
+        assertTrue(edge(map, "yo", "m:3"));
+    }
+
+    @Test public void accurateWindowAndRepeatedTextCountsWithoutMergingRecords() {
+        List<MindMap.Memory> memories = new ArrayList<>();
+        for (int id = 1; id <= 400; id++) {
+            String text = id == 1 || id == 2 ? "registro repetido"
+                    : id == 399 || id == 398 ? "texto fuera del mapa" : "recuerdo " + id;
+            memories.add(new MindMap.Memory(id, text, new ArrayList<>(), 401 - id, id <= 50 ? 9 : 0));
+        }
+        JsonObject map = MindMap.build(null, Arrays.asList(belief("x", "yo", "Fuente antigua", .7, "recuerdos:400")),
+                null, null, null, memories, null, "Bryan");
+        JsonObject stats = map.getAsJsonObject("stats");
+        assertEquals(400, stats.get("recuerdos_consultados").getAsInt());
+        assertEquals(40, stats.get("recuerdos_mostrados").getAsInt());
+        assertTrue(stats.get("ventana_no_archivo_completo").getAsBoolean());
+        assertEquals(2, stats.get("grupos_texto_repetido_consultados").getAsInt());
+        assertEquals(4, stats.get("registros_texto_repetido_consultados").getAsInt());
+        assertEquals(1, stats.get("grupos_texto_repetido_mostrados").getAsInt());
+        assertEquals(2, stats.get("registros_texto_repetido_mostrados").getAsInt());
+        assertTrue(node(map, "m:1") && node(map, "m:2"));
+        assertEquals("referencia_explicita", provenance(map, "b:x", "m:400", "se basa en"));
+        assertTrue(MindMap.html(map).contains("no el archivo completo"));
+        assertEquals(400, memories.size());
+    }
+
+    @Test public void repeatedTagsWithinOneRecordDoNotCreateATopic() {
+        JsonObject map = MindMap.build(null, null, null, null, null,
+                Arrays.asList(new MindMap.Memory(1, "rosa", Arrays.asList("flores", "flores"), 1, 8)), null, null);
+        assertFalse(node(map, "tema:flores"));
     }
 
     @Test public void referencesSkipUnshownOldThoughtsAndBlankRecords() {

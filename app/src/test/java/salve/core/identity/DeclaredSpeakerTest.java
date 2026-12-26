@@ -14,4 +14,15 @@ public class DeclaredSpeakerTest {
         assertEquals("Soy Ana", DeclaredSpeaker.leadingDeclaration("Soy Ana, ¿qué recuerdos tienes?"));
         assertNull(DeclaredSpeaker.leadingDeclaration("La frase es «Soy Ana»."));
     }
+    @Test public void onlyVerifiedExplicitCorrectionCanBypassNewSpeakerClassification() {
+        SessionIdentity session = new SessionIdentity();
+        String correction = "Corrijo mi nombre: me llamo Bryan Steven";
+        assertFalse(DeclaredSpeaker.verifiedOwnerCorrection(correction, session, 1000));
+        session.onBiometricSuccess(1000);
+        assertTrue(DeclaredSpeaker.verifiedOwnerCorrection(correction, session, 1001));
+        assertFalse(DeclaredSpeaker.verifiedOwnerCorrection("Soy Luna", session, 1001));
+        assertFalse(DeclaredSpeaker.verifiedOwnerCorrection("Imagina que corrijo mi nombre: me llamo Luna", session, 1001));
+        session.onNotCreator();
+        assertFalse(DeclaredSpeaker.verifiedOwnerCorrection(correction, session, 1002));
+    }
 }

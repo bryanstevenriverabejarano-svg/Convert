@@ -50,8 +50,13 @@ public final class MindMap {
             + "dibujo_.*|sketch.*|research.*|web.*|tool.*|herramienta.*|accion.*|recibo.*|[a-z]+_[0-9a-f]{6,}|\\d+|"
             // Origen o formato del registro, no de qué trata: llenaban el mapa de «pcloud», «user_message»…
             + "pcloud|diario_local|user_message|voice_message|assistant_message|memory|memoria|message|mensaje|"
+            + "busqueda_conversacional|mi_cuento|fuentes_externas|archivo_automatico|vocabulario_usuario|"
             + "imagen|foto|fotos|foto:.*|escena|visual.*|photo.*|importante|recuerdo|recuerdos|local|remoto|restaurado|legacy)$");
     private static final Pattern SOURCE_MEMORY = Pattern.compile("^recuerdos?:(\\d+)$");
+
+    private static final String EXACT_REFERENCE = "referencia_explicita";
+    private static final String SHARED_TAG = "etiqueta_compartida";
+    private static final String TEXT_MENTION = "mencion_textual_no_verificada";
 
     private final JsonArray nodes = new JsonArray(), edges = new JsonArray();
     private final Set<String> ids = new HashSet<>();
@@ -76,15 +81,16 @@ public final class MindMap {
         m.node("p:bryan", creator.split(" ")[0], "persona", creator + " · mi creador", 0.9);
         m.edge("yo", "p:bryan", "me creó");
         Map<String, String> personByName = new HashMap<>();
-        personByName.put(norm(creator.split(" ")[0]), "p:bryan");
-        personByName.put("bryan", "p:bryan");
+        Set<String> ambiguousNames = new HashSet<>();
+        registerName(personByName, ambiguousNames, norm(creator.split(" ")[0]), "p:bryan");
+        registerName(personByName, ambiguousNames, "bryan", "p:bryan");
         if (people != null) for (Person p : people) {
             if (p == null || p.name == null || p.name.trim().isEmpty() || p.relation.isEmpty()) continue;
             String id = "p:" + norm(p.name).replace(' ', '_');
             if (m.ids.contains(id)) continue;
             m.node(id, p.name.split(" ")[0], "persona", p.name + " · " + p.relation + " de " + creator.split(" ")[0], 0.6);
             m.edge("p:bryan", id, p.relation);
-            personByName.put(norm(p.name.split(" ")[0]), id);
+            registerName(personByName, ambiguousNames, norm(p.name.split(" ")[0]), id);
         }
         Map<Integer, Memory> byId = new LinkedHashMap<>();
         if (memories != null) for (Memory mem : memories) if (mem != null) byId.put(mem.id, mem);
@@ -136,20 +142,23 @@ public final class MindMap {
         // Temas: las etiquetas reales que más se repiten en sus recuerdos.
         Map<String, Integer> tagCount = new HashMap<>();
         Map<String, String> tagLabel = new HashMap<>();
-        for (Memory mem : byId.values()) for (String tag : mem.tags) {
-            String t = norm(tag);
-            if (t.length() < 3 || TECH_TAG.matcher(t).matches()) continue;
-            tagCount.merge(t, 1, Integer::sum); tagLabel.putIfAbsent(t, tag.trim());
+        for (Memory mem : byId.values()) {
+            Set<String> unique = new HashSet<>();
+            for (String tag : mem.tags) {
+                String t = norm(tag);
+                if (t.length() < 3 || TECH_TAG.matcher(t).matches() || !unique.add(t)) continue;
+                tagCount.merge(t, 1, Integer::sum); tagLabel.putIfAbsent(t, tag.trim());
+            }
         }
         List<Map.Entry<String, Integer>> topics = new ArrayList<>(tagCount.entrySet());
-        topics.sort((x, y) -> y.getValue() - x.getValue());
+        topics.sort((x, y) -> y.getValue().equals(x.getValue()) ? x.getKey().compareTo(y.getKey()) : Integer.compare(y.getValue(), x.getValue()));
         Set<String> topicIds = new HashSet<>();
         for (int i = 0; i < Math.min(MAX_TOPICS, topics.size()); i++) {
             Map.Entry<String, Integer> e = topics.get(i);
             if (e.getValue() < 2) break;
             String id = "tema:" + e.getKey().replace(' ', '_');
-            m.node(id, tagLabel.get(e.getKey()), "tema", e.getValue() + " recuerdos sobre «" + tagLabel.get(e.getKey()) + "»", Math.min(1, 0.25 + e.getValue() / 20.0));
-            m.edge("yo", id, "recuerda");
+            m.node(id, tagLabel.get(e.getKey()), "tema", e.getValue() + " registros consultados comparten la etiqueta «" + tagLabel.get(e.getKey()) + "». No confirma que todos traten del mismo tema.", Math.min(1, 0.25 + e.getValue() / 20.0));
+            m.edge("yo", id, "agrupa por etiqueta", SHARED_TAG);
             topicIds.add(e.getKey());
         }
         // Recuerdos: los que sostienen creencias y los más intensos y recientes, hasta el límite.
@@ -164,7 +173,8 @@ public final class MindMap {
             if (!onTopic && mem.intensity < 7 && !mem.tags.contains("escena")) continue;
             m.memory(mem); shownMemories.add(mem.id);
         }
-        // Cada nombre se compila una vez (no una vez por recuerdo y persona).
+        // Una coincidencia de nombre sólo es una pista textual; nunca identifica a la persona.
+        // Nombres compartidos por varias personas no se vinculan arbitrariamente.
         Map<Pattern, String> personPatterns = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, String> p : personByName.entrySet())
             if (p.getKey().length() >= 3)
@@ -172,13 +182,18 @@ public final class MindMap {
         for (Integer mid : shownMemories) {
             Memory mem = byId.get(mid);
             boolean linked = false;
-            for (String tag : mem.tags) if (topicIds.contains(norm(tag))) {
-                m.edge("tema:" + norm(tag).replace(' ', '_'), "m:" + mid, "incluye"); linked = true;
+            Set<String> linkedTags = new HashSet<>();
+            for (String tag : mem.tags) {
+                String t = norm(tag);
+                if (topicIds.contains(t) && linkedTags.add(t)) {
+                    m.edge("tema:" + t.replace(' ', '_'), "m:" + mid, "comparte etiqueta (asociación)", SHARED_TAG);
+                    linked = true;
+                }
             }
             String memText = norm(mem.text);
             for (Map.Entry<Pattern, String> p : personPatterns.entrySet())
                 if (p.getKey().matcher(memText).find()) {
-                    m.edge(p.getValue(), "m:" + mid, "aparece en"); linked = true;
+                    m.edge(p.getValue(), "m:" + mid, "mención de nombre (sin identificar)", TEXT_MENTION); linked = true;
                 }
             if (!linked && !m.hasEdgeTo("m:" + mid)) m.edge("yo", "m:" + mid, "recuerda");
         }
@@ -188,9 +203,37 @@ public final class MindMap {
         stats.addProperty("creencias", beliefs == null ? 0 : beliefs.size());
         stats.addProperty("preguntas", questions == null ? 0 : questions.size());
         stats.addProperty("recuerdos_mostrados", shownMemories.size());
-        stats.addProperty("recuerdos_total", byId.size());
+        stats.addProperty("recuerdos_consultados", byId.size());
+        stats.addProperty("ventana_no_archivo_completo", true);
+        int[] consultedRepeats = repeatedTexts(byId.values());
+        List<Memory> displayed = new ArrayList<>();
+        for (Integer id : shownMemories) displayed.add(byId.get(id));
+        int[] displayedRepeats = repeatedTexts(displayed);
+        stats.addProperty("grupos_texto_repetido_consultados", consultedRepeats[0]);
+        stats.addProperty("registros_texto_repetido_consultados", consultedRepeats[1]);
+        stats.addProperty("grupos_texto_repetido_mostrados", displayedRepeats[0]);
+        stats.addProperty("registros_texto_repetido_mostrados", displayedRepeats[1]);
         out.add("stats", stats);
         return out;
+    }
+
+    private static void registerName(Map<String, String> names, Set<String> ambiguous, String name, String id) {
+        if (name.isEmpty() || ambiguous.contains(name)) return;
+        String previous = names.putIfAbsent(name, id);
+        if (previous != null && !previous.equals(id)) {
+            names.remove(name);
+            ambiguous.add(name);
+        }
+    }
+
+    /** Exact nonblank text equality only. Aggregate counts; no deletion, deduplication or identity change. */
+    private static int[] repeatedTexts(Iterable<Memory> memories) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Memory memory : memories)
+            if (memory != null && !memory.text.trim().isEmpty()) counts.merge(memory.text, 1, Integer::sum);
+        int groups = 0, records = 0;
+        for (int count : counts.values()) if (count > 1) { groups++; records += count; }
+        return new int[]{groups, records};
     }
 
     /** Only explicit, valid local memory references; never guesses a link from similar wording. */
@@ -234,7 +277,7 @@ public final class MindMap {
             if (mem == null) continue; // missing/deleted evidence stays missing; never reconstruct it
             memory(mem);
             shown.add(id);
-            edge(origin, "m:" + id, kind);
+            edge(origin, "m:" + id, kind, EXACT_REFERENCE);
         }
     }
 
@@ -290,6 +333,7 @@ public final class MindMap {
             }
             JsonObject e = new JsonObject();
             e.addProperty("from", from); e.addProperty("to", sid); e.addProperty("kind", "se entiende como");
+            e.addProperty("provenance", "interpretacion_esquema");
             edges.add(e);
         };
         int added = 0;
@@ -308,6 +352,7 @@ public final class MindMap {
             for (salve.core.schema.SceneSchemas.Instance i : c.instances()) link.accept(i.schema, cid);
             JsonObject mine = new JsonObject();
             mine.addProperty("from", "yo"); mine.addProperty("to", cid); mine.addProperty("kind", "entiendo");
+            mine.addProperty("provenance", "interpretacion_esquema");
             edges.add(mine);
         }
         // Escenas de fotos: «Esquemas: soporte (la mesa sostiene a la taza)…» en su texto.
@@ -361,9 +406,14 @@ public final class MindMap {
     }
 
     private void edge(String from, String to, String kind) {
+        edge(from, to, kind, "contexto");
+    }
+
+    private void edge(String from, String to, String kind, String provenance) {
         if (!ids.contains(from) || !ids.contains(to) || from.equals(to)) return;
         JsonObject e = new JsonObject();
         e.addProperty("from", from); e.addProperty("to", to); e.addProperty("kind", kind);
+        e.addProperty("provenance", provenance);
         edges.add(e);
     }
 
@@ -404,7 +454,9 @@ public final class MindMap {
                 + "<script>const D=" + json + ";\n"
                 + "const COL={yo:'#7fd8ff',persona:'#ffd27f',creencia:'#8be39a',creencia_dudosa:'#ff9a8b',pregunta:'#c9a2ff',pensamiento:'#9ab8ff',leccion:'#ffb3e0',tema:'#f2f28a',recuerdo:'#6f8aa6',esquema:'#ff8f5a',concepto:'#5ae0c8'};\n"
                 + "const NAME={yo:'Yo',persona:'Personas',creencia:'Creencias',creencia_dudosa:'Dudas',pregunta:'Preguntas',pensamiento:'Pensamientos',leccion:'Lecciones',tema:'Temas',recuerdo:'Recuerdos',esquema:'Esquemas',concepto:'Conceptos'};\n"
-                + "const s=D.stats||{};const pl=(n,a,b)=>n+' '+(n===1?a:b);document.getElementById('stats').textContent=pl(s.creencias||0,'creencia','creencias')+' · '+pl(s.preguntas||0,'pregunta','preguntas')+' · '+(s.recuerdos_mostrados||0)+' de '+pl(s.recuerdos_total||0,'recuerdo','recuerdos');\n"
+                + "const s=D.stats||{};const pl=(n,a,b)=>n+' '+(n===1?a:b);document.getElementById('stats').textContent=pl(s.creencias||0,'creencia','creencias')+' · '+pl(s.preguntas||0,'pregunta','preguntas')+' · '+(s.recuerdos_mostrados||0)+' mostrados de '+pl(s.recuerdos_consultados||0,'recuerdo consultado','recuerdos consultados')+' (no el archivo completo)';\n"
+                + "document.getElementById('stats').textContent+=' · texto idéntico: '+(s.grupos_texto_repetido_mostrados||0)+' grupos ('+(s.registros_texto_repetido_mostrados||0)+' mostrados), '+(s.grupos_texto_repetido_consultados||0)+' grupos ('+(s.registros_texto_repetido_consultados||0)+' consultados). Se conservan todos.';\n"
+                + "document.getElementById('stats').textContent+=' · verde: referencia explícita · discontinuo: asociación no verificada · los enlaces no prueban hechos.';\n"
                 + "const N=D.nodes.map((n,i)=>Object.assign({x:Math.cos(i*2.4)*(60+i*6),y:Math.sin(i*2.4)*(60+i*6),vx:0,vy:0},n));const idx={};N.forEach(n=>idx[n.id]=n);\n"
                 + "const E=D.edges.filter(e=>idx[e.from]&&idx[e.to]);const hide=new Set();let query='';\n"
                 + "const chips=document.getElementById('chips');Object.keys(NAME).forEach(t=>{if(!N.some(n=>n.type===t))return;const b=document.createElement('button');b.className='chip';"
@@ -431,7 +483,7 @@ public final class MindMap {
                 // Siempre con nombre: ella, las personas y los temas; el resto al acercarse o al buscar (antes se amontonaban).
                 + "const ALWAYS={yo:1,persona:1,tema:1,esquema:1,concepto:1};\n"
                 + "function draw(){cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);cx.translate(W/2+ox,H/2+oy);cx.scale(scale,scale);"
-                + "cx.lineWidth=1/scale;for(const e of E){const a=idx[e.from],b=idx[e.to];if(!vis(a)||!vis(b))continue;cx.strokeStyle=(hit(a)||hit(b))?'#ffffffaa':'#2a405899';cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke()}"
+                + "cx.lineWidth=1/scale;for(const e of E){const a=idx[e.from],b=idx[e.to];if(!vis(a)||!vis(b))continue;cx.strokeStyle=(hit(a)||hit(b))?'#ffffffaa':e.provenance==='referencia_explicita'?'#8be39a99':'#2a405899';cx.setLineDash(['etiqueta_compartida','mencion_textual_no_verificada','interpretacion_esquema'].includes(e.provenance)?[5/scale,4/scale]:[]);cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke()}cx.setLineDash([]);"
                 + "for(const n of N){if(!vis(n))continue;cx.globalAlpha=query&&!hit(n)?.25:1;cx.fillStyle=COL[n.type]||'#aaa';cx.beginPath();cx.arc(n.x,n.y,r(n),0,7);cx.fill();"
                 + "if(n.im&&n.im.complete&&n.im.naturalWidth){const q=r(n)-2;cx.save();cx.beginPath();cx.arc(n.x,n.y,q,0,7);cx.closePath();cx.clip();"
                 + "const s2=Math.min(n.im.naturalWidth,n.im.naturalHeight);cx.drawImage(n.im,(n.im.naturalWidth-s2)/2,(n.im.naturalHeight-s2)/2,s2,s2,n.x-q,n.y-q,2*q,2*q);cx.restore()}"
@@ -447,7 +499,7 @@ public final class MindMap {
                 + "function up(){if(last&&!last.moved&&drag)show(drag);drag=null;last=null;pinch=0}\n"
                 + "cv.addEventListener('touchstart',down,{passive:false});cv.addEventListener('touchmove',move,{passive:false});cv.addEventListener('touchend',up);"
                 + "cv.addEventListener('mousedown',down);addEventListener('mousemove',move);addEventListener('mouseup',up);cv.addEventListener('wheel',e=>{touched=true;scale=Math.max(.3,Math.min(4,scale*(e.deltaY<0?1.1:.9)));e.preventDefault()},{passive:false});\n"
-                + "function show(n){const rel=E.filter(e=>e.from===n.id||e.to===n.id).map(e=>e.from===n.id?'→ '+e.kind+': '+idx[e.to].label:'← '+e.kind+': '+idx[e.from].label);"
+                + "function edgeKind(e){return e.kind+(e.provenance==='referencia_explicita'?' (referencia explícita, no prueba de verdad)':e.provenance==='interpretacion_esquema'?' (interpretación)':'')}function show(n){const rel=E.filter(e=>e.from===n.id||e.to===n.id).map(e=>e.from===n.id?'→ '+edgeKind(e)+': '+idx[e.to].label:'← '+edgeKind(e)+': '+idx[e.from].label);"
                 + "const ci=document.getElementById('ci');if(n.img){ci.src=n.img;ci.style.display='block'}else{ci.removeAttribute('src');ci.style.display='none'}"
                 + "document.getElementById('ct').textContent=n.label;document.getElementById('ck').textContent=NAME[n.type]||n.type;"
                 + "document.getElementById('cd').textContent='\\n'+n.detail+(rel.length?'\\n\\n'+rel.slice(0,12).join('\\n'):'');document.getElementById('card').style.display='block'}\n"

@@ -28,6 +28,10 @@ public class TurnChecksTest {
         assertFalse(TurnChecks.incompleteExplanation("Dime una preposición","entre"));
         assertFalse(TurnChecks.incompleteExplanation("Explica qué significa esa palabra","La palabra es «entre»"));
         assertFalse(TurnChecks.incompleteExplanation("Continúa el cuento","La diferencia entre"));
+        assertTrue(TurnChecks.incompleteExplanation("¿Quién es el personaje ficticio Alba?", "La protagonista de"));
+        assertFalse(TurnChecks.incompleteExplanation("¿Quién es el personaje ficticio Alba?", "Es un personaje de ficción."));
+        assertFalse(TurnChecks.incompleteExplanation("Inventa una historia y describe el bosque", "La sombra de"));
+        assertNull(TurnChecks.problem(q,"La diferencia entre",false,false));
     }
 
     @Test public void promisingIsNotDoing() {

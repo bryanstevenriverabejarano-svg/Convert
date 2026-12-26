@@ -48,6 +48,19 @@ public class ExecutionJournalActivity extends Activity {
     private String selected = "", shown = "", tab = ReportLibrary.TAB_EXECUTION;
     private ReportLibrary.Category filter;
     private boolean visible, loading;
+    private boolean inventoryLoading;
+    private long inventoryGeneration;
+    private AlertDialog inventoryDialog;
+    private final Runnable inventoryAccessCheck = new Runnable() {
+        public void run() {
+            if (inventoryDialog == null) return;
+            if (!visible || !salve.core.identity.IdentityManager.get(ExecutionJournalActivity.this).privateAccess()) {
+                inventoryDialog.dismiss();
+                return;
+            }
+            main.postDelayed(this, 1000);
+        }
+    };
     private long revision;
 
     public static Intent library(Context context) {
@@ -123,6 +136,10 @@ public class ExecutionJournalActivity extends Activity {
 
     private void showTab(String key) {
         tab = "evolucion".equals(key) ? "evolucion" : ReportLibrary.TAB_LIBRARY.equals(key) ? ReportLibrary.TAB_LIBRARY : ReportLibrary.TAB_EXECUTION;
+        if (!ReportLibrary.TAB_EXECUTION.equals(tab)) {
+            inventoryGeneration++;
+            if (inventoryDialog != null) inventoryDialog.dismiss();
+        }
         boolean library = tab.equals(ReportLibrary.TAB_LIBRARY);
         styleTab(executionTab, ReportLibrary.TAB_EXECUTION.equals(tab));
         styleTab(libraryTab, library);
@@ -171,10 +188,56 @@ public class ExecutionJournalActivity extends Activity {
                     revision++; selected = ""; shown = ""; tasks.clear(); log.setText("");
                     worker.execute(() -> { ExecutionTrace.journal(this).clear(); main.post(this::refresh); });
                 }).show());
+        link(executionPanel, "Diagnóstico de memoria · Episodios", v -> showEpisodeInventory());
         ScrollView scroll = new ScrollView(this);
         executionPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         log = new TextView(this); log.setTextColor(TEXT); log.setTextSize(15);
         log.setTextIsSelectable(true); log.setPadding(0, dp(8), 0, dp(24)); scroll.addView(log);
+    }
+
+    /** Only aggregate counts, read off the UI thread after the same private-access gate as memory recall. */
+    private void showEpisodeInventory() {
+        if (!visible || inventoryLoading || isFinishing() || worker.isShutdown()) return;
+        if (!salve.core.identity.IdentityManager.get(this).privateAccess()) {
+            Toast.makeText(this, "Verifica tu identidad en Salve para ver el diagnóstico de memoria.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        inventoryLoading = true;
+        long request = ++inventoryGeneration;
+        worker.execute(() -> {
+            String summary = null;
+            try {
+                if (salve.core.identity.IdentityManager.get(this).privateAccess()) {
+                    summary = salve.core.memory.EpisodeInventorySummary.describe(
+                            salve.core.memory.EpisodeInventoryReader.latest(getApplicationContext()));
+                }
+            } catch (RuntimeException unavailable) {
+                // Don't log memory payloads or details; report only unavailable.
+            }
+            final String result = summary;
+            main.post(() -> {
+                inventoryLoading = false;
+                if (request != inventoryGeneration || !visible || isDestroyed() || isFinishing()
+                        || !ReportLibrary.TAB_EXECUTION.equals(tab)) return;
+                if (!salve.core.identity.IdentityManager.get(this).privateAccess()) return;
+                if (result == null) {
+                    Toast.makeText(this, "El diagnóstico local no está disponible.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (inventoryDialog != null) inventoryDialog.dismiss();
+                inventoryDialog = new AlertDialog.Builder(this).setTitle("Inventario de episodios · v1")
+                        .setMessage(result).setPositiveButton("Cerrar", null).create();
+                inventoryDialog.setOnDismissListener(dialog -> {
+                    if (inventoryDialog == dialog) {
+                        inventoryDialog = null;
+                        main.removeCallbacks(inventoryAccessCheck);
+                    }
+                });
+                inventoryDialog.show();
+                main.removeCallbacks(inventoryAccessCheck);
+                main.postDelayed(inventoryAccessCheck, 1000);
+            });
+        });
     }
 
     /** Pide a Salve un informe PDF de la tarea elegida; va a la biblioteca. */
@@ -743,7 +806,14 @@ public class ExecutionJournalActivity extends Activity {
     }
 
     @Override protected void onResume() { super.onResume(); visible = true; refresh(); if (tab.equals(ReportLibrary.TAB_LIBRARY)) refreshLibrary(); if ("evolucion".equals(tab)) refreshEvolution(); }
-    @Override protected void onPause() { visible = false; main.removeCallbacks(poll); super.onPause(); }
+    @Override protected void onPause() {
+        visible = false;
+        inventoryGeneration++;
+        if (inventoryDialog != null) inventoryDialog.dismiss();
+        main.removeCallbacks(inventoryAccessCheck);
+        main.removeCallbacks(poll);
+        super.onPause();
+    }
     @Override protected void onDestroy() { main.removeCallbacksAndMessages(null); worker.shutdownNow(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("selected", selected); state.putString("tab", tab); super.onSaveInstanceState(state);

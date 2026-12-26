@@ -705,14 +705,15 @@ public class MotorConversacional {
         // Fictional characters in an ongoing/new story are not real interlocutor declarations.
         salve.core.conversation.StoryMode.State story = storyState();
         long identityStoryTime = System.currentTimeMillis();
-        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime);
+        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
+                || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada);
         final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
         final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = salve.core.identity.IdentityManager.get(context).session()
                 .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
-        String feedback = creatorSide() ? entrada : "";
+        String feedback = !fictionalAtDispatch && creatorSide() ? entrada : "";
         mind().lessons().observeFeedback(SkillLab.feedback(feedback));
         observarExperiencia(feedback);
         turnFeatureOffer.set(null); // una oferta de un turno anterior nunca se cuela en este
@@ -819,7 +820,7 @@ public class MotorConversacional {
             deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
-        String identityResponse = mesaIdentidad.comandoIdentidad(entrada);
+        String identityResponse = fictionalAtDispatch ? null : mesaIdentidad.comandoIdentidad(entrada);
         if (identityResponse != null) { hablar(identityResponse); return; }
         if (REGEX_2.matcher(REGEX_1.matcher(salve.core.memory.TypoTolerantText.normalize(entrada)).replaceFirst("")).matches()) {
             salve.work.PlayWorker.enqueueNow(context);
@@ -1003,7 +1004,7 @@ public class MotorConversacional {
             return;
         }
         // «¿Qué has aprendido de mí?» / «olvida que X provoca Y»: solo Bryan gestiona su memoria causal.
-        String causal = memoriaCausal != null && creatorSide() ? memoriaCausal.command(entrada, llm == null) : null;
+        String causal = !fictionalAtDispatch && memoriaCausal != null && creatorSide() ? memoriaCausal.command(entrada, llm == null) : null;
         if (causal != null) { hablar(causal); return; }
         if (pideFotoEnLaNube(entrada)) {
             if (activePhoto == null) { hablar("No hay ninguna foto en el chat. Añade una y vuelve a pedírmelo."); return; }
@@ -1064,18 +1065,18 @@ public class MotorConversacional {
                     AvatarMotionProtocol.parse(""));
             return;
         }
-        if (!storyTurn) mind().notePeople(entrada, creatorSide());
+        if (!storyTurn && !fictionalAtDispatch) mind().notePeople(entrada, creatorSide());
         // «¿Sabes quién soy?» se responde con la memoria del perfil, no con el modelo: los modelos
         // pequeños confunden la pregunta con «¿quién eres?» y hablan de sí mismos.
-        String userIdentity = storyTurn ? null : mind().userIdentityAnswer(entrada);
-        if (userIdentity == null && !storyTurn) userIdentity = mind().familyAnswer(entrada);
-        if (userIdentity == null && !storyTurn && creatorSide()) userIdentity = mind().curiosityAnswer(entrada);
+        String userIdentity = storyTurn || fictionalAtDispatch ? null : mind().userIdentityAnswer(entrada);
+        if (userIdentity == null && !storyTurn && !fictionalAtDispatch) userIdentity = mind().familyAnswer(entrada);
+        if (userIdentity == null && !storyTurn && !fictionalAtDispatch && creatorSide()) userIdentity = mind().curiosityAnswer(entrada);
         if (userIdentity == null && !storyTurn) userIdentity = mind().playAnswer(entrada);
         if (userIdentity != null) {
             deliverResponse(userIdentity, AvatarMotionProtocol.parse(""), true, true, false);
             return;
         }
-        String selfConfirmed = storyTurn ? null : mesaIdentidad.confirmarQueEsElCreador(entrada);
+        String selfConfirmed = storyTurn || fictionalAtDispatch ? null : mesaIdentidad.confirmarQueEsElCreador(entrada);
         if (selfConfirmed != null) {
             deliverResponse(selfConfirmed, AvatarMotionProtocol.parse(""), true, true, false);
             return;
@@ -1483,7 +1484,7 @@ public class MotorConversacional {
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
         if (storyTurn) responseContext += salve.core.conversation.StoryMode.promptBlock(story, entrada);
-        final boolean verifiedMemoryWriter = memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+        final boolean verifiedMemoryWriter = !fictionalAtDispatch && memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
                 && salve.core.identity.IdentityManager.get(context).session().memoryAuthor(memoryDispatchStamp, storyTurn,
                         System.currentTimeMillis()) == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
         if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && verifiedMemoryWriter) {
@@ -1501,6 +1502,7 @@ public class MotorConversacional {
             }
             if (profileFact != null) {
                 if (!"name".equals(profileFact.getCategory())
+                        || salve.core.mind.Interlocutor.explicitNameCorrection(entrada)
                         || !salve.core.mind.Interlocutor.keepProfile(mind().interlocutor(), entrada))
                     memoria.guardarDatoPerfilVerificado(profileFact.getStatement(), profileFact.getCategory());
             } else if (MemoryWritePolicy.shouldPersist(entrada)) {
@@ -1513,7 +1515,7 @@ public class MotorConversacional {
                 deliverResponse(learned, AvatarMotionProtocol.parse(""), true, true, false);
                 return;
             }
-        } else if (!storyTurn && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()
+        } else if (!storyTurn && !fictionalAtDispatch && intent.type != IntentType.GUARDAR_RECUERDO && !otherSpeaker && creatorSide()
                 && MemoryWritePolicy.shouldPersist(entrada)) {
             // Preserve a direct statement as a candidate, without replacing an authenticated profile.
             memoria.guardarRecuerdo(entrada, emocionDetectada, 7,
@@ -1695,6 +1697,9 @@ public class MotorConversacional {
             AvatarMotionController.get().error(avatarSession, currentAvatarTurn());
         }
 
+        // Keep the controller's verified tool receipt intact. This check is for plain explanations.
+        boolean checkCompletion = !storyTurn && !creativeOk
+                && cognitive != null && cognitive.receipts().size() == 0;
         // Se lee antes de hablar: idioma, repetición y si hace lo pedido, todo a la vez. Si falla
         // algo, UNA sola reescritura con todas las correcciones; se queda la versión con menos fallos.
         // 6 y no 3: en voz repetía casi palabra por palabra lo que dijo 4 respuestas antes (2/11/2026).
@@ -1706,7 +1711,7 @@ public class MotorConversacional {
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
                             salve.core.conversation.MemoryRecall.problem(respuesta, recallTurn, memoryOpen, memoryFound),
-                            salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()),
+                            salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide(), checkCompletion),
                                     salve.core.reasoning.MathGrounding.problem(entrada, respuesta))));
             if (review.needsRewrite() && !DeviceModelMemory.severeHeat(context)) {
                 String issue = review.english || salve.core.conversation.LanguageGuard.requestsEnglish(entrada) ? "idioma"
@@ -1721,11 +1726,12 @@ public class MotorConversacional {
                         salve.core.conversation.ReplyReviewer.review(retry.result.getText(), entrada, recientes, lastReading, !storyTurn,
                                 salve.core.conversation.TurnChecks.join(
                                         salve.core.conversation.MemoryRecall.problem(retry.result.getText(), recallTurn, memoryOpen, memoryFound),
-                                        salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide()),
+                                        salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide(), checkCompletion && retry.receipts().size() == 0),
                                                 salve.core.reasoning.MathGrounding.problem(entrada, retry.result.getText())))),
                         review)) {
                     respuesta = retry.result.getText();
                     displayedInference = retry.result;
+                    checkCompletion = checkCompletion && retry.receipts().size() == 0;
                     lesson = review.criticSummary();
                     repair = "el segundo borrador tenía menos problemas detectados";
                 }
@@ -1755,6 +1761,7 @@ public class MotorConversacional {
                     if (keptNew > keptOld) {
                         respuesta = storyTurn ? candidate : salve.core.conversation.ResponseCritic.firstPerson(candidate);
                         displayedInference = second.result;
+                    checkCompletion = checkCompletion && second.receipts().size() == 0;
                         repair = "la revisión conservó más frases distintas";
                         lesson = null;
                     }
@@ -1775,6 +1782,7 @@ public class MotorConversacional {
                 respuesta = storyTurn ? planned.result.getText()
                         : salve.core.conversation.ResponseCritic.firstPerson(planned.result.getText());
                 displayedInference = planned.result;
+                    checkCompletion = checkCompletion && planned.receipts().size() == 0;
                 repair = "la revisión incorporó los pasos que faltaban";
                 lesson = null;
             }
@@ -1803,15 +1811,6 @@ public class MotorConversacional {
             saveStory(story);
         }
 
-        // A bounded rewrite happened earlier. Do not speak a dangling clause as if it were a completed explanation.
-        if (inference.isSuccess() && !storyTurn && !creativeOk
-                && salve.core.conversation.TurnChecks.incompleteExplanation(entrada, respuesta)) {
-            fallbackUsed = true;
-            salve.core.trace.ExecutionTrace.note("RESPUESTA INCOMPLETA", "La explicación seguía incompleta tras la revisión; no se presenta como resuelta.");
-            respuesta = "No he podido completar bien la explicación. Prefiero reconocerlo antes que darte una respuesta a medias.";
-            visualResponse = AvatarMotionProtocol.parse("");
-        }
-
         // 🟡 3. FRENO DE ALUCINACIONES
         if (respuesta.contains("USUARIO:") || respuesta.contains("Bryan:")) {
             roleLeakDetected = true;
@@ -1831,6 +1830,15 @@ public class MotorConversacional {
             salve.core.trace.ExecutionTrace.note("CORTE DE SALIDA", "Caracteres " + respuesta.length() + " / " + maxResponseChars);
             Log.w(TAG, "Respuesta extensa; aplicando límite por frase.");
             respuesta = ResponseLimiter.limit(respuesta, maxResponseChars);
+        }
+
+        // A bounded rewrite happened earlier. Do not speak a dangling clause as if it were a completed explanation.
+        if (displayedInference.isSuccess() && checkCompletion
+                && salve.core.conversation.TurnChecks.incompleteExplanation(entrada, respuesta)) {
+            fallbackUsed = true;
+            salve.core.trace.ExecutionTrace.note("RESPUESTA INCOMPLETA", "La explicación seguía incompleta tras la revisión; no se presenta como resuelta.");
+            respuesta = "No he podido completar bien la explicación. Prefiero reconocerlo antes que darte una respuesta a medias.";
+            visualResponse = AvatarMotionProtocol.parse("");
         }
 
         if (TurnFocus.unfinished(respuesta)) {
@@ -2512,7 +2520,9 @@ public class MotorConversacional {
                 && !outcome.handedOff && !outcome.result.isSuccess()
                 && outcome.result.getStatus() != ModelResult.Status.CANCELLED
                 && (outcome.receipts().size() == 0
-                    || (proposalFrame != null && outcome.rejectedBeforeDispatch("SOLVE_CHALLENGE")))
+                    || (proposalFrame != null && outcome.rejectedBeforeDispatch("SOLVE_CHALLENGE"))
+                    || (salve.core.cognition.SyntheticContradictionCheck.TOOL.equals(requiredAction)
+                            && outcome.rejectedBeforeDispatch(requiredAction)))
                 && !closed && isVoiceContextCurrent()) {
             com.google.gson.JsonObject fallbackArgs = null;
             boolean recoveredModelExtraction = false;
@@ -2553,9 +2563,38 @@ public class MotorConversacional {
                             (recoveredModelExtraction ? "El modelo extrajo los datos en un turno focalizado; verificación de entrada válida. "
                                     : "La selección del modelo falló; el controlador usó la herramienta autorizada ")
                                     + requiredAction + " sin repetir operaciones.");
-                    outcome = performed.handoff
-                            ? CognitiveTurn.Outcome.controllerHandoff(requiredAction)
-                            : CognitiveTurn.Outcome.groundedText(performed.data);
+                    if (salve.core.cognition.SyntheticContradictionCheck.TOOL.equals(requiredAction)
+                            && !performed.handoff) {
+                        // One optional phone-local explanation, separate from the
+                        // tool loop and from the verified controller receipt.
+                        final SalveLLM local = llm;
+                        boolean roomForExplanation = local != null && activePhoto == null
+                                && historyOverride == null && inferences[0] < CognitiveTurn.MAX_INFERENCES
+                                && outcome.result.getStatus() != ModelResult.Status.TIMEOUT
+                                && System.nanoTime() - turnStarted < 60_000_000_000L;
+                        CognitiveTurn.LocalLogicModel explain = roomForExplanation ? prompt -> {
+                            long explanationStart = System.nanoTime();
+                            try {
+                                return local.generateLocalResult(prompt, SalveLLM.Role.LOGIC_EXPLANATION, null);
+                            } finally {
+                                long took = System.nanoTime() - explanationStart;
+                                modelNanos[0] += took;
+                                inferences[0]++;
+                                salve.core.trace.ExecutionTrace.note("RENDIMIENTO DEL MODELO",
+                                        "Intento de explicación lógica local · " + (took / 1_000_000L) + " ms");
+                            }
+                        } : null;
+                        outcome = CognitiveTurn.controllerLogicFallback(input, performed, explain,
+                                () -> closed || !isVoiceContextCurrent());
+                        JsonObject logicalReceipt = outcome.receipts().get(0).getAsJsonObject();
+                        salve.core.trace.ExecutionTrace.note("EXPLICACIÓN LÓGICA",
+                                "Origen=controlador; relación=" + logicalReceipt.get("relation").getAsString()
+                                + "; explicación local=" + logicalReceipt.get("explanation_status").getAsString());
+                    } else {
+                        outcome = performed.handoff
+                                ? CognitiveTurn.Outcome.controllerHandoff(requiredAction)
+                                : CognitiveTurn.Outcome.groundedText(performed.data);
+                    }
                 } catch (RuntimeException rejected) {
                     salve.core.trace.ExecutionTrace.note("RESPALDO DE HERRAMIENTA",
                             "El controlador rechazó " + requiredAction + "; no se ejecutó.");

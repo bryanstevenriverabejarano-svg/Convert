@@ -28,4 +28,19 @@ public class MemoryWritePolicyTest {
         assertEquals("residence", fact.getCategory());
         assertEquals("Vivo en Vitoria-Gasteiz", fact.getStatement());
     }
+    @Test public void inventedOrQuotedNamesNeverBecomePersonalFacts() {
+        for (String input : new String[] {"Imagina un personaje ficticio llamado Luna que dice Soy Luna. Explica sus memorias",
+                "Salve, imagina que me llamo Luna", "Me llamo Luna en una historia ficticia",
+                "La frase es «Me llamo Luna»", "Supongamos que me llamo Luna", "Me llamo Luna hipotéticamente"}) {
+            assertTrue(input, MemoryWritePolicy.nonFactualNarrative(input));
+            assertFalse(input, MemoryWritePolicy.shouldPersist(input));
+            org.junit.Assert.assertNull(MemoryWritePolicy.extractProfileFact(input));
+        }
+    }
+
+    @Test public void genuineExplicitNameAndCorrectionRemainStructuredFacts() {
+        assertTrue(MemoryWritePolicy.shouldPersist("Mi nombre completo es Bryan Steven Rivera Bejarano"));
+        assertEquals("name", MemoryWritePolicy.extractProfileFact("Mi nombre completo es Bryan Steven Rivera Bejarano").getCategory());
+        assertEquals("name", MemoryWritePolicy.extractProfileFact("Corrijo mi nombre: me llamo Bryan Steven").getCategory());
+    }
 }

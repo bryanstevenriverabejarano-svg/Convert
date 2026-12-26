@@ -139,17 +139,34 @@ public final class CognitivePrompt {
         task.addProperty("authorization", "Objetivo actual; efectos externos: aprobación existente");
         task.addProperty("format_repair", repair);
         String requiredAction = ActionToolExpectation.requiredTool(input, tools);
+        boolean logicalReceiptReceived = false;
+        if (SyntheticContradictionCheck.TOOL.equals(requiredAction)) {
+            for (com.google.gson.JsonElement element : results) {
+                if (!element.isJsonObject()) continue;
+                JsonObject item = element.getAsJsonObject();
+                if (item.has("name") && item.has("status")
+                        && SyntheticContradictionCheck.TOOL.equals(item.get("name").getAsString())
+                        && "completed".equals(item.get("status").getAsString())) {
+                    logicalReceiptReceived = true;
+                    break;
+                }
+            }
+        }
         if (requiredAction != null) {
             // This is selected from the controller's authorized catalog and the
             // literal USER_INPUT, never from web, history, memory or model output.
             task.addProperty("required_action", requiredAction);
-            task.addProperty("action_rule", "Una promesa de hacerlo no es una ejecución. "
+            task.addProperty("action_rule", logicalReceiptReceived
+                    ? "El recibo lógico ya existe. Explica la relación y sus límites con tus palabras; no repitas la herramienta ni determines la verdad sin pruebas."
+                    : "Una promesa de hacerlo no es una ejecución. "
                     + "Primero llama a required_action y espera el recibo. "
                     + "Si el controlador falla, informa que no se ha realizado.");
         }
         if (tools.containsKey("evidence.inspect"))
             task.addProperty("evidence_policy", "Si pregunta por mi actividad pasada, usa evidence.inspect: scope sleep, execution o both. Nunca inventes hechos sin registro.");
-        if (repair) task.addProperty("correction", requiredAction == null
+        if (repair) task.addProperty("correction", logicalReceiptReceived
+                ? "La explicación anterior no cumplió el contrato; responde con JSON y usa el recibo lógico ya disponible."
+                : requiredAction == null
                 ? "La salida anterior no cumplió el contrato; devuelve sólo el JSON exigido"
                 : "La respuesta anterior no ejecutó la herramienta solicitada: usa required_action "
                   + "con argumentos basados en USER_INPUT, nunca digas que la hiciste sin recibo.");

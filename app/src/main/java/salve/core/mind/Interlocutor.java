@@ -140,6 +140,41 @@ public final class Interlocutor {
         return out.length() == 0 ? null : out.toString();
     }
 
+    private static final Pattern DIRECT_NAME_PREFIX = Pattern.compile(
+            "^(me llamo|mi nombre(?: completo)? es|soy)\\s+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern NAME_CORRECTION_PREFIX = Pattern.compile(
+            "^(?:(?:corrijo mi nombre|correcci[oó]n de mi nombre|en realidad)[,:]?\\s+)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * Canonical owner names must be an explicit, whole first-person declaration.
+     * The broad extractor above remains useful for language analysis, never authority.
+     */
+    public static String directNameDeclaration(String input) {
+        if (input == null || input.length() > 700 || input.matches("(?s).*[¿?«»\"“”‘’\\r\\n].*")) return null;
+        if (normalize(input).matches(".*\\b(personaje|fictici[oa]s?|hipotetic[oa]s?|hipoteticamente|imaginari[oa]s?|roleplay|simulacion|ficcion)\\b.*")) return null;
+        String cleaned = input.trim().replaceFirst("(?iu)^(?:hola|buenas|salve)[,!. ]+","");
+        cleaned = NAME_CORRECTION_PREFIX.matcher(cleaned).replaceFirst("");
+        Matcher prefix = DIRECT_NAME_PREFIX.matcher(cleaned);
+        if (!prefix.find()) return null;
+        if ("soy".equalsIgnoreCase(prefix.group(1))
+                && (prefix.end() >= cleaned.length() || !Character.isUpperCase(cleaned.charAt(prefix.end())))) return null;
+        String name = extractName(cleaned);
+        if (name == null) return null;
+        String text = normalize(cleaned);
+        String expected = normalize(prefix.group(1)) + " " + normalize(name);
+        if (text.equals(expected) || text.equals(expected + " y soy tu creador")
+                || text.equals(expected + " soy tu creador")
+                || confirmedPair(name, cleaned) != null) return name;
+        return null;
+    }
+
+    /** A different name is a guest presentation unless a verified speaker explicitly corrects it. */
+    public static boolean explicitNameCorrection(String input) {
+        return input != null && NAME_CORRECTION_PREFIX.matcher(input.trim()).find()
+                && directNameDeclaration(input) != null;
+    }
+
     public static boolean declaresCreator(String statement) {
         return BeliefEvidence.creator(statement, "") == BeliefEvidence.Match.SUPPORT;
     }

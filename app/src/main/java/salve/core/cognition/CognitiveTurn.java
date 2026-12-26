@@ -69,6 +69,56 @@ public final class CognitiveTurn {
             return new Outcome(ModelResult.success("", 0), true, receipts);
         }
     }
+    @FunctionalInterface
+    public interface LocalLogicModel { ModelResult explain(String boundedPrompt); }
+
+    /**
+     * Finish an independently executed controller fallback. The receipt is
+     * re-derived from the literal fictional request before being used as data.
+     * At most one optional local explanation invocation; no tool loop.
+     */
+    public static Outcome controllerLogicFallback(String input, Receipt verified,
+            LocalLogicModel localExplanation, BooleanSupplier cancelled) {
+        SyntheticContradictionCheck.Result checked = SyntheticContradictionCheck.check(input);
+        if (checked == null || verified == null || verified.handoff
+                || !checked.receipt().equals(verified.data))
+            throw new IllegalArgumentException("Falta recibo lógico del controlador");
+        JsonObject receipt = new JsonObject();
+        receipt.addProperty("name", SyntheticContradictionCheck.TOOL);
+        receipt.addProperty("observed_at_ms", System.currentTimeMillis());
+        receipt.addProperty("status", "completed");
+        receipt.addProperty("data", verified.data);
+        receipt.addProperty("origin", "controller_fallback");
+        receipt.addProperty("relation", checked.relation.name());
+        String explanationStatus = "skipped";
+        ModelResult display = ModelResult.success(verified.data, 0);
+        if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+            explanationStatus = "cancelled";
+            display = ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0);
+        } else if (localExplanation != null) {
+            ModelResult generated = null;
+            try { generated = localExplanation.explain(SyntheticLogicExplanation.prompt(checked)); }
+            catch (RuntimeException unavailable) { /* The verified receipt remains available. */ }
+            if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+                explanationStatus = "cancelled";
+                display = ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0);
+            } else {
+                String wording = generated != null && generated.isSuccess()
+                        ? SyntheticLogicExplanation.checkedText(checked, generated.getText()) : null;
+                if (wording != null) {
+                    explanationStatus = "accepted";
+                    display = generated.withDisplayText(verified.data
+                            + "\n\nExplicación del modelo (contrastada con el recibo):\n" + wording);
+                } else explanationStatus = generated == null || !generated.isSuccess()
+                        ? "unavailable" : "rejected";
+            }
+        }
+        receipt.addProperty("explanation_status", explanationStatus);
+        JsonArray receipts = new JsonArray();
+        receipts.add(receipt);
+        return new Outcome(display, false, receipts);
+    }
+
     private CognitiveTurn() { }
     public static Outcome run(Model model, Map<String, Tool> available, BooleanSupplier cancelled) {
         return run(model, available, cancelled, null);
@@ -128,7 +178,21 @@ public final class CognitiveTurn {
                             "Entendí la petición, pero no he ejecutado la herramienta necesaria. "
                             + "Consulta Registro de ejecución o revisa los permisos", receipts);
                 }
-                return new Outcome(last.withDisplayText(reply.message), false, receipts);
+                String display = reply.message;
+                if (SyntheticContradictionCheck.TOOL.equals(mustRun)) {
+                    // Keep the symbolic conclusion visible even if the explanation is
+                    // imperfect. It is not proof that the model reasoned correctly.
+                    for (com.google.gson.JsonElement item : receipts) {
+                        JsonObject checked = item.getAsJsonObject();
+                        if (SyntheticContradictionCheck.TOOL.equals(checked.get("name").getAsString())
+                                && "completed".equals(checked.get("status").getAsString())) {
+                            display = checked.get("data").getAsString()
+                                    + "\n\nExplicación del modelo (sin verificación adicional):\n" + display;
+                            break;
+                        }
+                    }
+                }
+                return new Outcome(last.withDisplayText(display), false, receipts);
             }
             if (System.nanoTime() >= deadline) return stopped(ModelResult.Status.TIMEOUT, "Me quedé sin tiempo antes de hacerlo, así que no lo hice", receipts);
             Tool tool = tools.get(reply.name);
