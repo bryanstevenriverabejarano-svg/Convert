@@ -189,5 +189,20 @@ public class ImageReferenceSearchTest {
         assertEquals("Piglet line art", found.get(0).label());
         assertTrue(why.toString(), why.toString().contains("mapa/logo/texto"));
     }
-}
 
+    @Test public void actualNewHouseKeepsSpecificBriefThroughQuery() throws Exception {
+        SketchLibrary lib = SketchTestAssets.library();
+        SketchRequest r = SketchRequest.parse("Dibuja una casa de campo con porche y tejado inclinado. Busca referencias en internet y haz una version nueva, distinta del repertorio.", lib);
+        assertEquals(SketchRequest.Kind.UNKNOWN, r.kind);
+        assertTrue(r.references);
+        assertEquals("casa de campo con porche y tejado inclinado", r.unknown);
+        List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        ImageReferenceSearch search = new ImageReferenceSearch((url, max) -> {
+            asked.add(url);
+            return commons(url.contains("drawing")).getBytes(StandardCharsets.UTF_8);
+        });
+        search.search(r.unknown, "house", 7, java.util.Collections.emptyList());
+        assertTrue(asked.stream().anyMatch(u -> u.contains("openverse") && u.contains("porche+y+tejado+inclinado")));
+        assertFalse(asked.stream().anyMatch(u -> u.contains("openverse") && u.contains("q=house&")));
+    }
+}

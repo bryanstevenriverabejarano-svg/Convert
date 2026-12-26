@@ -220,7 +220,7 @@ final class DrawingStudio {
             // 0) Antes de dibujar, piensa cómo es: qué es y qué partes tiene (lo guarda para la próxima vez).
             motor.estado("Pensando cómo es «" + subject + "» y qué partes tiene…");
             salve.sketch.VisualConcept concept = entender(subject, request.wish);
-            if (concept != null && !concept.name.isEmpty() && !concept.name.equals(subject)) {
+            if (!request.references && concept != null && !concept.name.isEmpty() && !concept.name.equals(subject)) {
                 subject = concept.name; // corrige erratas: «vesrido verano» → «vestido de verano»
                 lastSketchSubject = subject;
             }
@@ -1277,7 +1277,10 @@ final class DrawingStudio {
             List<String> used = improving ? journal.usedReferences(subject) : java.util.Collections.emptyList();
             List<salve.sketch.ImageReferenceSearch.Candidate> commons;
             java.io.IOException commonsError = null;
-            try { commons = search.search(subject, concept == null ? null : concept.english, 7, used); }
+            String translation = concept == null ? null : concept.english;
+            if (translation != null && !salve.core.identity.NetworkPrivacy.safeForNetwork(translation, known))
+                translation = null;
+            try { commons = search.search(subject, translation, 7, used); }
             catch (java.io.IOException failed) { commons = java.util.Collections.emptyList(); commonsError = failed; }
             // Las de Google van primero: las ha mirado con sus ojos y se parecen a lo que pidió Bryan.
             List<salve.sketch.ImageReferenceSearch.Candidate> fromGoogle = miraMiniaturas(google, subject, used, googleWhy);
