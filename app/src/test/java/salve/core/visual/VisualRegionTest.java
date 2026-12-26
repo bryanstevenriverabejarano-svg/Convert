@@ -28,4 +28,16 @@ public class VisualRegionTest {
         assertFalse(VisualRegion.requested("¿Quién es esta persona? Amplía la foto",true));
         assertFalse(VisualRegion.requested("Amplía el informe",false));
     }
+
+    @Test public void explicitCornersGroundCropWithoutGuessingObjectLocation() {
+        VisualRegion br=VisualRegion.explicitCorner("Amplia la esquina inferior derecha de la imagen y lee el codigo pequeno.");
+        assertNotNull(br);
+        assertArrayEquals(new int[]{768,480,832,520},br.crop(1600,1000));
+        VisualRegion tl=VisualRegion.explicitCorner("Amplía el cuadrante superior izquierda de la foto.");
+        assertArrayEquals(new int[]{0,0,832,520},tl.crop(1600,1000));
+        assertNull(VisualRegion.explicitCorner("Amplía la esquina inferior derecha del recuadro"));
+        assertNull(VisualRegion.explicitCorner("No amplíes la esquina inferior derecha"));
+        assertNull(VisualRegion.explicitCorner("Amplía la esquina superior izquierda y la esquina inferior derecha"));
+        assertNull(VisualRegion.explicitCorner("Qué pone a la derecha del círculo"));
+    }
 }

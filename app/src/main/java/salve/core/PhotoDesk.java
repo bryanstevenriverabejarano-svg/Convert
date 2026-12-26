@@ -172,13 +172,17 @@ final class PhotoDesk {
             if (original == null) return ModelResult.failure(ModelResult.Status.ERROR, "No pude abrir los píxeles originales.", 0L);
             String q = question == null ? "" : question.trim();
             if (q.length() > 900) q = q.substring(0, 900);
-            m.estado("Busco en la imagen completa qué zona conviene ampliar…");
-            ModelResult selected = m.llm.generateImageRegionSelection(salve.core.visual.VisualRegion.selectionPrompt(q), original);
-            if (m.closed || !m.isVoiceContextCurrent() || Thread.currentThread().isInterrupted())
-                return ModelResult.failure(ModelResult.Status.CANCELLED, "Se canceló la inspección de la foto.", 0L);
-            if (selected == null) return ModelResult.failure(ModelResult.Status.ERROR, "No pude localizar una zona.", 0L);
-            if (!selected.isSuccess()) return selected;
-            salve.core.visual.VisualRegion region = salve.core.visual.VisualRegion.parse(selected.getText());
+            salve.core.visual.VisualRegion region = salve.core.visual.VisualRegion.explicitCorner(q);
+            boolean specifiedByUser = region != null;
+            if (!specifiedByUser) {
+                m.estado("Busco en la imagen completa qué zona conviene ampliar…");
+                ModelResult selected = m.llm.generateImageRegionSelection(salve.core.visual.VisualRegion.selectionPrompt(q), original);
+                if (m.closed || !m.isVoiceContextCurrent() || Thread.currentThread().isInterrupted())
+                    return ModelResult.failure(ModelResult.Status.CANCELLED, "Se canceló la inspección de la foto.", 0L);
+                if (selected == null) return ModelResult.failure(ModelResult.Status.ERROR, "No pude localizar una zona.", 0L);
+                if (!selected.isSuccess()) return selected;
+                region = salve.core.visual.VisualRegion.parse(selected.getText());
+            }
             int[] box = region == null ? null : region.crop(original.getWidth(), original.getHeight());
             if (box == null) {
                 ModelResult global = m.llm.generateImageResult(salve.core.visual.PhotoObservationQuestion.prompt(q), original);
@@ -190,7 +194,7 @@ final class PhotoDesk {
             if (m.closed || !m.isVoiceContextCurrent() || Thread.currentThread().isInterrupted())
                 return ModelResult.failure(ModelResult.Status.CANCELLED, "Se canceló la inspección de la foto.", 0L);
             if (!detail.isSuccess()) return detail;
-            return detail.withDisplayText("Amplié una zona de la imagen original (" + region.coordinates() + "). "
+            return detail.withDisplayText((specifiedByUser ? "Amplié la zona que indicaste de la imagen original (" : "Amplié una zona de la imagen original (") + region.coordinates() + "). "
                     + "No añadí píxeles ni reconstruí detalles.\n" + detail.getText());
         } catch (java.io.IOException | RuntimeException | OutOfMemoryError unavailable) {
             return ModelResult.failure(ModelResult.Status.ERROR, "No pude ampliar la imagen original de forma segura.", 0L);
