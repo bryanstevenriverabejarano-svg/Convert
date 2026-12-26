@@ -80,12 +80,10 @@ final class BeliefEvidence {
             return Match.AGAINST;
         if (text.matches(".*\\b(no|nunca|jamas|tampoco|sin)\\b.*") || claim.matches(".*\\b(no|nunca|sin)\\b.*"))
             return Match.UNCERTAIN;
-        // Afinidad léxica para propuestas ordinarias, nunca para desmentir, atribuir roles o identidad.
-        if (claim.matches(".*\\b(creador|creadora|identidad|nombre|salve es|soy|llama)\\b.*")) return Match.UNCERTAIN;
-        java.util.Set<String> words = new java.util.HashSet<>(java.util.Arrays.asList(text.split(" ")));
-        int hits = 0;
-        for (String token : claim.split(" ")) if (token.length() >= 5 && words.remove(token)) hits++;
-        return hits >= 2 ? Match.SUPPORT : Match.UNCERTAIN;
+        // Coincidir en el tema no demuestra el hecho. Puede cambiar sujeto, valor,
+        // relación, fecha o contexto. Sin una regla verificable, conserva la
+        // incertidumbre: ni apoyo ni contradicción, incluso con muchas palabras comunes.
+        return Match.UNCERTAIN;
     }
 
     static Episode find(String id, List<Episode> episodes) {
