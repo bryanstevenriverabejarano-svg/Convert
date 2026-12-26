@@ -72,6 +72,17 @@ public final class SketchJournal {
     private Subject subject(String name, boolean create) {
         String k = key(name);
         Subject s = state().subjects.get(k);
+        if (s == null) {
+            String legacy = LearnedSketches.legacySlug(SketchLibrary.normalize(
+                    LearnedSketches.stripArticle(LearnedSketches.legacyDisplayName(name))));
+            Subject old = legacy.equals(k) ? null : state().subjects.get(legacy);
+            // Old detailed journals can share a truncated ID. Recover only an exact full name,
+            // never associate one subject's history with another subject that shares its prefix.
+            if (old != null && LearnedSketches.displayName(name).equals(old.name)) {
+                s=old;
+                if(create){state().subjects.put(k,old);state().subjects.remove(legacy);}
+            }
+        }
         if (s == null && create) {
             s = new Subject();
             s.name = LearnedSketches.displayName(name);

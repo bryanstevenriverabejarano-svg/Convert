@@ -27,6 +27,7 @@ public final class LearnedSketches {
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9]");
 
     public static final int MAX_MOTIFS = 80, MAX_POINTS = 2600;
+    private static final int MAX_DETAILED_NAME = 100;
     private final File file;
     private List<SketchLibrary.Motif> cache;
 
@@ -82,9 +83,11 @@ public final class LearnedSketches {
             strokes = clean;
             parts = moved;
         }
-        String name = displayName(spokenName);
+        String name = cleanDisplayName(spokenName);
         String key = SketchLibrary.normalize(stripArticle(name));
-        if (key.length() < 2 || key.length() > 40) throw new IllegalArgumentException("Nombre de dibujo no válido");
+        int limit = "web".equals(source) ? MAX_DETAILED_NAME : 40;
+        if (key.length() < 2 || key.length() > limit || name.length() > MAX_DETAILED_NAME)
+            throw new IllegalArgumentException("Nombre de dibujo no válido");
         if (strokes == null || strokes.isEmpty()) throw new IllegalArgumentException("No hay líneas que aprender");
         List<float[]> kept = budget(strokes);
         String id = slug(key);
@@ -102,7 +105,8 @@ public final class LearnedSketches {
         JsonArray words = new JsonArray();
         words.add(key);
         // «sillón rojo» también responde a «sillón».
-        if (key.contains(" ") && key.indexOf(' ') > 2) words.add(key.substring(0, key.indexOf(' ')));
+        if (key.length() <= 40 && key.contains(" ") && key.indexOf(' ') > 2)
+            words.add(key.substring(0, key.indexOf(' ')));
         json.add("words", words);
         JsonArray lines = new JsonArray();
         for (float[] s : kept) {
@@ -194,19 +198,42 @@ public final class LearnedSketches {
         return thinned;
     }
 
-    static String displayName(String spoken) {
+    private static String cleanDisplayName(String spoken) {
         String n = spoken == null ? "" : FastText.collapseSpaces(REGEX_1.matcher(spoken.trim()).replaceAll(" ")).trim();
-        if (n.length() > 48) n = n.substring(0, 48).trim();
         return n.toLowerCase(Locale.ROOT);
+    }
+
+    static String displayName(String spoken) {
+        String n=cleanDisplayName(spoken);
+        return n.length()>MAX_DETAILED_NAME?n.substring(0,MAX_DETAILED_NAME).trim():n;
+    }
+
+    static String legacyDisplayName(String spoken) {
+        String n=cleanDisplayName(spoken);
+        return n.length()>48?n.substring(0,48).trim():n;
     }
 
     static String stripArticle(String name) {
         return REGEX_2.matcher(name).replaceFirst("");
     }
 
-    static String slug(String key) {
+    static String legacySlug(String key) {
         String s = REGEX_3.matcher(key).replaceAll("");
         if (s.length() < 2) s = "dibujo" + Math.abs(key.hashCode() % 1000);
         return s.length() > 32 ? s.substring(0, 32) : s;
+    }
+
+    static String slug(String key) {
+        if (key.length() <= 40) return legacySlug(key); // existing learned IDs stay identical
+        String prefix=REGEX_3.matcher(key).replaceAll("");
+        if(prefix.length()<2)prefix="dibujo";
+        if(prefix.length()>20)prefix=prefix.substring(0,20);
+        try {
+            byte[] hash=java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(key.getBytes(StandardCharsets.UTF_8));
+            StringBuilder id=new StringBuilder(prefix);
+            for (int i=0;i<6;i++) id.append(String.format(Locale.ROOT,"%02x",hash[i]&255));
+            return id.toString();
+        } catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
 }
