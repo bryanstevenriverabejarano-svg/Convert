@@ -39,6 +39,9 @@ public class SketchRequestTest {
         SketchRequest bike = parse("Dibuja una bicicleta azul. Busca referencias en internet y haz una versión nueva, distinta del repertorio.");
         assertEquals("bicicleta azul", bike.unknown);
         assertTrue(bike.references);
+        SketchRequest legacy = parse("Dibuja un muñeco de nieve. Umm busca refwrencias que el que te enseñe a dibujar estaba muy feo.");
+        assertEquals("muneco nieve", legacy.unknown);
+        assertTrue(legacy.improve);
         SketchRequest snowman = parse("Dibuja un muñeco de nieve. Busca referencias en internet.");
         assertEquals("muñeco de nieve", snowman.unknown);
     }

@@ -193,8 +193,14 @@ public final class SketchRequest {
         }
         if (improve) {
             // Rehacerlo mejor: nunca la versión guardada; ella vuelve a buscar o a pensar sus partes.
-            String wanted = references ? PublicDrawingBrief.subject(input) : "";
-            if (wanted.isEmpty()) wanted = improvedSubject(input, library);
+            String wanted = references ? PublicDrawingBrief.detailedSubject(input) : "";
+            if (wanted.isEmpty()) {
+                String prior = improvedSubject(input, library);
+                String direct = references ? PublicDrawingBrief.subject(input) : "";
+                // Keep legacy canonical names when they match the direct subject. Never let a
+                // later control phrase replace a different explicitly named object.
+                wanted = !direct.isEmpty() && !meaningful(SketchLibrary.normalize(direct)).equals(meaningful(SketchLibrary.normalize(prior))) ? direct : prior;
+            }
             return wanted.isEmpty() ? new SketchRequest(Kind.AGAIN, null, null, true, true, wish)
                     : new SketchRequest(Kind.UNKNOWN, null, wanted, true, true, wish);
         }
