@@ -12,7 +12,7 @@ public class CompositionGeometryEvidenceTest {
     @Test public void actualHorizontalStrokeCannotPassAsDiagonalDespiteOtherShapes() {
         CompositionGeometryEvidence.Result evidence=check(REQUEST,
                 "circle 50 22 22\nrect 10 70 20 20\nrect 60 70 20 20\nrect 20 50 60 15\nline 10 50 60 50");
-        assertEquals(3,evidence.checks);
+        assertEquals(4,evidence.checks);
         assertEquals(1,evidence.failures());
         assertTrue(evidence.summary().contains("diagonal"));
         assertTrue(evidence.summary().contains("tracé 0"));
@@ -44,5 +44,28 @@ public class CompositionGeometryEvidenceTest {
     @Test public void unsupportedOrNegatedConstraintsAreNotClaimedAsVerified() {
         assertEquals(0,check("Dibuja una casa de campo con porche.", "rect 10 10 20 20").checks);
         assertEquals(0,check("Dibuja una composición sin un círculo.", "rect 10 10 20 20").checks);
+    }
+
+    @Test public void actualExtraCirclesAndOverlappingTriangleFailDespiteVisualReview() {
+        String request="Crea un dibujo original de un triángulo grande arriba y dos círculos separados abajo.";
+        CompositionGeometryEvidence.Result bad=check(request,
+                "poly 50 0 90 0 10 90\ncircle 25 25 16\ncircle 75 25 16\ncircle 35 75 16\ncircle 65 75 16");
+        CompositionGeometryEvidence.Result good=check(request,
+                "poly 20 30 50 0 80 30\ncircle 25 75 12\ncircle 75 75 12");
+        assertTrue(bad.failures()>=3);
+        assertTrue(bad.summary().contains("tracé 4"));
+        assertTrue(bad.summary().contains("arriba"));
+        assertEquals(0,good.failures());
+    }
+
+    @Test public void minimumCountIsNotAnExactCount() {
+        assertEquals(0,check("Dibuja al menos dos círculos.","circle 10 10 5\ncircle 30 10 5\ncircle 50 10 5").failures());
+        assertEquals(0,check("Dibuja dos círculos o más.","circle 10 10 5\ncircle 30 10 5\ncircle 50 10 5").failures());
+        assertEquals(1,check("Dibuja dos círculos.","circle 10 10 5\ncircle 30 10 5\ncircle 50 10 5").failures());
+    }
+
+    @Test public void circleSeparationAndReverseRowsAreChecked() {
+        assertEquals(1, check("Dibuja dos círculos separados.","circle 25 25 20\ncircle 45 25 20").failures());
+        assertEquals(1, check("Dibuja un cuadrado arriba y un triángulo abajo.","rect 10 60 15 15\npoly 20 10 30 10 25 0").failures());
     }
 }

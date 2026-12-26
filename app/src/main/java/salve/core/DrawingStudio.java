@@ -356,11 +356,27 @@ final class DrawingStudio {
                 String feedback = !usable ? "El programa no produjo suficientes formas geométricas válidas."
                         : geometry.failures() > 0 ? geometry.summary()
                         : review == null || review.seen.isEmpty() ? "No se ven todos los requisitos." : review.seen;
-                ModelResult retry = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, feedback),
-                        SalveLLM.Role.CREADOR);
+                // Reuse the scene graph and part fitting on the correction, even without an image.
+                // The model proposes the boxes and its own strokes; the geometry checker remains independent.
+                motor.estado("Imaginando cajas para situar cada parte…");
+                ModelResult plan = motor.llm.generateLocalResult(
+                        salve.sketch.ObservedComposition.imaginationPrompt(brief, feedback),
+                        SalveLLM.Role.CREADOR, null);
+                if (originalSketchCancelled(plan)) return originalSketchReply("El dibujo se canceló.");
+                salve.sketch.ObservedComposition composition = plan != null && plan.isSuccess()
+                        ? salve.sketch.ObservedComposition.from(salve.core.visual.SceneGraph.parse(plan.getText()), 1f) : null;
+                salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL", composition == null
+                        ? "No pude proponer cajas válidas; intento directo."
+                        : "Partes propuestas: " + composition.partCount() + "; posiciones y tamaños imaginados.");
+                ModelResult retry = motor.llm.generateLocalResult(composition == null
+                        ? salve.sketch.OriginalSketchRequest.prompt(brief, feedback)
+                        : composition.originalDrawingPrompt(brief), SalveLLM.Role.CREADOR, null);
                 if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
-                salve.sketch.ShapeProgram.Result second = retry != null && retry.isSuccess()
+                salve.sketch.ShapeProgram.Result rawRetry = retry != null && retry.isSuccess()
                         ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
+                salve.sketch.ShapeProgram.Result second = composition == null ? rawRetry : composition.place(rawRetry);
+                if (composition != null && second == null)
+                    salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL", "Las partes trazadas no encajan con el plano; se conserva el primer intento si es válido.");
                 if (second != null && second.isUsable()) {
                     salve.sketch.SketchTalk.Look after = revisarComposicionOriginal(brief, second);
                     if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
@@ -390,7 +406,7 @@ final class DrawingStudio {
                     + " Lo muestro como boceto temporal; mi autoevaluación visual no es una validación independiente.";
             salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
                     + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade
-                    + "; recuentos geométricos: " + geometry.checks + "; elementos faltantes: " + geometry.failures());
+                    + "; recuentos geométricos: " + geometry.checks + "; incumplimientos geométricos: " + geometry.failures());
             return originalSketchReply(note);
         } catch (Exception | OutOfMemoryError unavailable) {
             return originalSketchReply("No pude terminar los trazos de esta composición.");

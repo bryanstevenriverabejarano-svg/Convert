@@ -38,42 +38,110 @@ public final class CompositionGeometryEvidence {
         public String summary() {
             if (checks == 0) return "";
             return missing.isEmpty()
-                    ? "Se cumplen los mínimos de " + checks + " recuentos geométricos básicos; no validan toda la composición."
+                    ? "Se cumplen los requisitos comprobados de " + checks + " controles geométricos básicos; no validan toda la composición."
                     : "Comprobación de los trazos: " + String.join("; ", missing) + ".";
         }
     }
 
     public static Result check(String brief, List<float[]> strokes) {
-        Map<Form,Integer> wanted = requested(brief);
+        Map<Form,Constraint> wanted = requested(brief);
         if (wanted.isEmpty()) return new Result(0, Collections.emptyList(), 0);
-        Map<Form,Integer> seen = new EnumMap<>(Form.class);
+        Map<Form,List<Box>> seen = new EnumMap<>(Form.class);
         if (strokes != null) for (float[] stroke: strokes) {
             Form kind = classify(stroke);
-            if (kind != null) seen.put(kind, seen.getOrDefault(kind, 0) + 1);
+            if (kind != null) seen.computeIfAbsent(kind, k -> new ArrayList<>()).add(new Box(stroke));
         }
         List<String> missing = new ArrayList<>();
-        int shortfall = 0;
-        for (Map.Entry<Form,Integer> e : wanted.entrySet()) {
-            int n = seen.getOrDefault(e.getKey(), 0);
-            if (n < e.getValue()) {
-                shortfall += e.getValue()-n;
-                missing.add("pediste " + e.getValue() + " " + e.getKey().label + ", tracé " + n);
+        int faults = 0, checks = wanted.size();
+        for (Map.Entry<Form,Constraint> e : wanted.entrySet()) {
+            List<Box> boxes = seen.getOrDefault(e.getKey(), Collections.emptyList());
+            Constraint c = e.getValue();
+            int n = boxes.size();
+            if (n < c.count || (c.exact && n > c.count)) {
+                faults += Math.abs(c.count-n);
+                missing.add("pediste " + c.count + " " + e.getKey().label + ", tracé " + n);
+            }
+            if (c.separate && e.getKey() == Form.CIRCLE && c.count >= 2 && n >= 2) {
+                checks++;
+                boolean separated=true;
+                for (int i=0;i<n;i++) for (int j=i+1;j<n;j++)
+                    if (!boxes.get(i).circlesSeparate(boxes.get(j))) separated=false;
+                if (!separated) { faults++; missing.add("los círculos deben quedar separados, hay círculos que se tocan o se superponen"); }
             }
         }
-        return new Result(wanted.size(), missing, shortfall);
+        // Opposed explicit positions define relative ordering, independent of global normalization.
+        for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
+            if (a.getKey() == b.getKey() || a.getValue().vertical != -1 || b.getValue().vertical != 1) continue;
+            List<Box> top=seen.getOrDefault(a.getKey(), Collections.emptyList());
+            List<Box> bottom=seen.getOrDefault(b.getKey(), Collections.emptyList());
+            if (top.isEmpty() || bottom.isEmpty()) continue;
+            checks++;
+            boolean ordered=true;
+            for (Box x:top) for (Box y:bottom)
+                if (x.bottom > y.top + Math.min(x.height(),y.height())*.03) ordered=false;
+            if (!ordered) { faults++; missing.add(a.getKey().label+" deben quedar arriba de "+b.getKey().label+" sin invadir su espacio"); }
+        }
+        return new Result(checks, missing, faults);
     }
 
-    private static Map<Form,Integer> requested(String raw) {
+    private static final class Box {
+        double left, right, top, bottom;
+        Box(float[] p) {
+            left=right=p[0]; top=bottom=p[1];
+            for(int i=2;i<p.length;i+=2) {
+                left=Math.min(left,p[i]); right=Math.max(right,p[i]);
+                top=Math.min(top,p[i+1]); bottom=Math.max(bottom,p[i+1]);
+            }
+        }
+        double height(){return bottom-top;}
+        double radius(){return (right-left+bottom-top)/4;}
+        boolean circlesSeparate(Box b) {
+            double d=Math.hypot((left+right-b.left-b.right)/2, (top+bottom-b.top-b.bottom)/2);
+            return d>radius()+b.radius();
+        }
+    }
+
+    private static final class Constraint {
+        int count, vertical;
+        boolean exact, separate;
+        Constraint(int count, boolean exact, int vertical, boolean separate) {
+            this.count=count; this.exact=exact; this.vertical=vertical; this.separate=separate;
+        }
+    }
+
+    private static final Pattern MINIMUM=Pattern.compile(".*\\b(?:al menos|como minimo|minimo|por lo menos)\\s*$");
+    private static final Pattern AMBIGUOUS=Pattern.compile(".*\\b(?:mas de|hasta|entre|menos de|aproximadamente|unos|unas)\\s*$");
+    private static final Pattern ABOVE=Pattern.compile("\\barriba\\b");
+    private static final Pattern BELOW=Pattern.compile("\\babajo\\b");
+    private static final Pattern SEPARATE=Pattern.compile("\\bseparad[oa]s?\\b");
+
+    private static Map<Form,Constraint> requested(String raw) {
         String t = SketchLibrary.normalize(raw);
-        Map<Form,Integer> expected = new EnumMap<>(Form.class);
+        Map<Form,Constraint> expected = new EnumMap<>(Form.class);
         Matcher m = COUNT.matcher(t);
         while (m.find()) {
             String prefix = t.substring(Math.max(0, m.start() - 34), m.start());
-            if (NEGATED_PREFIX.matcher(prefix).matches()) continue;
+            if (NEGATED_PREFIX.matcher(prefix).matches() || AMBIGUOUS.matcher(prefix).matches()) continue;
             Form kind = form(m.group(2));
             if (kind == null) continue;
-            // Do not sum repeated mentions: these are conservative lower-bound counts.
-            expected.put(kind, Math.max(expected.getOrDefault(kind, 0), number(m.group(1))));
+            // Accept simple immediate modifiers; avoid attaching another clause's position.
+            String tail=t.substring(m.end()).trim();
+            String suffix=tail.split("\\b(?:y|o|con|que|pero|sin|no)\\b",2)[0].trim();
+            Matcher next=COUNT.matcher(suffix);
+            if (next.find()) suffix=suffix.substring(0,next.start());
+            if (suffix.length()>38) suffix=suffix.substring(0,38);
+            boolean up=ABOVE.matcher(suffix).find(), down=BELOW.matcher(suffix).find();
+            boolean sep=SEPARATE.matcher(suffix).find();
+            boolean exact=!MINIMUM.matcher(prefix).matches()
+                    && !tail.matches("^(?:o mas|como minimo|al menos|por lo menos).*");
+            Constraint previous=expected.get(kind);
+            int count=number(m.group(1)), vertical=up==down?0:up?-1:1;
+            // Repeated mentions are ambiguous (not additive) and are only lower bounds.
+            if (previous!=null) {
+                count=Math.max(previous.count,count);
+                exact=false; vertical=0; sep=false;
+            }
+            expected.put(kind,new Constraint(count,exact,vertical,sep));
         }
         return expected;
     }
