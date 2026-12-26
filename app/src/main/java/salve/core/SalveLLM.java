@@ -476,7 +476,10 @@ public class SalveLLM {
         final boolean logicExplanation = role == Role.LOGIC_EXPLANATION;
         if (logicExplanation) {
             onChunk = null; // No unverified explanation is streamed before checking it.
-            if (!modelAvailable || !engineInitialized || activationInProgress || getPendingFallbackFrom() != null)
+            if (!modelAvailable || !engineInitialized || activationInProgress || getPendingFallbackFrom() != null
+                    || isGguf && !GgufLlm.isInitialized()
+                    || isLiteRT && !LiteRTLlm.isInitialized()
+                    || !isGguf && !isLiteRT)
                 return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Conservo el recibo lógico; modelo local no listo", 0L);
             ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(appContext);
             if (!ram.known() || ram.low || ram.available < Math.max(ModelMemoryPolicy.RESERVE, ram.threshold))
@@ -487,7 +490,8 @@ public class SalveLLM {
                     return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Conservo el recibo lógico; pausa térmica", 0L);
             }
         }
-        if (!activationInProgress && (LocalModelPolicy.idForPath(modelPath) != null || !modelAvailable)
+        if (!logicExplanation && !activationInProgress
+                && (LocalModelPolicy.idForPath(modelPath) != null || !modelAvailable)
                 && getPendingFallbackFrom() != null) {
             if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
             if (Thread.currentThread().isInterrupted()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
@@ -499,7 +503,7 @@ public class SalveLLM {
                 "No hay un modelo local configurado y válido", 0L);
         boolean confirming = false;
         try {
-            initEngineIfNeeded();
+            if (!logicExplanation) initEngineIfNeeded();
             if (contextUnconfirmed && isLiteRT) { contextGuard().loading(LiteRTLlm.getContextTokens()); confirming = true; }
             String decorated = decoratePrompt(prompt, role);
             String identity = role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath) : ModelRuntimeInfo.context(modelPath);
