@@ -376,6 +376,14 @@ public class MemoriaEmocional {
     private void guardarDatoPerfil(String texto, String categoria, boolean verifiedOwner, salve.core.memory.EpisodeOrigin origin) {
         if (texto == null || texto.trim().isEmpty() || categoria == null || categoria.trim().isEmpty()) return;
         String etiqueta = "profile:" + categoria.trim().toLowerCase(Locale.ROOT);
+        if ("profile:name".equals(etiqueta) && (!verifiedOwner
+                || salve.core.memory.MemoryWritePolicy.nonFactualNarrative(texto)
+                || salve.core.mind.Interlocutor.directNameDeclaration(texto) == null)) {
+            // A photo label or historical assertion cannot overwrite an authenticated name.
+            List<String> historical = Arrays.asList("hecho_usuario", "autor_desconocido", "perfil_historico:name");
+            guardarRecuerdo(texto.trim(), "neutral", 7, origin == null ? historical : origin.tags(historical));
+            return;
+        }
         List<String> tags = verifiedOwner ? Arrays.asList("hecho_usuario", etiqueta, "autor_propietario_verificado")
                 : Arrays.asList("hecho_usuario", etiqueta);
         Recuerdo recuerdo = new Recuerdo(

@@ -9,7 +9,7 @@ import salve.core.text.FastText;
 /** Dato estable del usuario con una clave que permite reemplazar contradicciones. */
 public final class MemoryProfileFact {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
-    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:(?:correccion|en realidad)[,:]?\\s+|no,\\s+)?(?:ahora\\s+)?");
+    private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("^(?:(?:correccion(?: de mi nombre)?|corrijo mi nombre|en realidad)[,:]?\\s+|no,\\s+)?(?:ahora\\s+)?");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("el|la|los|las|un|una|unos|unas");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("[^a-z0-9_]");
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile("[.!]+$");

@@ -54,8 +54,8 @@ public class CloudMemoryImporterTest {
         assertFalse(store.importer.ingest(verifiedProfile("Me llamo Bryan", 3000), 3000));
         assertFalse(store.importer.ingest(verifiedProfile("Me llamo Bryan", 4000), 4000));
         assertNull(store.profile("profile:name"));
-        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Bryan de nuevo", 5000), 5000));
-        assertTrue(store.profile("profile:name").frase.contains("de nuevo"));
+        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Bryan Steven", 5000), 5000));
+        assertTrue(store.profile("profile:name").frase.contains("Steven"));
     }
 
     @Test public void deletionRevokesOnlyExactLocalProfileSourcesAfterImport() {
@@ -209,6 +209,21 @@ public class CloudMemoryImporterTest {
         assertEquals(1, store.rows.size());
         assertEquals("Me llamo Lucía", store.rows.get(0).frase);
         assertNull(store.profile("profile:name"));
+    }
+
+    @Test public void fictionalOrQuotedVerifiedEnvelopeCannotReplaceRealName() {
+        Store store = new Store();
+        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Bryan", 1000), 1000));
+        assertTrue(store.importer.ingest(verifiedProfile("Imagina un personaje ficticio llamado Luna que dice Soy Luna", 2000), 2000));
+        assertTrue(store.importer.ingest(verifiedProfile("«Me llamo Luna»", 3000), 3000));
+        assertTrue(store.importer.ingest(verifiedProfile("Me llamo Luna en la historia", 4000), 4000));
+        assertEquals("Me llamo Bryan", store.profile("profile:name").frase);
+        for (RecuerdoEntity row : store.rows) if (row.timestamp > 1000) {
+            assertTrue(row.etiquetas.contains("perfil_historico:name"));
+            assertFalse(row.etiquetas.contains("autor_propietario_verificado"));
+        }
+        assertTrue(store.importer.ingest(verifiedProfile("Corrijo mi nombre: me llamo Bryan Steven", 5000), 5000));
+        assertEquals("Corrijo mi nombre: me llamo Bryan Steven", store.profile("profile:name").frase);
     }
 
     @Test public void explicitVoiceAndWrittenProvenanceSurviveRestoreWithoutAuthenticatingRawSpeaker() {

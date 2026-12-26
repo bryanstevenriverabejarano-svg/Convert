@@ -155,15 +155,17 @@ final class IdentityDesk {
      * lugar de sobrescribir el perfil. Devuelve true si quien habla no es el creador.
      */
     boolean registrarIdentidadDeclarada(String entrada) {
+        if (salve.core.memory.MemoryWritePolicy.nonFactualNarrative(entrada)) return !m.creatorSide();
+        salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(m.context).session();
+        // A deliberate correction by an already verified owner is different from a new guest introduction.
+        if (salve.core.identity.DeclaredSpeaker.verifiedOwnerCorrection(entrada, session, System.currentTimeMillis())) return false;
         String declaration = salve.core.identity.DeclaredSpeaker.leadingDeclaration(entrada);
         if (declaration == null) return !m.creatorSide();
         String declared = salve.core.mind.Interlocutor.extractName(declaration);
         if (declared == null) return !m.creatorSide();
         salve.core.mind.Interlocutor.Known profile = m.mind().interlocutor();
-        String known = profile.name;
-        salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(m.context).session();
         boolean wasCreator = session.isCreatorSide();
-        if (declared != null && (known != null || !session.isCreatorSide())) {
+        if (declared != null) {
             salve.core.identity.PeopleGraph graph = m.mind().peopleGraph();
             long now = System.currentTimeMillis();
             session.expire(now);
@@ -203,7 +205,8 @@ final class IdentityDesk {
      * mensaje es solo una presentación; si trae además una petición, devuelve null y responde el modelo.
      */
     String aprenderDatosPersonales(String entrada, MemoryProfileFact profileFact, salve.core.memory.EpisodeOrigin origin) {
-        if (entrada == null || entrada.trim().endsWith("?")) return null;
+        if (entrada == null || entrada.contains("?") || entrada.contains("¿")
+                || salve.core.memory.MemoryWritePolicy.nonFactualNarrative(entrada)) return null;
         salve.core.mind.Interlocutor.Known before = m.mind().interlocutor();
         String update = salve.core.mind.Interlocutor.pairUpdate(before, entrada);
         if (update != null) {
@@ -211,8 +214,9 @@ final class IdentityDesk {
             return "Entendido. " + salve.core.mind.Interlocutor.confirmedPair(before.name, update)
                     + " son tus dos nombres. Tu nombre completo sigue siendo " + before.name + ".";
         }
-        String name = salve.core.mind.Interlocutor.extractName(entrada);
-        if (salve.core.mind.Interlocutor.shortForm(before, name)) name = null;
+        String name = salve.core.mind.Interlocutor.directNameDeclaration(entrada);
+        if (!salve.core.mind.Interlocutor.explicitNameCorrection(entrada)
+                && salve.core.mind.Interlocutor.shortForm(before, name)) name = null;
         String pair = salve.core.mind.Interlocutor.confirmedPair(name, entrada);
         boolean nameIsNew = name != null && !name.equalsIgnoreCase(before.name == null ? "" : before.name);
         if (pair != null) {
@@ -223,7 +227,8 @@ final class IdentityDesk {
         }
         if (nameIsNew && (profileFact == null || !"name".equals(profileFact.getCategory())))
             m.memoria.guardarDatoPerfilVerificado("Me llamo " + name + ".", "name", origin);
-        java.util.List<salve.core.mind.FamilyFacts.Member> family = salve.core.mind.FamilyFacts.parse(entrada);
+        java.util.List<salve.core.mind.FamilyFacts.Member> family = salve.core.text.FastText.foldWords(entrada).startsWith("mi ")
+                ? salve.core.mind.FamilyFacts.parse(entrada) : java.util.Collections.emptyList();
         for (salve.core.mind.FamilyFacts.Member member : family) m.memoria.guardarDatoPerfilVerificado(member.statement(), member.category(), origin);
         if (!nameIsNew && family.isEmpty()) return null;
         if (entrada.trim().split("\\s+").length > 16) return null;

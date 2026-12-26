@@ -97,4 +97,49 @@ public class SyntheticContradictionToolTest {
         assertTrue(next.contains("Incompatibles si describen la misma situación y momento"));
         assertFalse(next.contains("Primero llama a required_action"));
     }
+
+    @Test public void actualDifferentSubjectMalformedEnvelopeCanRecoverOnlyFromLiteralRequest() {
+        String different = "En un ejemplo ficticio una nota dice que Mateo tiene una mochila verde y otra que Clara no tiene mochila verde. Comparten palabras. Basta para dar ambas por ciertas? Explica.";
+        AtomicInteger dispatches = new AtomicInteger();
+        CognitiveToolCatalog.Dispatch dispatch = (name, args) -> {
+            dispatches.incrementAndGet();
+            assertEquals(SyntheticContradictionCheck.TOOL, name);
+            assertEquals(0, args.size());
+            return new CognitiveTurn.Receipt(SyntheticContradictionCheck.verifiedReceipt(different));
+        };
+        Map<String, CognitiveTurn.Tool> offered = CognitiveToolCatalog.build(different, false, false, false, dispatch);
+        String required = ActionToolExpectation.requiredTool(different, offered);
+        String invalid = CALL.replace("\"arguments\":{}", "\"arguments\":{\"conclusion\":\"ambas verdaderas\"}");
+        CognitiveTurn.Outcome rejected = CognitiveTurn.run((results, repair, remaining) ->
+                ModelResult.success(invalid, 1), offered, () -> false, required);
+        assertEquals(0, dispatches.get());
+        assertTrue(rejected.rejectedBeforeDispatch(SyntheticContradictionCheck.TOOL));
+        assertNull(ActionToolExpectation.directFallbackArguments("Hola", required));
+        JsonObject fallback = ActionToolExpectation.directFallbackArguments(different, required);
+        assertNotNull(fallback);
+        assertEquals(0, fallback.size());
+        CognitiveTurn.Outcome repaired = CognitiveTurn.controllerLogicFallback(different,
+                dispatch.execute(required, fallback), prompt -> ModelResult.success(
+                    "Las notas hablan de proposiciones distintas. Sin pruebas no sabemos cuál es cierta.", 1),
+                () -> false);
+        assertEquals(1, dispatches.get());
+        assertTrue(repaired.result.getText().contains("nota 2 = ¬Q"));
+        assertTrue(repaired.result.getText().contains("no se demuestra una contradicción directa"));
+        assertEquals("controller_fallback", repaired.receipts().get(0).getAsJsonObject().get("origin").getAsString());
+        assertEquals("accepted", repaired.receipts().get(0).getAsJsonObject().get("explanation_status").getAsString());
+    }
+
+    @Test public void realVerifierExecutionFailureIsNotMarkedAsPreDispatchRejection() {
+        AtomicInteger dispatches = new AtomicInteger();
+        Map<String, CognitiveTurn.Tool> offered = CognitiveToolCatalog.build(REQUEST, false, false,
+                false, (name,args) -> {
+                    dispatches.incrementAndGet();
+                    throw new IllegalStateException("simulated executor failure");
+                });
+        CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, remaining) ->
+                ModelResult.success(CALL, 1), offered, () -> false,
+                ActionToolExpectation.requiredTool(REQUEST, offered));
+        assertEquals(1, dispatches.get());
+        assertFalse(result.rejectedBeforeDispatch(SyntheticContradictionCheck.TOOL));
+    }
 }
