@@ -30,7 +30,8 @@ public final class ChatSpeechProjection {
     // Requests to read or inspect exact data get the original audio, even when chat is available.
     private static final Pattern VERBATIM = Pattern.compile(
             "\\b(?:json|codigo|literal|literalmente|exacto|exactamente|completo|completa|completos|completas|"
-            + "depuracion|debug|lee|leer|verbatim|raw|en bruto|datos tecnicos|todos los datos|todo el texto)\\b");
+            + "depuracion|debug|lee|leer|leeme|leelo|leela|leelos|leelas|leas|recita|verbatim|raw|en bruto|"
+            + "en voz alta|datos? tecnicos?|todos los datos|todo el texto|sin omitir|sin resumir|palabra por palabra)\\b");
 
     private ChatSpeechProjection() { }
 

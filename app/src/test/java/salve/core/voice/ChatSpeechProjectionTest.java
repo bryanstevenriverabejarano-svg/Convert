@@ -69,7 +69,8 @@ public class ChatSpeechProjectionTest {
 
     @Test public void explicitTechnicalOrVerbatimRequestKeepsFullAnswer() {
         for (String requested : new String[]{"Lee todos los datos", "Dame el JSON", "Explica el código",
-                "Quiero la respuesta completa", "Dime los datos técnicos", "Dilo en bruto", "Lee literalmente"})
+                "Quiero la respuesta completa", "Dime los datos técnicos", "Dilo en bruto", "Lee literalmente",
+                "Léeme todo", "Recita el resultado", "Sin omitir nada", "Dilo palabra por palabra"})
             assertEquals(REPLY, ChatSpeechProjection.forChat(REPLY, requested, true));
         assertEquals(REPLY, ChatSpeechProjection.forChat(REPLY, null, true));
     }
