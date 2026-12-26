@@ -14,11 +14,19 @@ public final class SketchScene {
     public final float width, height;
     public final List<float[]> strokes;
     public final List<SketchLibrary.Motif> motifs;
+    public final List<SketchPaintProgram.Region> paintRegions;
     /** Partes en orden de trazado (siempre al menos una que cubre todo). */
     public final List<SketchLibrary.Part> parts;
 
     private SketchScene(String key, String title, float width, float height, List<float[]> strokes,
                         List<SketchLibrary.Motif> motifs, List<SketchLibrary.Part> parts) {
+        this(key, title, width, height, strokes, motifs, parts, Collections.emptyList());
+    }
+
+    private SketchScene(String key, String title, float width, float height, List<float[]> strokes,
+                        List<SketchLibrary.Motif> motifs, List<SketchLibrary.Part> parts,
+                        List<SketchPaintProgram.Region> paint) {
+        this.paintRegions = Collections.unmodifiableList(new ArrayList<>(paint));
         this.key = key; this.title = title; this.width = width; this.height = height;
         this.parts = parts == null || parts.isEmpty()
                 ? Collections.singletonList(new SketchLibrary.Part(title, "", 0, strokes.size()))
@@ -48,6 +56,17 @@ public final class SketchScene {
                 SketchLibrary.Place.ANY, result.aspect, false, Collections.emptyList(), strokes, "model");
         motif.parts = new ArrayList<>(result.parts);
         SketchScene scene = compose(Collections.singletonList(motif));
+        TransientSketchPreview.remember(scene);
+        return scene;
+    }
+
+    /** A colored copy is temporary. Its original lines and learned motif remain unchanged. */
+    public static SketchScene paintedPreview(SketchScene original, SketchPaintProgram.Result result) {
+        if (original == null || result == null || !result.usable()) return null;
+        List<float[]> strokes = new ArrayList<>();
+        for (float[] s : original.strokes) strokes.add(s.clone());
+        SketchScene scene = new SketchScene(TransientSketchPreview.newKey(), original.title + " (coloreado)",
+                original.width, original.height, strokes, original.motifs, original.parts, result.regions);
         TransientSketchPreview.remember(scene);
         return scene;
     }
