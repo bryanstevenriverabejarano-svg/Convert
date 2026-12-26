@@ -7,7 +7,8 @@ import java.util.*;
 /** A bounded, immutable view of literal page excerpts. Selection does not establish truth. */
 final class ResearchEvidenceWindow {
     private static final int MAX_SPANS = 48;
-    private static final int MAX_LENGTH = 220;
+    // Three offered excerpts must always fit the independent 500-character citation limit.
+    private static final int MAX_LENGTH = 160;
     private final Map<String,String> offered;
     private final String prompt;
 
@@ -60,7 +61,8 @@ final class ResearchEvidenceWindow {
             count += quote.length();
             quotes.add(quote);
         }
-        if (count > 500 || relevant != !quotes.isEmpty()) throw new IllegalArgumentException("INCONSISTENT_SELECTION");
+        if (count > 500) throw new IllegalArgumentException("QUOTE_BUDGET");
+        if (relevant != !quotes.isEmpty()) throw new IllegalArgumentException("INCONSISTENT_SELECTION");
         JsonObject note = new JsonObject();
         note.addProperty("relevant", relevant);
         note.addProperty("identity", "not_applicable");
@@ -73,7 +75,7 @@ final class ResearchEvidenceWindow {
     static String failureCategory(IllegalArgumentException failure) {
         String code = failure.getMessage();
         if (code != null && Arrays.asList("FIELDS", "IDS", "ID_TYPE", "UNKNOWN_ID",
-                "DUPLICATE_ID", "INCONSISTENT_SELECTION").contains(code)) return code;
+                "DUPLICATE_ID", "QUOTE_BUDGET", "INCONSISTENT_SELECTION").contains(code)) return code;
         return "INVALID_JSON_OR_SCHEMA";
     }
 

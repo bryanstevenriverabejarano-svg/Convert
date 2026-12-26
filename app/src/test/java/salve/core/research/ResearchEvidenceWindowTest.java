@@ -53,4 +53,20 @@ public class ResearchEvidenceWindowTest {
         try { w.validate("raw text that must not be logged"); fail(); }
         catch (IllegalArgumentException ex) { assertEquals("INVALID_JSON_OR_SCHEMA", ResearchEvidenceWindow.failureCategory(ex)); }
     }
+
+    @Test public void anyThreeOfferedExcerptsFitTheCitationBudget() {
+        String text = ("La Luna presenta " + "relieve visible ".repeat(20) + ". ")
+                + ("La Luna tiene " + "zonas oscuras ".repeat(20) + ". ")
+                + ("La Luna muestra " + "cráteres extensos ".repeat(20) + ".");
+        ResearchEvidenceWindow w = build(text, "Luna relieve zonas cráteres", 4000);
+        JsonArray quotes = w.validate("{\"relevant\":true,\"ids\":[\"E1\",\"E2\",\"E3\"]}").getAsJsonArray("quotes");
+        int chars = 0;
+        for (JsonElement quote : quotes) {
+            assertTrue(quote.getAsString().length() <= 160);
+            assertTrue(text.contains(quote.getAsString()));
+            chars += quote.getAsString().length();
+        }
+        assertEquals(3, quotes.size());
+        assertTrue(chars <= 500);
+    }
 }
