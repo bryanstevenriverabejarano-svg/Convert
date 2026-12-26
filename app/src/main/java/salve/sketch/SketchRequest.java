@@ -142,7 +142,7 @@ public final class SketchRequest {
             return self == null ? new SketchRequest(Kind.NONE, null, null)
                     : new SketchRequest(Kind.SELF, SketchScene.compose(java.util.Collections.singletonList(self)), null);
         }
-        boolean references = REFERENCES.matcher(text).find();
+        boolean references = REFERENCES.matcher(text).find() && !ObservedSketchIntent.forbidsSearch(text);
         boolean improve = IMPROVE.matcher(text).find();
         String wish = wishes(text);
         // «Mejora el dibujo y añádele una puerta», «ponle una cruz a la iglesia»: partes para un dibujo.

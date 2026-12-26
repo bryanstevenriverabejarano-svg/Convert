@@ -618,6 +618,7 @@ public class MotorConversacional {
                     auditTurnInput.remove();
                     deliveryEvidence.remove();
                     literalDrawingReply.remove(); literalDrawingTurn.remove();
+                    dibujo.clearTurnDrawingPolicy();
                     goalAutonomy.endUserTurn();
                     liveVoiceTurn.remove();
                     liveVoiceBatch.remove();
@@ -3300,6 +3301,7 @@ public class MotorConversacional {
 
     public synchronized void shutdown() {
         closed = true;
+        mesaInvestigacion.forgetRecentVisual();
         conversationSession.close();
         activePhoto = null;
         photoListener = null;
