@@ -56,6 +56,8 @@ public final class ActionToolExpectation {
         if (input == null || offered == null || offered.isEmpty()) return null;
         String s = normalize(input);
         if (s.isEmpty()) return null;
+        if (offered.containsKey(SyntheticContradictionCheck.TOOL)
+                && SyntheticContradictionCheck.offered(input)) return SyntheticContradictionCheck.TOOL;
         if (offered.containsKey("SOLVE_CHALLENGE") && AutonomousToolCommand.requiresVerifiedSolver(input))
             return "SOLVE_CHALLENGE";
         if (s.length() > 300 || NO_ACTION.matcher(s).matches()) return null;
@@ -143,6 +145,8 @@ public final class ActionToolExpectation {
     public static JsonObject directFallbackArguments(String input, String expectedTool) {
         if (input == null || expectedTool == null) return null;
         JsonObject args = new JsonObject();
+        if (SyntheticContradictionCheck.TOOL.equals(expectedTool))
+            return SyntheticContradictionCheck.offered(input) ? args : null;
         if (DeviceControlIntent.TOOL.equals(expectedTool)) {
             DeviceControlIntent.Command action = DeviceControlIntent.parseExact(input);
             if (action == null) return null;

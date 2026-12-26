@@ -54,6 +54,14 @@ public final class CognitiveToolCatalog {
         String safeInput = input == null ? "" : input;
         String request = safeInput.toLowerCase(Locale.ROOT);
 
+        // The entire current request is a bounded fictional logic exercise. Only the
+        // local checker is relevant: do not confuse it with a real memory or web fact.
+        if (SyntheticContradictionCheck.offered(safeInput)) {
+            add(tools, SyntheticContradictionCheck.TOOL,
+                    SyntheticContradictionCheck.DESCRIPTION, dispatch);
+            return tools;
+        }
+
         // Read-only observability is not a new source of power. The controller must
         // identify relevance in THIS conversation and verify private access again in
         // the executor. A small local LLM selects sleep, execution or both.

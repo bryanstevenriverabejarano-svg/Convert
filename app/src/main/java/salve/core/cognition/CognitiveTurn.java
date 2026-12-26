@@ -128,7 +128,21 @@ public final class CognitiveTurn {
                             "Entendí la petición, pero no he ejecutado la herramienta necesaria. "
                             + "Consulta Registro de ejecución o revisa los permisos", receipts);
                 }
-                return new Outcome(last.withDisplayText(reply.message), false, receipts);
+                String display = reply.message;
+                if (SyntheticContradictionCheck.TOOL.equals(mustRun)) {
+                    // Keep the symbolic conclusion visible even if the explanation is
+                    // imperfect. It is not proof that the model reasoned correctly.
+                    for (com.google.gson.JsonElement item : receipts) {
+                        JsonObject checked = item.getAsJsonObject();
+                        if (SyntheticContradictionCheck.TOOL.equals(checked.get("name").getAsString())
+                                && "completed".equals(checked.get("status").getAsString())) {
+                            display = checked.get("data").getAsString()
+                                    + "\n\nExplicación del modelo (sin verificación adicional):\n" + display;
+                            break;
+                        }
+                    }
+                }
+                return new Outcome(last.withDisplayText(display), false, receipts);
             }
             if (System.nanoTime() >= deadline) return stopped(ModelResult.Status.TIMEOUT, "Me quedé sin tiempo antes de hacerlo, así que no lo hice", receipts);
             Tool tool = tools.get(reply.name);
