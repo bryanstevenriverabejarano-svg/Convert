@@ -88,7 +88,7 @@ public class LearningTest {
     @Test public void detailedWebNameDoesNotSilentlyTruncateOrChangeLegacyIds() throws Exception {
         File dir=Files.createTempDirectory("detailed-sketch").toFile();
         LearnedSketches store=new LearnedSketches(dir);
-        String tooLong="casa "+"detalle ".repeat(20);
+        String tooLong="casa "+String.join("", java.util.Collections.nCopies(20,"detalle "));
         try { store.learn(tooLong,square(),1f,"web"); fail(); }
         catch(IllegalArgumentException expected) { }
         assertEquals("mueble",store.learn("un mueble",square(),1f,"hand").id);
@@ -100,7 +100,7 @@ public class LearningTest {
         String q="casa de campo con porche y tejado inclinado";
         String old=LearnedSketches.legacySlug(q);
         String fixture="{\"version\":1,\"subjects\":{\""+old+"\":{\"name\":\""+q+"\",\"parts\":[[\"tejado\",\"inclinado\"]],\"usedReferences\":[\"https://example.org/ref.png\"]}}}";
-        Files.writeString(new File(dir,"journal.json").toPath(),fixture);
+        Files.write(new File(dir,"journal.json").toPath(),fixture.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         SketchJournal journal=new SketchJournal(dir);
         assertNotNull(journal.concept(q));
         assertNull(journal.concept(q+" rojo"));
