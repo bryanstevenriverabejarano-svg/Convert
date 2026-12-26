@@ -29,6 +29,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import salve.core.text.FastText;
+import salve.core.research.PublicWebImage;
 
 /** Real bounded HTTPS text reader. It does not render JavaScript or operate a browser DOM. */
 public class WikipediaResearchClient {
@@ -284,11 +285,54 @@ public class WikipediaResearchClient {
                         ? extractText(title.group(1), "text/html") : "";
                 if (pageTitle.length() > 200) pageTitle = pageTitle.substring(0, 200);
                 Page page = new Page(validation.normalizedUrl, documentType > 0 ? raw : extractText(raw, type), status, bodyBytes.length, pageTitle);
-                if (type.startsWith("text/html")) page.links.addAll(extractLinks(raw, validation.normalizedUrl));
+                if (type.startsWith("text/html")) {
+                    page.links.addAll(extractLinks(raw, validation.normalizedUrl));
+                    // Collect metadata only; no image requests unless a visual research turn asks for one.
+                    if (documentType == 0) page.images.addAll(PublicWebImage.extract(raw, validation.normalizedUrl));
+                }
                 return page;
             } finally { call.cancel(); }
         }
         throw new IOException("Demasiadas redirecciones");
+    }
+
+    /** Fetch one candidate from a page that was actually read. Same public HTTPS/DNS transport,
+     * no browser, API credentials, cookies or arbitrary file formats. */
+    public PublicWebImage.Raster readPublicImage(Page page, PublicWebImage image, BooleanSupplier stopped) throws IOException {
+        if (page == null || image == null || !page.url.equals(image.pageUrl) || !page.images.contains(image))
+            throw new IOException("La imagen no procede de una página pública leída");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        String current = image.imageUrl;
+        for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+            check(stopped, deadline);
+            String url = PublicWebImage.publicRasterUrl(current);
+            if (url == null) throw new IOException("Destino de imagen no permitido");
+            Request request = new Request.Builder().url(url)
+                    .header("User-Agent", "Salve/1.1")
+                    .header("Accept", "image/png,image/jpeg,image/webp")
+                    .get().build();
+            Call call = client.newCall(request);
+            call.timeout().timeout(Math.max(1L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            try (Response response = call.execute()) {
+                check(stopped, deadline);
+                if (response.code() >= 300 && response.code() < 400) {
+                    String location = response.header("Location");
+                    if (location == null || redirects == MAX_REDIRECTS) throw new IOException("Redirección de imagen no permitida");
+                    current = URI.create(url).resolve(location).toString();
+                    continue;
+                }
+                if (!response.isSuccessful()) throw new IOException("La imagen pública no está disponible");
+                ResponseBody body = response.body();
+                String type = response.header("Content-Type", "").toLowerCase(Locale.ROOT).split(";", 2)[0].trim();
+                if (body == null || !(type.equals("image/png") || type.equals("image/jpeg") || type.equals("image/webp")))
+                    throw new IOException("Formato de imagen no admitido");
+                if (body.contentLength() > PublicWebImage.MAX_BYTES) throw new IOException("Imagen demasiado grande");
+                byte[] bytes = readLimited(body.byteStream(), stopped, deadline);
+                if (!PublicWebImage.validRaster(type, bytes)) throw new IOException("Contenido de imagen inválido");
+                return new PublicWebImage.Raster(page.url, url, type, bytes);
+            } finally { call.cancel(); }
+        }
+        throw new IOException("Demasiadas redirecciones de imagen");
     }
 
     private static byte[] readLimited(InputStream input, BooleanSupplier stopped, long deadline) throws IOException {
@@ -327,6 +371,7 @@ public class WikipediaResearchClient {
 
     public static final class Page {
         public final List<String> links = new ArrayList<>();
+        public final List<PublicWebImage> images = new ArrayList<>();
         public final String url;
         public final String text;
         public final int statusCode, bodyBytes;

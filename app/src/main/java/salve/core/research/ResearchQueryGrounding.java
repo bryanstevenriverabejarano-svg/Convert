@@ -68,7 +68,7 @@ final class ResearchQueryGrounding {
         return true;
     }
 
-    private static Set<String> terms(String text) {
+    static Set<String> terms(String text) {
         Set<String> words = new HashSet<>();
         for (String word : WORDS.split(ResearchIntent.normalized(text))) {
             if (word.length() > 1 && !STOP.contains(word)) words.add(word);
