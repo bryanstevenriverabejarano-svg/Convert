@@ -22,7 +22,8 @@ public class ObservedSketchReviewTest {
         assertNotNull(scene);
         assertTrue(scene.isObservedPreview());
         assertEquals(result.strokes.size(),scene.strokes.size());
-        assertEquals("__observed_preview__",scene.key);
+        assertTrue(TransientSketchPreview.isKey(scene.key));
+        assertSame(scene, SketchScene.fromKey(null, scene.key));
         assertNull(SketchScene.observedPreview(ShapeProgram.parse("circle 50 50 3")));
     }
     @Test public void negatedSearchCannotBecomeExplicitReferenceRequest() {

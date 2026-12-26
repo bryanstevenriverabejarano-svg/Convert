@@ -164,7 +164,8 @@ public final class Sketches {
             catch (RuntimeException | OutOfMemoryError error) { Log.w(TAG, "Escena no dibujable: " + scene.key, error); }
             synchronized (ready) {
                 pending.remove(scene.cacheKey);
-                if (made != null) ready.put(scene.cacheKey, made);
+                if (made != null && (!scene.isObservedPreview() || TransientSketchPreview.resolve(scene.key) != null))
+                    ready.put(scene.cacheKey, made);
             }
         });
         return null;
@@ -187,6 +188,16 @@ public final class Sketches {
     public static void show(SketchScene scene) {
         if (scene == null) return;
         animation(scene);
+        if (scene.isObservedPreview()) {
+            String key = scene.key, cacheKey = scene.cacheKey;
+            main.postDelayed(() -> {
+                TransientSketchPreview.expire(key);
+                synchronized (ready) { ready.remove(cacheKey); pending.remove(cacheKey); }
+                Showing current = showing;
+                if (current != null && key.equals(current.scene.key)) showing = null;
+                for (Runnable listener : new ArrayList<>(listeners)) listener.run();
+            }, TransientSketchPreview.TTL_MS);
+        }
         main.post(() -> {
             Showing current = showing;
             if (current != null && current.scene.cacheKey.equals(scene.cacheKey)
@@ -197,6 +208,15 @@ public final class Sketches {
         });
     }
 
+    public static void clearTemporaryPreviews() {
+        TransientSketchPreview.clearAll();
+        synchronized (ready) {
+            ready.keySet().removeIf(k -> k.startsWith("observedpreview"));
+            pending.removeIf(k -> k.startsWith("observedpreview"));
+        }
+        Showing current = showing;
+        if (current != null && current.scene.isObservedPreview()) showing = null;
+    }
     public static Showing showing() { return showing; }
     public static void clearShowing() { showing = null; }
     public static void addListener(Runnable l) { if (!listeners.contains(l)) listeners.add(l); }

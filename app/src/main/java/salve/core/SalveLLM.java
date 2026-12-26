@@ -921,6 +921,15 @@ public class SalveLLM {
     }
 
     public synchronized ModelResult generateImageResult(String prompt, Bitmap image) {
+        return generateImageResult(prompt, image, null);
+    }
+
+    /** Only the drawing controller selects this format; no user or image text enables it. */
+    synchronized ModelResult generateObservedSketchReview(String prompt, Bitmap image) {
+        return generateImageResult(prompt, image, salve.sketch.ObservedSketchReview.gbnf());
+    }
+
+    private ModelResult generateImageResult(String prompt, Bitmap image, String reviewGrammar) {
         long start = System.nanoTime();
         if (!supportsVision()) return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
                 "El modelo seleccionado no tiene visión local configurada", 0L);
@@ -944,8 +953,9 @@ public class SalveLLM {
             if (!encoded) throw new java.io.IOException("No se pudo leer la foto");
             String text;
             final boolean cognitive = salve.core.cognition.CognitivePrompt.isCognitive(prompt);
-            final String imageSystem = cognitive
-                    ? ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español."
+            final String imageSystem = reviewGrammar != null
+                    ? "Compara los dos paneles visuales en el formato solicitado. Usa únicamente rasgos visibles; no inventes hechos."
+                    : cognitive ? ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español."
                     : salve.core.visual.PhotoObservationQuestion.SYSTEM;
             if (isGguf) {
                 // Gemma sin censura: la foto entra por su mmproj (se carga la primera vez que llega una).
@@ -953,7 +963,7 @@ public class SalveLLM {
                 if (eyes == null) throw new IllegalStateException("La visión de este modelo aún no está descargada");
                 text = generateGgufMedia(eyes,
                         salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, ggufContextTokens),
-                        imageSystem, bytes.toByteArray(), () -> false);
+                        imageSystem, bytes.toByteArray(), () -> false, reviewGrammar);
             } else text = LiteRTLlm.generateImage(imageSystem + "\n"
                     + salve.core.cognition.CognitivePrompt.withEngine(prompt, ModelRuntimeInfo.name(modelPath), true, null), bytes.toByteArray(), cognitive,
                     salve.core.cognition.CognitivePrompt.isFormatRepair(prompt));
@@ -988,6 +998,11 @@ public class SalveLLM {
      */
     private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
                                      java.util.function.BooleanSupplier cancelled) {
+        return generateGgufMedia(companion, prompt, system, media, cancelled, null);
+    }
+
+    private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
+                                     java.util.function.BooleanSupplier cancelled, String structuredGrammar) {
         DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext,
                 () -> (cancelled != null && cancelled.getAsBoolean()) || mediaThermalPressure());
         if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Memoria o temperatura no permiten procesar multimedia");
@@ -1013,7 +1028,7 @@ public class SalveLLM {
                 Log.w(TAG, "Proyección Adreno no disponible; uso CPU sin cambiar el modelo de texto");
                 GgufLlm.ensureVision(companion, false, null);
             }
-            return GgufLlm.generate(prompt, system, ggufContextTokens, media, watch);
+            return GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, structuredGrammar);
         } catch (java.util.concurrent.CancellationException cancelledTurn) {
             GgufLlm.releaseVisionForMemory();
             throw cancelledTurn;

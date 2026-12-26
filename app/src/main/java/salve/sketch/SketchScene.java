@@ -30,18 +30,20 @@ public final class SketchScene {
         this.cacheKey = key + "#" + Integer.toHexString(hash);
     }
 
-    /** A temporary model sketch from pixels, not a learned motif or reconstructible chat tag. */
+    /** A model sketch from pixels, shown by an in-memory chat reference, not a learned motif. */
     public static SketchScene observedPreview(ShapeProgram.Result result) {
         if (result == null || !result.isUsable()) return null;
         float[][] strokes = new float[result.strokes.size()][];
         for (int i = 0; i < strokes.length; i++) strokes[i] = result.strokes.get(i).clone();
-        SketchLibrary.Motif motif = new SketchLibrary.Motif("__observed_preview__", "boceto de imagen observada",
+        SketchLibrary.Motif motif = new SketchLibrary.Motif(TransientSketchPreview.newKey(), "boceto de imagen observada",
                 SketchLibrary.Place.ANY, result.aspect, false, Collections.emptyList(), strokes, "model");
         motif.parts = new ArrayList<>(result.parts);
-        return compose(Collections.singletonList(motif));
+        SketchScene scene = compose(Collections.singletonList(motif));
+        TransientSketchPreview.remember(scene);
+        return scene;
     }
 
-    public boolean isObservedPreview() { return "__observed_preview__".equals(key); }
+    public boolean isObservedPreview() { return TransientSketchPreview.isKey(key); }
 
     /** Clave + huella de las líneas: si vuelve a aprender «mueble», no reutiliza el trazado viejo. */
     public final String cacheKey;
@@ -56,6 +58,7 @@ public final class SketchScene {
 
     /** null si la clave no tiene ningún motivo conocido. */
     public static SketchScene fromKey(SketchLibrary library, String key) {
+        if (TransientSketchPreview.isKey(key)) return TransientSketchPreview.resolve(key);
         if (library == null || key == null || key.length() > 120) return null;
         if (PLACED.matcher(key.split("\\+")[0].trim()).matches()) {
             // Una escena con plano: cada motivo en su caja (viene de una foto real).
