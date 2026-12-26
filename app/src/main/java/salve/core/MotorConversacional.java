@@ -2995,15 +2995,24 @@ public class MotorConversacional {
         // Publish readiness before calling speak: TTS callbacks can arrive immediately.
         if (owner != null) toolHandler.post(() -> liveVoiceChannel.reply(owner, visibleText, audioQueued));
         if (audioQueued) {
+            // Keep machine-readable verification in the full chat answer, but speak the
+            // human explanation and all caveats. Live voice and Android Auto still get
+            // the complete response, since their user may not have access to the full chat.
+            boolean chatAvailable = publishUi && listener != null && owner == null;
+            if (chatAvailable) {
+                try { chatAvailable = !salve.core.driving.DrivingModeManager.get(context).isActive(); }
+                catch (RuntimeException unavailable) { chatAvailable = false; }
+            }
+            String speechText = salve.core.voice.ChatSpeechProjection.forChat(texto, auditInput, chatAvailable);
             String utteranceId = "salve_tts_" + (++utteranceSequence);
             activeUtterance = utteranceId;
             activeUtteranceOwner = owner;
             salve.core.voice.VoicePlaybackJournal.begin(context, utteranceId,
-                    "respuesta del chat", texto.length());
+                    "respuesta del chat", speechText.length());
             if (session != null) AvatarMotionController.get().speechPending(session, turn, utteranceId);
             int speechResult;
             routeSpeech();
-            try { speechResult = tts.speak(texto, TextToSpeech.QUEUE_FLUSH, null, utteranceId); }
+            try { speechResult = tts.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, utteranceId); }
             catch (RuntimeException unavailable) { speechResult = TextToSpeech.ERROR; }
             if (speechResult == TextToSpeech.ERROR) {
                 salve.core.voice.VoicePlaybackJournal.event(utteranceId, "ENQUEUE_FAILED", speechResult);
