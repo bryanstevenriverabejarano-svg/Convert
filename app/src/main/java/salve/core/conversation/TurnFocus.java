@@ -33,9 +33,18 @@ public final class TurnFocus {
 
     public static boolean independent(String input) {
         String q = FastText.foldWords(input);
+        if (freshScenario(input)) return true;
         return q.matches(".*\\b(tengo|hay|si tengo|imagina que|supongamos que|un tren|en una isla)\\b.*")
                 && q.matches(".*\\b(cuant[oa]s?|suman|monedas|probabilidad|acertijo|velocidad|kilometros)\\b.*")
                 && !q.matches(".*\\b(antes|anterior|recuerdas|dijiste|mismo|otra vez)\\b.*");
+    }
+
+    /** A self-contained analytical example is not a request to recall an old story. */
+    public static boolean freshScenario(String input) {
+        String q=FastText.foldWords(input);
+        return q.matches("^(en un(?:a)? (?:cuento|historia|ejemplo|situacion|escenario) (?:fictici[oa]|hipotetic[oa]|imaginari[oa])|imagina (?:un|una) personaje|supongamos (?:un|una) (?:caso|ejemplo|situacion))\\b.*")
+                && q.matches(".*\\b(explica|explicame|distingue|distinguir|distinguimos|como|que diferencia|dime|describe|analiza|clasifica)\\b.*")
+                && !q.matches(".*\\b(anterior|antes|recuerdas|recuerda|continua|continuemos|otra vez|mismo|misma|habiamos|dijiste|recordabas)\\b.*");
     }
 
     private static int pendingIndex(String input, List<ChatMessage> history) {
@@ -52,6 +61,8 @@ public final class TurnFocus {
 
     /** Acorta solo la copia enviada al modelo. El turno real y los permisos quedan intactos. */
     public static List<ChatMessage> historyForPrompt(String input, List<ChatMessage> history) {
+        // Leave the actual conversation intact. Only omit unrelated prompt history in a new analytical case.
+        if (freshScenario(input)) return java.util.Collections.emptyList();
         int i = pendingIndex(input,history);
         if (i < 1 || history.get(i-1).getRole() != ChatMessage.Role.USER) return history;
         ChatMessage answer = history.get(i);
@@ -103,7 +114,8 @@ public final class TurnFocus {
             b.append("Separa dato enseñado, deducción y dato ausente con ejemplos. ");
         if (q.contains("sin internet") || q.contains("desaparece internet"))
             b.append("Explica una prueba local y cómo aprenderías del resultado sin depender de servicios remotos. ");
-        if (independent(input)) b.append("Problema nuevo. Usa solo los datos actuales. Comprueba cuantificadores y verifica la solución. ");
+        if (freshScenario(input)) b.append("Caso nuevo: responde a los personajes y datos de USER_INPUT, no reutilices una respuesta de otra historia. Distingue ficción de hechos de la conversación. Habla de ti en primera persona y de quien te escribe en segunda. ");
+        else if (independent(input)) b.append("Problema nuevo. Usa solo los datos actuales. Comprueba cuantificadores y verifica la solución. ");
         if (SELF.matcher(q).find()) b.append("Habla como Salve en primera persona. Distingue mi propuesta, lo que me dijeron y acciones con recibo. ");
         if (q.contains("objetivo") && q.contains("24 horas"))
             b.append("Planifica por horas. No presentes como hecho un plan que solo te pidieron diseñar. ");
@@ -129,6 +141,12 @@ public final class TurnFocus {
         String q = FastText.foldWords(input);
         int n = count(q);
         String d = FastText.foldWords(answer);
+        // In a fresh analytical scenario, addressing the other speaker as the assistant's
+        // own name is a role inversion; quotations and explicit dialogue are not rewritten.
+        if (freshScenario(input) && !d.contains("dijo") && !d.contains("dice") && !answer.matches("(?s).*[«“\"].*")
+                && d.matches("(?s).*\\btu\\s*,?\\s+salve\\s*,?\\s+(?:eres|tienes|ejecutas|procesas|puedes)\\b.*")
+                && !q.matches("(?s).*\\btu\\s*,?\\s+salve\\b.*"))
+            return "intercambiaste los roles: responde como Salve, en primera persona; no atribuyas tu identidad al interlocutor";
         if (reflection(q) && (d.contains("investiga por tu cuenta") ||
                 d.matches(".*\\b(tus propias limitaciones|tu capacidad para|tus propios errores)\\b.*")))
             return "revisa un fallo tuyo con un ejemplo de esta conversación y conserva los roles";
