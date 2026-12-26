@@ -109,4 +109,14 @@ public class CreativeRequestTest {
         assertTrue(CreativeRequest.isCreative("continúa la historia", NONE));
         assertFalse(CreativeRequest.isCreative("sigue con lo de la nube", NONE));
     }
+
+    @Test public void illustratedStoryOwnsTurnEvenWhenAskedToDrawItsScenes() {
+        String prompt = "Cuéntame un cuento breve e ilustrado sobre una mariposa. Dibuja tres escenas diferentes mientras cuentas la historia.";
+        assertTrue(CreativeRequest.deferLiteralDrawing(prompt, NONE, false));
+        assertEquals(3, CreativeRequest.requestedIllustrations(prompt));
+        assertFalse(CreativeRequest.deferLiteralDrawing("Dibuja una casa y un árbol", NONE, false));
+        assertEquals(0, CreativeRequest.requestedIllustrations("Dibuja un castillo"));
+        assertEquals(2, CreativeRequest.requestedIllustrations("Cuéntame un relato con dos ilustraciones"));
+        assertEquals(0, CreativeRequest.requestedIllustrations("Cuéntame una historia"));
+    }
 }

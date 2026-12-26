@@ -66,6 +66,26 @@ public final class CreativeRequest {
         return false;
     }
 
+    /** Narration owns its turn; a later invitation to draw scenes does not turn it into a single sketch. */
+    public static boolean deferLiteralDrawing(String input, List<String> recentReplies, boolean interactiveStory) {
+        return interactiveStory || isCreative(input, recentReplies);
+    }
+
+    /** Explicit number of illustration scenes, or zero when no unambiguous count was requested. */
+    public static int requestedIllustrations(String input) {
+        String t = normalize(input);
+        java.util.regex.Matcher m = Pattern.compile("\\b(una?|dos|tres|cuatro|cinco|[1-5])\\s+(?:escenas|dibujos|ilustraciones|escena|dibujo|ilustracion)\\b").matcher(t);
+        int selected = 0;
+        while (m.find()) {
+            String n = m.group(1);
+            int count = "dos".equals(n) ? 2 : "tres".equals(n) ? 3 : "cuatro".equals(n) ? 4 : "cinco".equals(n) ? 5
+                    : n.length() == 1 && Character.isDigit(n.charAt(0)) ? Integer.parseInt(n) : 1;
+            if (selected != 0 && selected != count) return 0;
+            selected = count;
+        }
+        return selected;
+    }
+
     /** «Aquí tienes uno corto…» sin el cuento detrás. */
     public static boolean promisedWithoutDelivering(String reply) {
         if (reply == null) return false;

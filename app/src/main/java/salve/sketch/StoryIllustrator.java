@@ -26,6 +26,11 @@ public final class StoryIllustrator {
      * @param completedOnly true mientras se escribe: no ilustra la última parte, que aún puede cambiar.
      */
     public static String annotate(String text, SketchLibrary library, boolean completedOnly) {
+        return annotate(text, library, completedOnly, 0);
+    }
+
+    public static String annotate(String text, SketchLibrary library, boolean completedOnly, int requested) {
+        int limit = requested <= 0 ? MAX_DRAWINGS : Math.min(MAX_DRAWINGS, requested);
         if (text == null || library == null || text.trim().isEmpty() || SketchProtocol.contains(text)) return text;
         List<int[]> units = units(text);
         if (completedOnly && !units.isEmpty()) {
@@ -33,27 +38,47 @@ public final class StoryIllustrator {
             // La última unidad sólo cuenta si después ya empezó otra (párrafo cerrado).
             if (!REGEX_1.matcher(text.substring(last[1])).matches()) units.remove(units.size() - 1);
         }
-        Set<String> used = new HashSet<>();
+        Set<String> used = new HashSet<>(), shownScenes = new HashSet<>();
         StringBuilder out = new StringBuilder();
         int cursor = 0, drawings = 0;
         for (int[] unit : units) {
-            if (drawings == MAX_DRAWINGS) break;
+            if (drawings == limit) break;
             String part = text.substring(unit[0], unit[1]);
+            List<SketchLibrary.Mention> mentions = library.mentions(part, true);
             List<SketchLibrary.Motif> chosen = new ArrayList<>();
-            for (SketchLibrary.Mention m : library.mentions(part, true)) {
-                if (used.contains(m.motif.id)) continue;
-                chosen.add(m.motif);
-                if (chosen.size() == 2) break;
+            boolean hasExact = false;
+            for (SketchLibrary.Mention m : mentions) if (exact(m)) hasExact = true;
+            // Prefer new precise subjects, then reuse a precise recurring subject rather than
+            // substitute an incidental alias (e.g. a lighthouse's "tower" becoming a castle).
+            for (SketchLibrary.Mention m : mentions) {
+                if (used.contains(m.motif.id) || (hasExact && !exact(m))) continue;
+                chosen.add(m.motif); if (chosen.size() == 2) break;
+            }
+            if (chosen.isEmpty() && hasExact) {
+                for (SketchLibrary.Mention m : mentions) if (exact(m)) {
+                    chosen.add(m.motif); if (chosen.size() == 2) break;
+                }
             }
             if (chosen.isEmpty()) continue;
-            for (SketchLibrary.Motif m : chosen) used.add(m.id);
             SketchScene scene = SketchScene.compose(chosen);
+            if (scene == null || !shownScenes.add(scene.key)) continue;
+            for (SketchLibrary.Motif m : chosen) used.add(m.id);
             out.append(text, cursor, unit[1]).append("\n").append(SketchProtocol.tag(scene)).append("\n");
             cursor = unit[1];
             drawings++;
         }
         out.append(text.substring(cursor));
         return out.toString();
+    }
+
+    private static boolean exact(SketchLibrary.Mention m) {
+        String word = SketchLibrary.normalize(m.word).replaceFirst("^(?:un|una|el|la|los|las|unos|unas) ", "");
+        String name = SketchLibrary.normalize(m.motif.name).replaceFirst("^(?:un|una|el|la|los|las|unos|unas) ", "");
+        for (String candidate : new String[]{m.motif.id, name}) {
+            if (word.equals(candidate) || word.equals(candidate+"s") || word.equals(candidate+"es")
+                    || candidate.equals(word+"s") || candidate.equals(word+"es")) return true;
+        }
+        return false;
     }
 
     /** Párrafos; si sólo hay uno largo, grupos de dos frases. Devuelve [inicio, fin) de cada parte. */
