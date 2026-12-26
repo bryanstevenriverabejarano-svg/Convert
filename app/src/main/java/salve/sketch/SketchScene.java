@@ -32,10 +32,19 @@ public final class SketchScene {
 
     /** A model sketch from pixels, shown by an in-memory chat reference, not a learned motif. */
     public static SketchScene observedPreview(ShapeProgram.Result result) {
+        return temporaryPreview(result, "boceto de imagen observada");
+    }
+
+    /** Original compositions are also transient until their content has been verified. */
+    public static SketchScene originalPreview(ShapeProgram.Result result) {
+        return temporaryPreview(result, "composición original");
+    }
+
+    private static SketchScene temporaryPreview(ShapeProgram.Result result, String title) {
         if (result == null || !result.isUsable()) return null;
         float[][] strokes = new float[result.strokes.size()][];
         for (int i = 0; i < strokes.length; i++) strokes[i] = result.strokes.get(i).clone();
-        SketchLibrary.Motif motif = new SketchLibrary.Motif(TransientSketchPreview.newKey(), "boceto de imagen observada",
+        SketchLibrary.Motif motif = new SketchLibrary.Motif(TransientSketchPreview.newKey(), title,
                 SketchLibrary.Place.ANY, result.aspect, false, Collections.emptyList(), strokes, "model");
         motif.parts = new ArrayList<>(result.parts);
         SketchScene scene = compose(Collections.singletonList(motif));

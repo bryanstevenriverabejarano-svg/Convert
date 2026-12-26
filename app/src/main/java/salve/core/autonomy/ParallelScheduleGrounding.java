@@ -261,7 +261,7 @@ public final class ParallelScheduleGrounding {
 
     public static String extractionPrompt(String input){
         return "Extrae datos explícitos, no resuelvas. Tareas en orden de aparición, índices 0..n-1, aristas "
-                + "[predecesora,sucesora]; durations en ese orden, workers cantidad exacta. Si las unidades son compartidas por una enumeración, respeta los números omitidos en unidad. No inventes ni cambies datos. "
+                + "[predecesora,sucesora]; durations en ese orden, workers cantidad exacta. Si las unidades son compartidas por una enumeración, respeta los números omitidos en unidad. El orden de presentación no indica dependencia: cada arista requiere una relación explícita entre esas tareas. Si todas son independientes, edges es []. No inventes ni cambies datos. "
                 + "Devuelve SOLO JSON con durations (lista de enteros), edges (pares de índices), workers (entero). "
                 + "Problema del usuario: "+input;
     }

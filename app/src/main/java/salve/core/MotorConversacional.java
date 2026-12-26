@@ -2463,13 +2463,15 @@ public class MotorConversacional {
             }
         }, tools, () -> closed || !isVoiceContextCurrent(), requiredAction);
         // If the model refuses a simple, unambiguous action even after the
-        // semantic retry, the controller can use EXACTLY the same authorized
+        // semantic retry (or rejects malformed mathematics before dispatch),
+        // the controller can use EXACTLY the same authorized
         // executor and current-user intent. No duplicate tool implementations,
         // no unreviewed messaging, calls, system settings, or arbitrary targets.
         if (requiredAction != null && tools.containsKey(requiredAction)
                 && !outcome.handedOff && !outcome.result.isSuccess()
                 && outcome.result.getStatus() != ModelResult.Status.CANCELLED
-                && outcome.receipts().size() == 0
+                && (outcome.receipts().size() == 0
+                    || (proposalFrame != null && outcome.rejectedBeforeDispatch("SOLVE_CHALLENGE")))
                 && !closed && isVoiceContextCurrent()) {
             com.google.gson.JsonObject fallbackArgs = null;
             boolean recoveredModelExtraction = false;
