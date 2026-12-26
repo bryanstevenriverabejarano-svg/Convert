@@ -20,6 +20,33 @@ import salve.data.db.RecuerdoDao;
 import salve.data.db.RecuerdoEntity;
 
 public class ConversationMemoryGroundingTest {
+    @Test public void personalScopeSurvivesRewrittenTopicAndDoesNotCertifyLegacyOrGraph() {
+        Store store = new Store();
+        store.record(1, 1000, "Conversación sobre telescopio", "[\"user_message\"]");
+        store.record(2, 2000, "Telescopio imaginado por Salve", "[\"consolidacion_semantica\"]");
+        store.record(3, 3000, "Ana tiene un telescopio", "[\"investigacion_publica\"]");
+        store.node(4, "telescopio", "Ana tiene un telescopio");
+        ConversationMemoryGrounding.Result result = store.service().retrieve("telescopio", true);
+        assertTrue(result.getDataContext().contains("recuerdos:1"));
+        assertTrue(result.getDataContext().contains("\"autor_propietario_verificado\":false"));
+        assertFalse(result.getDataContext().contains("recuerdos:2"));
+        assertFalse(result.getDataContext().contains("recuerdos:3"));
+        assertFalse(result.getDataContext().contains("knowledge_nodes:"));
+        assertFalse(result.hasVerifiedPersonalSource());
+        assertEquals(0, store.graphReads);
+    }
+
+    @Test public void verifiedOwnerSourceRemainsReadableButSemanticOnlyIsNotVerifiedRecall() {
+        Store store = new Store();
+        store.record(1, 1000, "Mi nombre es Bryan", "[\"hecho_usuario\",\"autor_propietario_verificado\",\"profile:name\"]");
+        assertTrue(store.service().retrieve("Cómo me llamo", true).hasVerifiedPersonalSource());
+        ConversationMemoryGrounding service = store.service();
+        service.setSemanticRecall((q, limit) -> java.util.Collections.singletonList(1));
+        ConversationMemoryGrounding.Result approximate = service.retrieve("telescopio", true);
+        assertTrue(approximate.getDataContext().contains("recuerdo_por_significado"));
+        assertFalse(approximate.hasVerifiedPersonalSource());
+    }
+
     @Test public void firstMemoryUsesStoredChronologyNotQueryWordOrInsertOrder() {
         Store store = new Store();
         store.record(8, 3000, "Un recuerdo posterior", "[]");
@@ -366,6 +393,7 @@ public class ConversationMemoryGroundingTest {
                         case "ultimoRecuerdo": return records.stream().max(order).orElse(null);
                         case "ultimoPorEtiqueta": return records.stream().filter(r -> r.etiquetas != null
                                 && r.etiquetas.contains("\"" + args[0] + "\"")).max(order).orElse(null);
+                        case "porIds": return records.stream().filter(r -> ((java.util.List<?>) args[0]).contains(r.id)).collect(Collectors.toList());
                         case "buscarIndice":
                             lexicalReads++;
                             // This fake covers ordinary AND terms only; Room tests cover real FTS and expansion.

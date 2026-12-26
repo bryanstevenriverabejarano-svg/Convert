@@ -10,7 +10,7 @@ import static org.junit.Assert.*;
 
 public class MemoryLayerBridgeTest {
     private static final String PRIMARY = "{\"fuente\":\"recuerdos:42\",\"tipo\":\"recuerdo\","
-            + "\"origen\":\"room\",\"naturaleza\":\"hecho_usuario\",\"texto\":\"Conversación sobre el telescopio lunar\"}\n";
+            + "\"origen\":\"room\",\"naturaleza\":\"declaracion_usuario\",\"autor_propietario_verificado\":true,\"texto\":\"Conversación sobre el telescopio lunar\"}\n";
     private static SelfModel.Belief belief(String id, String about) {
         SelfModel.Belief b = new SelfModel.Belief();
         b.id = "b1";
@@ -19,6 +19,18 @@ public class MemoryLayerBridgeTest {
         b.confidence = .7;
         b.sources.add(id);
         return b;
+    }
+
+    @Test public void legacyGuestAndSemanticSourcesNeverProvePersonalBelief() {
+        for (String candidate : Arrays.asList(
+                PRIMARY.replace("\"autor_propietario_verificado\":true", "\"autor_propietario_verificado\":false"),
+                PRIMARY.replace("declaracion_usuario", "sintesis_agente"),
+                PRIMARY.replace("declaracion_usuario", "registro_sin_autoria_confirmada"),
+                PRIMARY.replace("\"tipo\":\"recuerdo\"", "\"tipo\":\"recuerdo_por_significado\""))) {
+            assertFalse(MemoryLayerBridge.renderCheckedData("telescopio lunar", candidate,
+                    Collections.singletonList(belief("recuerdos:42", "bryan")), null, null, 900)
+                    .contains("conceptual_hipotesis"));
+        }
     }
 
     @Test public void existingEpisodesAndSupportedBeliefsKeepSeparateLayersAndCitations() {
@@ -46,7 +58,7 @@ public class MemoryLayerBridgeTest {
 
     @Test public void publicResearchNeverProvesAPrivateBiographicalBelief() {
         String publicRow = "{\"fuente\":\"recuerdos:42\",\"tipo\":\"recuerdo\","
-                + "\"origen\":\"investigacion_publica\",\"naturaleza\":\"web\","
+                + "\"origen\":\"investigacion_publica\",\"naturaleza\":\"investigacion_publica\","
                 + "\"texto\":\"Telescopio lunar\"}\n";
         String actual = MemoryLayerBridge.renderCheckedData("telescopio lunar", publicRow,
                 Collections.singletonList(belief("recuerdos:42", "bryan")), null, null, 900);

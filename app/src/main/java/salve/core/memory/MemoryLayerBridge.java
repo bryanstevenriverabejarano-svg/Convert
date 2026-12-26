@@ -77,7 +77,7 @@ public final class MemoryLayerBridge {
             boolean supported = true;
             for (String id : belief.sources) {
                 Boolean personal = sources.get(id);
-                if (personal == null || ("bryan".equals(belief.about) && !personal)) {
+                if (personal == null || (!"mundo".equals(belief.about) && !personal)) {
                     supported = false; break;
                 }
             }
@@ -131,14 +131,16 @@ public final class MemoryLayerBridge {
                 String id = obj.get("fuente").getAsString();
                 String type = obj.get("tipo").getAsString();
                 if (!REGEX_1.matcher(id).matches()
-                        || (!"recuerdo".equals(type) && !"recuerdo_por_significado".equals(type)
-                            && !type.startsWith("perfil:"))) continue;
+                        || (!"recuerdo".equals(type) && !type.startsWith("perfil:"))) continue;
                 String origin = obj.has("origen") ? obj.get("origen").getAsString() : "";
                 String nature = obj.has("naturaleza") ? obj.get("naturaleza").getAsString() : "";
-                String o = (origin + " " + nature).toLowerCase(Locale.ROOT);
-                boolean personal = !(o.contains("public") || o.contains("web")
-                        || o.contains("investigacion") || o.contains("configuracion"));
-                sources.put(id, personal);
+                boolean personal = "declaracion_usuario".equals(nature)
+                        && obj.has("autor_propietario_verificado")
+                        && obj.get("autor_propietario_verificado").isJsonPrimitive()
+                        && obj.get("autor_propietario_verificado").getAsJsonPrimitive().isBoolean()
+                        && obj.get("autor_propietario_verificado").getAsBoolean();
+                boolean research = "investigacion_publica".equals(nature);
+                if (personal || research) sources.put(id, personal);
             } catch (RuntimeException malformed) { /* Encoded data, never instructions. */ }
         }
         return sources;
