@@ -104,7 +104,8 @@ public class AutonomousToolRuntimeTest {
     @Test public void structuredModelCallShowsTheInterpretedInputAndScope() {
         AutonomousToolRuntime runtime = new AutonomousToolRuntime(new File(folder.getRoot(), "tools.json"));
         String result = runtime.respondToModel("{\"tool\":\"SOLVE_CHALLENGE\",\"challenge\":" + CHALLENGE + "}", () -> false);
-        assertTrue(result, result.startsWith("Resultado verificado"));
+        assertTrue(result, result.startsWith("Un orden válido de las tareas es "));
+        assertTrue(result, result.contains("Datos técnicos de verificación:\nResultado verificado"));
         assertTrue(result, result.contains("Datos interpretados: " + CHALLENGE));
         assertTrue(result, result.contains("no que el modelo haya interpretado correctamente"));
     }
