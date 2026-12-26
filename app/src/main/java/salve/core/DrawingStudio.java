@@ -82,6 +82,53 @@ final class DrawingStudio {
     /** Lo último que dibujó (para «¿por qué lo dibujaste así?»). */
     volatile salve.sketch.SketchScene lastDrawnScene;
 
+    // Only the exact public raster selected for this drawing, retained in memory temporarily.
+    private final salve.core.research.RecentPublicVisualReference lastDrawingReference =
+            new salve.core.research.RecentPublicVisualReference(android.os.SystemClock::elapsedRealtime);
+    private volatile String referenceDrawingFingerprint;
+
+    void clearDrawingReference() {
+        lastDrawingReference.clear(); referenceDrawingFingerprint = null;
+    }
+
+    private void rememberDrawingReference(salve.sketch.SketchScene scene,
+            salve.sketch.ImageReferenceSearch.Candidate candidate, byte[] original) {
+        clearDrawingReference();
+        if (original == null || !motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess()) return;
+        String image = salve.core.research.PublicWebImage.publicRasterUrl(candidate.imageUrl);
+        if (image == null) return; // screen-only IDs and non-public URLs cannot become public previews
+        String page = salve.core.research.PublicWebImage.publicRasterUrl(candidate.pageUrl);
+        if (page == null) page = image;
+        for (String type : new String[]{"image/jpeg", "image/png", "image/webp"}) {
+            if (!salve.core.research.PublicWebImage.validRaster(type, original)) continue;
+            long token = lastDrawingReference.remember(new salve.core.research.PublicWebImage.Raster(page, image, type, original), candidate.label());
+            referenceDrawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    () -> lastDrawingReference.expire(token), salve.core.research.RecentPublicVisualReference.TTL_MS + 1);
+            return;
+        }
+    }
+
+    private String showDrawingReference(String entrada) {
+        salve.sketch.SketchScene scene = lastDrawnScene;
+        salve.core.research.RecentPublicVisualReference.Item item = lastDrawingReference.latest();
+        if (!motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess()
+                || scene == null || item == null || referenceDrawingFingerprint == null
+                || !salve.sketch.SketchReferenceDisplayIntent.matchesLastSubject(entrada, scene.title)
+                || !referenceDrawingFingerprint.equals(salve.sketch.SketchExecutionNote.fingerprint(scene))) {
+            return "No tengo disponible la imagen exacta del último dibujo. No buscaré otra ni volveré a dibujarlo sin que me lo pidas.";
+        }
+        String key = salve.core.research.TransientPublicImagePreview.remember(item);
+        if (key == null) return "No pude mostrar la referencia exacta; no la sustituiré por otra.";
+        motor.setPublicImagePreviewTag(key);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> salve.core.research.TransientPublicImagePreview.expire(key),
+                salve.core.research.TransientPublicImagePreview.TTL_MS + 1);
+        salve.core.trace.ExecutionTrace.note("REFERENCIA DEL DIBUJO MOSTRADA", item.imageUrl);
+        return "Esta es la imagen exacta que utilicé para mi dibujo de «" + scene.title
+                + "». No he buscado otra ni he generado otro dibujo.\\nReferencia: " + item.imageUrl;
+    }
+
     /** Motor con el que pensó el último dibujo («Gemini …» o su modelo local). */
     volatile String drawingThinker = "mi modelo local";
 
@@ -118,6 +165,12 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        if (salve.sketch.SketchReferenceDisplayIntent.requested(entrada)) {
+            drawingNoSearch.set(true);
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Mostrar referencia", entrada);
+            motor.literalDrawingReply.set(showDrawingReference(entrada));
+            return "";
+        }
         drawingNoSearch.set(salve.sketch.ObservedSketchIntent.forbidsSearch(entrada));
         if (salve.sketch.ObservedSketchIntent.requested(entrada)
                 && (motor.activePhoto == null || salve.sketch.ObservedSketchIntent.explicitWebReference(entrada))) {
@@ -1400,7 +1453,8 @@ final class DrawingStudio {
                             + "\nURL: " + c.imageUrl + "\nRecorte: " + (box == null ? "no" : java.util.Arrays.toString(box))
                             + "\nGeometría: " + traced.geometry.describe() + "\nPuntuación del selector: " + score
                             + "\nCandidata retenida: " + (score > 0));
-                    if (score > 0) scored.add(new Object[]{c, traced, score});
+                    if (score > 0) scored.add(new Object[]{c, traced, score,
+                            bytes.length <= salve.core.research.PublicWebImage.MAX_BYTES && !c.fromScreen() ? bytes : null});
                     if (c.drawing && score > 2.2f && scored.size() >= 2) break; // dos buenas siluetas bastan
                 } catch (java.io.IOException | RuntimeException | OutOfMemoryError skip) {
                     failed++;
@@ -1500,6 +1554,8 @@ final class DrawingStudio {
             attempt.source = "web"; attempt.how = how; attempt.reference = best.label(); attempt.referenceUrl = best.imageUrl;
             attempt.selfCheck = finalLook == null ? null : finalLook.describe(subject); attempt.wish = wish;
             journal.record(subject, attempt);
+            try { rememberDrawingReference(scene, best, (byte[]) chosen[3]); }
+            catch (RuntimeException | OutOfMemoryError unavailable) { clearDrawingReference(); }
             motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.WEB_REFERENCE, subject, how);
             motor.turnSketchStatus = "Referencia: «" + best.label() + "» de " + best.source + " (" + analyzed + " analizadas"
                     + (cropped > 0 ? ", " + cropped + " recortadas" : "") + "); " + mine.describe() + "; "
