@@ -24,12 +24,14 @@ final class GuidedPublicResearch {
     private boolean partial, analysisFailed, repairedAnalysis;
     private int analyzed;
     private ResearchIntent intent;
+    private String question;
     private BooleanSupplier stopped;
     GuidedPublicResearch(SourceProvider reader, ModelProvider model, int budget, PublicResearchCoordinator.Observer observer) {
         this.reader = reader; this.model = model; this.budget = budget; this.observer = observer;
     }
     Result run(String question, BooleanSupplier stopped) {
         this.stopped = stopped;
+        this.question=question;
         if (question == null || question.trim().isEmpty() || question.length() > 2048) return result(Status.FETCH_FAILED, "");
         try {
             check(); progress("Interpretando el objetivo y los datos que necesitas antes de buscar…");
@@ -133,6 +135,12 @@ final class GuidedPublicResearch {
         JsonArray quotes = note.getAsJsonArray("quotes");
         StringBuilder excerpt = new StringBuilder();
         for (JsonElement quote : quotes) { if (excerpt.length() > 0) excerpt.append('\n'); excerpt.append(quote.getAsString()); }
+        if(!ResearchSourceQuality.definitionEvidence(question,excerpt.toString())){
+            partial=true;
+            state.decisions.add("Extractos descartados: no contienen evidencia textual sobre el tema que se pide explicar.");
+            observer.onNote("EVIDENCIA NO PERTINENTE",page.url);
+            return true;
+        }
         int id = state.sources.size() + 1;
         state.sources.put(page.url, new Source(id, page.url, excerpt.toString()));
         notes.put(id, note);

@@ -39,6 +39,31 @@ public final class ResearchSourceQuality {
         return body.size() >= (anchors.size() >= 3 ? 2 : 1);
     }
 
+    /** A stock-photo results page may illustrate a topic, but cannot define it biologically or factually. */
+    public static boolean asksExplanation(String question){
+        String q=ResearchIntent.normalized(question).replaceFirst("^[¿¡]+","").trim();
+        return q.matches("^(?:(?:salve,? |dime |explicame |me dices )?)(?:que (?:es|son|significa)|como (?:es|funciona)|por que)\\b.*");
+    }
+    /** Excerpts for an explanatory question must contain an actual topical term, not just
+     * unrelated material drawn from a page whose heading happened to match. */
+    public static boolean definitionEvidence(String question,String excerpt){
+        if(!asksExplanation(question))return true;
+        java.util.Set<String> topic=ResearchQueryGrounding.terms(ResearchConversation.lookupQuery(question));
+        if(topic.isEmpty())return true;
+        java.util.Set<String> evidence=ResearchQueryGrounding.terms(excerpt);
+        for(String a:topic)for(String b:evidence)
+            if(a.equals(b)||a.length()>3&&(b.equals(a+"s")||b.equals(a+"es")||a.equals(b+"s")||a.equals(b+"es")))return true;
+        return false;
+    }
+
+    public static boolean imageCatalog(String title,String text){
+        String heading=ResearchIntent.normalized(title),body=ResearchIntent.normalized(text);
+        if(heading.matches(".*\\b[0-9][0-9., ]{0,15}\\s+(?:fotos|fotografias|imagenes|photos|pictures|images)\\b.*"))return true;
+        boolean photos=heading.matches(".*\\b(?:fotos|fotografias|imagenes|photos|pictures|images|stock)\\b.*");
+        return photos&&(heading.matches(".*\\b(?:de stock|stock photos|royalty free|stock images|libres de derechos)\\b.*")
+                ||body.matches("(?s).*\\b(?:derechos de uso|libres de derechos|royalty free|licencias de imagenes|contenido visual exclusivo|archivos exclusivos|imagenes de stock)\\b.*"));
+    }
+
     public static boolean usable(String url, String title, String text) {
         if (!candidate(url) || text == null || text.trim().isEmpty()) return false;
         String heading = ResearchIntent.normalized(title);

@@ -126,7 +126,8 @@ final class ResearchDesk {
         catch (RuntimeException unavailable) { liveHint = null; }
         if (liveHintGiven) liveHint = null;
         else if (liveHint != null) liveHintGiven = true;
-        WikipediaResearchClient reader = researchReader(question);
+        final String evidenceQuestion=salve.core.research.PublicVisualResearch.evidenceQuestion(question);
+        WikipediaResearchClient reader = researchReader(evidenceQuestion);
         boolean visualRequested = salve.core.research.PublicVisualResearch.requested(question);
         boolean displayAllowed = salve.core.research.PublicVisualResearch.displayAllowed(question);
         boolean collectImages = visualRequested || displayAllowed;
@@ -168,7 +169,7 @@ final class ResearchDesk {
                                 salve.core.web.SearchLive.reading(url, title);
                             }
                         })
-                        .runConversation(question, () -> m.closed || !m.isVoiceContextCurrent());
+                        .runConversation(evidenceQuestion, () -> m.closed || !m.isVoiceContextCurrent());
         String answer = result.toConversationText();
         if (collectImages && result.status != salve.core.research.PublicResearchCoordinator.Status.CANCELLED
                 && !m.closed && m.isVoiceContextCurrent())
