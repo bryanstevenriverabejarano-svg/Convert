@@ -32,4 +32,12 @@ public class PublicDrawingBriefTest {
         assertEquals("", PublicDrawingBrief.detailedSubject("Dibuja un muñeco de nieve. Umm busca refwrencias que el que te enseñe a dibujar estaba muy feo."));
         assertEquals("casa con porche", PublicDrawingBrief.detailedSubject("Dibuja una casa con porche. Busca referencias."));
     }
+
+    @Test public void zeroResultFallbackKeepsObjectNounPhraseAndUsefulAttribute() {
+        assertEquals(java.util.Arrays.asList("casa de campo con porche","casa de campo"),
+                PublicDrawingBrief.reformulations("casa de campo con porche y tejado inclinado"));
+        assertEquals(java.util.Collections.singletonList("faro blanco"),
+                PublicDrawingBrief.reformulations("faro blanco sobre un acantilado"));
+        assertTrue(PublicDrawingBrief.reformulations("muñeco de nieve").isEmpty());
+    }
 }
