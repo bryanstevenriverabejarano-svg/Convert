@@ -11,6 +11,7 @@ public class SketchReferenceDisplayIntentTest {
         assertTrue(SketchReferenceDisplayIntent.matchesLastSubject("Muéstrame la foto de referencia del dibujo de la casa de campo", "casa de campo"));
         assertTrue(SketchReferenceDisplayIntent.matchesLastSubject("Muéstrame la foto de referencia del último dibujo", "casa de campo"));
         assertFalse(SketchReferenceDisplayIntent.matchesLastSubject("Muéstrame la foto de referencia del dibujo de la iglesia", "casa de campo"));
+        assertFalse(SketchReferenceDisplayIntent.matchesLastSubject("Muéstrame la foto de referencia del dibujo de la casa de campo roja", "casa de campo"));
     }
     @Test public void unrelatedAndActualDrawRequestsDoNotMatch() {
         assertFalse(SketchReferenceDisplayIntent.requested("Dibuja otra casa usando una foto de referencia para tu dibujo"));

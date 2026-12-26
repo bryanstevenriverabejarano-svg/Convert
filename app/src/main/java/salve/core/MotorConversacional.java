@@ -1762,8 +1762,18 @@ public class MotorConversacional {
         if (inference.isSuccess() && !creativeOk) respuesta = salve.core.conversation.ReplyStyle.dropEchoes(
                 salve.core.conversation.ReplyStyle.clean(respuesta, recientes), recientes);
         // Las cuentas no se dejan al modelo: si tras revisar sigue sin el número exacto, se añade.
-        if (inference.isSuccess() && !creativeOk && !storyTurn)
+        if (inference.isSuccess() && !creativeOk && !storyTurn) {
+            String numericReceipt=salve.core.reasoning.MathGrounding.weightedReceipt(entrada, respuesta);
+            if (numericReceipt != null && !closed && isVoiceContextCurrent() && creatorSide()
+                    && salve.core.identity.IdentityManager.get(context).privateAccess()
+                    && !mind().journal().isPaused()) {
+                // Receipt contains numbers and the tool operation only: no prompt, labels, or answer text.
+                if (!salve.core.trace.ExecutionTrace.active())
+                    salve.core.trace.ExecutionTrace.begin(context, "Laboratorio · cálculo", "Ejercicio numérico; recibo local de comprobación.");
+                salve.core.trace.ExecutionTrace.note("CÁLCULO COMPROBADO", numericReceipt);
+            }
             respuesta = salve.core.reasoning.MathGrounding.ensureResult(entrada, respuesta);
+        }
         if (inference.isSuccess() && storyTurn) {
             // Sin eco del mensaje de Bryan al empezar la escena (hasta dos frases de eco/relleno).
             respuesta = salve.core.conversation.StoryMode.stripEcho(salve.core.conversation.StoryMode.stripEcho(respuesta, entrada), entrada);

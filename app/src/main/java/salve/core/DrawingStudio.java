@@ -168,7 +168,7 @@ final class DrawingStudio {
         if (salve.sketch.SketchReferenceDisplayIntent.requested(entrada)) {
             drawingNoSearch.set(true);
             salve.core.trace.ExecutionTrace.begin(motor.context, "Mostrar referencia", entrada);
-            motor.literalDrawingReply.set(showDrawingReference(entrada));
+            motor.literalDrawingReply.set(salve.core.research.PublicImagePreviewProtocol.literalText(showDrawingReference(entrada)));
             return "";
         }
         drawingNoSearch.set(salve.sketch.ObservedSketchIntent.forbidsSearch(entrada));

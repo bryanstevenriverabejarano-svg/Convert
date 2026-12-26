@@ -15,10 +15,12 @@ public final class SketchReferenceDisplayIntent {
     public static boolean matchesLastSubject(String input, String title) {
         String n = normalize(input);
         // An explicitly named different drawing is not silently replaced by the newest one.
-        java.util.regex.Matcher m = Pattern.compile("\\b(?:dibujo|boceto) de [^.!?]+").matcher(n);
+        java.util.regex.Matcher m = Pattern.compile("\\b(?:dibujo|boceto) de ([^.!?]+)").matcher(n);
         if (!m.find()) return true;
         String subject = normalize(title);
-        return !subject.isEmpty() && m.group().contains(subject);
+        String named = m.group(1).trim().replaceFirst("^(?:la|el|una|un) ", "");
+        subject = subject.replaceFirst("^(?:la|el|una|un) ", "");
+        return !subject.isEmpty() && named.equals(subject);
     }
     public static boolean requested(String input) {
         String n = normalize(input);
