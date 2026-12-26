@@ -1142,7 +1142,9 @@ public class MotorConversacional {
             return;
         }
         // Dibujo con epiciclos: empieza a trazar YA, mientras piensa qué decir.
-        String drawingContext = dibujo.prepararDibujo(entrada);
+        boolean narrativeFirst = storyTurn || (activePhoto == null
+                && salve.core.conversation.CreativeRequest.deferLiteralDrawing(entrada, recentAssistantReplies(2), false));
+        String drawingContext = narrativeFirst ? "" : dibujo.prepararDibujo(entrada);
         String factualDrawing = literalDrawingReply.get();
         if (factualDrawing != null && !storyTurn) {
             literalDrawingReply.remove();
@@ -1595,7 +1597,7 @@ public class MotorConversacional {
         // La sesión de conversación termina en el finally del worker. Esta traza paralela
         // conserva sólo latencias y backend; no sustituye los registros de dibujo/investigación.
         salve.core.trace.ExecutionTrace.beginConversationMetrics(context);
-        LiveWriting live = creativeTurn ? new LiveWriting(creativeParts, storyTurn ? entrada : null) : null;
+        LiveWriting live = creativeTurn ? new LiveWriting(creativeParts, storyTurn ? entrada : null, salve.core.conversation.CreativeRequest.requestedIllustrations(entrada)) : null;
         if (live != null) live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
         ModelResult creativeResult = creativeTurn ? generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live) : null;
         boolean creativeOk = creativeUsable(creativeResult);
@@ -1630,7 +1632,7 @@ public class MotorConversacional {
         // Red de seguridad: «Aquí tienes uno corto…» sin el texto detrás → lo escribe en texto libre.
         if (!creativeOk && activePhoto == null && cognitive.result.isSuccess()
                 && salve.core.conversation.CreativeRequest.promisedWithoutDelivering(cognitive.result.getText())) {
-            live = new LiveWriting(creativeParts, storyTurn ? entrada : null);
+            live = new LiveWriting(creativeParts, storyTurn ? entrada : null, salve.core.conversation.CreativeRequest.requestedIllustrations(entrada));
             live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
             creativeResult = generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live);
             creativeOk = creativeUsable(creativeResult);
@@ -1800,7 +1802,12 @@ public class MotorConversacional {
         // Lo que quedó por leer se encola tras las frases que ya sonaron; la final no se relee.
         // Un cuento se ilustra mientras se cuenta: un dibujo tras cada parte que nombra algo dibujable.
         if (inference.isSuccess() && (creativeOk || storyTurn)) {
-            respuesta = dibujo.ilustrarRelato(respuesta);
+            try {
+                respuesta = salve.sketch.StoryIllustrator.annotate(respuesta, salve.sketch.Sketches.library(context), false,
+                        salve.core.conversation.CreativeRequest.requestedIllustrations(entrada));
+            } catch (RuntimeException invalidIllustration) {
+                Log.w(TAG, "No se pudo ilustrar el relato", invalidIllustration);
+            }
             int drawings = respuesta.split("\\[\\[salve_draw:", -1).length - 1;
             if (drawings > 0) registrarAccion(salve.core.mind.SelfActionLog.Kind.STORY,
                     salve.core.mind.AttentionSchema.topic(entrada), "ilustré el relato con " + drawings
@@ -2170,7 +2177,9 @@ public class MotorConversacional {
         private volatile boolean muted, abandoned, spoke, englishRequested;
         private long lastUi;
 
-        LiveWriting(int parts, String storyInput) {
+        private final int illustrationLimit;
+        LiveWriting(int parts, String storyInput, int illustrationLimit) {
+            this.illustrationLimit = illustrationLimit;
             String name = null;
             if (creatorSide()) {
                 try { name = mind().interlocutor().name; } catch (RuntimeException ignored) { }
@@ -2240,7 +2249,11 @@ public class MotorConversacional {
             lastUi = now;
             DraftListener l = draftListener;
             String visible = draft.visible();
-            if (l != null && !visible.isEmpty()) l.onBorrador(visible);
+            if (l != null && !visible.isEmpty()) {
+                salve.sketch.SketchLibrary library = salve.sketch.Sketches.loaded();
+                String illustrated = salve.sketch.StoryIllustrator.annotate(visible, library, true, illustrationLimit);
+                l.onBorrador(illustrated);
+            }
             if (!visible.isEmpty()) salve.core.web.SearchLive.draft(visible);
         }
     }

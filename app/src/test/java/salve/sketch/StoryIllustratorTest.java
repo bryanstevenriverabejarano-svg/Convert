@@ -42,4 +42,23 @@ public class StoryIllustratorTest {
         String out = StoryIllustrator.annotate(text, SketchTestAssets.library(), false);
         assertTrue(out.split("\\[\\[salve_draw:").length - 1 >= 2);
     }
+
+    @Test public void recurringLighthouseDoesNotBecomeCastleThroughTowerAlias() throws Exception {
+        String text = "Una mariposa llegó al mar y vio un faro.\n\n"
+                + "El faro era una torre antigua que brillaba.\n\n"
+                + "Un barco encontró el faro.\n\nUna flor creció en la costa.";
+        String out = StoryIllustrator.annotate(text, SketchTestAssets.library(), false, 3);
+        assertFalse(out.contains("salve_draw:castillo"));
+        assertTrue(out.contains("faro"));
+        assertEquals(3, SketchProtocol.extract(out, SketchTestAssets.library()).scenes.size());
+        assertEquals(SketchProtocol.extract(text, SketchTestAssets.library()).clean,
+                SketchProtocol.extract(out, SketchTestAssets.library()).clean);
+    }
+    @Test public void explicitIllustrationLimitAppliesDuringDraftAndFinal() throws Exception {
+        String text = "Una mariposa.\n\nUn faro.\n\nUn barco.\n\nUn árbol.\n\nUna flor.";
+        assertEquals(3, SketchProtocol.extract(StoryIllustrator.annotate(text, SketchTestAssets.library(), false, 3),
+                SketchTestAssets.library()).scenes.size());
+        assertEquals(3, SketchProtocol.extract(StoryIllustrator.annotate(text, SketchTestAssets.library(), true, 3),
+                SketchTestAssets.library()).scenes.size());
+    }
 }
