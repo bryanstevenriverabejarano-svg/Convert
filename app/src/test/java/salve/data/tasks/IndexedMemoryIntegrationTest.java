@@ -106,11 +106,35 @@ public class IndexedMemoryIntegrationTest {
         assertTrue(context.contains("1970-01-01T00:00:02Z")); assertTrue(context.contains("contradicciones"));
     }
     @Test public void profileCorrectionRemovesObsoleteIndexEntries() {
-        ingest("{\"type\":\"profile\",\"category\":\"residence\",\"content\":\"Vivo en Quito\",\"time_ms\":1000}");
-        ingest("{\"type\":\"profile\",\"category\":\"residence\",\"content\":\"Ahora vivo en Lima\",\"time_ms\":2000}");
+        // Local canonical verified write: the later verified pCloud revision may replace it.
+        add("Vivo en Quito", 1000, "[\"hecho_usuario\",\"autor_propietario_verificado\",\"profile:residence\"]");
+        RecuerdoEntity revision = new RecuerdoEntity();
+        revision.frase = "Ahora vivo en Lima";
+        revision.timestamp = 2000; revision.emocion = "neutral"; revision.intensidad = 7;
+        revision.etiquetas = "[\"hecho_usuario\",\"autor_propietario_verificado\",\"profile:residence\"]";
+        ingest(CloudMemoryImporter.serialize(revision));
         assertFalse(indexed("Quito")); assertTrue(indexed("Lima"));
         assertTrue(recall("¿Dónde vivo?").getContext().contains("Lima"));
         assertFalse(recall("¿Dónde vivo?").getContext().contains("Quito"));
+
+        // The explicit canonical profile envelope preserves the same revision semantics.
+        ingest("{\"type\":\"profile\",\"category\":\"residence\",\"content\":\"Ahora vivo en Cusco\",\"time_ms\":3000,"
+                + "\"tags\":[\"hecho_usuario\",\"autor_propietario_verificado\"]}");
+        assertFalse(indexed("Lima")); assertTrue(indexed("Cusco"));
+        assertTrue(recall("¿Dónde vivo?").getContext().contains("Cusco"));
+        assertFalse(recall("¿Dónde vivo?").getContext().contains("Lima"));
+    }
+    @Test public void legacyProfileAndRawChatRemainIndexedWithoutReplacingVerifiedProfile() {
+        add("Vivo en Lima", 1000, "[\"hecho_usuario\",\"autor_propietario_verificado\",\"profile:residence\"]");
+        ingest("{\"type\":\"profile\",\"category\":\"residence\",\"content\":\"Vivo en Bogotá\",\"time_ms\":2000}");
+        ingest("{\"type\":\"user_message\",\"content\":\"Vivo en Medellín\",\"time_ms\":3000,"
+                + "\"category\":\"residence\",\"tags\":[\"hecho_usuario\",\"autor_propietario_verificado\"]}");
+        assertTrue(indexed("Lima")); assertTrue(indexed("Bogotá")); assertTrue(indexed("Medellín"));
+        String context = recall("¿Dónde vivo?").getContext();
+        assertTrue(context.contains("Lima"));
+        assertFalse(context.contains("Bogotá")); assertFalse(context.contains("Medellín"));
+        assertEquals(1, db.recuerdoDao().idsPorEtiqueta("profile:residence").size());
+        assertEquals(1, db.recuerdoDao().idsPorEtiqueta("perfil_historico:residence").size());
     }
     @Test public void exactProfileIdsAreCapturedBeforeDeleteAndNeverIncludeAdjacentTags() {
         RecuerdoEntity personal = add("Preferencia del usuario", 1000, "[\"profile:name\"]");

@@ -20,6 +20,7 @@ public final class SessionIdentity {
 
     public enum State { VERIFIED_CREATOR, PRESUMED_CREATOR, UNCERTAIN, FAMILY, GUEST }
     public enum Method { DISPOSITIVO, BIOMETRIA, DECLARACION, NINGUNO }
+    public enum MemoryAuthor { VERIFIED_OWNER, GUEST, FICTION, UNKNOWN }
 
     /** Una verificación biométrica vale este tiempo; después se vuelve a la presunción. */
     public static final long VERIFICATION_TTL = 6L * 60 * 60 * 1000;
@@ -29,6 +30,7 @@ public final class SessionIdentity {
     private String name;
     private String relation;
     private long verifiedAt;
+    private long memoryVerificationEpoch;
     private boolean claimedCreator;
 
     public synchronized State state() { return state; }
@@ -41,6 +43,7 @@ public final class SessionIdentity {
     public synchronized void restore(long verifiedAt, long now) {
         if (verifiedAt > 0 && now >= verifiedAt && now - verifiedAt < VERIFICATION_TTL) {
             this.verifiedAt = verifiedAt;
+            memoryVerificationEpoch++;
             state = State.VERIFIED_CREATOR;
             method = Method.BIOMETRIA;
         }
@@ -50,6 +53,7 @@ public final class SessionIdentity {
         state = State.VERIFIED_CREATOR;
         method = Method.BIOMETRIA;
         verifiedAt = now;
+        memoryVerificationEpoch++;
         name = null;
         relation = null;
         claimedCreator = false;
@@ -93,6 +97,7 @@ public final class SessionIdentity {
         }
         // A newly declared non-owner cannot inherit evidence from the previous session.
         verifiedAt = 0;
+        memoryVerificationEpoch++;
         claimedCreator = false;
         if (family != null) for (String[] member : family) {
             if (member.length >= 2 && matches(declared, member[1])) {
@@ -112,6 +117,7 @@ public final class SessionIdentity {
     /** «No soy Bryan», «te está hablando otra persona». */
     public synchronized void onNotCreator() {
         verifiedAt = 0;
+        memoryVerificationEpoch++;
         claimedCreator = false;
         state = State.GUEST;
         method = Method.DECLARACION;
@@ -151,6 +157,19 @@ public final class SessionIdentity {
     }
 
     public synchronized boolean claimedCreator() { return claimedCreator; }
+
+    /** Immutable dispatch evidence. A subsequent verification cannot authenticate an older queued turn. */
+    public synchronized long memoryVerificationStamp(long now) {
+        return state == State.VERIFIED_CREATOR && verifiedRecently(now) ? memoryVerificationEpoch : 0L;
+    }
+
+    /** Evaluate again after resolving the speaker and fiction at actual turn execution. */
+    public synchronized MemoryAuthor memoryAuthor(long dispatchStamp, boolean fictional, long now) {
+        if (fictional) return MemoryAuthor.FICTION;
+        if (state == State.FAMILY || state == State.GUEST) return MemoryAuthor.GUEST;
+        return dispatchStamp > 0 && memoryVerificationStamp(now) == dispatchStamp
+                ? MemoryAuthor.VERIFIED_OWNER : MemoryAuthor.UNKNOWN;
+    }
 
     private boolean verifiedRecently(long now) {
         return verifiedAt > 0 && now >= verifiedAt && now - verifiedAt < VERIFICATION_TTL;
