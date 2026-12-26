@@ -97,4 +97,11 @@ public class CapabilityPlannerTest {
         assertEquals("TOCAR", first(CapabilityPlanner.rank(tools, "Toca donde pone Clásicos")));
         assertEquals("TOCAR", first(CapabilityPlanner.rank(tools, "Dale al play")));
     }
+
+    @Test public void verifiedCalculationOutranksWebForNumericalTask() {
+        String request = "Intervalos A 0-5 valor 11, B 5-8 valor 7. Maximiza sin solaparse y verifica con una herramienta.";
+        assertEquals("SOLVE_CHALLENGE", first(CapabilityPlanner.rank(all(), request)));
+        String parallel = "2 trabajadores, tareas con dependencias y duracion 3 y 4 minutos. Calcula el tiempo minimo.";
+        assertEquals("SOLVE_CHALLENGE", first(CapabilityPlanner.rank(all(), parallel)));
+    }
 }

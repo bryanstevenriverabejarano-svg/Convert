@@ -46,4 +46,18 @@ public class PlayCycleTest {
         state.of("dependencies").recent.clear();
         assertEquals("schedule", PlayCycle.choose(state, new Random(1)));
     }
+
+    @Test public void parallelSchedulingPracticeIsGeneratedAndVerifiedAcrossSeeds() {
+        for (int seed = 0; seed < 12; seed++) {
+            AutonomousToolLab lab = new AutonomousToolLab();
+            Random random = new Random(seed);
+            for (int level = 1; level <= PlayCycle.MAX_LEVEL; level++) {
+                JsonObject challenge = PlayCycle.invent("parallel_schedule", level, random, "parallel-" + seed + "-" + level);
+                JsonObject report = lab.solve(challenge, () -> false);
+                assertTrue(seed + "/" + level + ": " + report.get("status"), report.get("verified").getAsBoolean());
+            }
+        }
+        assertNotEquals(PlayCycle.invent("parallel_schedule", 3, new Random(1), "x").get("input"),
+                PlayCycle.invent("parallel_schedule", 3, new Random(2), "x").get("input"));
+    }
 }

@@ -52,6 +52,7 @@ public final class PlayCycle {
             case "knapsack": return "la mochila";
             case "schedule": return "horarios";
             case "dependencies": return "dependencias";
+            case "parallel_schedule": return "planificación de tareas en paralelo";
             default: return family;
         }
     }
@@ -129,6 +130,23 @@ public final class PlayCycle {
                     jobs.add(job);
                 }
                 input.add("jobs", jobs);
+                break;
+            }
+            case "parallel_schedule": {
+                // A fresh acyclic graph with integer durations; levels increase the tasks and arcs.
+                // Keep generated problems small enough for the independent occupancy verifier.
+                int n = Math.min(8, 2 + lv);
+                JsonArray durations = new JsonArray(), edges = new JsonArray();
+                for (int i = 0; i < n; i++) durations.add(1 + random.nextInt(2 + lv / 2));
+                List<Integer> order = new ArrayList<>();
+                for (int i = 0; i < n; i++) order.add(i);
+                Collections.shuffle(order, random);
+                for (int k = 0; k < lv + 1; k++) {
+                    int a = random.nextInt(n - 1), b = a + 1 + random.nextInt(n - 1 - a);
+                    JsonArray e = new JsonArray(); e.add(order.get(a)); e.add(order.get(b)); edges.add(e);
+                }
+                input.add("durations", durations); input.add("edges", edges);
+                input.addProperty("workers", lv >= 4 ? 3 : 2);
                 break;
             }
             case "dependencies": {

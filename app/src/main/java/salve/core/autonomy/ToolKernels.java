@@ -36,6 +36,7 @@ public final class ToolKernels {
                     "EARLIEST_FINISH", "GREATEST_VALUE", "WEIGHTED_DP"));
             case "dependencies": return Collections.unmodifiableList(Arrays.asList(
                     "INPUT_ORDER", "KAHN_LAYERS"));
+            case "parallel_schedule": return Collections.unmodifiableList(Arrays.asList("CRITICAL_SEED", "BOUNDED_BRANCH"));
             default: throw invalid("Unsupported family");
         }
     }
@@ -50,8 +51,37 @@ public final class ToolKernels {
             case "knapsack": return knapsack(strategy, input, budget);
             case "schedule": return schedule(strategy, input, budget);
             case "dependencies": return dependencies(strategy, input, budget);
+            case "parallel_schedule": return parallelSchedule(strategy, input, budget);
             default: throw invalid("Unsupported family");
         }
+    }
+
+    private static JsonObject parallelSchedule(String strategy, JsonObject input, OperationBudget budget) {
+        fields(input, "durations", "edges", "workers");
+        JsonArray values = array(input.get("durations"), PrecedenceScheduleSolver.MAX_TASKS);
+        int n = values.size();
+        if (n < 1) throw invalid("At least one task is required");
+        int[] duration = new int[n], deps = new int[n];
+        for (int i = 0; i < n; i++) { budget.tick(); duration[i] = integer(values.get(i), 1, 10000); }
+        int workers = integer(input.get("workers"), 1, PrecedenceScheduleSolver.MAX_WORKERS);
+        for (JsonElement element : array(input.get("edges"), n * n)) {
+            budget.tick();
+            JsonArray edge = array(element, 2);
+            if (edge.size() != 2) throw invalid("Precedence edges require two integers");
+            int from = integer(edge.get(0), 0, n - 1), to = integer(edge.get(1), 0, n - 1);
+            deps[to] |= 1 << from;
+        }
+        PrecedenceScheduleSolver.Result candidate = PrecedenceScheduleSolver.solve(duration, deps, workers,
+                "CRITICAL_SEED".equals(strategy) ? 1 : PrecedenceScheduleSolver.MAX_NODES,
+                () -> { budget.tick(); return false; });
+        JsonObject out = status("ok");
+        JsonArray starts = new JsonArray(), assigned = new JsonArray();
+        for (int value : candidate.starts()) { budget.tick(); starts.add(value); }
+        for (int value : candidate.workers()) { budget.tick(); assigned.add(value); }
+        out.add("starts", starts); out.add("assigned", assigned);
+        out.addProperty("makespan", candidate.makespan);
+        out.addProperty("lowerBound", candidate.lowerBound);
+        return out; // No self-declared optimality; the verifier must prove it.
     }
 
     private static JsonObject route(String strategy, JsonObject input, OperationBudget budget) {

@@ -513,14 +513,14 @@ public final class AutonomousToolRuntime {
         return "CÁLCULO LOCAL: sólo si todos los datos están explícitos, responde un JSON "
                 + "{\"tool\":\"SOLVE_CHALLENGE\",\"challenge\":{\"schema\":1,\"id\":\"consulta\",\"family\":\""
                 + family + "\",\"input\":" + schema + "}}. "
-                + "Usa enteros; nodos o elementos<=14; índices desde 0; capacidad<=100. "
+                + ("parallel_schedule".equals(family) ? "Tareas en orden de aparición, duraciones enteras, índices 0, hasta 10 tareas y 8 trabajadores. " : "Usa enteros; nodos o elementos<=14; índices desde 0; capacidad<=100. ")
                 + "No inventes datos ni cambies el problema: pregunta si falta algo. "
                 + "Es cálculo puro sin confirmación externa, red ni código libre. "
                 + "El verificador comprueba el cálculo, no tu interpretación.\n";
     }
     private static String help() {
         return "Prueba resuelve reto: {\"schema\":1,\"id\":\"consulta\",\"family\":\"dependencies\",\"input\":{\"nodes\":3,\"edges\":[[0,1],[1,2]]}}. "
-                + "También puedes pausar, reanudar o revertir una herramienta. Se admiten cuatro familias acotadas; el laboratorio no cambia el código de la aplicación. "
+                + "También puedes pausar, reanudar o revertir una herramienta. Se admiten cinco familias acotadas; el laboratorio no cambia el código de la aplicación. "
                 + "Comandos: estado aprendizaje experimental; activa aprendizaje experimental; desactiva aprendizaje experimental. " 
                 + "Laboratorio inductivo: habilidades aprendidas; aprende habilidad: {nombre, train, holdout}; usa habilidad: {name, input}. "
                 + "Propuestas locales: propón habilidad: ordenar impares sin repetir, sumar valores absolutos, contar pares distintos, rotar lista a la izquierda o diferencias consecutivas; aprueba habilidad ID; descarta habilidad ID. "

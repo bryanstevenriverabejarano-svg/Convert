@@ -105,7 +105,9 @@ public final class CognitiveToolCatalog {
         if (!family.isEmpty()) add(tools, "SOLVE_CHALLENGE",
                 "{challenge:{schema:1,id:'consulta',family:'" + family + "',input:"
                 + ToolRegistry.inputTemplate(family)
-                + "}}; enteros explícitos, <=14 elementos, capacidad<=100",
+                + ("parallel_schedule".equals(family)
+                    ? "}}; tareas en orden del usuario, índices 0, duración entera, hasta 10 tareas/8 trabajadores; no inventes datos"
+                    : "}}; enteros explícitos, <=14 elementos, capacidad<=100"),
                 dispatch, "challenge");
 
         // A draft is a narrow, model-selected capability. The executor independently

@@ -35,6 +35,7 @@ final class ToolLearningSupport {
             case "route": case "dependencies": size = input.get("nodes").getAsInt(); break;
             case "knapsack": size = input.getAsJsonArray("items").size(); break;
             case "schedule": size = input.getAsJsonArray("jobs").size(); break;
+            case "parallel_schedule": size = input.getAsJsonArray("durations").size(); break;
             default: throw new IllegalArgumentException("Unknown learning family");
         }
         String context = family + (size <= 7 ? ":small" : ":large");

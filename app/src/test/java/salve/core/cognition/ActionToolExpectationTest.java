@@ -85,4 +85,12 @@ public class ActionToolExpectationTest {
                 "toca donde pone Clásicos", false, true, true, (n, a) -> new CognitiveTurn.Receipt("ok"));
         assertEquals("TOCAR", ActionToolExpectation.requiredTool("toca donde pone Clásicos", offered));
     }
+
+    @Test public void explicitVerifiedNumericalToolIsRequiredWithoutGrantingNewCapabilities() {
+        String request = "Intervalos A 0-5 valor 11, B 5-8 valor 7. Maximiza el valor sin solaparse y verifica tu resultado con una herramienta.";
+        assertEquals("SOLVE_CHALLENGE", ActionToolExpectation.requiredTool(request, tools("web.search", "SOLVE_CHALLENGE")));
+        assertNull(ActionToolExpectation.requiredTool(request, tools("web.search")));
+        assertNull(ActionToolExpectation.requiredTool(request + " No uses herramientas.", tools("SOLVE_CHALLENGE")));
+        assertNull(ActionToolExpectation.directFallbackArguments(request,"SOLVE_CHALLENGE"));
+    }
 }

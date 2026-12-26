@@ -105,6 +105,9 @@ public final class CapabilityPlanner {
             evidenceQuestion = true;
         if (evidenceQuestion) prefer(available, first, "evidence.inspect");
 
+        if (salve.core.autonomy.AutonomousToolCommand.requiresVerifiedSolver(input)
+                || "parallel_schedule".equals(salve.core.autonomy.AutonomousToolCommand.offeredFamilyFor(input)))
+            prefer(available, first, "SOLVE_CHALLENGE");
         if (sync) prefer(available, first, "cloud.sync");
         // Natural combined tasks can expose memory and web together; the model
         // decides whether one or both are necessary within its existing budget.

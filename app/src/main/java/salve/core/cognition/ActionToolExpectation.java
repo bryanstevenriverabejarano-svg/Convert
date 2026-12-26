@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import salve.core.devicecontrol.SystemSetting;
+import salve.core.autonomy.AutonomousToolCommand;
 import salve.core.mind.SelfCode;
 import salve.core.reports.SelfReport;
 import salve.core.text.FastText;
@@ -54,7 +55,10 @@ public final class ActionToolExpectation {
     public static String requiredTool(String input, Map<String, CognitiveTurn.Tool> offered) {
         if (input == null || offered == null || offered.isEmpty()) return null;
         String s = normalize(input);
-        if (s.isEmpty() || s.length() > 300 || NO_ACTION.matcher(s).matches()) return null;
+        if (s.isEmpty()) return null;
+        if (offered.containsKey("SOLVE_CHALLENGE") && AutonomousToolCommand.requiresVerifiedSolver(input))
+            return "SOLVE_CHALLENGE";
+        if (s.length() > 300 || NO_ACTION.matcher(s).matches()) return null;
 
         // The recognizers below are already the allowlist shared by text and voice.
         if (offered.containsKey("whatsapp.draft") && WhatsAppDraftIntent.offered(input))
