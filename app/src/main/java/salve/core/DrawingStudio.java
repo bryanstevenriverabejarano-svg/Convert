@@ -1528,7 +1528,8 @@ final class DrawingStudio {
             List<Object[]> scored = new java.util.ArrayList<>(); // {candidato, trazado, puntuación}
             int analyzed = 0, cropped = 0, failed = 0;
             for (salve.sketch.ImageReferenceSearch.Candidate c : candidates) {
-                if (motor.closed || (analyzed > 0 && System.currentTimeMillis() > deadline) || analyzed >= 6) break;
+                if (motor.closed || DeviceModelMemory.severeHeat(motor.context)
+                        || (analyzed > 0 && System.currentTimeMillis() > deadline) || analyzed >= 6) break;
                 try {
                     if (c.fromScreen()) salve.core.web.SearchLive.markImage(c.screenIndex, c.label(), false);
                     motor.estado("Analizando la referencia " + (analyzed + 1) + " de " + Math.min(6, candidates.size()) + ": «" + c.label()
@@ -1546,7 +1547,7 @@ final class DrawingStudio {
                             + "\nGeometría: " + traced.geometry.describe() + "\nPuntuación del selector: " + score
                             + "\nCandidata retenida: " + (score > 0));
                     if (score > 0) scored.add(new Object[]{c, traced, score,
-                            bytes.length <= salve.core.research.PublicWebImage.MAX_BYTES && !c.fromScreen() ? bytes : null});
+                            bytes});
                     if (c.drawing && score > 2.2f && scored.size() >= 2) break; // dos buenas siluetas bastan
                 } catch (java.io.IOException | RuntimeException | OutOfMemoryError skip) {
                     failed++;
@@ -1565,30 +1566,31 @@ final class DrawingStudio {
                 return null;
             }
             scored.sort((a, b) -> Float.compare((Float) b[2], (Float) a[2]));
-            // Se mira antes de elegir: si su dibujo no se reconoce, prueba con la siguiente referencia.
+            // Geometry ranks possible contours; only the real SOURCE can prove provisional coverage.
             StringBuilder discarded = new StringBuilder();
-            List<salve.sketch.SketchTalk.Look> examined = new java.util.ArrayList<>();
+            int selected = -1;
+            salve.sketch.ReferenceCoverage.Result chosenCoverage = null;
             for (int i = 0; i < Math.min(3, scored.size()); i++) {
-                salve.sketch.ImageTracer.Result t = (salve.sketch.ImageTracer.Result) scored.get(i)[1];
-                salve.sketch.SketchTalk.Look look = mirarDibujo(t.strokes, subject);
-                examined.add(look);
-                if (!salve.sketch.ReferenceQualityGate.rejects(look)) break; // null/unknown is not a verified match
+                if (motor.closed || !motor.isVoiceContextCurrent() || DeviceModelMemory.severeHeat(motor.context)
+                        || System.currentTimeMillis() > deadline) break;
+                Object[] candidate = scored.get(i);
+                salve.sketch.ReferenceCoverage.Result guess = mirarCoberturaReferencia((byte[]) candidate[3], subject);
+                salve.core.trace.ExecutionTrace.note("COBERTURA DE FOTO DE REFERENCIA",
+                        ((salve.sketch.ImageReferenceSearch.Candidate) candidate[0]).label() + ": " + guess.describe());
+                if (guess.usable()) {
+                    selected = i; chosenCoverage = guess; break;
+                }
                 discarded.append(discarded.length() == 0 ? "" : "; ").append("descarté «")
-                        .append(((salve.sketch.ImageReferenceSearch.Candidate) scored.get(i)[0]).label()).append("» porque ")
-                        .append(look.seen.isEmpty() ? "no se reconocía" : "parecía " + look.seen);
+                        .append(((salve.sketch.ImageReferenceSearch.Candidate) candidate[0]).label()).append("»: ")
+                        .append(guess.describe());
             }
-            int selected = salve.sketch.ReferenceQualityGate.firstNonRejected(examined);
             if (selected < 0) {
-                // A visual NO must not become a reference learned just because its geometry looked plausible.
-                salve.core.trace.ExecutionTrace.note("REFERENCIAS RECHAZADAS POR LA MIRADA", discarded.toString());
-                if (fuente != null) aprenderFuente(fuente, false, "ninguna referencia se parecía a «" + subject + "»");
-                motor.referenceFailure = "ninguna de las referencias revisadas se parecía a «" + subject + "»";
-                motor.turnSketchStatus = "Busqué referencias de «" + subject + "»: " + searchReceipt + "\nAnalicé " + analyzed
-                        + " imágenes, pero al mirarlas ninguna se parecía a «" + subject + "»: " + discarded + ".";
+                salve.core.trace.ExecutionTrace.note("REFERENCIAS SIN COBERTURA SUFICIENTE", discarded.toString());
+                motor.referenceFailure = "no pude confirmar que las referencias mostraran todo «" + subject + "»";
+                motor.turnSketchStatus = motor.referenceFailure + ". " + discarded;
                 return null;
             }
             Object[] chosen = scored.get(selected);
-            salve.sketch.SketchTalk.Look chosenLook = examined.get(selected);
             salve.sketch.ImageReferenceSearch.Candidate best = (salve.sketch.ImageReferenceSearch.Candidate) chosen[0];
             if (best.fromScreen()) salve.core.web.SearchLive.markImage(best.screenIndex, best.label(), true);
             salve.sketch.ImageTracer.Result bestTrace = (salve.sketch.ImageTracer.Result) chosen[1];
@@ -1613,7 +1615,11 @@ final class DrawingStudio {
             if (ordered.size() > 1) parts.add(new salve.sketch.SketchLibrary.Part("detalles", "las líneas de dentro", 1, ordered.size()));
             if (motor.closed || !motor.isVoiceContextCurrent()) return null;
             // Validate transformed curves (not merely the raw contour) before replacing any learned motif.
-            salve.sketch.SketchTalk.Look finalLook = chosenLook == null ? null : mirarDibujo(ordered, subject);
+            if (DeviceModelMemory.severeHeat(motor.context)) {
+                motor.referenceFailure = "pausé la revisión por temperatura; no guardé un dibujo sin comprobar";
+                return null;
+            }
+            salve.sketch.SketchTalk.Look finalLook = mirarDibujo(ordered, subject);
             if (motor.closed || !motor.isVoiceContextCurrent()) return null;
             if (salve.sketch.ReferenceQualityGate.rejects(finalLook)) {
                 salve.core.trace.ExecutionTrace.note("REFERENCIA TRANSFORMADA RECHAZADA", finalLook.describe(subject));
@@ -1634,7 +1640,7 @@ final class DrawingStudio {
                         + "; " + vectors.describe()
                     : mine.strokes.size() >= 2 ? mine.describe() + "; no usé el ajuste Bézier"
                         : "Usé los contornos originales; el suavizado y el ajuste Bézier no dieron suficientes líneas";
-            String how = searchReceipt + "\nAnalicé " + analyzed + " imágenes; " + failed + " no pudieron procesarse. "
+            String how = searchReceipt + "\nCobertura visual provisional de la fuente: " + chosenCoverage.describe() + ".\nAnalicé " + analyzed + " imágenes; " + failed + " no pudieron procesarse. "
                     + "Elegí «" + best.label() + "» de " + best.source + " y tracé sus contornos: " + bestTrace.geometry.describe()
                     + "\n" + transform + "."
                     + (pose && vectors.segments() >= 2 ? " Apliqué una variación algorítmica de la pose sobre las curvas." : "")
@@ -1646,7 +1652,7 @@ final class DrawingStudio {
             attempt.source = "web"; attempt.how = how; attempt.reference = best.label(); attempt.referenceUrl = best.imageUrl;
             attempt.selfCheck = finalLook == null ? null : finalLook.describe(subject); attempt.wish = wish;
             journal.record(subject, attempt);
-            try { rememberDrawingReference(scene, best, (byte[]) chosen[3]); }
+            try { if (!best.fromScreen()) rememberDrawingReference(scene, best, (byte[]) chosen[3]); else clearDrawingReference(); }
             catch (RuntimeException | OutOfMemoryError unavailable) { clearDrawingReference(); }
             motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.WEB_REFERENCE, subject, how);
             motor.turnSketchStatus = "Referencia: «" + best.label() + "» de " + best.source + " (" + analyzed + " analizadas"
@@ -1670,6 +1676,30 @@ final class DrawingStudio {
             motor.turnSketchStatus = "No pude buscar referencias de «" + subject + "»: las fuentes de imágenes no respondieron.";
             return null;
         }
+    }
+
+    /** Review actual source pixels, bounded to a 512px image, never the derived contours. */
+    private salve.sketch.ReferenceCoverage.Result mirarCoberturaReferencia(byte[] bytes, String subject) {
+        if (bytes == null || motor.llm == null || !motor.llm.supportsVision()
+                || DeviceModelMemory.severeHeat(motor.context)) return salve.sketch.ReferenceCoverage.parse(null);
+        Bitmap image = null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2;
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            image = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+            if (image == null) return salve.sketch.ReferenceCoverage.parse(null);
+            motor.estado("Comprobando si la foto muestra todo lo solicitado…");
+            ModelResult r = motor.llm.generateImageResult(salve.sketch.ReferenceCoverage.prompt(subject), image);
+            return r != null && r.isSuccess() ? salve.sketch.ReferenceCoverage.parse(r.getText())
+                    : salve.sketch.ReferenceCoverage.parse(null);
+        } catch (Exception | OutOfMemoryError error) {
+            return salve.sketch.ReferenceCoverage.parse(null);
+        } finally { if (image != null) image.recycle(); }
     }
 
     /** Con su visión, dónde está el objeto en la foto ({izq, arriba, der, abajo} en fracciones), o null. */
