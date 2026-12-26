@@ -133,6 +133,113 @@ public final class ParallelScheduleGrounding {
         JsonObject args=new JsonObject();args.add("challenge",challenge);
         return args;
     }
+    /** One bounded mathematical proposal, never a command or arbitrary string from the model. */
+    public static final class CheckedProposal {
+        private final JsonObject arguments;
+        public final boolean corrected;
+        public final String explanation,audit;
+        CheckedProposal(JsonObject arguments,boolean corrected,String explanation,String audit){
+            this.arguments=arguments.deepCopy();this.corrected=corrected;this.explanation=explanation;this.audit=audit;
+        }
+        public JsonObject arguments(){return arguments.deepCopy();}
+    }
+
+    /**
+     * If (and only if) the user's complete labelled problem was independently grounded, the
+     * rejected proposal can be corrected before any solver execution. No alternative family,
+     * untrusted fields, or proposed dependencies become actions. The user sees the discrepancy.
+     */
+    public static CheckedProposal checkProposal(Interpretation frame, JsonObject proposal){
+        if(frame==null)throw new IllegalArgumentException("La petición no se pudo interpretar sin ambigüedad");
+        String family="";
+        JsonObject proposed=null;
+        if(proposal!=null){
+            try{
+                JsonElement named=proposal.get("family");
+                if(named!=null&&named.isJsonPrimitive()&&named.getAsJsonPrimitive().isString())
+                    family=named.getAsString();
+                if(proposal.has("input")&&proposal.get("input").isJsonObject())proposed=proposal.getAsJsonObject("input");
+            }catch(RuntimeException ignored){}
+        }
+        boolean sameFamily="parallel_schedule".equals(family);
+        boolean sameInput=sameFamily&&matches(frame.data(),proposed);
+        String visibleFamily=ToolRegistry.families().contains(family)?family:"no reconocida";
+        String audit="Familia propuesta: "+visibleFamily+"\nEntrada propuesta: "+proposalSnapshot(proposed)
+                +"\nEntrada contrastada con el usuario: "+frame.data()
+                +"\nEstado: "+(sameInput?"COINCIDE":"CORREGIDA ANTES DE EJECUTAR");
+        if(sameInput)return new CheckedProposal(challenge(frame.data()),false,"",audit);
+        String note="Propuesta inicial del modelo (no ejecutada): familia "+visibleFamily+". ";
+        if(sameFamily)note+=describeSafe(proposed)+". ";
+        else note+="Entrada original: "+proposalSnapshot(proposed)+". No corresponde a una planificación paralela con dependencias. ";
+        note+="Datos explícitos de tu petición: "+describeSafe(frame.data())+". "+frame.note()
+                +" El controlador corrigió la entrada antes de ejecutar la herramienta; no doy por válida la propuesta original.";
+        return new CheckedProposal(challenge(frame.data()),true,note,audit);
+    }
+
+    // Persist only bounded, known mathematical fields and numeric literals; never arbitrary
+    // model text, identifiers, private data, or tool commands. Invalid fields become null.
+    private static final List<String> NUMERIC_KEYS=java.util.Arrays.asList("workers","durations","edges","nodes","source","target",
+            "capacity","items","weight","value","jobs","start","end");
+    private static String proposalSnapshot(JsonObject proposed){
+        String text=numericProjection(proposed,0,new int[]{350}).toString();
+        return text.length()<=3000?text:text.substring(0,3000)+"… (resumen acotado)";
+    }
+    private static JsonElement numericProjection(JsonElement value,int depth,int[] budget){
+        if(value==null||depth>4||budget[0]--<=0)return com.google.gson.JsonNull.INSTANCE;
+        if(value.isJsonObject()){
+            JsonObject out=new JsonObject();
+            for(String key:NUMERIC_KEYS)if(value.getAsJsonObject().has(key))
+                out.add(key,numericProjection(value.getAsJsonObject().get(key),depth+1,budget));
+            return out;
+        }
+        if(value.isJsonArray()){
+            JsonArray out=new JsonArray();int count=0;
+            for(JsonElement item:value.getAsJsonArray()){
+                if(count++>=90||budget[0]<=0)break;
+                out.add(numericProjection(item,depth+1,budget));
+            }
+            return out;
+        }
+        if(value.isJsonPrimitive()&&value.getAsJsonPrimitive().isNumber()){
+            String number=value.getAsString();
+            if(number.matches("-?[0-9]{1,10}(?:\\.[0-9]{1,6})?"))
+                return new com.google.gson.JsonPrimitive(new java.math.BigDecimal(number));
+        }
+        return com.google.gson.JsonNull.INSTANCE;
+    }
+    private static String describeSafe(JsonObject data){
+        if(data==null)return "entrada no interpretable";
+        String workers=safeInteger(data.get("workers"),1,8);
+        String durations=safeNumbers(data.get("durations"),10,1,10000);
+        String edges="no interpretables";
+        JsonElement edgeElement=data.get("edges");
+        if(edgeElement!=null&&edgeElement.isJsonArray()&&edgeElement.getAsJsonArray().size()<=90){
+            List<String> rendered=new ArrayList<>();
+            boolean valid=true;
+            for(JsonElement item:edgeElement.getAsJsonArray()){
+                if(!item.isJsonArray()||item.getAsJsonArray().size()!=2){valid=false;break;}
+                String first=safeInteger(item.getAsJsonArray().get(0),0,9),second=safeInteger(item.getAsJsonArray().get(1),0,9);
+                if("?".equals(first)||"?".equals(second)){valid=false;break;}
+                rendered.add(first+"→"+second);
+            }
+            if(valid)edges="["+String.join(", ",rendered)+"]";
+        }
+        return "trabajadores "+workers+"; duraciones "+durations+"; dependencias por índice "+edges;
+    }
+    private static String safeNumbers(JsonElement data,int max,int minimum,int maximum){
+        if(data==null||!data.isJsonArray()||data.getAsJsonArray().size()>max)return "no interpretables";
+        List<String> list=new ArrayList<>();
+        for(JsonElement item:data.getAsJsonArray())list.add(safeInteger(item,minimum,maximum));
+        return "["+String.join(", ",list)+"]";
+    }
+    private static String safeInteger(JsonElement input,int minimum,int maximum){
+        if(input==null||!input.isJsonPrimitive()||!input.getAsJsonPrimitive().isNumber())return "?";
+        String value=input.getAsString();
+        if(!value.matches("[0-9]{1,5}"))return "?";
+        int n=Integer.parseInt(value);
+        return n>=minimum&&n<=maximum?value:"?";
+    }
+
     /** Native syntax only, never evidence of a correct interpretation. */
     public static String gbnf() {
         return "root ::= \"{\" ws \"\\\"durations\\\"\" ws \":\" ws \"[\" ws duration (ws \",\" ws duration){1,9} ws \"]\" ws \",\" ws \"\\\"edges\\\"\" ws \":\" ws \"[\" ws (edge (ws \",\" ws edge)*)? ws \"]\" ws \",\" ws \"\\\"workers\\\"\" ws \":\" ws [1-8] ws \"}\" ws\n"
