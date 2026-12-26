@@ -262,6 +262,14 @@ final class DrawingStudio {
                 empezarDibujo(fromWeb);
                 return " | " + motor.referenceNote + (revision.length() > 0 ? " PARTES:" + revision : "") + confianza;
             }
+            if (!salve.sketch.ReferenceQualityGate.permitsIconFallback(request.references)) {
+                String note = "Busqué referencias de «" + subject
+                        + "», pero no encontré una que pudiera usar para un dibujo reconocible. "
+                        + "No sustituí tu petición por un icono de mi repertorio.";
+                motor.literalDrawingReply.set(note);
+                salve.core.trace.ExecutionTrace.note("DIBUJO NO COMPLETADO", note);
+                return " | " + note;
+            }
             // 1b) Sin referencia buena en internet (o sin conexión): su icono de líneas, si tiene uno.
             String webFailure = motor.referenceFailure;
             salve.sketch.SketchScene icon = dibujarIcono(subject, concept);
@@ -279,8 +287,7 @@ final class DrawingStudio {
                 return " | " + motor.referenceNote + (noSearchRequested() ? " No buscaste en internet por petición explícita." : " En internet no encontraste una referencia buena (" + webFailure + ").")
                         + (revision.length() > 0 ? " PARTES:" + revision : "") + confianza;
             }
-            if (request.references && !request.improve) return " | DIBUJO: buscaste referencias de «" + subject + "» en internet pero "
-                    + motor.referenceFailure + ". Díselo con sencillez; puede enviarte una foto («esto es…»).";
+
             if (again && !request.improve && !noSearchRequested())
                 return " | DIBUJO: no pudiste encontrar referencias de «" + subject + "» (" + motor.referenceFailure + "). Díselo y pide una foto.";
             // 2) Sin referencia útil: lo dibuja ella pensando sus partes, y se mira el resultado.
@@ -971,7 +978,19 @@ final class DrawingStudio {
         }
         if (base == null) {
             motor.estado("Dibujando primero «" + mainName + "»…");
-            base = dibujarObjeto(mainName, request.wish, request.improve, library);
+            if (!add && request.references) {
+                salve.sketch.VisualConcept plan = entender(mainName, request.wish);
+                base = buscarReferenciaYDibujar(mainName, plan, request.wish, request.improve);
+                if (base == null) {
+                    String note = "Busqué una referencia para «" + mainName
+                            + "», pero no conseguí un dibujo reconocible. No lo sustituí por mi repertorio.";
+                    motor.literalDrawingReply.set(note);
+                    salve.core.trace.ExecutionTrace.note("DIBUJO NO COMPLETADO", note);
+                    return note;
+                }
+            } else {
+                base = dibujarObjeto(mainName, request.wish, request.improve, library);
+            }
         }
         if (base == null) return "DIBUJO: Bryan quiere «" + mainName + "» con " + String.join(" y ", request.parts)
                 + ", pero no conseguiste dibujar «" + mainName + "» (" + motor.referenceFailure + "). Díselo con sencillez.";
@@ -1293,36 +1312,32 @@ final class DrawingStudio {
             }
             scored.sort((a, b) -> Float.compare((Float) b[2], (Float) a[2]));
             // Se mira antes de elegir: si su dibujo no se reconoce, prueba con la siguiente referencia.
-            Object[] chosen = scored.get(0);
-            salve.sketch.SketchTalk.Look chosenLook = null;
             StringBuilder discarded = new StringBuilder();
-            boolean allRejected = true;
+            List<salve.sketch.SketchTalk.Look> examined = new java.util.ArrayList<>();
             for (int i = 0; i < Math.min(3, scored.size()); i++) {
                 salve.sketch.ImageTracer.Result t = (salve.sketch.ImageTracer.Result) scored.get(i)[1];
                 salve.sketch.SketchTalk.Look look = mirarDibujo(t.strokes, subject);
-                if (look == null) { allRejected = false; break; } // sin visión: se queda con la de líneas más claras
-                if (look.acceptable()) { chosen = scored.get(i); chosenLook = look; allRejected = false; break; }
-                if (i == 0) chosenLook = look;
+                examined.add(look);
+                if (!salve.sketch.ReferenceQualityGate.rejects(look)) break; // null/unknown is not a verified match
                 discarded.append(discarded.length() == 0 ? "" : "; ").append("descarté «")
                         .append(((salve.sketch.ImageReferenceSearch.Candidate) scored.get(i)[0]).label()).append("» porque ")
                         .append(look.seen.isEmpty() ? "no se reconocía" : "parecía " + look.seen);
             }
-            if (allRejected && chosenLook != null && salve.sketch.SketchTalk.contradicts(chosenLook.seen, subject)) {
-                // Ninguna referencia sirve y la que iba a dibujar es un logotipo o texto (el «cerdito» de Pickit):
-                // mejor decirlo que dibujarla. Un simple «no» del modelo sigue dibujando, como antes.
+            int selected = salve.sketch.ReferenceQualityGate.firstNonRejected(examined);
+            if (selected < 0) {
+                // A visual NO must not become a reference learned just because its geometry looked plausible.
                 salve.core.trace.ExecutionTrace.note("REFERENCIAS RECHAZADAS POR LA MIRADA", discarded.toString());
                 if (fuente != null) aprenderFuente(fuente, false, "ninguna referencia se parecía a «" + subject + "»");
-                motor.referenceFailure = "las imágenes que encontré no se parecían a «" + subject + "» (" + discarded + ")";
+                motor.referenceFailure = "ninguna de las referencias revisadas se parecía a «" + subject + "»";
                 motor.turnSketchStatus = "Busqué referencias de «" + subject + "»: " + searchReceipt + "\nAnalicé " + analyzed
                         + " imágenes, pero al mirarlas ninguna se parecía a «" + subject + "»: " + discarded + ".";
                 return null;
             }
+            Object[] chosen = scored.get(selected);
+            salve.sketch.SketchTalk.Look chosenLook = examined.get(selected);
             salve.sketch.ImageReferenceSearch.Candidate best = (salve.sketch.ImageReferenceSearch.Candidate) chosen[0];
             if (best.fromScreen()) salve.core.web.SearchLive.markImage(best.screenIndex, best.label(), true);
-            ultimaMirada = chosenLook;
-            if (fuente != null) aprenderFuente(fuente, true, "«" + best.label() + "»");
             salve.sketch.ImageTracer.Result bestTrace = (salve.sketch.ImageTracer.Result) chosen[1];
-            olvidarVersionesConPeticion(subject);
             // No se queda con el calco: hace su versión (contornos que definen la forma, redondeados a mano).
             motor.estado("Calcando sus contornos y convirtiéndolos en mis propias curvas…");
             salve.sketch.SketchStyle.Result mine = salve.sketch.SketchStyle.ownVersion(bestTrace.strokes, salve.sketch.SketchStyle.MAX_STROKES);
@@ -1342,6 +1357,21 @@ final class DrawingStudio {
             List<salve.sketch.SketchLibrary.Part> parts = new java.util.ArrayList<>();
             parts.add(new salve.sketch.SketchLibrary.Part("silueta", "el contorno que da la forma de " + subject, 0, 1));
             if (ordered.size() > 1) parts.add(new salve.sketch.SketchLibrary.Part("detalles", "las líneas de dentro", 1, ordered.size()));
+            if (motor.closed || !motor.isVoiceContextCurrent()) return null;
+            // Validate transformed curves (not merely the raw contour) before replacing any learned motif.
+            salve.sketch.SketchTalk.Look finalLook = chosenLook == null ? null : mirarDibujo(ordered, subject);
+            if (motor.closed || !motor.isVoiceContextCurrent()) return null;
+            if (salve.sketch.ReferenceQualityGate.rejects(finalLook)) {
+                salve.core.trace.ExecutionTrace.note("REFERENCIA TRANSFORMADA RECHAZADA", finalLook.describe(subject));
+                if (fuente != null) aprenderFuente(fuente, false, "la versión vectorizada no se reconocía");
+                motor.referenceFailure = "la versión vectorizada no se reconocía como «" + subject + "»";
+                motor.turnSketchStatus = motor.referenceFailure;
+                return null;
+            }
+            ultimaMirada = finalLook;
+            if (fuente != null && finalLook != null && finalLook.verdict == salve.sketch.SketchTalk.Verdict.YES)
+                aprenderFuente(fuente, true, "«" + best.label() + "»; reconocimiento visual provisional");
+            olvidarVersionesConPeticion(subject);
             salve.sketch.SketchScene scene = salve.sketch.Sketches.learn(motor.context, subject, ordered, bestTrace.aspect, "web", parts);
             String transform = vectors.segments() >= 2
                     ? (mine.strokes.size() >= 2 ? mine.describe() : "El suavizado no produjo suficientes líneas; usé los contornos originales")
@@ -1358,7 +1388,7 @@ final class DrawingStudio {
             salve.sketch.SketchJournal.Attempt attempt = new salve.sketch.SketchJournal.Attempt();
             attempt.drawingFingerprint = salve.sketch.SketchExecutionNote.fingerprint(scene);
             attempt.source = "web"; attempt.how = how; attempt.reference = best.label(); attempt.referenceUrl = best.imageUrl;
-            attempt.selfCheck = chosenLook == null ? null : chosenLook.describe(subject); attempt.wish = wish;
+            attempt.selfCheck = finalLook == null ? null : finalLook.describe(subject); attempt.wish = wish;
             journal.record(subject, attempt);
             motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.WEB_REFERENCE, subject, how);
             motor.turnSketchStatus = "Referencia: «" + best.label() + "» de " + best.source + " (" + analyzed + " analizadas"
@@ -1369,8 +1399,8 @@ final class DrawingStudio {
                     + "analizaste " + analyzed + (analyzed == 1 ? " imagen" : " imágenes") + " y elegiste «" + best.label() + "» de "
                     + best.source + " (" + (best.drawing ? "un dibujo" : "una foto") + ")"
                     + (discarded.length() > 0 ? "; antes " + discarded : "")
-                    + (chosenLook != null ? ". Al mirar tu dibujo: " + chosenLook.describe(subject) : "")
-                    + ". Ya lo estás dibujando y lo has aprendido así. Si no se parece a lo que quería, dilo y ofrece otra referencia."
+                    + (finalLook != null ? ". Al mirar los vectores finales: " + finalLook.describe(subject) : ". No pude revisar visualmente los vectores finales")
+                    + ". Guardaste un boceto de referencia, no una habilidad validada. Si no se parece a lo que quería, dilo y ofrece otra referencia."
                     + ESTILO_DIBUJO;
             return scene;
         } catch (java.io.IOException | RuntimeException error) {

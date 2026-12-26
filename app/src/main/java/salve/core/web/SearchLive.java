@@ -64,13 +64,10 @@ public final class SearchLive {
         if (!enabled(context)) { note(why, "la ventana en directo está desactivada"); return none; }
         Listener current = listener;
         if (current == null) {
-            String problem = show(context);
-            if (problem != null) { note(why, problem); return none; }
-            long until = System.currentTimeMillis() + 4000; // el servicio tarda un momento en registrarse
-            while ((current = listener) == null && System.currentTimeMillis() < until) {
-                try { Thread.sleep(150); } catch (InterruptedException stop) { Thread.currentThread().interrupt(); return none; }
-            }
-            if (current == null) { note(why, "la ventana no llegó a abrirse"); return none; }
+            // Search providers can run without interrupting the user's chat or showing web sign-in.
+            // Live Google thumbnails are available only in the explicitly opened live panel.
+            note(why, "ventana en directo cerrada; continúo con proveedores de referencias públicas");
+            return none;
         }
         java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<java.util.List<Thumb>> result = new java.util.concurrent.atomic.AtomicReference<>(none);
