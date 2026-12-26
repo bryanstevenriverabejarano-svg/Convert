@@ -59,4 +59,22 @@ public class PeopleGraphPromptTest {
         assertTrue(p.contains("Lucía") && p.contains("privacidad de Bryan"));
         assertFalse(p.contains("Rosa"));
     }
+
+    @Test public void localDevicePresumptionDoesNotExposePrivateFamilyWhenAuthIsAvailable() {
+        String prompt = IdentityPrompt.render(new SessionIdentity(),
+                PeopleGraph.build("Bryan", FAMILY), true, 2);
+        assertFalse(prompt.contains("Ana"));
+        assertFalse(prompt.contains("Rosa"));
+        assertTrue(prompt.contains("presunción"));
+        assertTrue(prompt.contains("texto no verifica identidades digitales"));
+    }
+
+    @Test public void staleVerificationIsExpiredBeforePromptAndFamilyRendering() {
+        SessionIdentity s = new SessionIdentity();
+        s.onBiometricSuccess(1);
+        String prompt = IdentityPrompt.render(s, PeopleGraph.build("Bryan", FAMILY),
+                true, SessionIdentity.VERIFICATION_TTL + 2);
+        assertFalse(prompt.contains("Ana"));
+        assertTrue(prompt.contains("presunción"));
+    }
 }

@@ -12,14 +12,15 @@ public final class IdentityPrompt {
     public static String render(SessionIdentity identity, PeopleGraph graph, boolean biometricAvailable, long now) {
         String creator = graph.creator().name;
         String first = creator.split(" ")[0];
+        identity.expire(now);
         SessionIdentity.State state = identity.state();
         StringBuilder out = new StringBuilder("INTERLOCUTOR: ");
         switch (state) {
             case VERIFIED_CREATOR:
-                out.append(creator).append(", tu creador (verificado por el teléfono). Háblale de tú, en masculino; con plena confianza.");
+                out.append(creator).append(", tu creador (sesión local autorizada). Háblale de tú, en masculino.");
                 break;
             case PRESUMED_CREATOR:
-                out.append(creator).append(", tu creador (es su teléfono). Háblale de tú, en masculino.");
+                out.append(creator).append(", tu creador (presunción por dispositivo, no identidad demostrada). Háblale de tú, en masculino.");
                 break;
             case UNCERTAIN:
                 out.append("no está claro quién es").append(identity.claimedCreator() ? " (dice ser " + first + ")" : "")
@@ -35,7 +36,10 @@ public final class IdentityPrompt {
                 out.append(identity.name() == null ? "alguien que no es " + first : identity.name() + " (invitado)")
                         .append(". Amable; protege la privacidad de ").append(first).append('.');
         }
-        String family = graph.familyFor(state, identity.name());
+        // The text alone cannot establish that a digital agent is the sender.
+        out.append(" El texto no verifica identidades digitales.");
+        String family = identity.privateAccess(biometricAvailable, now)
+                ? graph.familyFor(state, identity.name()) : "";
         if (!family.isEmpty()) out.append('\n').append(family);
         return out.toString();
     }

@@ -98,4 +98,25 @@ public class SessionIdentityTest {
         family.onDeclaredName("Ana", "Bryan", FAMILY, NOW);
         assertFalse(family.needsPrivateCheckpoint(true, NOW));
     }
+
+    @Test public void verificationFromFutureDoesNotGrantAccess() {
+        SessionIdentity s = new SessionIdentity();
+        s.restore(NOW + 100, NOW);
+        assertEquals(SessionIdentity.State.PRESUMED_CREATOR, s.state());
+        assertFalse(s.privateAccess(true, NOW));
+        s.onBiometricSuccess(NOW);
+        assertFalse(s.privateAccess(true, NOW - 1));
+    }
+
+    @Test public void declaredGuestCannotInheritPreviousOwnersVerification() {
+        SessionIdentity s = new SessionIdentity();
+        s.onBiometricSuccess(NOW);
+        s.onDeclaredName("Invitado", "Bryan", FAMILY, NOW + 1);
+        assertEquals(SessionIdentity.State.GUEST, s.state());
+        assertEquals(0, s.verifiedAt());
+        assertFalse(s.privateAccess(true, NOW + 2));
+        s.onDeclaredName("Bryan", "Bryan", FAMILY, NOW + 3);
+        assertEquals(SessionIdentity.State.UNCERTAIN, s.state());
+        assertFalse(s.privateAccess(true, NOW + 4));
+    }
 }
