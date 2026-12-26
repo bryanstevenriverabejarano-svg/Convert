@@ -88,6 +88,7 @@ final class SalveStageController {
         activity.getLifecycle().addObserver(new androidx.lifecycle.DefaultLifecycleObserver() {
             @Override public void onDestroy(androidx.lifecycle.LifecycleOwner owner) {
                 Sketches.removeListener(sketchesChanged);
+                if (drawingViewer != null) { drawingViewer.dismiss(); drawingViewer = null; }
                 thinkingHandler.removeCallbacks(thinkingTimeout);
                 if (presencePulse != null) { presencePulse.cancel(); presencePulse = null; }
             }
@@ -544,6 +545,7 @@ final class SalveStageController {
     private long serialCounter;
     /** Segmentos visibles de un mensaje que aún está contando (el resto espera al dibujo anterior). */
     private final java.util.Map<Long, Integer> reveal = new java.util.HashMap<>();
+    private salve.sketch.SketchViewerDialog drawingViewer;
     private final java.util.Map<String, SketchView> sketchViews = new java.util.HashMap<>();
     private final java.util.Map<String, SketchScene> scenes = new java.util.HashMap<>();
     private final java.util.Set<String> staged = new java.util.HashSet<>();
@@ -608,6 +610,8 @@ final class SalveStageController {
                 if (view == null) {
                     view = new SketchView(activity);
                     sketchViews.put(id, view);
+                    view.setOnClickListener(v -> openDrawingViewer((SketchView) v));
+                    view.setFocusable(true);
                     view.bind(scene, restoring, finished -> onSketchFinished(id));
                     if (!restoring && staged.add(id)) Sketches.show(scene);
                 } else view.bind(scene, false, finished -> onSketchFinished(id));
@@ -872,6 +876,22 @@ final class SalveStageController {
         label.setSpan(new ForegroundColorSpan(0xFF6ED6FF), clock.length() + 2, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         label.setSpan(new StyleSpan(Typeface.BOLD), clock.length() + 2, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return label;
+    }
+
+    private void openDrawingViewer(SketchView view) {
+        SketchScene selected = view.scene();
+        if (selected == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (selected.isObservedPreview() && salve.sketch.TransientSketchPreview.resolve(selected.key) == null) {
+            android.widget.Toast.makeText(activity, "El boceto temporal ya no está disponible", android.widget.Toast.LENGTH_SHORT).show();
+            renderMessages();
+            return;
+        }
+        if (drawingViewer != null) drawingViewer.dismiss();
+        drawingViewer = new salve.sketch.SketchViewerDialog(activity, selected);
+        final salve.sketch.SketchViewerDialog opened = drawingViewer;
+        opened.setOnDismissListener(dialog -> { if (drawingViewer == opened) drawingViewer = null; });
+        opened.show();
+        if (!opened.isShowing() && drawingViewer == opened) drawingViewer = null;
     }
 
     private int sketchVersion = -1;
