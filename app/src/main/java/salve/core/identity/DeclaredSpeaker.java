@@ -8,6 +8,12 @@ public final class DeclaredSpeaker {
             "^\\s*(?:(?:hola|buenas)\\s*[,!.]?\\s*)?(?:soy|me llamo|mi nombre(?: completo)? es)\\s+.+",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private DeclaredSpeaker() {}
+    /** A correction requires a current verified session and an explicit, non-fictional name declaration. */
+    public static boolean verifiedOwnerCorrection(String input, SessionIdentity session, long now) {
+        return session != null && session.memoryVerificationStamp(now) > 0
+                && !salve.core.memory.MemoryWritePolicy.nonFactualNarrative(input)
+                && salve.core.mind.Interlocutor.explicitNameCorrection(input);
+    }
     public static String leadingDeclaration(String input) {
         if (input == null || input.trim().isEmpty()) return null;
         String cleaned = input.trim().replaceFirst("(?iu)^(?:hola|buenas)\\s*[,!.]?\\s+", "");
