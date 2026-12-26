@@ -18,6 +18,8 @@ class IllustratedAvatarView extends View {
     private final IllustratedBedRenderer bed;
     private final CorePoseRenderer poses;
     private final RealisticSpriteRenderer realistic;
+    private final AvatarManifestationTimeline manifestation = new AvatarManifestationTimeline();
+    private final AvatarManifestationRenderer manifestationArt = new AvatarManifestationRenderer();
     private final AvatarMotionController motion = AvatarMotionController.get();
     private final AvatarStore store;
     private final AvatarWardrobeStore wardrobe;
@@ -84,10 +86,18 @@ class IllustratedAvatarView extends View {
         setClickable(true);
         updateDescription();
     }
-    public void setImmersiveMode(boolean value) { immersive = value; updateDescription(); invalidate(); }
-    public void setOverlayMode(boolean value) { overlay = value; restartFrames(); invalidate(); }
+    public void setImmersiveMode(boolean value) {
+        if (immersive && !value) manifestation.cancel();
+        immersive = value;
+        if (value && !overlay && animationEnabled && !manifestation.finished()) AvatarManifestationRenderer.prepare(getContext());
+        updateDescription(); invalidate();
+    }
+    public void setOverlayMode(boolean value) { if (value) manifestation.cancel(); overlay = value; restartFrames(); invalidate(); }
     public void setFrameListener(Runnable listener) { frameListener = listener; }
-    public void setAnimationEnabled(boolean value) { animationEnabled = value; restartFrames(); }
+    public void setAnimationEnabled(boolean value) {
+        if (!value) manifestation.cancel();
+        animationEnabled = value; restartFrames(); invalidate();
+    }
     private void restartFrames() {
         if (frame == null) return;
         removeCallbacks(frame);
@@ -105,16 +115,20 @@ class IllustratedAvatarView extends View {
         wardrobe.addListener(changed);portrait.addListener(changed);poses.attach();realistic.addListener(changed);restartFrames();
     }
     @Override protected void onDetachedFromWindow() {
-        attached = false; removeCallbacks(frame); store.removeListener(changed);
+        manifestation.cancel(); attached = false; removeCallbacks(frame); store.removeListener(changed);
         if (tilting) { tilting = false; AvatarTiltSensor.release(); } motion.removeListener(changed);
         wardrobe.removeListener(changed);portrait.removeListener(changed);poses.detach();realistic.removeListener(changed);store.save();
         super.onDetachedFromWindow();
     }
     @Override protected void onVisibilityChanged(View changedView, int visibility) {
-        super.onVisibilityChanged(changedView, visibility); restartFrames();
+        super.onVisibilityChanged(changedView, visibility);
+        if (manifestation != null && immersive && !isShown()) manifestation.cancel();
+        restartFrames();
     }
     @Override protected void onWindowVisibilityChanged(int visibility) {
-        super.onWindowVisibilityChanged(visibility); restartFrames();
+        super.onWindowVisibilityChanged(visibility);
+        if (manifestation != null && immersive && visibility != VISIBLE) manifestation.cancel();
+        restartFrames();
     }
     private void updateDescription() {
         AvatarState s = store.state();
@@ -129,6 +143,7 @@ class IllustratedAvatarView extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (overlay) return super.onTouchEvent(event);
         if (immersive) {
+            manifestation.cancel(); invalidate();
             stageGestures.onTouchEvent(event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -200,6 +215,18 @@ class IllustratedAvatarView extends View {
         boolean realisticBody = RealisticSpriteRenderer.supports(wardrobe.selected());
         // Recién despierta sigue un momento en la cama abriendo los ojos antes de levantarse.
         boolean waking = !sleeping && realisticBody && state.hasBed() && realistic.wakingInBed();
+        AvatarManifestationTimeline.Frame entrance = null;
+        if (!manifestation.finished()) {
+            boolean motionAllowed = animationEnabled && (android.os.Build.VERSION.SDK_INT < 26
+                    || android.animation.ValueAnimator.areAnimatorsEnabled());
+            boolean idle = attached && isShown() && getWindowVisibility() == VISIBLE && motionAllowed
+                    && realisticBody && state.getPose() == AvatarState.Pose.IDLE && !state.hasBed()
+                    && !expression.listening && !expression.thinking && !expression.speaking
+                    && expression.gesture == AvatarMotion.Gesture.NONE && !rotating;
+            if (idle) AvatarManifestationRenderer.prepare(getContext());
+            entrance = manifestation.advance(SystemClock.uptimeMillis(), idle,
+                    idle && AvatarManifestationRenderer.ready() && realistic.hasReadyBody());
+        }
         if (state.hasBed()) {
             canvas.save();
             canvas.translate(layout.bedCenterX, layout.bedFloor(getHeight(), sleeping || waking));
@@ -227,11 +254,25 @@ class IllustratedAvatarView extends View {
         if (!sleeping && !waking) {
             // A quiet contact shadow replaces the permanent room furniture.
             float radius = layout.height * .14f;
-            oval(canvas, layout.centerX - radius, layout.floor - 6,
-                    layout.centerX + radius, layout.floor + 2, 0x28000000);
+            if (entrance == null) {
+                oval(canvas, layout.centerX - radius, layout.floor - 6,
+                        layout.centerX + radius, layout.floor + 2, 0x28000000);
+            }
             canvas.save();
             canvas.translate(layout.centerX, layout.floor - locomotion.lift() * layout.height / 330f);
-            drawPortrait(canvas, expression, layout.height, locomotion.stride(), false);
+            if (entrance == null) {
+                drawPortrait(canvas, expression, layout.height, locomotion.stride(), false);
+            } else {
+                manifestationArt.drawPlatform(canvas, entrance, layout.height, getHeight() - layout.floor);
+                if (entrance.reveal > 0) {
+                    canvas.save();
+                    if (entrance.reveal < 1f) canvas.clipRect(-layout.height, -layout.height * entrance.reveal,
+                            layout.height, layout.height * .1f);
+                    drawPortrait(canvas, expression, layout.height, locomotion.stride(), false);
+                    canvas.restore();
+                }
+                manifestationArt.drawEnergy(canvas, entrance, layout.height);
+            }
             canvas.restore();
         }
     }
