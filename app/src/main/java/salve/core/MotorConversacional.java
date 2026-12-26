@@ -2505,7 +2505,9 @@ public class MotorConversacional {
                 && !outcome.handedOff && !outcome.result.isSuccess()
                 && outcome.result.getStatus() != ModelResult.Status.CANCELLED
                 && (outcome.receipts().size() == 0
-                    || (proposalFrame != null && outcome.rejectedBeforeDispatch("SOLVE_CHALLENGE")))
+                    || (proposalFrame != null && outcome.rejectedBeforeDispatch("SOLVE_CHALLENGE"))
+                    || (salve.core.cognition.SyntheticContradictionCheck.TOOL.equals(requiredAction)
+                            && outcome.rejectedBeforeDispatch(requiredAction)))
                 && !closed && isVoiceContextCurrent()) {
             com.google.gson.JsonObject fallbackArgs = null;
             boolean recoveredModelExtraction = false;
@@ -2546,9 +2548,38 @@ public class MotorConversacional {
                             (recoveredModelExtraction ? "El modelo extrajo los datos en un turno focalizado; verificación de entrada válida. "
                                     : "La selección del modelo falló; el controlador usó la herramienta autorizada ")
                                     + requiredAction + " sin repetir operaciones.");
-                    outcome = performed.handoff
-                            ? CognitiveTurn.Outcome.controllerHandoff(requiredAction)
-                            : CognitiveTurn.Outcome.groundedText(performed.data);
+                    if (salve.core.cognition.SyntheticContradictionCheck.TOOL.equals(requiredAction)
+                            && !performed.handoff) {
+                        // One optional phone-local explanation, separate from the
+                        // tool loop and from the verified controller receipt.
+                        final SalveLLM local = llm;
+                        boolean roomForExplanation = local != null && activePhoto == null
+                                && historyOverride == null && inferences[0] < CognitiveTurn.MAX_INFERENCES
+                                && outcome.result.getStatus() != ModelResult.Status.TIMEOUT
+                                && System.nanoTime() - turnStarted < 60_000_000_000L;
+                        CognitiveTurn.LocalLogicModel explain = roomForExplanation ? prompt -> {
+                            long explanationStart = System.nanoTime();
+                            try {
+                                return local.generateLocalResult(prompt, SalveLLM.Role.LOGIC_EXPLANATION, null);
+                            } finally {
+                                long took = System.nanoTime() - explanationStart;
+                                modelNanos[0] += took;
+                                inferences[0]++;
+                                salve.core.trace.ExecutionTrace.note("RENDIMIENTO DEL MODELO",
+                                        "Intento de explicación lógica local · " + (took / 1_000_000L) + " ms");
+                            }
+                        } : null;
+                        outcome = CognitiveTurn.controllerLogicFallback(input, performed, explain,
+                                () -> closed || !isVoiceContextCurrent());
+                        JsonObject logicalReceipt = outcome.receipts().get(0).getAsJsonObject();
+                        salve.core.trace.ExecutionTrace.note("EXPLICACIÓN LÓGICA",
+                                "Origen=controlador; relación=" + logicalReceipt.get("relation").getAsString()
+                                + "; explicación local=" + logicalReceipt.get("explanation_status").getAsString());
+                    } else {
+                        outcome = performed.handoff
+                                ? CognitiveTurn.Outcome.controllerHandoff(requiredAction)
+                                : CognitiveTurn.Outcome.groundedText(performed.data);
+                    }
                 } catch (RuntimeException rejected) {
                     salve.core.trace.ExecutionTrace.note("RESPALDO DE HERRAMIENTA",
                             "El controlador rechazó " + requiredAction + "; no se ejecutó.");

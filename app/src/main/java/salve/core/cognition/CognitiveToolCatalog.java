@@ -57,8 +57,16 @@ public final class CognitiveToolCatalog {
         // The entire current request is a bounded fictional logic exercise. Only the
         // local checker is relevant: do not confuse it with a real memory or web fact.
         if (SyntheticContradictionCheck.offered(safeInput)) {
-            add(tools, SyntheticContradictionCheck.TOOL,
-                    SyntheticContradictionCheck.DESCRIPTION, dispatch);
+            tools.put(SyntheticContradictionCheck.TOOL, new CognitiveTurn.Tool(
+                    SyntheticContradictionCheck.DESCRIPTION, args -> {
+                // A malformed envelope did not reach the read-only verifier.
+                // Only this certified pre-dispatch failure permits a literal-input fallback.
+                try { CognitiveReply.fields(args); }
+                catch (IllegalArgumentException malformed) {
+                    throw new CognitiveTurn.PreDispatchRejection();
+                }
+                return dispatch.execute(SyntheticContradictionCheck.TOOL, new JsonObject());
+            }));
             return tools;
         }
 
