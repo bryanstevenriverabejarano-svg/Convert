@@ -73,6 +73,13 @@ public final class MindMap {
     public static JsonObject build(String narrative, String history, String mission, List<SelfModel.Belief> beliefs,
                                    List<SelfModel.Question> questions, List<SelfModel.Thought> thoughts, List<Person> people,
                                    List<Memory> memories, List<LessonBook.Lesson> lessons, String creatorName) {
+        return build(narrative, history, mission, beliefs, questions, thoughts, people, memories, lessons, creatorName, null);
+    }
+
+    /** Available action episodes are read-only and optional; no missing reference is reconstructed. */
+    public static JsonObject build(String narrative, String history, String mission, List<SelfModel.Belief> beliefs,
+                                   List<SelfModel.Question> questions, List<SelfModel.Thought> thoughts, List<Person> people,
+                                   List<Memory> memories, List<LessonBook.Lesson> lessons, String creatorName, List<Episode> availableActions) {
         MindMap m = new MindMap();
         String creator = creatorName == null || creatorName.trim().isEmpty() ? "Bryan" : creatorName.trim();
         m.node("yo", "Salve", "yo", (narrative == null || narrative.isEmpty() ? "Mi narrativa aún no está escrita." : narrative)
@@ -111,12 +118,40 @@ public final class MindMap {
             m.linkSources(id, belief.contradictions, "evidencia en contra", byId, shownMemories);
             m.linkSources(id, belief.revisionSources, "motivó una revisión", byId, shownMemories);
         }
+        // First create the set of actual questions, independent of display order.
+        Map<String, SelfModel.Question> questionByNode = new LinkedHashMap<>();
+        Set<String> knownQuestions = new HashSet<>();
         if (questions != null) for (SelfModel.Question q : questions) {
             if (q == null || q.text == null || q.text.trim().isEmpty()) continue;
-            String id = "q:" + (q.id == null ? m.ids.size() : q.id);
-            m.node(id, shorten(q.text, 60), "pregunta", q.text, 0.3 + Math.min(0.5, q.salience));
+            String id = q.id == null ? "q:sin_id_" + questionByNode.size() : "q:" + q.id;
+            questionByNode.putIfAbsent(id, q);
+            if (q.id != null && !q.id.trim().isEmpty()) knownQuestions.add(id);
+        }
+        Map<String, Episode> actionsByRef = new LinkedHashMap<>();
+        if (availableActions != null) for (Episode action : availableActions)
+            if (action != null && action.id.startsWith("acciones:")) actionsByRef.putIfAbsent(action.id, action);
+
+        Map<String, QuestionTrace> traces = new LinkedHashMap<>();
+        for (Map.Entry<String, SelfModel.Question> entry : questionByNode.entrySet()) {
+            String id = entry.getKey();
+            SelfModel.Question q = entry.getValue();
+            QuestionTrace trace = new QuestionTrace(id, q.sources, byId, knownQuestions, actionsByRef);
+            traces.put(id, trace);
+            m.node(id, shorten(q.text, 60), "pregunta", trace.describe(q), 0.3 + Math.min(0.5, q.salience));
             m.edge("yo", id, "se pregunta");
-            m.linkSources(id, q.sources, "origina la pregunta", byId, shownMemories);
+        }
+        for (Map.Entry<String, QuestionTrace> entry : traces.entrySet()) {
+            String id = entry.getKey();
+            QuestionTrace trace = entry.getValue();
+            m.linkSources(id, questionByNode.get(id).sources, "origina la pregunta", byId, shownMemories);
+            for (String ref : trace.questionLinks) m.edge(id, ref, "referencia a otra pregunta", EXACT_REFERENCE);
+            for (String ref : trace.actionLinks) {
+                Episode action = actionsByRef.get(ref);
+                String nodeId = "act:" + ref;
+                m.node(nodeId, "Acción registrada", "accion", "Acción disponible en el diario local.\nFecha: "
+                        + dateLabel(action.at) + "\nLa referencia no prueba que una afirmación sea verdadera.", 0.4);
+                m.edge(id, nodeId, "referencia a acción registrada", EXACT_REFERENCE);
+            }
         }
         if (thoughts != null) {
             int from = Math.max(0, thoughts.size() - 6);
@@ -201,7 +236,14 @@ public final class MindMap {
         out.add("nodes", m.nodes); out.add("edges", m.edges);
         JsonObject stats = new JsonObject();
         stats.addProperty("creencias", beliefs == null ? 0 : beliefs.size());
-        stats.addProperty("preguntas", questions == null ? 0 : questions.size());
+        stats.addProperty("preguntas", questionByNode.size());
+        int noReferences = 0, notRepresented = 0;
+        for (QuestionTrace trace : traces.values()) {
+            if (trace.total() == 0) noReferences++;
+            else if (trace.unrepresented() > 0) notRepresented++;
+        }
+        stats.addProperty("preguntas_sin_referencias", noReferences);
+        stats.addProperty("preguntas_con_referencias_no_representadas", notRepresented);
         stats.addProperty("recuerdos_mostrados", shownMemories.size());
         stats.addProperty("recuerdos_consultados", byId.size());
         stats.addProperty("ventana_no_archivo_completo", true);
@@ -248,6 +290,57 @@ public final class MindMap {
             } catch (NumberFormatException ignored) { /* invalid or out-of-range reference */ }
         }
         return out;
+    }
+
+    /** A question's recorded references are not proof that the question is true or answered. */
+    private static final class QuestionTrace {
+        final Set<Integer> memoryRefs;
+        int localMemories, actionRefs, questionRefs, webRefs, otherRefs;
+        final Set<String> questionLinks = new java.util.LinkedHashSet<>();
+        final Set<String> actionLinks = new java.util.LinkedHashSet<>();
+
+        QuestionTrace(String nodeId, List<String> raw, Map<Integer, Memory> memories,
+                      Set<String> questions, Map<String, Episode> actions) {
+            memoryRefs = sourceIds(raw);
+            for (Integer id : memoryRefs) if (memories.containsKey(id)) localMemories++;
+            Set<String> refs = new java.util.LinkedHashSet<>();
+            if (raw != null) for (String source : raw)
+                if (source != null && !source.trim().isEmpty()) refs.add(source.trim());
+            for (String ref : refs) {
+                if (!sourceIds(java.util.Collections.singletonList(ref)).isEmpty()) continue;
+                if (ref.startsWith("q:")) {
+                    questionRefs++;
+                    if (!nodeId.equals(ref) && questions.contains(ref)) questionLinks.add(ref);
+                } else if (ref.startsWith("acciones:")) {
+                    actionRefs++;
+                    if (actions.containsKey(ref)) actionLinks.add(ref);
+                } else if (ref.startsWith("web:")) {
+                    // Compact web references do not contain a reliably resolvable original URL.
+                    webRefs++;
+                } else otherRefs++;
+            }
+        }
+
+        int total() { return memoryRefs.size() + actionRefs + questionRefs + webRefs + otherRefs; }
+        int unrepresented() { return total() - localMemories - actionLinks.size() - questionLinks.size(); }
+
+        String describe(SelfModel.Question q) {
+            String origin = q.origin == null || q.origin.trim().isEmpty() ? "no registrado" : shorten(q.origin, 80);
+            String base = q.text + "\n\nOrigen: " + origin + "\nFecha: " + dateLabel(q.createdAt);
+            if (total() == 0) return base + "\nSin referencias registradas. No se puede deducir su origen documental.";
+            return base + "\nReferencias únicas registradas: " + total()
+                    + "\nRecuerdos: " + memoryRefs.size() + " (" + localMemories + " disponibles)."
+                    + "\nAcciones: " + actionRefs + " (" + actionLinks.size() + " disponibles)."
+                    + "\nOtras preguntas: " + questionRefs + " (" + questionLinks.size() + " disponibles)."
+                    + "\nWeb: " + webRefs + " (referencias compactas, no verificadas ni navegables aquí)."
+                    + "\nOtras/no reconocidas: " + otherRefs + "."
+                    + "\nReferencias no representadas en este mapa: " + unrepresented()
+                    + ". No se reconstruyen ni se consideran evidencia comprobada.";
+        }
+    }
+
+    private static String dateLabel(long at) {
+        return at <= 0 ? "no registrada" : java.time.Instant.ofEpochMilli(at).toString();
     }
 
     /** Fetch evidence even when its episode predates the recent-memory display window. */
@@ -452,9 +545,10 @@ public final class MindMap {
                 + "<div id=\"chips\"></div><input id=\"q\" placeholder=\"Buscar en mi mente…\"><canvas id=\"c\"></canvas>"
                 + "<div id=\"card\"><button id=\"x\" aria-label=\"Cerrar\">×</button><img id=\"ci\" alt=\"\"><b id=\"ct\"></b><small id=\"ck\"></small><div id=\"cd\"></div></div>"
                 + "<script>const D=" + json + ";\n"
-                + "const COL={yo:'#7fd8ff',persona:'#ffd27f',creencia:'#8be39a',creencia_dudosa:'#ff9a8b',pregunta:'#c9a2ff',pensamiento:'#9ab8ff',leccion:'#ffb3e0',tema:'#f2f28a',recuerdo:'#6f8aa6',esquema:'#ff8f5a',concepto:'#5ae0c8'};\n"
-                + "const NAME={yo:'Yo',persona:'Personas',creencia:'Creencias',creencia_dudosa:'Dudas',pregunta:'Preguntas',pensamiento:'Pensamientos',leccion:'Lecciones',tema:'Temas',recuerdo:'Recuerdos',esquema:'Esquemas',concepto:'Conceptos'};\n"
+                + "const COL={yo:'#7fd8ff',persona:'#ffd27f',creencia:'#8be39a',creencia_dudosa:'#ff9a8b',pregunta:'#c9a2ff',pensamiento:'#9ab8ff',leccion:'#ffb3e0',tema:'#f2f28a',recuerdo:'#6f8aa6',accion:'#8ac0d9',esquema:'#ff8f5a',concepto:'#5ae0c8'};\n"
+                + "const NAME={yo:'Yo',persona:'Personas',creencia:'Creencias',creencia_dudosa:'Dudas',pregunta:'Preguntas',pensamiento:'Pensamientos',leccion:'Lecciones',tema:'Temas',recuerdo:'Recuerdos',accion:'Acciones referenciadas',esquema:'Esquemas',concepto:'Conceptos'};\n"
                 + "const s=D.stats||{};const pl=(n,a,b)=>n+' '+(n===1?a:b);document.getElementById('stats').textContent=pl(s.creencias||0,'creencia','creencias')+' · '+pl(s.preguntas||0,'pregunta','preguntas')+' · '+(s.recuerdos_mostrados||0)+' mostrados de '+pl(s.recuerdos_consultados||0,'recuerdo consultado','recuerdos consultados')+' (no el archivo completo)';\n"
+                + "document.getElementById('stats').textContent+=' · preguntas sin referencias: '+(s.preguntas_sin_referencias||0)+' · con referencias no representadas: '+(s.preguntas_con_referencias_no_representadas||0);\n"
                 + "document.getElementById('stats').textContent+=' · texto idéntico: '+(s.grupos_texto_repetido_mostrados||0)+' grupos ('+(s.registros_texto_repetido_mostrados||0)+' mostrados), '+(s.grupos_texto_repetido_consultados||0)+' grupos ('+(s.registros_texto_repetido_consultados||0)+' consultados). Se conservan todos.';\n"
                 + "document.getElementById('stats').textContent+=' · verde: referencia explícita · discontinuo: asociación no verificada · los enlaces no prueban hechos.';\n"
                 + "const N=D.nodes.map((n,i)=>Object.assign({x:Math.cos(i*2.4)*(60+i*6),y:Math.sin(i*2.4)*(60+i*6),vx:0,vy:0},n));const idx={};N.forEach(n=>idx[n.id]=n);\n"
