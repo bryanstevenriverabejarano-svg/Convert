@@ -49,4 +49,34 @@ public class DirectAudioProbeJournalTest {
         assertFalse(ExecutionJournal.transcript(task).contains("internal detail"));
         assertFalse(ExecutionJournal.transcript(task).contains("INTERPRETACIÓN NO VERIFICADA"));
     }
+
+    @Test public void readinessSuccessIsSeparateFromInterpretationAndMic() throws Exception {
+        ExecutionJournal journal = new ExecutionJournal(folder.newFolder());
+        DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "RECOGNITION");
+        probe.preparation(ModelResult.success("loaded", 200).withProvider("NPU Hexagon"));
+        ExecutionJournal.Task task = journal.recent().get(0);
+        assertEquals("EN_CURSO", task.status);
+        assertEquals(2, task.events.size());
+        assertEquals("PREPARACIÓN DEL MODELO", task.events.get(1).kind);
+        assertFalse(ExecutionJournal.transcript(task).contains("MICRÓFONO LISTO"));
+        assertFalse(ExecutionJournal.transcript(task).contains("INTERPRETACIÓN NO VERIFICADA"));
+        probe.captureReady("Eco activo");
+        probe.complete(ModelResult.success("respuesta", 300));
+        assertEquals("PRUEBA_TERMINADA", journal.recent().get(0).status);
+    }
+
+    @Test public void readinessFailureEndsProbeWithoutMicOrInterpretation() throws Exception {
+        ExecutionJournal journal = new ExecutionJournal(folder.newFolder());
+        DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "COMMUNICATION");
+        probe.preparation(ModelResult.failure(ModelResult.Status.TIMEOUT, "internal detail", 90000));
+        probe.captureReady("must not be recorded");
+        probe.complete(ModelResult.success("must not be recorded", 1));
+        ExecutionJournal.Task task = journal.recent().get(0);
+        assertEquals("PRUEBA_FALLIDA", task.status);
+        assertEquals(2, task.events.size());
+        assertEquals("PREPARACIÓN DEL MODELO", task.events.get(1).kind);
+        assertFalse(ExecutionJournal.transcript(task).contains("internal detail"));
+        assertFalse(ExecutionJournal.transcript(task).contains("MICRÓFONO LISTO"));
+        assertFalse(ExecutionJournal.transcript(task).contains("INTERPRETACIÓN NO VERIFICADA"));
+    }
 }

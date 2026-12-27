@@ -18,6 +18,7 @@ import java.util.List;
 // 🔹 IMPORTANTE: imports de tus wrappers Kotlin
 import salve.core.BasicLocalLlm;
 import salve.core.LiteRTLlm;
+import salve.core.voice.DirectAudioReadiness;
 
 /**
  * SalveLLM
@@ -80,7 +81,7 @@ public class SalveLLM {
     private volatile int ggufContextTokens = GgufContextPolicy.STANDARD;
     /** Lo más que el motor llegó a reservar en esta carga (baja solo si 7k o 4k fallaron de verdad). */
     private volatile int ggufContextCeiling = GgufContextPolicy.EXTENDED;
-    private boolean activationInProgress;
+    private volatile boolean activationInProgress;
     private boolean fallbackRequested;
     private volatile long selectionVersion;
     private volatile String runtimeStatus = "Local: sin modelo cargado";
@@ -1178,17 +1179,61 @@ public class SalveLLM {
     /** ¿El modelo activo puede oír? Los Gemma 4 sin censura, cuando su mmproj (ojos y oídos) está descargado. */
     public boolean supportsAudio() { return modelAvailable && ggufVisionPath() != null; }
 
+    /** Pin the explicitly selected local model and matching companion at the user's click. */
+    public DirectAudioReadiness.Request directAudioRequest() {
+        return new DirectAudioReadiness.Request(modelPath, ggufVisionPath(), selectionVersion,
+                android.os.SystemClock.elapsedRealtime());
+    }
+
+    /** Nonblocking recheck for the foreground dialog; never takes the native engine lock. */
+    public boolean directAudioCaptureAllowed(DirectAudioReadiness.Request request) {
+        return request.matches(modelPath, ggufVisionPath(), selectionVersion)
+                && isGguf && engineInitialized && modelAvailable && !isLoading()
+                && getPendingFallbackFrom() == null && directAudioResourcesReady();
+    }
+
+    private boolean directAudioResourcesReady() {
+        return publicPreviewCool() && !ModelMemoryPolicy.underPressure(DeviceModelMemory.read(appContext));
+    }
+
+    /** Explicitly requested worker-only load. No conversation, download, model switch or fallback. */
+    public synchronized ModelResult prepareDirectAudio(DirectAudioReadiness.Request request,
+                                                         java.util.function.BooleanSupplier cancelled) {
+        java.util.function.LongSupplier now = android.os.SystemClock::elapsedRealtime;
+        ModelResult prepared = DirectAudioReadiness.prepare(request, now, cancelled,
+                () -> new DirectAudioReadiness.State(modelPath, ggufVisionPath(), selectionVersion,
+                        isGguf && modelAvailable && getPendingFallbackFrom() == null,
+                        engineInitialized && GgufLlm.isLoaded(modelPath), isLoading(), directAudioResourcesReady()),
+                () -> {
+                    java.util.function.BooleanSupplier previous = installationCancelled;
+                    installationCancelled = () -> cancelled.getAsBoolean() || request.expired(now.getAsLong())
+                            || mediaThermalPressure();
+                    try {
+                        if (installationCancelled.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                        // A stale Java flag must not skip the real native load.
+                        if (!GgufLlm.isLoaded(modelPath)) engineInitialized = false;
+                        initEngineIfNeeded(false);
+                    } finally {
+                        installationCancelled = previous;
+                        // Cancellation may arrive after native load but before status publication.
+                        if (isLoading()) publishStatus(engineInitialized && GgufLlm.isLoaded(modelPath)
+                                ? "cargado, pendiente de comprobar respuesta" : "seleccionado, pendiente de cargar");
+                    }
+                });
+        return prepared.isSuccess() ? prepared.withProvider(GgufLlm.backendName()) : prepared;
+    }
+
     /**
      * Oídos: un WAV corto (16 kHz mono) entra por el mmproj del Gemma sin censura, igual que una foto.
      * Salve oye el sonido de verdad (música, ruidos, tono de voz), no una transcripción.
      */
     /** User-started, local-only diagnostic. No transcript, old conversation, memory write or tool dispatch. */
-    public synchronized ModelResult probeDirectAudio(byte[] wav, java.util.function.BooleanSupplier cancelled) {
+    public synchronized ModelResult probeDirectAudio(byte[] wav, DirectAudioReadiness.Request request,
+                                                       java.util.function.BooleanSupplier cancelled) {
         long start = System.nanoTime();
         if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
         String ears = ggufVisionPath();
-        if (!isGguf || !engineInitialized || !modelAvailable || activationInProgress || isLoading() || ears == null
-                || !publicPreviewCool() || ModelMemoryPolicy.underPressure(DeviceModelMemory.read(appContext)))
+        if (!directAudioCaptureAllowed(request) || !GgufLlm.isLoaded(modelPath) || ears == null)
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "El modelo local debe estar activo y disponer de RAM y temperatura adecuadas.", 0L);
         try {
             salve.core.voice.DirectAudioProbe.Signal signal = salve.core.voice.DirectAudioProbe.inspect(wav);
