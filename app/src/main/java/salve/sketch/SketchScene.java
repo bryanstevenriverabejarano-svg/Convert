@@ -40,15 +40,28 @@ public final class SketchScene {
 
     /** A model sketch from pixels, shown by an in-memory chat reference, not a learned motif. */
     public static SketchScene observedPreview(ShapeProgram.Result result) {
-        return temporaryPreview(result, "boceto de imagen observada");
+        return temporaryPreview(result, "boceto de imagen observada", "observed");
     }
 
     /** Original compositions are also transient until their content has been verified. */
     public static SketchScene originalPreview(ShapeProgram.Result result) {
-        return temporaryPreview(result, "composición original");
+        return temporaryPreview(result, "composición original", "original_local");
     }
 
-    private static SketchScene temporaryPreview(ShapeProgram.Result result, String title) {
+    /** Attach a bounded receipt only to a successful local original, never to an observed/painted preview. */
+    public static SketchScene reviewedOriginalPreview(ShapeProgram.Result result, String brief,
+            SketchTalk.Look review, boolean heatDeferred) {
+        SketchScene scene = originalPreview(result);
+        if (scene == null || heatDeferred || result.rejected != 0) return scene;
+        CompositionGeometryEvidence.Result geometry = CompositionGeometryEvidence.check(brief, result.strokes);
+        int grade = OriginalSketchRequest.reviewRank(review);
+        if (geometry.checks > 0 && geometry.failures() == 0 && grade == 3)
+            scene.originalReceipt = new OriginalReceipt(geometry.checks, geometry.failures(), grade,
+                    result.rejected, SketchExecutionNote.fingerprint(scene));
+        return scene;
+    }
+
+    private static SketchScene temporaryPreview(ShapeProgram.Result result, String title, String kind) {
         if (result == null || !result.isUsable()) return null;
         float[][] strokes = new float[result.strokes.size()][];
         for (int i = 0; i < strokes.length; i++) strokes[i] = result.strokes.get(i).clone();
@@ -56,6 +69,7 @@ public final class SketchScene {
                 SketchLibrary.Place.ANY, result.aspect, false, Collections.emptyList(), strokes, "model");
         motif.parts = new ArrayList<>(result.parts);
         SketchScene scene = compose(Collections.singletonList(motif));
+        scene.previewKind = kind;
         TransientSketchPreview.remember(scene);
         return scene;
     }
@@ -67,6 +81,7 @@ public final class SketchScene {
         for (float[] s : original.strokes) strokes.add(s.clone());
         SketchScene scene = new SketchScene(TransientSketchPreview.newKey(), original.title + " (coloreado)",
                 original.width, original.height, strokes, original.motifs, original.parts, result.regions);
+        scene.previewKind = "painted";
         TransientSketchPreview.remember(scene);
         return scene;
     }
@@ -77,12 +92,37 @@ public final class SketchScene {
     static SketchScene savedCopy(String key, SketchScene raw) {
         List<float[]> strokes = new ArrayList<>();
         for (float[] stroke : raw.strokes) strokes.add(stroke.clone());
-        return new SketchScene(key, raw.title, raw.width, raw.height, strokes,
+        SketchScene copy = new SketchScene(key, raw.title, raw.width, raw.height, strokes,
                 new ArrayList<>(raw.motifs), new ArrayList<>(raw.parts), new ArrayList<>(raw.paintRegions));
+        copy.previewKind = raw.previewKind;
+        copy.originalReceipt = raw.originalReceipt;
+        return copy;
     }
 
     /** Clave + huella de las líneas: si vuelve a aprender «mueble», no reutiliza el trazado viejo. */
     public final String cacheKey;
+
+    private String previewKind;
+    private OriginalReceipt originalReceipt;
+    private static final class OriginalReceipt {
+        final int checks, failures, reviewRank, rejected;
+        final String fingerprint;
+        OriginalReceipt(int checks, int failures, int reviewRank, int rejected, String fingerprint) {
+            this.checks=checks; this.failures=failures; this.reviewRank=reviewRank; this.rejected=rejected; this.fingerprint=fingerprint;
+        }
+    }
+
+    boolean hasVerifiedOriginalReceipt() {
+        return "original_local".equals(previewKind) && originalReceipt != null
+                && originalReceipt.checks > 0 && originalReceipt.failures == 0
+                && originalReceipt.reviewRank == 3 && originalReceipt.rejected == 0
+                && originalReceipt.fingerprint != null && originalReceipt.fingerprint.equals(SketchExecutionNote.fingerprint(this));
+    }
+
+    /** Explicit save can only promote the still-live exact candidate that passed both checks. */
+    public boolean canPromoteOriginal() {
+        return isObservedPreview() && TransientSketchPreview.resolve(key) == this && hasVerifiedOriginalReceipt();
+    }
 
     public boolean isSelfPortrait() { return motifs.size() == 1 && motifs.get(0).self; }
 

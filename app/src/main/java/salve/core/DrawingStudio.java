@@ -657,7 +657,8 @@ final class DrawingStudio {
             if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
             if (heatDeferred) salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL",
                     "Omití inferencias adicionales por estado térmico severo; el boceto no se da por completo.");
-            salve.sketch.SketchScene scene = salve.sketch.SketchScene.originalPreview(shapes);
+            salve.sketch.SketchScene scene = salve.sketch.SketchScene.reviewedOriginalPreview(shapes, brief, review,
+                    heatDeferred || DeviceModelMemory.severeHeat(motor.context));
             if (scene == null) return originalSketchReply("No pude preparar el boceto de la composición.");
             empezarDibujo(scene);
             int finalGrade = salve.sketch.OriginalSketchRequest.reviewRank(review);
@@ -672,7 +673,10 @@ final class DrawingStudio {
                     + (retried ? " Elegí el segundo intento al comparar sus trazos." : "")
                     + (boxesAdjusted ? " Ajusté las cajas de mis propios trazos para respetar las filas." : "")
                     + (heatDeferred ? " Aplacé inferencias adicionales por el estado térmico del dispositivo." : "")
-                    + " Lo muestro como boceto temporal; mi autoevaluación visual no es una validación independiente.";
+                    + (scene.canPromoteOriginal()
+                            ? " Superó los controles geométricos aplicables y mi revisión visual; si quieres, puedes pedir que conserve exactamente este boceto."
+                            : " Lo muestro como boceto temporal sin permiso de archivo.")
+                    + " Mi autoevaluación visual no es una validación independiente de toda la composición.";
             salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL", "Formas válidas: " + shapes.shapes
                     + "; rechazadas: " + shapes.rejected + "; partes: " + shapes.parts.size() + "; grado visual: " + finalGrade
                     + "; recuentos geométricos: " + geometry.checks + "; incumplimientos geométricos: " + geometry.failures());

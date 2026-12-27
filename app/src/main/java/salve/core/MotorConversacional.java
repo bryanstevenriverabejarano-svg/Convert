@@ -901,8 +901,8 @@ public class MotorConversacional {
                 hablar("No tengo el dibujo original reciente disponible para fijarlo como hito. Muéstrame el dibujo que quieres conservar y vuelve a pedírmelo.");
                 return;
             }
-            if (ultimoDibujo.isObservedPreview()) {
-                hablar("Ese boceto es una vista temporal; no guardaré sus trazos como hito persistente. Elige un dibujo del repertorio que quieras conservar.");
+            if (ultimoDibujo.isObservedPreview() && (!ultimoDibujo.canPromoteOriginal() || DeviceModelMemory.severeHeat(context))) {
+                hablar("Ese boceto temporal no tiene una composición original local comprobada y disponible para guardar ahora. No lo convertiré en hito persistente.");
                 return;
             }
             try {
