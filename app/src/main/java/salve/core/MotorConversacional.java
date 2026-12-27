@@ -759,6 +759,38 @@ public class MotorConversacional {
         turnParticipant.set(salve.core.identity.TurnDispatchContext.capture(identitySession, creatorLabel, identityStoryTime));
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
+        // Explicit idea notebook commands precede memory/feedback and never enter personal recall.
+        salve.core.goals.IdeaCommand ideaCommand = salve.core.goals.IdeaCommand.parse(entrada);
+        if (ideaCommand != null && !fictionalAtDispatch) {
+            String response;
+            if (memoryAuthor != salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+                    || !salve.core.goals.IdeaCommand.authorized(identitySession, memoryDispatchStamp, false, System.currentTimeMillis())) {
+                response = "Para consultar o conservar ideas necesito una sesión del propietario verificada.";
+            } else if (mind().journal().isPaused() && ideaCommand.action != salve.core.goals.IdeaCommand.Action.LIST
+                    && ideaCommand.action != salve.core.goals.IdeaCommand.Action.DESCRIBE) {
+                response = "La memoria está pausada; no he modificado el diario de ideas.";
+            } else {
+                try {
+                    salve.core.goals.IdeaJournal ideas = goalAutonomy.ideas();
+                    long now = System.currentTimeMillis();
+                    switch (ideaCommand.action) {
+                        case SAVE_LAST: response = ideas.saveLastProposal(conversationSession.snapshot(), now); break;
+                        case LIST: response = ideas.list(); break;
+                        case DESCRIBE: response = ideas.describe(ideaCommand.id); break;
+                        case PLAN: response = ideas.plan(ideaCommand.id, ideaCommand.argument, now); break;
+                        case LINK_RESULT:
+                            salve.core.agent.AgentRun run = salve.core.agent.AgentRuntime.get(context).resolve(ideaCommand.argument);
+                            if (!salve.core.goals.IdeaCommand.authorized(identitySession, memoryDispatchStamp, false, System.currentTimeMillis()))
+                                response = "La autorización ha cambiado; no he modificado el diario.";
+                            else response = ideas.linkVerified(ideaCommand.id, run, System.currentTimeMillis());
+                            break;
+                        default: response = "No se ha modificado el diario de ideas.";
+                    }
+                } catch (Exception failed) { response = "No pude leer o guardar el diario de ideas; sus datos anteriores se conservan."; }
+            }
+            deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
+            return;
+        }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
         String feedback = !fictionalAtDispatch && creatorSide() ? entrada : "";
         mind().lessons().observeFeedback(SkillLab.feedback(feedback));
