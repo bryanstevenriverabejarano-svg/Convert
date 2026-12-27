@@ -74,13 +74,14 @@ class NeuralTtsService : TextToSpeechService() {
                 VoicePlaybackJournal.finish(trace, "ERROR")
                 return
             }
-            val result = callback.start(engine.sampleRate(), AudioFormat.ENCODING_PCM_16BIT, 1)
+            val sampleRate = engine.sampleRate()
+            val result = callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
             if (result != TextToSpeech.SUCCESS) {
                 VoicePlaybackJournal.event(trace, "CALLBACK_START_REJECTED", result.toLong())
                 VoicePlaybackJournal.finish(trace, "ERROR")
                 return
             }
-            VoicePlaybackJournal.event(trace, "CALLBACK_STARTED", engine.sampleRate().toLong())
+            VoicePlaybackJournal.event(trace, "CALLBACK_STARTED", sampleRate.toLong())
             if (text.isBlank()) {
                 val end = callback.done()
                 VoicePlaybackJournal.event(trace, "CALLBACK_DONE", end.toLong())
@@ -99,7 +100,10 @@ class NeuralTtsService : TextToSpeechService() {
                     val audio = NeuralVoice.synthesize(this, piece.text, speed)
                     if (stopped) break
                     callback.rangeStart(frames, piece.start, piece.end)
-                    val pcm = NeuralVoice.toPcm16(audio)
+                    val spokenPcm = NeuralVoice.toPcm16(audio)
+                    val pauseFrames = SpeechSentences.pauseFrames(piece, sampleRate)
+                    // Zero PCM extends only the paragraph gap; generated samples are unchanged.
+                    val pcm = if (pauseFrames > 0) spokenPcm.copyOf(spokenPcm.size + pauseFrames * 2) else spokenPcm
                     var offset = 0
                     while (offset < pcm.size && !stopped) {
                         val size = minOf(callback.maxBufferSize, pcm.size - offset)
@@ -115,7 +119,7 @@ class NeuralTtsService : TextToSpeechService() {
                         offset += size
                     }
                     if (rejectedOutput != null || stopped) break
-                    frames += audio.size
+                    frames += audio.size + pauseFrames
                     piecesDone++
                     VoicePlaybackJournal.event(trace, "PIECE_WRITTEN", frames.toLong())
                 }
