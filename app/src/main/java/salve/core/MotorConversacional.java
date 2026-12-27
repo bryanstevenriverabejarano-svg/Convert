@@ -777,6 +777,22 @@ public class MotorConversacional {
             if (knownName != null) creatorLabel = knownName;
         }
         turnParticipant.set(salve.core.identity.TurnDispatchContext.capture(identitySession, creatorLabel, identityStoryTime));
+        // Explicit delimited translations are text-only tasks. Handle before command
+        // recognizers or memory retrieval so quoted source cannot request an action.
+        if (activePhoto == null && salve.core.conversation.TranslationRequest.parse(entrada) != null) {
+            estado("Traduciendo únicamente el texto dado…");
+            CognitiveTurn.Outcome translation = runCognitiveTurn(entrada, "", null,
+                    entradaPorVoz, null, false, java.util.Collections.emptyList(),
+                    ignored -> java.util.Collections.emptyMap());
+            if (closed || !isVoiceContextCurrent()) return;
+            String answer = translation.result.isSuccess() && !translation.handedOff
+                    && translation.receipts().isEmpty() && !salve.sketch.SketchProtocol.contains(translation.result.getText())
+                    ? translation.result.getText() : "No he logrado traducir el texto solicitado.";
+            if (answer.trim().isEmpty()) answer = "No he logrado traducir el texto solicitado.";
+            conversationSession.addUser(entrada);
+            deliverResponse(answer, AvatarMotionProtocol.parse(""), true);
+            return;
+        }
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Explicit idea notebook commands precede memory/feedback and never enter personal recall.
