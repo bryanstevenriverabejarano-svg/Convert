@@ -86,9 +86,15 @@ public final class DeviceModelMemory {
         String id = LocalModelPolicy.idForPath(path);
         if (id == null) return GgufContextPolicy.STANDARD;
         ModelMemoryPolicy.Snapshot ram = read(context);
-        // Con 7k obligatorio y la RAM llena de apps en caché, se le pide a Android (vía Shizuku, si ya
-        // tiene permiso) que cierre las apps en segundo plano. Nunca las de primer plano ni a Salve.
-        if (ModelMemoryPolicy.shouldFreeForExtended(id, ram, loaded)) ram = freeForSevenK(context, ram);
+        // Reclaim only Salve's own GGUF buffers. Never close another app merely to force 7k.
+        if (ModelMemoryPolicy.shouldFreeForExtended(id, ram, loaded) && GgufLlm.isInitialized()) {
+            long before = ram.available;
+            if (!GgufLlm.releaseVisionForMemory()) GgufLlm.trimCache();
+            ram = read(context);
+            salve.core.trace.ExecutionTrace.note("MEMORIA GGUF", String.format(Locale.getDefault(),
+                    "Buffers inactivos liberados: %.2f a %.2f GiB libres.",
+                    before / (double)(1024 * ModelMemoryPolicy.MIB), ram.available / (double)(1024 * ModelMemoryPolicy.MIB)));
+        }
         int tokens = ModelMemoryPolicy.selectContext(id, ram, loaded);
         if (tokens == 0) throw new ModelMemoryPolicy.PressureException(explain(id, ram, loaded));
         return tokens;

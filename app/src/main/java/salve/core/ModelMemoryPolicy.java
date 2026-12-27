@@ -163,12 +163,9 @@ public final class ModelMemoryPolicy {
     }
     /** Choose the largest budget that fits. Reducing context never removes the weight/reserve cost. */
     public static int selectContext(String id, Snapshot ram, boolean loaded) {
-        // Gemma sin censura en un móvil grande: 7k SIEMPRE (Bryan, 13/11/2026). Su RAM «disponible» casi
-        // siempre parece llena por las apps en caché, que Android cierra cuando Salve pide memoria; y lo
-        // que cuesta pasar de 4k a 7k (~384 MiB) es poco frente a los pesos, que hacen falta igual.
-        // Si aun así no se pudiera reservar, GgufContextPolicy baja a 4k en ese turno.
-        if (alwaysExtended(id, ram)) return GgufContextPolicy.EXTENDED;
-        // En otros móviles: 7k siempre que quepa (núcleo de identidad completo); si no, 4k como antes.
+        // Do not admit a generation under measured pressure. Reclaim owned caches first and remeasure.
+        // Preserve 7k when its non-weight allocation fits; a large phone alone is not proof of available RAM.
+        if (underPressure(ram)) return 0;
         if (isUncensored(id) && (fits(id, ram, loaded, GgufContextPolicy.EXTENDED)
                 || largePhoneGguf(id, ram, loaded, GgufContextPolicy.EXTENDED))) return GgufContextPolicy.EXTENDED;
         if (canLoad(id, ram, loaded)) return GgufContextPolicy.STANDARD;
