@@ -70,6 +70,46 @@ public final class EpistemicPromptFocus {
                 && (REQUEST.matcher(q).find() || q.matches(".*\\b(?:corrige|rectifica|reevalua)\\b.*"));
     }
 
+    // A selected fragment can be valid evidence about its contents without establishing
+    // completeness. This is cross-modal and only triggers on an explicit scope/sufficiency ask.
+    private static final Pattern PARTIAL = Pattern.compile(
+            "\\b(?:fragmentos?|extractos?|recortes?|recort(?:a|an|ada|ado|adas|ados|ar)|"
+            + "parcial(?:es)?|incomplet[oa]s?|omit(?:e|en|ido|ida|idos|idas|ir)|"
+            + "ocult(?:a|an|o|os|as|ar|ado|ada|ados|adas)|exclu(?:ye|yen|ido|ida|idos|idas|ir)|"
+            + "solo (?:una |un |la |el )?(?:parte|tramo|muestra|seccion|intervalo|mitad)|"
+            + "solo (?:[0-9]+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|veinte|treinta) (?:segundos?|minutos?|horas?)|"
+            + "fuera del? (?:encuadre|registro|campo|extracto|fragmento|intervalo)|"
+            + "lo que no (?:se ve|se oye|se registro|se midio|se incluyo|observamos)|"
+            + "sin (?:registrar|medir|mostrar|incluir) (?:el resto|todo|la otra parte))\\b");
+    private static final Pattern SCOPE_SOURCE = Pattern.compile(
+            "\\b(?:" + EVIDENCE_WORD + "|registro(?:s)?|documento(?:s)?|informe(?:s)?|fotografias?|fotos?|"
+            + "imagenes?|videos?|entrevistas?|declaracion(?:es)?|transcripcion(?:es)?|grabacion(?:es)?|"
+            + "lecturas?|sensores?|muestra(?:s)?|relato(?:s)?|testimonio(?:s)?|conversacion(?:es)?|audios?)\\b");
+    private static final Pattern COMPLETENESS_ASK = Pattern.compile(
+            "\\b(?:podemos|podriamos|puedo|puedes|se puede|se podria|es posible|es valido|es correcto|"
+            + "basta|bastan|es suficiente|son suficientes|alcanza|alcanzan|sirve|sirven|"
+            + "permite|permiten|demuestra|demuestran|prueba|prueban)"
+            + "[^.!?]{0,110}\\b(?:(?:pruebas?|evidencias?) (?:complet[oa]s?|totales?|definitiv[oa]s?)|"
+            + "(?:considerar(?:lo|la)?|tratar(?:lo|la)?|aceptar(?:lo|la)?|dar(?:lo|la)? por)[^.!?]{0,40}\\b"
+            + "(?:registro(?:s)?|relato(?:s)?|informe(?:s)?|vision|version(?:es)?) (?:complet[oa]s?|totales?|definitiv[oa]s?)|"
+            + "(?:sab(?:er|emos)|conoc(?:er|emos)|afirmar|inferir|concluir|deducir|determinar|"
+            + "reconstruir|verificar|confirmar|demostrar|juzgar|asegurar)[^.!?]{0,65}\\b"
+            + "(?:todo (?:lo que|el|la)|toda(?:s)? (?:la|las)|todos los|la totalidad|"
+            + "por completo|en su totalidad|(?:el|la) (?:evento|situacion|conversacion|proceso|episodio|contexto|periodo) complet[oa]|"
+            + "lo que no (?:se ve|se oye|se registro|se midio|se incluyo|observamos)))\\b");
+
+    // A universal negative inferred from explicitly bounded evidence is a scope claim.
+    private static final Pattern ABSENCE_ASK = Pattern.compile(
+            "\\b(?:puedo|puedes|podemos|podria|podriamos|se puede|cabe|es valido) (?:realmente )?"
+            + "(?:afirmar|concluir|inferir|asegurar|deducir|demostrar) [^.!?]{0,85}\\b"
+            + "(?:nunca|jamas|nadie|ningun[oa]?|no (?:hay|habia|hubo|existe|existia|ocurrio|sucedio) nada)\\b");
+
+    public static boolean partialEvidenceSufficiency(String input) {
+        String q = FastText.foldWords(input);
+        return q.length() <= 1200 && REQUEST.matcher(q).find() && PARTIAL.matcher(q).find()
+                && SCOPE_SOURCE.matcher(q).find() && (COMPLETENESS_ASK.matcher(q).find() || ABSENCE_ASK.matcher(q).find());
+    }
+
     public static boolean causalSufficiency(String input) {
         String q = FastText.foldWords(input);
         return q.length() <= 1200 && REQUEST.matcher(q).find()
@@ -78,7 +118,7 @@ public final class EpistemicPromptFocus {
 
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (causalSufficiency(input) || uncontrolledComparison(input)) return true;
+        if (causalSufficiency(input) || uncontrolledComparison(input) || partialEvidenceSufficiency(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -95,7 +135,12 @@ public final class EpistemicPromptFocus {
         if (uncontrolledComparison(input)) return "Separa la comparación observada de cualquier atribución causal. "
                 + "Si el caso declara variables no controladas, no jerarquices causas ni su efecto sin evidencia; "
                 + "explica qué control o comparación adicional permitiría distinguirlas. Reevalúa los datos, no la respuesta previa.";
-        if (!causalSufficiency(input)) return instruction();
+        if (!causalSufficiency(input)) {
+            if (partialEvidenceSufficiency(input))
+                return "Responde directamente si el alcance observado basta. Delimita qué muestra la evidencia, qué queda fuera y qué sólo se infiere. "
+                        + "No observar algo en una parte no demuestra su ausencia en el conjunto. No inventes contenido no observado.";
+            return instruction();
+        }
         return "Evalúa si lo observado permite inferir causalidad o sólo asociación. "
                 + "Indica comparación, controles o alternativas que faltan si procede. Reevalúa datos actuales: "
                 + "una respuesta previa no es prueba. No afirmes memoria persistente sin recibo.";
