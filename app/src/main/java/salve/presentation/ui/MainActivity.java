@@ -729,6 +729,10 @@ public class MainActivity extends AppCompatActivity {
         reconocimientoFacial = new ReconocimientoFacial(this);
         motorConversacional  = new MotorConversacional(this, memoria, diario);
         motorConversacional.setAvatarSession(salve.avatar.AvatarMotionController.get().openSession(this));
+        motorConversacional.setReportListener(file -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed() && activityResumed
+                    && salve.core.identity.IdentityManager.get(this).privateAccess()) stageController.showPdfAttachment(file);
+        }));
         motorConversacional.setPhotoListener(record -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             photoInChat = record;
