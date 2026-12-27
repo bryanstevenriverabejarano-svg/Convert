@@ -1688,11 +1688,21 @@ public class MotorConversacional {
                 entradaPorVoz, evidence, false, objective);
         } finally { LiteRTLlm.setThinking(false); }
         if (cognitive != null && cognitive.handedOff) return;
-        final boolean currentTextTask = !creativeOk && !storyTurn && activePhoto == null
+        // A verified logic.compare receipt is completed controller evidence, not a mutable draft.
+        CognitiveTurn.Outcome logicalFinal = cognitive == null ? null : cognitive.finishVerifiedLogic(entrada);
+        if (logicalFinal != null && (closed || !isVoiceContextCurrent())) return;
+        final boolean terminalLogic = logicalFinal != null;
+        final String verifiedLogicReceipt = terminalLogic ? logicalFinal.verifiedLogicReceipt(entrada) : null;
+        if (terminalLogic) {
+            cognitive = logicalFinal;
+            salve.core.trace.ExecutionTrace.note("RECIBO LÓGICO FINAL",
+                    verifiedLogicReceipt + " · Se conserva íntegro; sin repetir la herramienta ni la explicación.");
+        }
+        final boolean currentTextTask = !terminalLogic && !creativeOk && !storyTurn && activePhoto == null
                 && cognitive != null && cognitive.receipts().size() == 0
                 && TurnFocus.currentTextExercise(entrada);
         // Red de seguridad: «Aquí tienes uno corto…» sin el texto detrás → lo escribe en texto libre.
-        if (!currentTextTask && !creativeOk && activePhoto == null && cognitive.result.isSuccess()
+        if (!terminalLogic && !currentTextTask && !creativeOk && activePhoto == null && cognitive.result.isSuccess()
                 && salve.core.conversation.CreativeRequest.promisedWithoutDelivering(cognitive.result.getText())) {
             live = new LiveWriting(creativeParts, storyTurn ? entrada : null, salve.core.conversation.CreativeRequest.requestedIllustrations(entrada), entrada);
             live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
@@ -1725,7 +1735,7 @@ public class MotorConversacional {
         String repair = null, lesson = null;
         SkillLab.Forecast revision = null;
         java.util.List<String> recientes = recentAssistantReplies(6);
-        if (currentTextTask && inference.isSuccess()) {
+        if (!terminalLogic && currentTextTask && inference.isSuccess()) {
             // A passage question may be answered briefly with words from the passage. Do not
             // confuse that with an echo of older chat answers or restart the whole conversation.
             if (TurnFocus.offTaskSelfIntroduction(entrada, respuesta)) {
@@ -1751,7 +1761,7 @@ public class MotorConversacional {
                             "La revisión no produjo una respuesta al ejercicio; se reconoce el fallo.");
                 }
             }
-        } else if (inference.isSuccess() && !creativeOk) {
+        } else if (!terminalLogic && inference.isSuccess() && !creativeOk) {
             salve.core.conversation.ReplyReviewer.Review review = salve.core.conversation.ReplyReviewer.review(
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
@@ -1784,7 +1794,7 @@ public class MotorConversacional {
         }
         // Revisar: si el filtro de ecos iba a dejar solo restos de una respuesta repetida, Salve lo
         // piensa otra vez sabiendo qué repetía (una segunda pasada) y se queda con la más completa.
-        if (!currentTextTask && inference.isSuccess() && !creativeOk && thought != null && thought.active() && !DeviceModelMemory.severeHeat(context)) {
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk && thought != null && thought.active() && !DeviceModelMemory.severeHeat(context)) {
             String draft = salve.core.conversation.ReplyStyle.clean(respuesta, recientes);
             if (salve.core.conversation.TurnThought.filterWouldMutilate(draft,
                     salve.core.conversation.ReplyStyle.dropEchoes(draft, recientes))) {
@@ -1812,7 +1822,7 @@ public class MotorConversacional {
             }
         }
         // Verificar el plan: si le pidieron planificar y el borrador no trae pasos, una segunda pasada.
-        if (!currentTextTask && inference.isSuccess() && !creativeOk && thought != null && thought.planning && !thought.repeated()
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk && thought != null && thought.planning && !thought.repeated()
                 && salve.core.conversation.TurnThought.planLooksIncomplete(respuesta)) {
             if (revision == null) revision = revisionForecast("plan");
             estado("Ordeno el plan en pasos…");
@@ -1831,10 +1841,10 @@ public class MotorConversacional {
         }
         // Muletillas que el modelo pequeño repite aunque el prompt las prohíba, y frases que ya dijo.
         // (Un cuento conserva sus párrafos: la limpieza de muletillas une el texto en una línea.)
-        if (!currentTextTask && inference.isSuccess() && !creativeOk) respuesta = salve.core.conversation.ReplyStyle.dropEchoes(
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk) respuesta = salve.core.conversation.ReplyStyle.dropEchoes(
                 salve.core.conversation.ReplyStyle.clean(respuesta, recientes), recientes);
         // Las cuentas no se dejan al modelo: si tras revisar sigue sin el número exacto, se añade.
-        if (inference.isSuccess() && !creativeOk && !storyTurn) {
+        if (!terminalLogic && inference.isSuccess() && !creativeOk && !storyTurn) {
             String numericReceipt=salve.core.reasoning.MathGrounding.weightedReceipt(entrada, respuesta);
             if (numericReceipt != null && !closed && isVoiceContextCurrent() && creatorSide()
                     && salve.core.identity.IdentityManager.get(context).privateAccess()
@@ -1846,7 +1856,7 @@ public class MotorConversacional {
             }
             respuesta = salve.core.reasoning.MathGrounding.ensureResult(entrada, respuesta);
         }
-        if (inference.isSuccess() && storyTurn) {
+        if (!terminalLogic && inference.isSuccess() && storyTurn) {
             // Sin eco del mensaje de Bryan al empezar la escena (hasta dos frases de eco/relleno).
             respuesta = salve.core.conversation.StoryMode.stripEcho(salve.core.conversation.StoryMode.stripEcho(respuesta, entrada), entrada);
             salve.core.conversation.StoryMode.addBeat(story, respuesta);
@@ -1858,7 +1868,7 @@ public class MotorConversacional {
             roleLeakDetected = true;
             int indiceCorte = respuesta.indexOf("USUARIO:");
             if (indiceCorte == -1) indiceCorte = respuesta.indexOf("Bryan:");
-            respuesta = respuesta.substring(0, indiceCorte).trim();
+            respuesta = terminalLogic ? verifiedLogicReceipt : respuesta.substring(0, indiceCorte).trim();
             if (respuesta.isEmpty()) respuesta = "La respuesta contenía un cambio de interlocutor inesperado; me he detenido.";
             visualResponse = AvatarMotionProtocol.parse("");
         }
@@ -1871,7 +1881,8 @@ public class MotorConversacional {
             truncated = true;
             salve.core.trace.ExecutionTrace.note("CORTE DE SALIDA", "Caracteres " + respuesta.length() + " / " + maxResponseChars);
             Log.w(TAG, "Respuesta extensa; aplicando límite por frase.");
-            respuesta = ResponseLimiter.limit(respuesta, maxResponseChars);
+            respuesta = terminalLogic ? cognitive.logicDisplayWithinBudget(entrada, maxResponseChars)
+                    : ResponseLimiter.limit(respuesta, maxResponseChars);
         }
 
         if (TurnFocus.unfinished(respuesta)) {
@@ -1879,7 +1890,7 @@ public class MotorConversacional {
             salve.core.trace.ExecutionTrace.note("LISTA INCOMPLETA", "Último punto pendiente, sin acreditar como respuesta completa.");
         }
         // 🔴 5. FILTRO ANTI-BUCLE
-        if (esBucleRepetitivo(respuesta)) {
+        if (!terminalLogic && esBucleRepetitivo(respuesta)) {
             repetitionDetected = true;
             Log.e(TAG, "¡BUCLE DETECTADO! Cortocircuitando...");
             limpiarContextoConversacional();
@@ -1899,7 +1910,7 @@ public class MotorConversacional {
                 respuesta, fallbackUsed, truncated, roleLeakDetected, repetitionDetected, latencyMillis);
         // Lo que quedó por leer se encola tras las frases que ya sonaron; la final no se relee.
         // Un cuento se ilustra mientras se cuenta: un dibujo tras cada parte que nombra algo dibujable.
-        if (inference.isSuccess() && (creativeOk || storyTurn)) {
+        if (!terminalLogic && inference.isSuccess() && (creativeOk || storyTurn)) {
             try {
                 respuesta = salve.sketch.StoryIllustrator.annotate(respuesta, salve.sketch.Sketches.library(context), false,
                         salve.core.conversation.CreativeRequest.requestedIllustrations(entrada), entrada);
@@ -1968,7 +1979,7 @@ public class MotorConversacional {
                     mind().lessons().learn("yo", lastReading == null ? "" : lastReading.task, null, lesson);
             }
         } finally { spokenWhileWriting.remove(); }
-        if (!currentTextTask && inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
     }
 
 
