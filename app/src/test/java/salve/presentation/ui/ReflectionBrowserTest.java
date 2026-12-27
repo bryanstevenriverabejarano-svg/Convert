@@ -1,6 +1,7 @@
 package salve.presentation.ui;
 
 import org.junit.Test;
+import salve.core.mind.SelfModelJournal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -64,4 +65,48 @@ public class ReflectionBrowserTest {
         assertEquals(exact, browser.current());
         assertEquals(2, browser.position());
     }
+    private static SelfModelJournal.Store readOnly(String raw) {
+        return new SelfModelJournal.Store() {
+            @Override public String read() { return raw; }
+            @Override public void write(String ignored) { fail("browsing must not write the journal"); }
+        };
+    }
+
+    @Test public void persistedExactOriginAndTimestampAreUsedWithoutReconstructingText() {
+        ReflectionBrowser browser = new ReflectionBrowser();
+        String json = "{\"schema\":1,\"thoughts\":["
+                + "{\"id\":\"t1\",\"text\":\"Primera\",\"origin\":\"reflexión\",\"createdAt\":1000},"
+                + "{\"id\":\"t2\",\"text\":\"No es reflexión\",\"origin\":\"curiosidad\",\"createdAt\":4000},"
+                + "{\"id\":\"t3\",\"text\":\" Literal \\nlinea \",\"origin\":\"reflexión\",\"createdAt\":3000,\"sources\":[\"recuerdos:1\",\"acciones:a2\"]},"
+                + "{\"id\":\"t4\",\"text\":\"Misma fecha\",\"origin\":\"reflexión\",\"createdAt\":3000},"
+                + "{\"id\":\"t5\",\"text\":\"Otra cosa\",\"origin\":\"autodescubrimiento\",\"createdAt\":5000}],\"metrics\":{\"reflections\":7}}";
+        browser.openPersistent(readOnly(json), Arrays.asList("Primera", "Sólo RAM"));
+        assertEquals(3, browser.size()); // Seven cycle counts do not fabricate seven records.
+        assertEquals("Misma fecha", browser.current());
+        assertTrue(browser.currentDetail().contains("1970-01-01T00:00:03Z"));
+        assertTrue(browser.currentDetail().contains("2 entradas no combinadas"));
+        browser.next();
+        assertEquals(" Literal \nlinea ", browser.current());
+        assertTrue(browser.currentDetail().contains("recuerdos:1, acciones:a2"));
+        assertFalse(browser.current().contains("Referencias registradas")); // chat draft is raw stored text only
+        browser.next();
+        assertEquals("Primera", browser.current());
+        browser.next();
+        assertEquals("Misma fecha", browser.current());
+    }
+
+    @Test public void cycleCountWithoutRecordedThoughtsStaysEmptyAndCorruptStoreIsDistinguished() {
+        ReflectionBrowser browser = new ReflectionBrowser();
+        browser.openPersistent(readOnly("{\"schema\":1,\"metrics\":{\"reflections\":7},\"thoughts\":[]}"), Collections.emptyList());
+        assertEquals(0, browser.size());
+        assertNull(browser.current());
+        assertTrue(browser.emptyMessage().contains("contador de ciclos no equivale"));
+        browser.openPersistent(readOnly("not json"), Collections.emptyList());
+        assertEquals(0, browser.size());
+        assertTrue(browser.emptyMessage().contains("No se pudo leer el diario"));
+        browser.openPersistent(readOnly("not json"), Collections.singletonList("Registro RAM"));
+        assertEquals("Registro RAM", browser.current());
+        assertTrue(browser.currentDetail().contains("diario persistente no está disponible"));
+    }
+
 }
