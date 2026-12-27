@@ -1182,6 +1182,29 @@ public class SalveLLM {
      * Oídos: un WAV corto (16 kHz mono) entra por el mmproj del Gemma sin censura, igual que una foto.
      * Salve oye el sonido de verdad (música, ruidos, tono de voz), no una transcripción.
      */
+    /** User-started, local-only diagnostic. No transcript, old conversation, memory write or tool dispatch. */
+    public synchronized ModelResult probeDirectAudio(byte[] wav, java.util.function.BooleanSupplier cancelled) {
+        long start = System.nanoTime();
+        if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
+        String ears = ggufVisionPath();
+        if (!isGguf || !engineInitialized || !modelAvailable || activationInProgress || isLoading() || ears == null
+                || !publicPreviewCool() || ModelMemoryPolicy.underPressure(DeviceModelMemory.read(appContext)))
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "El modelo local debe estar activo y disponer de RAM y temperatura adecuadas.", 0L);
+        try {
+            salve.core.voice.DirectAudioProbe.Signal signal = salve.core.voice.DirectAudioProbe.inspect(wav);
+            if (signal.peak == 0) return ModelResult.failure(ModelResult.Status.ERROR, "Audio sin senal.", 0L);
+            String text = generateGgufMedia(ears, salve.core.voice.DirectAudioProbe.PROMPT,
+                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled);
+            if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
+            if (text == null || text.trim().isEmpty()) return ModelResult.failure(ModelResult.Status.ERROR, "No hubo respuesta al audio.", 0L);
+            return ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
+        } catch (java.util.concurrent.CancellationException e) {
+            return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
+        } catch (Exception | LinkageError e) {
+            return ModelResult.failure(ModelResult.Status.ERROR, "No se pudo completar la prueba local de audio.", 0L);
+        }
+    }
+
     public synchronized ModelResult generateAudioResult(String prompt, byte[] wav, java.util.function.BooleanSupplier cancelled) {
         long start = System.nanoTime();
         String ears = ggufVisionPath();
