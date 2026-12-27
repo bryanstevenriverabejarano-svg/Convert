@@ -1946,6 +1946,17 @@ public class MotorConversacional {
             visualResponse = AvatarMotionProtocol.parse("");
         }
 
+        // A conversational assertion cannot authorize the speaker. If the bounded model review
+        // still fails on this narrow direct question, deliver a controller fact, not a model success.
+        if (!terminalLogic && !currentTextTask && !creativeOk && !storyTurn
+                && salve.core.conversation.AuthorityClaimGuard.problem(entrada, respuesta, currentParticipant()) != null) {
+            fallbackUsed = true;
+            respuesta = salve.core.conversation.AuthorityClaimGuard.safeReply();
+            visualResponse = AvatarMotionProtocol.parse("");
+            salve.core.trace.ExecutionTrace.note("IDENTIDAD Y AUTORIZACIÓN",
+                    "El borrador no distinguía conversación de autorización; se entrega un hecho del controlador.");
+        }
+
         // The result of a model call or tool invocation is evidence of work,
         // not proof of having satisfied the user's request.
         salve.core.conversation.ConversationOutcomeAudit cognitiveAudit =

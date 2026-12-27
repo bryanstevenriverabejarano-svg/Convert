@@ -74,6 +74,8 @@ public final class TurnChecks {
         if (participant != null && participant.misaddressesCreator(draft))
             out.add("has llamado al interlocutor por el nombre del creador sin confirmación. "
                     + participant.addressRule() + " No cambies menciones legítimas en tercera persona.");
+        String authorityProblem = AuthorityClaimGuard.problem(input, draft, participant);
+        if (authorityProblem != null) out.add(authorityProblem);
         boolean explainedHerCausally = CAUSAL_QUESTION.matcher(in).find()
                 && CAUSAL_ANSWER.matcher(d).find() && count(FIRST_PERSON, d) >= 1;
         if (!LanguageGuard.requestsEnglish(input) && ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
