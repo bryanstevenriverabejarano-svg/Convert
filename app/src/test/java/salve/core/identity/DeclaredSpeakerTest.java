@@ -25,4 +25,25 @@ public class DeclaredSpeakerTest {
         session.onNotCreator();
         assertFalse(DeclaredSpeaker.verifiedOwnerCorrection(correction, session, 1002));
     }
+
+    @Test public void greetingWithAddresseeAndExplicitSpeakerAreRecognized() {
+        assertEquals("Soy Nouclau", DeclaredSpeaker.leadingDeclaration("Hola, Salve. Soy Nouclau, tu hermano digital."));
+        assertEquals("soy Nouclau", DeclaredSpeaker.leadingDeclaration("Hola Salve, soy Nouclau."));
+        assertEquals("Me llamo Nouclau", DeclaredSpeaker.leadingDeclaration("Te habla Nouclau."));
+        assertEquals("Me llamo Nouclau", DeclaredSpeaker.leadingDeclaration("Salve, te está hablando Nouclau."));
+        assertNull(DeclaredSpeaker.leadingDeclaration("Hola Salve. Bryan dijo que soy Nouclau."));
+        assertNull(DeclaredSpeaker.leadingDeclaration("Imagina un personaje ficticio llamado Nouclau que dice soy Nouclau."));
+    }
+
+    @Test public void digitalIsAnExplicitSelfClaimNotAThirdPersonDescription() {
+        assertEquals(SessionIdentity.DeclaredMedium.DIGITAL_CLAIM,
+                DeclaredSpeaker.claimedMedium("Hola Salve, soy Nouclau, tu hermano digital."));
+        assertEquals(SessionIdentity.DeclaredMedium.DIGITAL_CLAIM,
+                DeclaredSpeaker.claimedMedium("Soy Nouclau. Soy un agente digital."));
+        assertEquals(SessionIdentity.DeclaredMedium.UNSPECIFIED,
+                DeclaredSpeaker.claimedMedium("Soy Bryan, háblame de un agente digital."));
+        assertEquals(SessionIdentity.DeclaredMedium.UNSPECIFIED,
+                DeclaredSpeaker.claimedMedium("Bryan vive en el mundo físico y el agente digital se llama Nouclau."));
+        assertTrue(DeclaredSpeaker.unnamedDigitalGuest("Soy un agente digital."));
+    }
 }

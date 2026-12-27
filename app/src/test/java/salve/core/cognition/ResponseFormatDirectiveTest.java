@@ -67,4 +67,21 @@ public class ResponseFormatDirectiveTest {
                 "MODO_HISTORIA (activo)",Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,3000);
         assertFalse(data(story).getAsJsonObject("TASK_STATE").has("response_format"));
     }
+    @Test public void coexistsWithCausalAndTeachingFocusOnRealisticContextBudgets() {
+        String causal = "Un grupo practica con musica y otro en silencio; el primero obtiene 9 y el segundo 6. Podemos concluir que la musica causa mejores notas? Dos frases.";
+        String teaching = "Ensename un principio de economia con una analogia cotidiana, su limite y una aplicacion diferente. Cuatro frases.";
+        for (int cap : new int[]{3000,3500,6000}) {
+            for (String request : new String[]{causal,teaching}) {
+                String built = CognitivePrompt.build("",request,new JsonObject(),"Soy Salve.",
+                        "Datos anteriores ".repeat(100),"Diálogo libre",Collections.emptyList(),Collections.emptyMap(),
+                        new JsonArray(),false,2,cap);
+                assertTrue(built.length() <= cap);
+                JsonObject json = data(built);
+                assertEquals(request,json.get("USER_INPUT").getAsString());
+                JsonObject task = json.getAsJsonObject("TASK_STATE");
+                assertTrue(task.has("response_format"));
+                assertTrue(request,task.has(request.equals(causal) ? "epistemic_focus" : "teaching_focus"));
+            }
+        }
+    }
 }
