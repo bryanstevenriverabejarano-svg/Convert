@@ -542,7 +542,25 @@ final class DrawingStudio {
             if (originalSketchCancelled(first)) return originalSketchReply("El dibujo se canceló.");
             salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
+            registrarGeometriaOriginal(brief, shapes, "PRIMER PROGRAMA", first);
             salve.sketch.ShapeProgram.Result exact = salve.sketch.CompositionGeometryEvidence.fitClosedList(brief, shapes);
+            // A closed geometric list requires no invented scene graph. One bounded
+            // retry of actual primitives is sufficient; missing forms stay missing.
+            if (exact == null && salve.sketch.CompositionGeometryEvidence.isClosedList(brief)) {
+                if (DeviceModelMemory.severeHeat(motor.context))
+                    return originalSketchReply("No pude verificar la lista geométrica y el dispositivo necesita enfriarse. No generé otros trazos.");
+                String correction = shapes == null
+                        ? "No hubo un programa válido."
+                        : salve.sketch.CompositionGeometryEvidence.check(brief, shapes.strokes).summary();
+                ModelResult retry = motor.llm.generateLocalResult(
+                        salve.sketch.OriginalSketchRequest.prompt(brief, correction + " Devuelve exactamente una primitiva válida por objeto, sin encabezados ni formas extras."),
+                        SalveLLM.Role.CREADOR, null);
+                if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
+                shapes = retry != null && retry.isSuccess() ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
+                registrarGeometriaOriginal(brief, shapes, "SEGUNDO PROGRAMA", retry);
+                exact = salve.sketch.CompositionGeometryEvidence.fitClosedList(brief, shapes);
+                if (exact == null) return originalSketchReply("No conseguí verificar todas las figuras y posiciones de la lista. No inventé las formas que faltaban ni recuperé un motivo anterior.");
+            }
             boolean verifiedList = exact != null;
             if (verifiedList) {
                 salve.core.trace.ExecutionTrace.note("LISTA GEOMÉTRICA", "Seleccioné " + exact.shapes + " trazos existentes de " + shapes.shapes + "; rechazados en la generación: " + shapes.rejected + ". Verifiqué la geometría solicitada sin generar otros trazos.");
@@ -608,6 +626,7 @@ final class DrawingStudio {
                         if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
                         salve.sketch.ShapeProgram.Result rawRetry = retry != null && retry.isSuccess()
                                 ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
+                        registrarGeometriaOriginal(brief, rawRetry, "SEGUNDO PROGRAMA", retry);
                         salve.sketch.ShapeProgram.Result second = composition == null ? rawRetry : composition.place(rawRetry);
                         if (composition != null && second == null)
                             salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL", "Las partes trazadas no encajan con el plano; se conserva el primer intento si es válido.");
@@ -693,6 +712,17 @@ final class DrawingStudio {
         } catch (Exception | OutOfMemoryError unavailable) {
             return originalSketchReply("No pude terminar los trazos de esta composición.");
         }
+    }
+
+    private void registrarGeometriaOriginal(String brief, salve.sketch.ShapeProgram.Result raw, String stage, ModelResult result) {
+        if (raw == null) {
+            salve.core.trace.ExecutionTrace.note(stage, "Sin trazos; estado del modelo: " + (result == null ? "ausente" : result.getStatus().name()));
+            return;
+        }
+        salve.sketch.CompositionGeometryEvidence.Result geometry =
+                salve.sketch.CompositionGeometryEvidence.check(brief, raw.strokes);
+        salve.core.trace.ExecutionTrace.note(stage, raw.diagnostics() + "; controles geométricos=" + geometry.checks
+                + "; fallos=" + geometry.failures() + "; " + salve.sketch.CompositionGeometryEvidence.closedListDiagnostic(brief,raw) + (geometry.measurements().isEmpty() ? "" : "\n" + geometry.measurements()));
     }
 
     private boolean originalSketchCancelled(ModelResult result) {
