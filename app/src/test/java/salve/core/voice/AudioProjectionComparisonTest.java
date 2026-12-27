@@ -64,6 +64,19 @@ public class AudioProjectionComparisonTest {
         assertFalse(AudioProjectionComparison.matchedArtifacts(OK,B,OK,B.replace("76/76","77/77")));
         assertFalse(AudioProjectionComparison.matchedArtifacts(OK,B,OK,B.replace("+0 ya en caché","+2 ya en caché")));
     }
+    @Test public void bf16ComparisonCpuFirstThenStrictAdreno() {
+        assertTrue(AudioProjectionComparison.Mode.PROJECTOR_ADRENO_REQUIRED.requiresAdreno());
+        for (AudioProjectionComparison.Mode mode : AudioProjectionComparison.Mode.values())
+            assertEquals(mode==AudioProjectionComparison.Mode.PROJECTOR_ADRENO_REQUIRED,mode.requiresAdreno());
+        assertTrue(AudioProjectionComparison.canCompareBf16Backends(OK,B));
+        assertFalse(AudioProjectionComparison.canCompareBf16Backends(OK,A));
+        assertTrue(AudioProjectionComparison.matchedBf16Backends(OK,B,OK,A));
+        assertFalse(AudioProjectionComparison.matchedBf16Backends(OK,B,OK,B));
+        assertFalse(AudioProjectionComparison.matchedBf16Backends(OK,B,OK,A.replace("76/76","75/76")));
+        assertFalse(AudioProjectionComparison.matchedBf16Backends(OK,B,OK,A.replace("+0 ya en caché","+2 ya en caché")));
+        assertFalse(AudioProjectionComparison.matchedBf16Backends(OK,B,OK,A.replace("semilla 12345","semilla 1")));
+        assertFalse(AudioProjectionComparison.matchedBf16Backends(OK,B,OK.withProvider("CPU"),A));
+    }
     @Test public void identicalFullAudioAndPromptTokenCountsRequired() {
         assertFalse(AudioProjectionComparison.matched(OK,A,OK,B.replace("76/76","75/76")));
         assertFalse(AudioProjectionComparison.matched(OK,A,OK,B.replace("76/76","77/77")));

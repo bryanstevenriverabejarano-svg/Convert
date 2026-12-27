@@ -12,11 +12,13 @@ public final class AudioProjectionComparison {
         NORMAL(false,false,false),
         LITERAL_AUDIO(true,false,false),
         PROJECTOR_AUTO(true,true,false),
-        PROJECTOR_CPU(true,true,true);
+        PROJECTOR_CPU(true,true,true),
+        PROJECTOR_ADRENO_REQUIRED(true,true,false);
         public final boolean literalAudio, comparison, cpuProjection;
         Mode(boolean literalAudio, boolean comparison, boolean cpuProjection) {
             this.literalAudio=literalAudio; this.comparison=comparison; this.cpuProjection=cpuProjection;
         }
+        public boolean requiresAdreno() { return this == PROJECTOR_ADRENO_REQUIRED; }
         /** Normal media, including JPEG+grammar, is never redirected to raw audio. */
         public boolean rawWav(byte[] media, String grammar) {
             if (!literalAudio) return false;
@@ -60,6 +62,13 @@ public final class AudioProjectionComparison {
     public static boolean matchedArtifacts(ModelResult first,String firstStats,ModelResult second,String secondStats) {
         Receipt a=receipt(first,firstStats,"CPU"), b=receipt(second,secondStats,"CPU");
         return a!=null && b!=null && a.prefill==b.prefill && a.audio==b.audio;
+    }
+    /** Same verified BF16 artifact, CPU first, confirmed Adreno second. */
+    public static boolean canCompareBf16Backends(ModelResult first,String firstStats) {
+        return receipt(first,firstStats,"CPU")!=null;
+    }
+    public static boolean matchedBf16Backends(ModelResult first,String firstStats,ModelResult second,String secondStats) {
+        return matched(second,secondStats,first,firstStats);
     }
     /** Both arms must have full identical token count, empty KV, fixed seed/context and Hexagon text. */
     public static boolean matched(ModelResult first,String firstStats,ModelResult second,String secondStats) {
