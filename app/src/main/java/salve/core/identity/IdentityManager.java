@@ -137,8 +137,15 @@ public final class IdentityManager {
     }
 
     public boolean conversationPromptGraceAvailable() {
-        return graceRevocationReceiverReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && promptGrace.supported()
-                && authenticationAvailable(GRACE_AUTHENTICATORS);
+        return conversationPromptReadiness().canChooseDuration();
+    }
+
+    /** Readiness explanations contain no credential values, biometric details, or private identity. */
+    public OpeningPromptReadiness conversationPromptReadiness() {
+        return OpeningPromptReadiness.evaluate(graceRevocationReceiverReady,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+                promptGrace.bootMarkerAvailable(), promptGrace.deviceReady(),
+                authenticationAvailable(GRACE_AUTHENTICATORS));
     }
 
     /** Explicit separate OS proof, never grants or extends the owner's session or private access. */
