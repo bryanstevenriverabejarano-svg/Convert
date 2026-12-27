@@ -468,6 +468,7 @@ final class CognitiveToolExecutor {
                 m.estado("Guardando mi informe en PDF…");
                 java.io.File saved = salve.core.reports.AutonomousReportWriter.saveText(m.context, body);
                 if (saved == null) throw new IllegalStateException("No se pudo escribir el PDF");
+                m.publishReportFile(saved);
                 return new CognitiveTurn.Receipt("INFORME_GUARDADO: " + saved.getName()
                         + " en Registro de ejecución → Informes. Díselo a Bryan con ese nombre.");
             }

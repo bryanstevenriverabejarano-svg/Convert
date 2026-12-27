@@ -3118,6 +3118,15 @@ public class MotorConversacional {
     }
 
     public void setPhotoListener(java.util.function.Consumer<VisualMemoryRecord> listener) { photoListener = listener; }
+    private volatile java.util.function.Consumer<java.io.File> reportListener;
+    public void setReportListener(java.util.function.Consumer<java.io.File> listener) { reportListener = listener; }
+    void publishReportFile(java.io.File file) {
+        java.util.function.Consumer<java.io.File> listener = reportListener;
+        if (listener != null && file != null && file.isFile() && !closed
+                && salve.core.identity.IdentityManager.get(context).privateAccess()) {
+            try { listener.accept(file); } catch (RuntimeException ignored) { /* PDF remains in private library. */ }
+        }
+    }
 
      void setActivePhoto(VisualMemoryRecord photo) {
         if (closed) return;
