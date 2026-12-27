@@ -46,6 +46,8 @@ public final class DirectAudioProbeJournal {
             note("INTERPRETACIÓN NO VERIFICADA", result.getText());
             finish("PRUEBA_TERMINADA");
         } else {
+            if (DirectAudioProbe.FORMAT_ERROR.equals(result.getError()))
+                note("FORMATO", DirectAudioProbe.FORMAT_ERROR);
             finish(result.getStatus() == ModelResult.Status.CANCELLED ? "CANCELADA" : "PRUEBA_FALLIDA");
         }
     }

@@ -79,4 +79,17 @@ public class DirectAudioProbeJournalTest {
         assertFalse(ExecutionJournal.transcript(task).contains("MICRÓFONO LISTO"));
         assertFalse(ExecutionJournal.transcript(task).contains("INTERPRETACIÓN NO VERIFICADA"));
     }
+
+    @Test public void invalidLiteralFormatRecordsOnlyAnHonestFailure() throws Exception {
+        ExecutionJournal journal = new ExecutionJournal(folder.newFolder());
+        DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "COMMUNICATION");
+        probe.complete(ModelResult.failure(ModelResult.Status.ERROR, DirectAudioProbe.FORMAT_ERROR, 12000)
+                .withProvider("NPU Hexagon"));
+        ExecutionJournal.Task task = journal.recent().get(0);
+        assertEquals("PRUEBA_FALLIDA", task.status);
+        assertEquals(3, task.events.size());
+        assertEquals("FORMATO", task.events.get(2).kind);
+        assertEquals(DirectAudioProbe.FORMAT_ERROR, task.events.get(2).text);
+        assertFalse(ExecutionJournal.transcript(task).contains("INTERPRETACIÓN NO VERIFICADA"));
+    }
 }

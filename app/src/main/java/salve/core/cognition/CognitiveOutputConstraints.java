@@ -12,6 +12,9 @@ public final class CognitiveOutputConstraints {
     private static final class Grammar { private static final String TEXT = read("cognitive_reply.gbnf"); }
     public static String jsonSchema() { return Schema.TEXT; }
     public static String gbnf() { return Grammar.TEXT; }
+    private static final class HeardGrammar { private static final String TEXT = read("direct_audio_heard.gbnf"); }
+    /** Dedicated final audio diagnostic contract; not the ordinary cognitive/chat envelope. */
+    public static String directAudioHeardGbnf() { return HeardGrammar.TEXT; }
     private static String read(String name) {
         try (InputStream input = CognitiveOutputConstraints.class.getResourceAsStream("/salve/" + name)) {
             if (input == null) throw new IOException("Missing packaged constraint");
