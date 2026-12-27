@@ -25,7 +25,7 @@ final class DirectAudioProbeDialog {
     DirectAudioProbeDialog(Activity activity) { this.activity = activity; }
     void show() {
         dialog = new AlertDialog.Builder(activity).setTitle("Oido directo (prueba local)")
-                .setMessage("Pulsa Escuchar. Cuando aparezca Grabando, habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibira el audio directamente, sin guardarlo ni ejecutar herramientas.")
+                .setMessage("Pulsa Escuchar y espera a que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibira el audio directamente, sin guardarlo ni ejecutar herramientas.")
                 .setPositiveButton("Escuchar", null).setNegativeButton("Cerrar", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(); else stopAndAnalyze(); }));
         dialog.setOnDismissListener(d -> close());
@@ -50,15 +50,16 @@ final class DirectAudioProbeDialog {
             dialog.setMessage("Primero activa y comprueba el modelo local con sus oidos."); return;
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        dialog.setMessage("Preparando el microfono. Puedes cerrar para cancelar.");
+        dialog.setTitle("Preparando el microfono"); dialog.setMessage("Espera. Todavia no hables. Puedes cerrar para cancelar.");
         final EarCapture own = new EarCapture(); capture = own;
         own.startManual(new EarCapture.Listener() {
-            @Override public void onSpeechStarted() { activity.runOnUiThread(() -> {
-                if (!closed.get() && capture == own) { dialog.setMessage("Grabando. Habla con calma; pulsa Terminar y analizar al acabar (maximo 17 segundos)."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Terminar y analizar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); }
+            @Override public void onSpeechStarted() { }
+            @Override public void onCaptureReady() { activity.runOnUiThread(() -> {
+                if (!closed.get() && capture == own) { dialog.setTitle("HABLA AHORA"); dialog.setMessage("Grabando: el microfono ya recibe audio. Habla con calma y pulsa Terminar y analizar al acabar (maximo 17 segundos)."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Terminar y analizar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); }
             }); }
             @Override public void onPhrase(byte[] wav) {
                 if (closed.get()) return;
-                activity.runOnUiThread(() -> { if (!closed.get() && capture == own) { dialog.setMessage("Comprendiendo el audio sin dictado..."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); } });
+                activity.runOnUiThread(() -> { if (!closed.get() && capture == own) { dialog.setTitle("Analizando el audio"); dialog.setMessage("Comprendiendo el audio sin dictado..."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); } });
                 final String message;
                 try {
                     DirectAudioProbe.Prepared audio = DirectAudioProbe.prepare(wav);
@@ -81,12 +82,12 @@ final class DirectAudioProbeDialog {
         EarCapture own = capture;
         if (closed.get() || own == null || !dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled()) return;
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        dialog.setMessage("Terminando la captura...");
+        dialog.setTitle("Terminando la captura"); dialog.setMessage("Terminando la captura...");
         own.finishPhrase();
     }
     private void finish(EarCapture own, String message) { activity.runOnUiThread(() -> {
         if (closed.get() || capture != own || activity.isFinishing() || activity.isDestroyed()) return;
-        capture=null; dialog.setMessage(message); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Escuchar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+        capture=null; dialog.setTitle("Oido directo (prueba local)"); dialog.setMessage(message); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Escuchar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
     }); }
     void close() {
         if (!closed.compareAndSet(false,true)) return;

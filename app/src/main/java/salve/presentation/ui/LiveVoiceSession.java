@@ -555,10 +555,12 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         ear = capture;
         backend = "Escucha: oídos de Salve (su propio modelo, sin Internet).\n" + motor.getVoiceStatus();
         motor.setListening(true);
-        if (metrics.ready(token, now())) renderState();
         java.util.function.BooleanSupplier current = () -> !dismissed && ear == capture && loop.owns(token)
                 && loop.state() == VoiceConversationLoop.State.LISTENING;
         capture.start(new salve.devices.EarCapture.Listener() {
+            @Override public void onCaptureReady() {
+                handler.post(() -> { if (current.getAsBoolean() && metrics.ready(token, now())) renderState(); });
+            }
             @Override public void onSpeechStarted() {
                 handler.post(() -> { if (current.getAsBoolean() && metrics.speechBegan(token, now())) renderState(); });
             }
@@ -762,7 +764,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                     case STARTING: status.setText("Preparando el micrófono…"); break;
                     case FINALIZING:
                     case FINISHED: status.setText("Terminando la transcripción…"); break;
-                    default: status.setText("Te escucho… Di «adiós, Salve» para terminar."); break;
+                    default: status.setText("Habla ahora. Te escucho… Di «adiós, Salve» para terminar."); break;
                 }
                 break;
             case THINKING:

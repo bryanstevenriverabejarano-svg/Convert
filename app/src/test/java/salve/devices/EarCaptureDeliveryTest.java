@@ -84,6 +84,33 @@ public class EarCaptureDeliveryTest {
             frames.incrementAndGet(); return frame.length;
         }, () -> frames.get() >= 8, () -> false));
     }
+    @Test public void manualReadyOnlyAfterFirstValidFrameAndOnce() {
+        List<String> events = new ArrayList<>();
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        EarCapture.Outcome result = EarCapture.manualCapture(frame -> {
+            events.add("read");
+            reads.incrementAndGet();
+            Arrays.fill(frame, (short) 42);
+            return frame.length;
+        }, () -> false, () -> reads.get() >= 5, () -> events.add("ready"));
+        assertNotNull(result.wav);
+        assertEquals(Arrays.asList("read", "ready", "read", "read", "read", "read"), events);
+        assertEquals((byte)42, result.wav[44]);
+    }
+
+    @Test public void failedOrCancelledFirstFrameNeverSignalsReady() {
+        List<String> events = new ArrayList<>();
+        EarCapture.Outcome failed = EarCapture.manualCapture(frame -> -1,
+                () -> false, () -> false, () -> events.add("ready"));
+        assertNotNull(failed.error);
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        assertNull(EarCapture.manualCapture(frame -> {
+            cancelled.set(true);
+            return frame.length;
+        }, cancelled::get, () -> false, () -> events.add("ready")));
+        assertTrue(events.isEmpty());
+    }
+
     @Test public void cancelledCaptureWithoutOutcomeDoesNotDispatch() {
         List<String> events = new ArrayList<>();
         EarCapture.captureAndDeliver(() -> null, () -> true, listener(events));
