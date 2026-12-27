@@ -2145,7 +2145,10 @@ final class DrawingStudio {
                 + ". Cuéntaselo en una o dos frases, sin repetir la lista de coordenadas." + ESTILO_DIBUJO;
     }
 
-    /** Su último dibujo, aunque la app se haya reiniciado (para «guarda este dibujo»). */
+    /** Exact displayed scene only; a mutable key recovered after restart cannot establish original geometry. */
+    salve.sketch.SketchScene ultimoDibujoParaHito() { return lastDrawnScene; }
+
+    /** Su último dibujo, aunque la app se haya reiniciado (reconstrucción del repertorio actual). */
     salve.sketch.SketchScene ultimoDibujo() {
         if (lastDrawnScene != null) return lastDrawnScene;
         SharedPreferences p = motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE);
