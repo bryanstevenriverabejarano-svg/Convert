@@ -38,8 +38,29 @@ public final class EpistemicPromptFocus {
             + "|no (?:sabemos|conocemos) (?:si |la )?(?:calibracion|calibrad[oa]s?|referencia|exactitud)"
             + "|no (?:esta|estan) calibrad[oa]s?)\\b");
 
+    // Sufficiency can be the question itself, even when the observation is phrased
+    // conversationally without the words "evidence" or "data".
+    private static final String JUDGMENT = "(?:concluir|afirmar|inferir|demostrar|probar|asegurar|atribuir|decir)";
+    private static final Pattern CAUSAL_EFFECT = Pattern.compile(
+            "\\b(?:causas?|causan|causalidad|efecto causal|provocan?|producen?|generan?|influyen?|"
+            + "hace que|hacen que|se debe a(?:l)?|responsable de|atribuir(?:le)? [^.!?]{1,60} a(?:l)?)\\b");
+    private static final Pattern SUFFICIENCY_ASK = Pattern.compile(
+            "\\b(?:(?:podemos|podriamos|puedo|se puede|se podria|es posible|es valido|es correcto)"
+            + " (?:realmente )?" + JUDGMENT
+            + "|(?:hay|tenemos|existe|disponemos de) (?:(?:evidencia|pruebas|datos) suficientes?"
+            + "|suficientes? (?:evidencia|pruebas|datos))"
+            + "|(?:basta|bastan|es suficiente|son suficientes)[^.!?]{0,48} para " + JUDGMENT
+            + "|(?:correlacion|asociacion|observacion|diferencia) (?:demuestra|prueba|implica|garantiza) causalidad)\\b");
+
+    public static boolean causalSufficiency(String input) {
+        String q = FastText.foldWords(input);
+        return q.length() <= 1200 && REQUEST.matcher(q).find()
+                && CAUSAL_EFFECT.matcher(q).find() && SUFFICIENCY_ASK.matcher(q).find();
+    }
+
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
+        if (causalSufficiency(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -51,4 +72,12 @@ public final class EpistemicPromptFocus {
         return "Separa datos, hipótesis y hechos comprobados. No conviertas una explicación posible en hecho necesario. "
                 + "Menciona los datos concretos del caso y qué comprobación distinguiría opciones; admite incertidumbre y criterio provisional sin inventar pruebas.";
     }
+    /** Evaluate the evidence, not the strength of an earlier model statement about it. */
+    public static String instruction(String input) {
+        if (!causalSufficiency(input)) return instruction();
+        return "Evalúa si lo observado permite inferir causalidad o sólo asociación. "
+                + "Indica comparación, controles o alternativas que faltan si procede. Reevalúa datos actuales: "
+                + "una respuesta previa no es prueba. No afirmes memoria persistente sin recibo.";
+    }
+
 }
