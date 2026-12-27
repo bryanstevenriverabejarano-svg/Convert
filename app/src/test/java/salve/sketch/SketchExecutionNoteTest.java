@@ -53,4 +53,43 @@ public class SketchExecutionNoteTest {
         assertFalse(SketchProtocol.contains(shown)); assertTrue(shown.contains("\n  conservar espacios"));
         assertEquals("texto\n  literal", SketchProtocol.literalText("texto\n  literal"));
     }
+    @Test public void linkedReferenceNarrationIsBriefAndPreservesCaveatsAndFailureCounts() throws Exception {
+        SketchJournal journal = new SketchJournal(temp.newFolder());
+        SketchScene scene = SketchScene.fromKey(SketchTestAssets.library(), "gato");
+        SketchJournal.Attempt a = new SketchJournal.Attempt();
+        a.source = "web"; a.reference = "Stop as an abstract concept.";
+        a.referenceUrl = "https://example.test/technical/path";
+        a.how = "Google Imágenes: 0 candidatas tras el filtro; ventana en directo cerrada. Proveedores de referencias: 7 candidatas; consulta fallida.\n"
+                + "Analicé 6 imágenes; 1 no pudieron procesarse. Elegí «" + a.reference + "» de Openverse y tracé sus contornos: 45 trazos.\n"
+                + "Usé los contornos originales; el suavizado y el ajuste Bézier no dieron suficientes líneas.";
+        a.selfCheck = "veo un paisaje con agua y una figura; no parece un gato.";
+        a.drawingFingerprint = SketchExecutionNote.fingerprint(scene);
+        journal.record(scene.title, a);
+        SketchExecutionNote.Report report = SketchExecutionNote.report(scene, journal);
+        assertEquals(SketchExecutionNote.describe(scene, journal), report.full);
+        assertTrue(report.full.contains(a.how));
+        assertTrue(report.full.contains(a.referenceUrl));
+        assertTrue(report.full.contains("Fourier"));
+        assertNotNull(report.narration);
+        assertFalse(report.narration.contains(a.referenceUrl));
+        assertFalse(report.narration.contains("Fourier"));
+        assertTrue(report.narration.contains(a.selfCheck));
+        assertTrue(report.narration.contains("Una imagen no pudo procesarse"));
+        assertTrue(report.narration.contains("consulta falló"));
+        assertTrue(report.narration.contains("contornos originales"));
+        assertTrue(report.narration.contains("No confirma que se haya creado una versión nueva"));
+        scene.strokes.get(0)[0] += 1;
+        assertNull(SketchExecutionNote.report(scene, journal).narration);
+    }
+
+    @Test public void unsupportedOrIncompleteReceiptCannotCreateNarration() {
+        SketchJournal.Attempt a = new SketchJournal.Attempt();
+        a.source = "web"; a.how = "Google Imágenes: 0 candidatas; ERROR";
+        a.reference = "ref"; a.selfCheck = "No pude comprobarlo";
+        assertNull(SketchExecutionNote.webNarration("gato", a));
+        a.how = "Google Imágenes: 0 candidatas\nAnalicé 6 imágenes; 0 no pudieron procesarse. Elegí «otra» de Openverse y tracé sus contornos:";
+        assertNull(SketchExecutionNote.webNarration("gato", a));
+        a.how = "Google Imágenes: 0 candidatas\nAnalicé 6 imágenes; 0 no pudieron procesarse. Elegí «ref» de Openverse y tracé sus contornos:\nNo se guardó el dibujo.";
+        assertNull(SketchExecutionNote.webNarration("gato", a));
+    }
 }
