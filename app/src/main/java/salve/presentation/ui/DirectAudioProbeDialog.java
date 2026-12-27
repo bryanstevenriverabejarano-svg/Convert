@@ -25,9 +25,12 @@ final class DirectAudioProbeDialog {
     DirectAudioProbeDialog(Activity activity) { this.activity = activity; }
     void show() {
         dialog = new AlertDialog.Builder(activity).setTitle("Oido directo (prueba local)")
-                .setMessage("Pulsa Escuchar y espera a que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibira el audio directamente, sin guardarlo ni ejecutar herramientas.")
-                .setPositiveButton("Escuchar", null).setNegativeButton("Cerrar", null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(); else stopAndAnalyze(); }));
+                .setMessage("Elige Escuchar (reconocimiento) o Modo llamada (ruta VOICE_COMMUNICATION). Espera a que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibira el audio directamente, sin guardarlo ni ejecutar herramientas.")
+                .setPositiveButton("Escuchar", null).setNeutralButton("Modo llamada", null).setNegativeButton("Cerrar", null).create();
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.RECOGNITION); else stopAndAnalyze(); });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.COMMUNICATION); });
+        });
         dialog.setOnDismissListener(d -> close());
         dialog.show();
     }
@@ -37,7 +40,7 @@ final class DirectAudioProbeDialog {
         PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
         return pm != null && pm.getCurrentThermalStatus() < PowerManager.THERMAL_STATUS_MODERATE;
     }
-    private void start() {
+    private void start(EarCapture.Source source) {
         if (closed.get() || capture != null) return;
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             dialog.setMessage("Permite el microfono desde los ajustes de Android para hacer esta prueba."); return;
@@ -50,12 +53,15 @@ final class DirectAudioProbeDialog {
             dialog.setMessage("Primero activa y comprueba el modelo local con sus oidos."); return;
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         dialog.setTitle("Preparando el microfono"); dialog.setMessage("Espera. Todavia no hables. Puedes cerrar para cancelar.");
         final EarCapture own = new EarCapture(); capture = own;
         own.startManual(new EarCapture.Listener() {
+            private String captureInfo = "Fuente y efectos no confirmados.";
+            @Override public void onCaptureInfo(EarCapture.CaptureInfo info) { captureInfo = info.summary(); }
             @Override public void onSpeechStarted() { }
             @Override public void onCaptureReady() { activity.runOnUiThread(() -> {
-                if (!closed.get() && capture == own) { dialog.setTitle("HABLA AHORA"); dialog.setMessage("Grabando: el microfono ya recibe audio. Habla con calma y pulsa Terminar y analizar al acabar (maximo 17 segundos)."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Terminar y analizar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); }
+                if (!closed.get() && capture == own) { dialog.setTitle("HABLA AHORA"); dialog.setMessage("Grabando: el microfono ya recibe audio. Habla con calma y pulsa Terminar y analizar al acabar (maximo 17 segundos).\n" + captureInfo); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Terminar y analizar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); }
             }); }
             @Override public void onPhrase(byte[] wav) {
                 if (closed.get()) return;
@@ -68,7 +74,7 @@ final class DirectAudioProbeDialog {
                             "Audio original: %d ms; RMS %.0f; pico %d.\nAudio preparado: %d ms; RMS %.0f; pico %d; ganancia %.2fx.",
                             audio.raw.durationMs, audio.raw.rms, audio.raw.peak,
                             audio.processed.durationMs, audio.processed.rms, audio.processed.peak, audio.gain);
-                    message = stats + "\n\n" + (result.isSuccess()
+                    message = captureInfo + "\n" + stats + "\n\n" + (result.isSuccess()
                             ? "Respuesta directa (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText()
                             : "No se verifico la comprension: " + result.getError());
                 } catch (RuntimeException failure) { finish(own,"No se pudo validar el audio capturado."); return; }
@@ -76,7 +82,7 @@ final class DirectAudioProbeDialog {
             }
             @Override public void onNoSpeech() { finish(own,"No se capturo suficiente audio. Pulsa Escuchar otra vez si quieres repetir."); }
             @Override public void onError(String reason) { finish(own,"No pude capturar una frase."); }
-        });
+        }, source);
     }
     private void stopAndAnalyze() {
         EarCapture own = capture;
@@ -87,7 +93,7 @@ final class DirectAudioProbeDialog {
     }
     private void finish(EarCapture own, String message) { activity.runOnUiThread(() -> {
         if (closed.get() || capture != own || activity.isFinishing() || activity.isDestroyed()) return;
-        capture=null; dialog.setTitle("Oido directo (prueba local)"); dialog.setMessage(message); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Escuchar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+        capture=null; dialog.setTitle("Oido directo (prueba local)"); dialog.setMessage(message); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Escuchar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
     }); }
     void close() {
         if (!closed.compareAndSet(false,true)) return;
