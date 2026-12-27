@@ -3,6 +3,7 @@
 #include "ggml-backend.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
+#include "salve_media_prompt.h"
 #include <cstdlib>
 #include <algorithm>
 #include <atomic>
@@ -365,7 +366,7 @@ extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_releaseVision(JNIEnv *
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray systemInput, jbyteArray grammarInput, jint contextSize, jboolean repair,
-        jlong visionHandle, jbyteArray mediaInput, jobject cancelled, jobject sink) {
+        jboolean diagnosticAudioAfterText, jlong visionHandle, jbyteArray mediaInput, jobject cancelled, jobject sink) {
     try {
         auto *vision = reinterpret_cast<mtmd_context *>(visionHandle);
         const bool withMedia = vision && mediaInput;
@@ -378,8 +379,12 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         const auto *vocab = llama_model_get_vocab(model);
         std::string content = bytes(env, input);
         std::string system = bytes(env, systemInput);
-        // La foto va delante del texto del usuario; mtmd cambia la marca por los tokens de la imagen.
-        if (withMedia) content = std::string(mtmd_default_marker()) + "\n" + content;
+        std::string media = withMedia ? bytes(env, mediaInput) : std::string();
+        const bool wav = withMedia && salve_media_prompt::is_wav(media);
+        // The literal audio diagnostic uses Google's recommended Gemma 4 text-then-audio order.
+        // The normal media route keeps its existing marker-first behavior.
+        content = salve_media_prompt::insert_marker(content, withMedia ? mtmd_default_marker() : "",
+                withMedia, wav, diagnosticAudioAfterText);
         // Dolphin 3.0 uses ChatML. Use GGUF's declared template for other imports.
         llama_chat_message messages[] = {
             {"system", system.c_str()},
@@ -423,9 +428,6 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         int count = 0;
         size_t audio_tokens = 0, image_tokens = 0, decoded_audio_tokens = 0, decoded_image_tokens = 0;
         if (withMedia) {
-            std::string media = bytes(env, mediaInput);
-            const bool wav = media.size() >= 12 && media.compare(0, 4, "RIFF") == 0
-                    && media.compare(8, 4, "WAVE") == 0;
             auto wrapped = mtmd_helper_bitmap_init_from_buf(vision, reinterpret_cast<const unsigned char *>(media.data()),
                                                             media.size(), false, mtmd_helper_init_opt_default());
             std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> bitmap(wrapped.bitmap, mtmd_bitmap_free);
@@ -449,6 +451,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                 throw std::runtime_error("La entrada multimedia no produjo los tokens esperados; no se generó una respuesta");
             }
             count = static_cast<int>(mtmd_helper_get_n_tokens(chunks.get()));
+            std::string().swap(media); // same lifetime as the former tokenization-local media buffer
         } else {
             count = -llama_tokenize(vocab, prompt.data(), length, nullptr, 0, true, true);
         }
@@ -571,6 +574,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                               projection_opencl ? "OpenCL Adreno" : "CPU", projection_seconds, media_decode_seconds,
                               decoded_audio_tokens, audio_tokens, decoded_image_tokens, image_tokens);
                 last_stats += media_stats;
+                if (diagnosticAudioAfterText) last_stats += "; orden diagnóstico: texto antes del audio";
             }
             return last_stats;
         };

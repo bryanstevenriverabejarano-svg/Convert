@@ -50,6 +50,12 @@ def main():
             assert (native.returncode == 0) == case['valid'], f"Audio GBNF mismatch: {case['name']}"
     print(f"PASS: {len(heard_cases)} direct-audio cases validated by native llama.cpp GBNF")
 
+    # Exercise the exact pure C++ marker function the JNI inference path calls.
+    order = subprocess.run([str(args.validator.resolve()), '--media-prompt-order-self-test'],
+                           capture_output=True, text=True, timeout=10)
+    assert order.returncode == 0, f"Native media-prompt order contract failed: {order.stderr}"
+    print("PASS: native media prompt ordering; only explicit WAV diagnostic uses text before audio")
+
 
 if __name__ == '__main__':
     main()
