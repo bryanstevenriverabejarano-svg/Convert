@@ -347,6 +347,59 @@ public class RoomAgentStoreTest {
         assertEquals("NEEDS_REVIEW", r.replanState);
         assertEquals(1, db.agentDao().stat("code.python").failures);
     }
+
+    @Test public void codePlanCannotFinishOnWebEvidenceAndModelApprovalAlone() {
+        AgentRun r = store.create("Calcula una suma con Python", true, "https://example.org", now);
+        AtomicInteger calls = new AtomicInteger();
+        AgentRun done = execute(r.id, simulatedCodePlan("web.search", r.goal), new AgentEngine.Tools() {
+            public String capabilities(AgentRun run) { return "web.search; code.python"; }
+            public AgentRun.Observation execute(AgentRun run, AgentRun.Pending call, java.util.function.BooleanSupplier stopped) {
+                calls.incrementAndGet();
+                assertEquals("web.search", call.tool);
+                return new AgentRun.Observation(call.id, call.tool, "SUCCESS", "Una guía de programación.");
+            }
+        });
+        assertEquals(1, calls.get()); // No automatic execution to try to satisfy the requirement.
+        assertEquals("PARTIAL", done.status);
+        assertTrue(done.error.contains("No hay una salida de código"));
+        assertFalse(done.answer.isEmpty());
+        assertEquals("UNKNOWN", done.goalVerification);
+        assertEquals(0, memories());
+        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+        db.close(); open();
+        assertEquals("PARTIAL", store.get(r.id).status);
+    }
+
+    @Test public void codeReceiptWithOutputDoesNotBecomeIndependentCorrectnessProof() {
+        AgentRun r = store.create("Calcula una suma con Python", true, "https://example.org", now);
+        AgentRun done = execute(r.id, simulatedCodePlan("code.python", "print(2+3)"), new AgentEngine.Tools() {
+            public String capabilities(AgentRun run) { return "code.python"; }
+            public AgentRun.Observation execute(AgentRun run, AgentRun.Pending call, java.util.function.BooleanSupplier stopped) {
+                assertEquals("code.python", call.tool);
+                return new AgentRun.Observation(call.id, call.tool, "SUCCESS", "5");
+            }
+        });
+        assertEquals("SUCCEEDED", done.status);
+        assertEquals("UNKNOWN", done.goalVerification); // Model-reviewed only.
+        assertEquals(1, done.observations.size());
+        assertEquals(0, memories()); // Code plans do not enter autobiographical memory.
+        assertTrue(db.syncEventDao().getPending(10).isEmpty());
+    }
+
+    private AgentEngine.Model simulatedCodePlan(String tool, String input) {
+        return prompt -> {
+            JsonObject data = JsonParser.parseString(prompt.substring(prompt.indexOf("DATOS=") + 6)).getAsJsonObject();
+            if (data.has("respuesta")) return response("{\"verdict\":\"pass\",\"issue\":\"\"}");
+            if (data.getAsJsonArray("observaciones").isEmpty()) {
+                JsonObject decision = new JsonObject();
+                decision.addProperty("tool", tool); decision.addProperty("input", input);
+                return response(decision.toString());
+            }
+            String id = data.getAsJsonArray("observaciones").get(0).getAsJsonObject().get("id").getAsString();
+            return response("{\"answer\":\"Resultado: 5\",\"evidence\":[\"" + id + "\"]}");
+        };
+    }
+
     @Test public void blockedReplanCheckpointSurvivesRestartAndOnlyUserResumeResetsBudget() {
         AgentRun created = create();
         java.util.concurrent.atomic.AtomicInteger executions = new java.util.concurrent.atomic.AtomicInteger();

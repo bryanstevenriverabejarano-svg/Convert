@@ -244,6 +244,10 @@ def execute(tool, value, *, fetch=fetch_public, executor=None):
         if not executor.available():
             return {"status": "BLOCKED", "text": "Sandbox Python no configurado", "sources": [], "links": []}
         code, text = executor.run(tool, {"code": value})
+        # Exit 0 alone is not test evidence: a program may do nothing.
+        if code == 0 and not text.strip():
+            return {"status": "PARTIAL", "text": "El proceso terminó sin salida de texto; no acredita el resultado del objetivo.",
+                    "sources": [], "links": []}
         return {"status": ("PARTIAL" if len(text) > 6000 else "SUCCESS") if code == 0 else "ERROR",
                 "text": text[:5990] + "…" if len(text) > 6000 else text or "Ejecución sin salida de texto", "sources": [], "links": []}
     if tool == "web.search":
