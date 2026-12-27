@@ -12,6 +12,79 @@ public final class TurnFocus {
     private static final Pattern END = Pattern.compile("(?:^|\\s)([1-9])[.)](?:\\s*\\.*…?)$");
     private static final Pattern NEXT = Pattern.compile("^[¿ ]*([1-9])\\s*\\?+$");
     private static final Pattern SELF = Pattern.compile("\\b(tu propia|tu funcionamiento|sobre ti misma|tus propias|puedes hacer|has cambiado|has aprendido|tu desarrollo|tu ultimo error|tu arquitectura|dedujiste tu)\\b");
+    // Explicit, self-contained passage tasks; not a general question classifier.
+    private static final Pattern READING_FRAME = Pattern.compile(
+            "^(?:ejercicio (?:ficticio |inventado |hipotetico |imaginario )?"
+            + "(?:de )?comprension lectora|comprension lectora|lee (?:este|el siguiente) texto)\\s*:");
+    private static final Pattern FICTIONAL_READING = Pattern.compile("^ejercicio (?:ficticio|inventado|hipotetico|imaginario)\\b");
+    private static final Pattern PRIOR_QUESTION = Pattern.compile(
+            "\\b(?:ejercicio anterior|texto anterior|pregunta anterior|recuerdas|recordabas|dijiste|otra vez)\\b");
+    private static final Pattern SELF_QUESTION = Pattern.compile(
+            "\\b(?:quien eres|como te llamas|cual es tu nombre|quien soy)\\b");
+    private static final Pattern SELF_INTRO = Pattern.compile(
+            "^(?:hola[!,.: ]+)?(?:mi nombre es salve|soy salve|como salve)\\b");
+
+    private static final Pattern SELF_PROSE = Pattern.compile(
+            "\\b(?:mi|mis|me|yo|soy|tengo|puedo|guardo|aprendo|experimento|siento|quiero|conecto)\\b");
+    private static final java.util.Set<String> COMMON_WORDS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "a","al","de","del","el","la","los","las","un","una","unos","unas","y","o","en","es","son","se",
+            "que","por","para","como","donde","cuando","cual","quien","con","sin","este","esta","estos","estas",
+            "eso","ese","esa","su","sus","tu","tus","mi","mis","me","yo","te","lo","le","si","no","salve",
+            "responde","respuesta","pregunta","frase","texto","ejercicio","comprension","lectora","brevemente"));
+
+    public static final String TEXT_EXERCISE_GUIDE =
+            "Lee el fragmento y contesta primero la pregunta de USER_INPUT usando sus datos. "
+            + "Respeta el formato solicitado. Si no se exige una única frase o dato, puedes añadir una observación pertinente después. "
+            + "No sustituyas la respuesta por una presentación ni inventes datos; si el fragmento no permite responder, dilo.";
+    public static final String TEXT_EXERCISE_REVIEW =
+            "Tu respuesta anterior sólo fue una autopresentación ajena al ejercicio. Contesta primero la pregunta del fragmento actual.";
+
+    /** The literal passage and question must both be present; an earlier-exercise follow-up is not isolated. */
+    public static boolean currentTextExercise(String input) {
+        String q = FastText.foldWords(input);
+        Matcher frame = READING_FRAME.matcher(q);
+        if (!frame.find() || q.length() > 1200) return false;
+        int mark = q.lastIndexOf('?');
+        if (mark <= frame.end()) return false;
+        int questionStart = Math.max(q.lastIndexOf('¿', mark), q.lastIndexOf('.', mark));
+        if (questionStart < frame.end()) return false; // no distinct passage/question boundary
+        String question = q.substring(questionStart + 1, mark).trim();
+        String passage = q.substring(frame.end(), questionStart).trim();
+        return !passage.isEmpty() && passage.matches(".*[\\p{L}\\p{N}].*") && !question.isEmpty()
+                && !PRIOR_QUESTION.matcher(question).find() && !SELF_QUESTION.matcher(question).find();
+    }
+
+    /** A complete but off-task identity greeting warrants one focused review, not a programmed answer. */
+    public static boolean offTaskSelfIntroduction(String input, String answer) {
+        if (!currentTextExercise(input) || answer == null) return false;
+        String q = FastText.foldWords(input);
+        String d = FastText.foldWords(answer);
+        // A quotation explicitly in the passage is not an unsolicited self-introduction.
+        if (q.contains("mi nombre es salve") || q.contains("soy salve") || q.contains("como salve,")) return false;
+        if (!SELF_INTRO.matcher(d).find()) return false;
+        // Conservative rejection only when ALL the prose is about the self and there is
+        // no salient overlap with the actual passage/question. Overlap is not proof of
+        // correctness; it prevents falsely rejecting a potentially relevant addition.
+        Matcher frame = READING_FRAME.matcher(q);
+        if (!frame.find()) return false;
+        java.util.Set<String> passageWords = contentWords(q.substring(frame.end()));
+        java.util.Set<String> answerWords = contentWords(d);
+        answerWords.retainAll(passageWords);
+        if (!answerWords.isEmpty()) return false;
+        String[] parts = d.split("[.!?…]+");
+        for (int i = 1; i < parts.length; i++) {
+            if (!parts[i].trim().isEmpty() && !SELF_PROSE.matcher(parts[i]).find()) return false;
+        }
+        return true;
+    }
+
+    private static java.util.Set<String> contentWords(String text) {
+        java.util.Set<String> words = new java.util.HashSet<>();
+        for (String word : text.split("[^\\p{L}\\p{N}]+"))
+            if (word.length() > 1 && !COMMON_WORDS.contains(word)) words.add(word);
+        return words;
+    }
+
     private static int count(String key) {
         Matcher m = COUNT.matcher(key);
         if (!m.find()) return 0;
@@ -33,7 +106,7 @@ public final class TurnFocus {
 
     public static boolean independent(String input) {
         String q = FastText.foldWords(input);
-        if (freshScenario(input)) return true;
+        if (currentTextExercise(input) || freshScenario(input)) return true;
         return q.matches(".*\\b(tengo|hay|si tengo|imagina que|supongamos que|un tren|en una isla)\\b.*")
                 && q.matches(".*\\b(cuant[oa]s?|suman|monedas|probabilidad|acertijo|velocidad|kilometros)\\b.*")
                 && !q.matches(".*\\b(antes|anterior|recuerdas|dijiste|mismo|otra vez)\\b.*");
@@ -42,6 +115,7 @@ public final class TurnFocus {
     /** A self-contained analytical example is not a request to recall an old story. */
     public static boolean freshScenario(String input) {
         String q=FastText.foldWords(input);
+        if (currentTextExercise(input) && FICTIONAL_READING.matcher(q).find()) return true;
         return q.matches("^(en un(?:a)? (?:cuento|historia|ejemplo|situacion|escenario) (?:fictici[oa]|hipotetic[oa]|imaginari[oa])|imagina (?:un|una) personaje|supongamos (?:un|una) (?:caso|ejemplo|situacion))\\b.*")
                 && q.matches(".*\\b(explica|explicame|distingue|distinguir|distinguimos|como|que diferencia|dime|describe|analiza|clasifica)\\b.*")
                 && !q.matches(".*\\b(anterior|antes|recuerdas|recuerda|continua|continuemos|otra vez|mismo|misma|habiamos|dijiste|recordabas)\\b.*");
@@ -62,7 +136,7 @@ public final class TurnFocus {
     /** Acorta solo la copia enviada al modelo. El turno real y los permisos quedan intactos. */
     public static List<ChatMessage> historyForPrompt(String input, List<ChatMessage> history) {
         // Leave the actual conversation intact. Only omit unrelated prompt history in a new analytical case.
-        if (freshScenario(input)) return java.util.Collections.emptyList();
+        if (currentTextExercise(input) || freshScenario(input)) return java.util.Collections.emptyList();
         int i = pendingIndex(input,history);
         if (i < 1 || history.get(i-1).getRole() != ChatMessage.Role.USER) return history;
         ChatMessage answer = history.get(i);
@@ -98,6 +172,7 @@ public final class TurnFocus {
 
     public static String guide(String input, List<ChatMessage> history) {
         if (input == null) return "";
+        if (currentTextExercise(input)) return TEXT_EXERCISE_GUIDE + "\n";
         String q = FastText.foldWords(input);
         StringBuilder b = new StringBuilder();
         int pending = pendingIndex(input, history);
@@ -138,6 +213,7 @@ public final class TurnFocus {
     }
 
     static String problem(String input, String answer) {
+        if (offTaskSelfIntroduction(input, answer)) return TEXT_EXERCISE_REVIEW;
         String q = FastText.foldWords(input);
         int n = count(q);
         String d = FastText.foldWords(answer);

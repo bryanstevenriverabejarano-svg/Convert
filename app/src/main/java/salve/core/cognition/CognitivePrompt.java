@@ -118,9 +118,23 @@ public final class CognitivePrompt {
         for (Map.Entry<String, CognitiveTurn.Tool> entry : tools.entrySet())
             turnCatalog.addProperty(entry.getKey(), entry.getValue().description);
         JsonObject catalog = callsLeft > 0 ? turnCatalog.deepCopy() : new JsonObject();
+        // A passage explicitly supplied for reading is its own evidence; keep the rest of the
+        // real conversation intact and do not widen the tool allowlist. Story/explicit action
+        // contexts retain their existing prompt path.
+        boolean textExercise = salve.core.conversation.TurnFocus.currentTextExercise(input)
+                && ActionToolExpectation.requiredTool(input, tools) == null
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"));
+        boolean textExerciseReview = textExercise && context != null
+                && context.contains(salve.core.conversation.TurnFocus.TEXT_EXERCISE_REVIEW);
+        if (textExercise) {
+            selfModel = "";
+            memory = "";
+            history = java.util.Collections.emptyList();
+            context = "";
+        }
         String rules = COMPACT + CONTRACT;
         // Keep several thousand characters for evidence, the task and the current message.
-        boolean personal = salve.core.mind.Interlocutor.asksAboutSelf(input);
+        boolean personal = !textExercise && salve.core.mind.Interlocutor.asksAboutSelf(input);
         // Keep enough space for sourced identity even when a shorter rule file fits by itself.
         int evidenceRoom = personal && selfModel != null && !selfModel.isEmpty() ? 5500 : 2600;
         if (fullCore != null && !fullCore.isEmpty() && fullCore.length() + turnCatalog.toString().length() + evidenceRoom < maxChars)
@@ -131,7 +145,11 @@ public final class CognitivePrompt {
         task.addProperty("objective", "USER_INPUT");
         if (salve.core.conversation.LanguageGuard.requestsEnglish(input))
             task.addProperty("response_language", "English");
-        if (personal)
+        if (textExercise) {
+            task.addProperty("focus", salve.core.conversation.TurnFocus.TEXT_EXERCISE_GUIDE);
+            if (textExerciseReview)
+                task.addProperty("focus_revision", salve.core.conversation.TurnFocus.TEXT_EXERCISE_REVIEW);
+        } else if (personal)
             task.addProperty("focus", "SELF_MODEL: acciones e hipótesis propias. Evita atribuir tu identidad al usuario.");
         task.addProperty("tools_remaining", callsLeft);
         task.addProperty("max_inferences", CognitiveTurn.MAX_INFERENCES);
@@ -234,7 +252,14 @@ public final class CognitivePrompt {
         int stable = Math.min(remaining, maxChars - ENGINE_RESERVE - fixedHeader
                 - skeleton.toString().length() - 1 - taskAllowance(maxChars, task));
         stable = Math.max(stable, Math.min(remaining, 120));
-        int userUsed = put(data, "USER_INPUT", input, Math.max(80, stable * 2 / 5));
+        int userBudget = Math.max(80, stable * 2 / 5);
+        if (textExercise) {
+            int complete = new JsonPrimitive(input).toString().length() - 2;
+            if (complete > remaining)
+                throw new IllegalArgumentException("El ejercicio no cabe completo en el contexto; no se enviará una pregunta parcial.");
+            userBudget = complete;
+        }
+        int userUsed = put(data, "USER_INPUT", input, userBudget);
         remaining -= userUsed;
         stable -= userUsed;
         // Small fixed reserve for receipts: chat turns barely lose memory or history for it.
