@@ -58,6 +58,32 @@ public class EarCaptureDeliveryTest {
         assertEquals(Arrays.asList("release"), events);
     }
 
+    @Test public void manualCapturePreservesPausesUntilExplicitFinish() {
+        java.util.concurrent.atomic.AtomicInteger frames = new java.util.concurrent.atomic.AtomicInteger();
+        EarCapture.Outcome result = EarCapture.manualCapture(frame -> {
+            int n = frames.getAndIncrement();
+            Arrays.fill(frame, (short)(n < 10 || n >= 100 ? 300 : 0));
+            return frame.length;
+        }, () -> false, () -> frames.get() >= 120);
+        assertNotNull(result.wav);
+        assertEquals(44 + 120 * 320 * 2, result.wav.length);
+        assertEquals((byte)44, result.wav[44]); // first sample 300, little endian
+        assertEquals((byte)0, result.wav[44 + 20 * 320 * 2]); // long silence retained
+        assertEquals((byte)44, result.wav[44 + 110 * 320 * 2]); // final speech retained
+    }
+
+    @Test public void manualCaptureStopsAtBoundAndCancellationDiscards() {
+        java.util.concurrent.atomic.AtomicInteger frames = new java.util.concurrent.atomic.AtomicInteger();
+        EarCapture.Outcome result = EarCapture.manualCapture(frame -> {
+            frames.incrementAndGet(); return frame.length;
+        }, () -> false, () -> false);
+        assertEquals(850, frames.get());
+        assertEquals(44 + 17 * 16000 * 2, result.wav.length);
+        frames.set(0);
+        assertNull(EarCapture.manualCapture(frame -> {
+            frames.incrementAndGet(); return frame.length;
+        }, () -> frames.get() >= 8, () -> false));
+    }
     @Test public void cancelledCaptureWithoutOutcomeDoesNotDispatch() {
         List<String> events = new ArrayList<>();
         EarCapture.captureAndDeliver(() -> null, () -> true, listener(events));
