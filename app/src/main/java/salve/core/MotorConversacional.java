@@ -496,6 +496,15 @@ public class MotorConversacional {
     private final ThreadLocal<salve.core.conversation.ConversationOutcomeEvidence> deliveryEvidence =
             new ThreadLocal<>();
     private final ThreadLocal<salve.core.identity.TurnDispatchContext> turnParticipant = new ThreadLocal<>();
+    private final ThreadLocal<Long> reportOwnerStamp = new ThreadLocal<>();
+
+    /** Report authority must be from this turn; never infer it from a speaker alias or re-authentication. */
+    boolean reportOwnerAuthorized() {
+        Long stamp = reportOwnerStamp.get();
+        return stamp != null && salve.core.reports.SelfReport.authorized(
+                salve.core.identity.IdentityManager.get(context).session(), stamp, false,
+                System.currentTimeMillis());
+    }
 
     private salve.core.identity.TurnDispatchContext currentParticipant() {
         salve.core.identity.TurnDispatchContext participant = turnParticipant.get();
@@ -691,6 +700,7 @@ public class MotorConversacional {
                     auditTurnInput.remove();
                     deliveryEvidence.remove();
                     turnParticipant.remove();
+                    reportOwnerStamp.remove();
                     literalDrawingReply.remove(); literalDrawingTurn.remove();
                     literalDrawingNarration.remove(); activeDrawingNarration.remove();
                     dibujo.clearTurnDrawingPolicy();
@@ -772,6 +782,9 @@ public class MotorConversacional {
         final salve.core.identity.SessionIdentity identitySession = salve.core.identity.IdentityManager.get(context).session();
         final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = identitySession
                 .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
+        reportOwnerStamp.remove();
+        if (salve.core.reports.SelfReport.authorized(identitySession, memoryDispatchStamp,
+                fictionalAtDispatch, identityStoryTime)) reportOwnerStamp.set(memoryDispatchStamp);
         String creatorLabel = salve.core.identity.PeopleGraph.DEFAULT_CREATOR_NAME;
         if (identitySession.memoryVerificationStamp(identityStoryTime) > 0) {
             String knownName = mind().interlocutor().name;
@@ -794,6 +807,19 @@ public class MotorConversacional {
             deliverResponse(answer, AvatarMotionProtocol.parse(""), true);
             return;
         }
+        // The HTML workshop owns its explicit requests even if the brief contains "informe".
+        // Classify once using its own recognizers and leave its confirmation/permissions intact.
+        String htmlBrief = salve.core.conversation.HtmlPageDraft.brief(entrada);
+        boolean htmlListRequested = salve.core.conversation.HtmlPageDraft.listRequested(entrada);
+        // PDF creation writes to a private library. Explain missing authority before the model
+        // or a generic private checkpoint; no automatic biometric prompt or tool while unverified.
+        String reportAccessDenial = salve.core.reports.SelfReport.accessDenial(
+                entrada, fictionalAtDispatch, reportOwnerAuthorized(), htmlListRequested || !htmlBrief.isEmpty());
+        if (reportAccessDenial != null) {
+            salve.core.trace.ExecutionTrace.note("ACCESO PDF", "No se creó ni adjuntó un documento: falta autorización de este turno.");
+            deliverResponse(reportAccessDenial, AvatarMotionProtocol.parse(""), false, true, true);
+            return;
+        }
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // A question about the memory policy is not a request for real family facts.
@@ -805,8 +831,7 @@ public class MotorConversacional {
         }
         // Explicit, local-only HTML drafting precedes autobiographical memory
         // and general conversation; the separate UI confirmation is required to write.
-        String htmlBrief = salve.core.conversation.HtmlPageDraft.brief(entrada);
-        if (!fictionalAtDispatch && salve.core.conversation.HtmlPageDraft.listRequested(entrada)) {
+        if (!fictionalAtDispatch && htmlListRequested) {
             mesaHtml.list(entradaPorVoz, memoryDispatchStamp);
             return;
         }
@@ -2937,11 +2962,15 @@ public class MotorConversacional {
             List<salve.core.conversation.ChatMessage> history, boolean live) {
         boolean evidenceRelevant = salve.core.cognition.ConversationEvidenceIntent.classify(input, history)
                 != salve.core.cognition.ConversationEvidenceIntent.Scope.NONE;
-        return salve.core.cognition.CognitiveToolCatalog.build(
+        Map<String, CognitiveTurn.Tool> offered = salve.core.cognition.CognitiveToolCatalog.build(
                 input, photoAnalysis,
                 salve.core.identity.IdentityManager.get(context).privateAccess(),
                 SalveAccessibilityService.getInstance() != null,
                 (name, args) -> executeObserved(name, args, input, live), evidenceRelevant);
+        // Keep the historical private-access policy for other tools, but never offer report.save
+        // without the verified proof of this particular turn.
+        if (!reportOwnerAuthorized()) offered.remove(salve.core.reports.SelfReport.TOOL);
+        return offered;
     }
 
 
@@ -3129,13 +3158,15 @@ public class MotorConversacional {
     }
 
     public void setPhotoListener(java.util.function.Consumer<VisualMemoryRecord> listener) { photoListener = listener; }
-    private volatile java.util.function.Consumer<java.io.File> reportListener;
-    public void setReportListener(java.util.function.Consumer<java.io.File> listener) { reportListener = listener; }
+    private volatile java.util.function.BiConsumer<java.io.File,Long> reportListener;
+    public void setReportListener(java.util.function.BiConsumer<java.io.File,Long> listener) { reportListener = listener; }
     void publishReportFile(java.io.File file) {
-        java.util.function.Consumer<java.io.File> listener = reportListener;
-        if (listener != null && file != null && file.isFile() && !closed
-                && salve.core.identity.IdentityManager.get(context).privateAccess()) {
-            try { listener.accept(file); } catch (RuntimeException ignored) { /* PDF remains in private library. */ }
+        java.util.function.BiConsumer<java.io.File,Long> listener = reportListener;
+        Long proof = reportOwnerStamp.get();
+        if (listener != null && proof != null && file != null && file.isFile() && !closed
+                && reportOwnerAuthorized()) {
+            // The UI executes asynchronously; pass the exact proof for its final recheck.
+            try { listener.accept(file, proof); } catch (RuntimeException ignored) { /* PDF remains in private library. */ }
         }
     }
 
