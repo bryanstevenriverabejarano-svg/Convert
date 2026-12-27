@@ -36,9 +36,48 @@ public final class TeachingPromptFocus {
                 || (PRINCIPLE.matcher(q).find() && TRANSFER.matcher(q).find() && REQUEST.matcher(q).find());
     }
 
+    // Only classify an unmistakable promise with ceremonial/framing text and no delivered example
+    // or explanation. Unknown sentences make this check abstain rather than reject useful teaching.
+    private static final Pattern COURTESY = Pattern.compile(
+            "^(?:hola(?: [a-z]+)?|(?:muchas )?gracias|claro(?: que si)?|por supuesto|"
+            + "(?:me encanta|me alegra|es un placer) (?:que quieras (?:aprender|comprender|entender)(?: conmigo)?|"
+            + "ayudarte(?: a (?:aprender|comprender|entender))?))$");
+    private static final Pattern GENERIC_FRAME = Pattern.compile(
+            "^.{1,110} (?:es|son) (?:un |una |unos |unas )?(?:conceptos?|principios?|ideas?|temas?) "
+            + "(?:fundamental(?:es)?|importante(?:s)?|interesante(?:s)?)(?: para (?:entender|comprender|aprender) [^:;.!?]{1,65})?$");
+    private static final Pattern PROMISE = Pattern.compile(
+            "^(?:(.+?) y )?(?:te )?(?:(?:lo|la|los|las) )?"
+            + "(?:explicare|ensenare|mostrare|ilustrare|describire|abordare|voy a (?:explicar(?:te)?|ensenar(?:te)?|mostrar(?:te)?))"
+            + "(?: (?:esto|eso))?(?: (?:con|mediante|usando|en|de|por|a|una|un|el|la|los|las|su|sus|y|e|"
+            + "ademas|primero|despues|luego|finalmente|analogia(?:s)?|ejemplo(?:s)?|cotidiana(?:s)?|cotidiano(?:s)?|"
+            + "limite(?:s)?|aplicacion(?:es)?|diferente(?:s)?|nuevo(?:s)?|nueva(?:s)?|otro(?:s)?|otra(?:s)?|"
+            + "principio(?:s)?|explicacion(?:es)?|clara(?:s)?|claro(?:s)?|sencilla(?:s)?|sencillo(?:s)?|"
+            + "breve(?:s)?|forma|manera|paso(?:s)?|frase(?:s)?|oracion(?:es)?|parrafo(?:s)?|dos|tres|cuatro|cinco|seis|[0-9]+))*$");
+
+    /**
+     * A high-precision surface check, not a judge of scientific accuracy or completeness.
+     * An explicit teaching request must not be presented as complete if the reply only
+     * greets and announces the requested explanation. Actual content or uncertain cases pass.
+     */
+    public static boolean promiseOnly(String input, String draft) {
+        if (!relevant(input) || draft == null || draft.length() > 800 || draft.contains(":")) return false;
+        String cleaned = FastText.fold(draft).replaceAll("[¡¿,;]", " ");
+        boolean promised = false;
+        for (String part : cleaned.split("[.!?\\n]+")) {
+            String sentence = FastText.collapseSpaces(part).trim();
+            if (sentence.isEmpty() || COURTESY.matcher(sentence).matches()
+                    || GENERIC_FRAME.matcher(sentence).matches()) continue;
+            java.util.regex.Matcher m = PROMISE.matcher(sentence);
+            if (!m.matches() || (m.group(1) != null && !GENERIC_FRAME.matcher(m.group(1)).matches()))
+                return false;
+            promised = true;
+        }
+        return promised;
+    }
+
     /** Help the model teach a transferable idea, not certify a learned skill or prescribe facts. */
     public static String instruction() {
-        return "Explica el principio y sus límites con claridad. Si cabe, usa un ejemplo o analogía, y una aplicación nueva "
+        return "Entrega ahora la explicación, no anuncies que la harás. Explica el principio y sus límites. Si cabe, usa un ejemplo o analogía, y una aplicación nueva "
                 + "o prueba para comprobar si se transfiere. Distingue lo comprobado de una hipótesis; una analogía no es una prueba. "
                 + "No afirmes aprendizaje persistente ni guardado sin evidencia.";
     }
