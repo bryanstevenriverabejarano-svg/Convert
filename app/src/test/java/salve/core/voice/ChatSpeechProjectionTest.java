@@ -81,4 +81,15 @@ public class ChatSpeechProjectionTest {
         assertEquals(fenced, ChatSpeechProjection.forChat(fenced, REQUEST, true));
         assertNull(ChatSpeechProjection.forChat(null, REQUEST, true));
     }
+    @Test public void onlyControllerNarrationInOrdinaryVisibleDrawingChat() {
+        String full = "Dibujo de «gato».\n\nPreparación registrada para esta versión:\nInforme técnico.\nValoración: no parece un gato.";
+        String summary = "Dibujo de gato. La valoración del modelo no confirma la fidelidad. Los detalles están en el chat.";
+        assertEquals(summary, ChatSpeechProjection.forRecordedDrawing(full, "Dibuja un gato", true, summary));
+        assertEquals(full, ChatSpeechProjection.forRecordedDrawing(full, "Dibuja un gato", false, summary));
+        assertEquals(full, ChatSpeechProjection.forRecordedDrawing(full, "Dibuja un gato", true, null));
+        for (String request : new String[] {"Lee todo el informe", "Explica cómo lo dibujaste", "Dime las fuentes",
+                "Dime el diagnóstico", "Dilo literalmente", "Descríbeme la técnica Fourier"}) {
+            assertEquals(full, ChatSpeechProjection.forRecordedDrawing(full, request, true, summary));
+        }
+    }
 }

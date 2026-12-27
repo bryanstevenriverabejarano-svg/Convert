@@ -692,12 +692,17 @@ final class SalveStageController {
             }
             flushText(text, desired, textIndex, fromSalve);
             if (!isDraft && pdfAttachments.containsKey(serial)) {
-                View card = pdfCards.get(serial);
-                if (card == null) {
-                    card = buildPdfCard(pdfAttachments.get(serial));
-                    pdfCards.put(serial, card);
+                java.io.File pdf = privateReportPdf(pdfAttachments.get(serial).getAbsolutePath());
+                if (pdf != null) {
+                    View card = pdfCards.get(serial);
+                    if (card == null) {
+                        card = buildPdfCard(pdf);
+                        pdfCards.put(serial, card);
+                    }
+                    desired.add(card);
+                } else {
+                    pdfCards.remove(serial);
                 }
-                desired.add(card);
             }
             // La hora va bajo el último bloque de texto del mensaje (como en cualquier app de mensajería).
             if (lastRowOfMessage != null) {
@@ -764,9 +769,12 @@ final class SalveStageController {
         save.setPadding(0, dp(8), 0, dp(8));
         save.setOnClickListener(v -> savePdf(pdf));
         card.addView(save);
-        TextView share = new TextView(activity);
-        share.setText("Compartir PDF"); share.setTextColor(0xFF83DFFF); share.setPadding(0, dp(8), 0, dp(8));
-        share.setOnClickListener(v -> sharePdf(pdf)); card.addView(share);
+        // Only the report library is covered by FileProvider; VoiceLab keeps local preview/download.
+        if (!salve.core.reports.ReportAttachmentPolicy.voiceLab(pdf)) {
+            TextView share = new TextView(activity);
+            share.setText("Compartir PDF"); share.setTextColor(0xFF83DFFF); share.setPadding(0, dp(8), 0, dp(8));
+            share.setOnClickListener(v -> sharePdf(pdf)); card.addView(share);
+        }
         return card;
     }
 

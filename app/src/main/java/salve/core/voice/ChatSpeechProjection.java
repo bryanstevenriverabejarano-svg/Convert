@@ -33,7 +33,22 @@ public final class ChatSpeechProjection {
             + "depuracion|debug|lee|leer|leeme|leelo|leela|leelos|leelas|leas|recita|verbatim|raw|en bruto|"
             + "en voz alta|datos? tecnicos?|todos los datos|todo el texto|sin omitir|sin resumir|palabra por palabra)\\b");
 
+    private static final Pattern DRAWING_DETAILS = Pattern.compile(
+            "\\b(?:como|tecnica|fourier|epiciclos|operaciones|informe|registro|diagnostico|trazos|puntos|fuentes|proveedores|referencia)\\b");
+
     private ChatSpeechProjection() { }
+
+    /** Narration comes only from the controller's bound drawing receipt, never arbitrary reply text. */
+    public static String forRecordedDrawing(String full, String request, boolean chatAvailable, String narration) {
+        if (chatAvailable && full != null && request != null && !request.trim().isEmpty()
+                && narration != null && !narration.trim().isEmpty()
+                && !full.contains("```") && !full.contains("~~~")) {
+            String normalized = MARKS.matcher(Normalizer.normalize(request, Normalizer.Form.NFD))
+                    .replaceAll("").toLowerCase(Locale.ROOT);
+            if (!VERBATIM.matcher(normalized).find() && !DRAWING_DETAILS.matcher(normalized).find()) return narration;
+        }
+        return forChat(full, request, chatAvailable);
+    }
 
     public static String forChat(String text, String request, boolean chatAvailable) {
         if (!chatAvailable || text == null || request == null || request.trim().isEmpty()) return text;

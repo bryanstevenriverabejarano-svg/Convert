@@ -64,6 +64,11 @@ public final class ShapeProgram {
     public static final class Result {
         public final List<float[]> strokes;
         public final int shapes, rejected;
+        boolean closedGeometry; // set only by exhaustive geometry validation
+        int syntaxRejected, geometryRejected;
+        private final java.util.Map<String,Integer> primitiveKinds = new java.util.TreeMap<>();
+        /** Structural receipt only: no prompt, text, part names or pixels. */
+        public String diagnostics() { return "formas válidas="+shapes+"; sintaxis rechazada="+syntaxRejected+"; geometría rechazada="+geometryRejected+"; grupos="+parts.size()+"; primitivas="+primitiveKinds; }
         public final float aspect;
         /** Partes con nombre en orden de trazado (vacío si no las escribió). */
         public List<SketchLibrary.Part> parts = new ArrayList<>();
@@ -73,7 +78,7 @@ public final class ShapeProgram {
             this.strokes = strokes; this.shapes = shapes; this.rejected = rejected; this.aspect = aspect;
         }
         /** Al menos tres formas válidas (con menos sale un garabato abstracto) y casi todo lo escrito entendido. */
-        public boolean isUsable() { return shapes >= 3 && rejected <= shapes; }
+        public boolean isUsable() { return closedGeometry || (shapes >= 3 && rejected <= shapes); }
     }
 
     /** «# cabeza: redonda sobre el cuerpo» abre una parte; lo que sigue le pertenece. */
@@ -83,7 +88,8 @@ public final class ShapeProgram {
 
     public static Result parse(String text) {
         List<float[]> strokes = new ArrayList<>();
-        int shapes = 0, rejected = 0;
+        int shapes = 0, rejected = 0, syntaxRejected=0, geometryRejected=0;
+        java.util.Map<String,Integer> kinds=new java.util.TreeMap<>();
         if (text == null) return new Result(strokes, 0, 0, 1);
         List<String[]> headers = new ArrayList<>(); // {nombre, descripción, desdeTrazo}
         for (String raw : text.split("\\r?\\n")) {
@@ -98,14 +104,16 @@ public final class ShapeProgram {
             if (line.isEmpty() || line.startsWith("```") || line.startsWith("ahora") || line.startsWith("ejemplo")) continue;
             if (shapes >= MAX_SHAPES) break;
             Matcher m = LINE.matcher(line);
-            if (!m.matches()) { if (REGEX_2.matcher(line).matches()) rejected++; continue; }
+            if (!m.matches()) { if (REGEX_2.matcher(line).matches()) { rejected++; syntaxRejected++; } continue; }
             float[] v = numbers(m.group(2));
             float[] stroke = shape(m.group(1), v);
-            if (stroke == null) { rejected++; continue; }
+            if (stroke == null) { rejected++; geometryRejected++; continue; }
             strokes.add(stroke);
+            kinds.put(m.group(1),kinds.getOrDefault(m.group(1),0)+1);
             shapes++;
         }
         Result result = normalize(strokes, shapes, rejected);
+        result.syntaxRejected=syntaxRejected; result.geometryRejected=geometryRejected; result.primitiveKinds.putAll(kinds);
         for (int i = 0; i < headers.size(); i++) {
             int from = Integer.parseInt(headers.get(i)[2]);
             int to = i + 1 < headers.size() ? Integer.parseInt(headers.get(i + 1)[2]) : strokes.size();

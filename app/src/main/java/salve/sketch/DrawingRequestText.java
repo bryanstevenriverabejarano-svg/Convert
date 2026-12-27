@@ -76,6 +76,41 @@ public final class DrawingRequestText {
         return out.append(input.substring(cursor)).toString();
     }
 
+    /** Scoped prohibition, not a depicted subject. Keep the full instruction for the composer. */
+    private static final Pattern REPERTOIRE_PROHIBITION=Pattern.compile(
+            "^(?:no (?:uses|utilices|reutilices|copies|recurras a|saques de)|sin (?:usar|utilizar|reutilizar|copiar|recurrir a)) (?:el |tu |mi )?repertorio(?: ni (?:guardes|almacenes) (?:en )?(?:tus |los )?recuerdos)?$");
+    private static final Pattern MEMORY_PROHIBITION=Pattern.compile(
+            "^(?:no (?:guardes|almacenes)|sin (?:guardar|almacenar)) (?:en )?(?:tus |los )?recuerdos$");
+    private static final Pattern INLINE_REPERTOIRE=Pattern.compile("(?iu)\\s+sin (?:usar|utilizar|reutilizar|copiar|recurrir a) (?:el |tu |mi )?repertorio\\s*$");
+    private static final Pattern CONSTRAINT_CLAUSE=Pattern.compile("[.!?;]+\\s*|,\\s*");
+    static boolean forbidsRepertoire(String input) {
+        String raw=QUOTED.matcher(command(input)).replaceAll(" ");
+        for(String clause:CONSTRAINT_CLAUSE.split(raw))
+            if(REPERTOIRE_PROHIBITION.matcher(normalize(clause)).matches()||INLINE_REPERTOIRE.matcher(clause).find())return true;
+        return false;
+    }
+    /** Only remove complete standalone negative policy clauses from the motif lookup text. */
+    static String subjectCommand(String input) {
+        String raw=command(input);
+        Matcher split=CONSTRAINT_CLAUSE.matcher(raw);
+        StringBuilder out=new StringBuilder(); int cursor=0;
+        while(split.find()) {
+            String clause=raw.substring(cursor,split.start());
+            String normalized=normalize(QUOTED.matcher(clause).replaceAll(" "));
+            if(!REPERTOIRE_PROHIBITION.matcher(normalized).matches()&&!MEMORY_PROHIBITION.matcher(normalized).matches())
+                out.append(stripInline(clause)).append(split.group());
+            cursor=split.end();
+        }
+        String last=raw.substring(cursor);
+        String normalized=normalize(QUOTED.matcher(last).replaceAll(" "));
+        if(!REPERTOIRE_PROHIBITION.matcher(normalized).matches()&&!MEMORY_PROHIBITION.matcher(normalized).matches())out.append(stripInline(last));
+        return out.toString().trim();
+    }
+
+    private static String stripInline(String clause) {
+        return replaceOutsideQuotes(clause,INLINE_REPERTOIRE,"");
+    }
+
     static boolean ownImagination(String input){
         String text=normalize(QUOTED.matcher(command(input)).replaceAll(" "));
         return (DRAW.matcher(text).find()||REVISION_START.matcher(text).find())&&IMAGINATION.matcher(text).find();
