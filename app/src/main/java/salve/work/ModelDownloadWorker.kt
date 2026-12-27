@@ -70,7 +70,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
 
     private suspend fun prepareOptional(id: String): Result {
         val diagnostic=id==salve.core.voice.AudioProjectorArtifact.ID
-        val automaticAudio=diagnostic && inputData.getBoolean(KEY_AUTOMATIC_AUDIO,false)
+        val automaticAudio=diagnostic && tags.contains(AUTOMATIC_AUDIO_TAG)
         if(automaticAudio && !selectedE2b())
             return Result.success(workDataOf(KEY_OPTIONAL_ID to id,KEY_STATUS to "ready",KEY_MESSAGE to "BF16 aplazado: Gemma E2B no seleccionado."))
         val wifi=if(diagnostic) unmeteredWifi() else null
@@ -131,7 +131,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     KEY_MESSAGE to "Voz neuronal lista: Salve ya habla con ella."))
             }
             if (salve.core.LocalModelPolicy.isVisionCompanion(id))
-                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to "$id: componente de visión y audio instalado y verificado; falta comprobar una inferencia."))
+                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to if(id==salve.core.LocalModelPolicy.UNCENSORED_E2B_VISION) "$id: F16 de visión instalado; para audio se usa BF16 aparte." else "$id: componente de visión y audio instalado y verificado; falta comprobar una inferencia."))
             val llm = salve.core.SalveLLM.getInstance(applicationContext)
             val alreadyVerified = withContext(Dispatchers.IO) {
                 llm.canReuseVerifiedDownload(file.file.absolutePath, file.supportsVision) { isStopped }
@@ -219,7 +219,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         private const val KEY_FALLBACK = "fallback_only"
         /** Input-only key. Do not copy it into WorkManager output. */
         private const val KEY_REQUEST_ID = "requested_model_id"
-        private const val KEY_AUTOMATIC_AUDIO = "automatic_e2b_audio"
+        private const val AUTOMATIC_AUDIO_TAG = "automatic-e2b-audio"
         /** Legacy input plus progress/output for status UI; not authoritative in appended work. */
         const val KEY_OPTIONAL_ID = "optional_model_id"
 
@@ -245,7 +245,8 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     if (infos.any { salve.core.ModelPreparationPolicy.pendingFor(id, it.tags, it.state.isFinished) })
                         return@execute
                     val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
-                        .setInputData(workDataOf(KEY_REQUEST_ID to id,KEY_AUTOMATIC_AUDIO to automaticAudio))
+                        .setInputData(workDataOf(KEY_REQUEST_ID to id))
+                        .apply { if(automaticAudio) addTag(AUTOMATIC_AUDIO_TAG) }
                         .addTag(salve.core.ModelPreparationPolicy.tag(id))
                         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                             .setRequiresStorageNotLow(true).build()).build()
