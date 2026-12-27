@@ -187,6 +187,12 @@ public final class CognitivePrompt {
         }
         if (tools.containsKey("evidence.inspect"))
             task.addProperty("evidence_policy", "Si pregunta por mi actividad pasada, usa evidence.inspect: scope sleep, execution o both. Nunca inventes hechos sin registro.");
+        // Teaching is an explanation/transfer objective, not permission to write memory,
+        // search externally, or certify a skill. Keep explicit brevity/story/tool paths.
+        boolean teachingFocus = !textExercise && requiredAction == null
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"))
+                && TeachingPromptFocus.relevant(input);
+        if (teachingFocus) task.addProperty("teaching_focus", TeachingPromptFocus.instruction());
         if (repair) task.addProperty("correction", logicalReceiptReceived
                 ? "La explicación anterior no cumplió el contrato; responde con JSON y usa el recibo lógico ya disponible."
                 : requiredAction == null
@@ -241,6 +247,9 @@ public final class CognitivePrompt {
                 || maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1
                 < minimumEvidence) task.remove("cognitive_cycle");
 
+        if (teachingFocus && maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1
+                < new JsonPrimitive(input).toString().length() - 2)
+            task.remove("teaching_focus");
         int remaining = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
         if (remaining < 120) throw new IllegalArgumentException("Catálogo o estado demasiado grande para el contexto");
         // Stable budget: worked out only from what is the same in every inference of this
@@ -263,6 +272,10 @@ public final class CognitivePrompt {
             if (complete > remaining)
                 throw new IllegalArgumentException("El ejercicio no cabe completo en el contexto; no se enviará una pregunta parcial.");
             userBudget = complete;
+        }
+        if (teachingFocus) {
+            int complete = new JsonPrimitive(input).toString().length() - 2;
+            if (complete <= remaining) userBudget = Math.max(userBudget, complete);
         }
         int userUsed = put(data, "USER_INPUT", input, userBudget);
         remaining -= userUsed;
