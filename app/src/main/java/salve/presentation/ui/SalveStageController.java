@@ -129,7 +129,7 @@ final class SalveStageController {
                     messages.add(restored.get(i)); serials.add(++serialCounter);
                     times.add(restoredTimes != null && i < restoredTimes.length ? restoredTimes[i] : 0L);
                     if (restoredPdfs != null && i < restoredPdfs.size()) {
-                        java.io.File pdf = privateVoiceLabPdf(restoredPdfs.get(i));
+                        java.io.File pdf = privateReportPdf(restoredPdfs.get(i));
                         if (pdf != null) pdfAttachments.put(serialCounter, pdf);
                     }
                 }
@@ -719,21 +719,19 @@ final class SalveStageController {
     }
 
     /** Only restore reports belonging to this application's private VoiceLab directory. */
-    private java.io.File privateVoiceLabPdf(String path) {
-        if (path == null || path.isEmpty()) return null;
-        try {
-            java.io.File root = new java.io.File(activity.getFilesDir(), "voicelab").getCanonicalFile();
-            java.io.File pdf = new java.io.File(path).getCanonicalFile();
-            return pdf.isFile() && root.equals(pdf.getParentFile()) ? pdf : null;
-        } catch (java.io.IOException invalidPath) {
-            return null;
-        }
+    private java.io.File privateReportPdf(String path) {
+        java.io.File file = salve.core.reports.ReportAttachmentPolicy.resolve(activity.getFilesDir(), path);
+        if (file != null && !salve.core.reports.ReportAttachmentPolicy.voiceLab(file)
+                && !salve.core.identity.IdentityManager.get(activity).privateAccess()) return null;
+        return file;
     }
 
     /** Private PDF attachment, shown in chat without writing to Downloads. */
     void showPdfAttachment(java.io.File pdf) {
-        if (pdf == null || !pdf.isFile()) return;
-        appendMessage(true, "Informe VoiceLab listo. Puedes previsualizarlo y decidir si quieres guardarlo.");
+        if (pdf == null) return;
+        pdf = privateReportPdf(pdf.getAbsolutePath());
+        if (pdf == null || pdfAttachments.containsValue(pdf)) return;
+        appendMessage(true, "PDF listo. Puedes previsualizarlo, descargarlo o decidir compartirlo.");
         pdfAttachments.put(serialCounter, pdf);
         renderMessages();
         showChat(false);
@@ -750,7 +748,7 @@ final class SalveStageController {
         layout.setMargins(dp(12), dp(4), dp(24), dp(8));
         card.setLayoutParams(layout);
         TextView heading = new TextView(activity);
-        heading.setText("📄 Informe VoiceLab.pdf");
+        heading.setText("📄 " + pdf.getName());
         heading.setTextColor(0xFFFFFFFF);
         heading.setTextSize(16);
         card.addView(heading);
@@ -766,10 +764,14 @@ final class SalveStageController {
         save.setPadding(0, dp(8), 0, dp(8));
         save.setOnClickListener(v -> savePdf(pdf));
         card.addView(save);
+        TextView share = new TextView(activity);
+        share.setText("Compartir PDF"); share.setTextColor(0xFF83DFFF); share.setPadding(0, dp(8), 0, dp(8));
+        share.setOnClickListener(v -> sharePdf(pdf)); card.addView(share);
         return card;
     }
 
     private void previewPdf(java.io.File pdf) {
+        if (privateReportPdf(pdf.getAbsolutePath()) == null) return;
         try {
             android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(
                     pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
@@ -810,13 +812,25 @@ final class SalveStageController {
         }
     }
 
+    private void sharePdf(java.io.File pdf) {
+        if (privateReportPdf(pdf.getAbsolutePath()) == null) return;
+        try {
+            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(activity, activity.getPackageName()+".provider",pdf);
+            android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/pdf")
+                    .putExtra(android.content.Intent.EXTRA_STREAM,uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.startActivity(android.content.Intent.createChooser(send,"Compartir PDF"));
+        } catch(RuntimeException failure) {
+            android.widget.Toast.makeText(activity,"No se pudo compartir el PDF",android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void savePdf(java.io.File pdf) {
-        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        if (privateReportPdf(pdf.getAbsolutePath()) == null || android.os.Build.VERSION.SDK_INT < 29) return;
         android.net.Uri uri = null;
         try {
             android.content.ContentValues values = new android.content.ContentValues();
             values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
-                    "salve-voice-lab-" + System.currentTimeMillis() + ".pdf");
+                    pdf.getName());
             values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
             values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
                     android.os.Environment.DIRECTORY_DOWNLOADS + "/Salve");
