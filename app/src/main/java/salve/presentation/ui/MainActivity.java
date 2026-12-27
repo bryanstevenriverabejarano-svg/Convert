@@ -173,7 +173,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView tituloReflexion, textoReflexion;
     private Button btnCerrarReflexion, btnSiguienteReflexion, btnResponderReflexion;
     private Button btnMostrarReflexion;
-    private final ReflectionBrowser reflectionBrowser = new ReflectionBrowser();
+    private ReflectionBrowser reflectionBrowser = new ReflectionBrowser();
+    private long reflectionRequest;
     private SalveStageController stageController;
 
     // ===== INSTANCIAS DE LÓGICA =====
@@ -206,6 +207,8 @@ public class MainActivity extends AppCompatActivity {
     private final Runnable refreshModelStatus = new Runnable() {
         @Override public void run() {
             if (!activityResumed || isFinishing() || isDestroyed()) return;
+            if (panelReflexion != null && panelReflexion.getVisibility() == android.view.View.VISIBLE
+                    && !salve.core.identity.IdentityManager.get(MainActivity.this).privateAccess()) closeReflectionView();
             String status = motorConversacional == null ? "Modelo: preparando" : motorConversacional.getCompactModelStatus();
             if (salve.core.driving.DrivingModeManager.get(MainActivity.this).isActive())
                 status += " · modo coche";
@@ -816,9 +819,10 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        btnCerrarReflexion.setOnClickListener(v -> stageController.closePanels());
+        btnCerrarReflexion.setOnClickListener(v -> closeReflectionView());
         btnSiguienteReflexion.setOnClickListener(v -> mostrarSiguienteReflexion());
         btnResponderReflexion.setOnClickListener(v -> {
+            if (!salve.core.identity.IdentityManager.get(this).privateAccess()) { closeReflectionView(); return; }
             String reflexion = reflectionBrowser.current();
             if (reflexion == null) return;
             // Prepare a draft; only the ordinary chat Send action submits it.
@@ -828,8 +832,14 @@ public class MainActivity extends AppCompatActivity {
 
         // Start a stable snapshot only when opening from the menu.
         btnMostrarReflexion.setOnClickListener(v -> {
-            reflectionBrowser.open(memoria.obtenerTodasLasReflexiones());
-            mostrarReflexionActual();
+            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+            if (identity.privateAccess()) openRecordedReflections();
+            else identity.requestVerification("Para ver las reflexiones privadas de Salve", ok -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (ok && identity.privateAccess() && activityResumed)
+                    openRecordedReflections();
+                else Toast.makeText(this, "Verifica tu identidad para abrir las reflexiones.", Toast.LENGTH_SHORT).show();
+            });
         });
 
         // NUEVO botón para ver el Grafo (Mente de Salve)
@@ -1422,22 +1432,60 @@ public class MainActivity extends AppCompatActivity {
         return partes;
     }
 
+    /** Load only the already committed journal file, without initializing MindRuntime or generating text. */
+    private void openRecordedReflections() {
+        if (!activityResumed || isFinishing() || isDestroyed()
+                || !salve.core.identity.IdentityManager.get(this).privateAccess()) return;
+        long request = ++reflectionRequest;
+        reflectionBrowser = new ReflectionBrowser();
+        tituloReflexion.setText("Reflexiones");
+        textoReflexion.setText("Consultando las reflexiones registradas…");
+        btnSiguienteReflexion.setEnabled(false);
+        btnResponderReflexion.setEnabled(false);
+        stageController.showReflections();
+        inferenceChecks.execute(() -> {
+            if (!salve.core.identity.IdentityManager.get(this).privateAccess()) return;
+            ReflectionBrowser loaded = new ReflectionBrowser();
+            List<String> ram = memoria == null ? java.util.Collections.emptyList() : memoria.obtenerTodasLasReflexiones();
+            // The same atomic store used by MindRuntime. Reading a snapshot neither changes
+            // the journal nor initializes runtime/biography/actions or queues a model.
+            java.io.File journalFile = new java.io.File(new java.io.File(getNoBackupFilesDir(), "mind"), "self_model.json");
+            loaded.openPersistent(new salve.core.mind.MindFileStore(journalFile), ram);
+            runOnUiThread(() -> {
+                if (request != reflectionRequest || !activityResumed || isFinishing() || isDestroyed()
+                        || panelReflexion.getVisibility() != android.view.View.VISIBLE) return;
+                if (!salve.core.identity.IdentityManager.get(this).privateAccess()) { closeReflectionView(); return; }
+                reflectionBrowser = loaded;
+                mostrarReflexionActual();
+            });
+        });
+    }
+
+    private void closeReflectionView() {
+        reflectionRequest++;
+        reflectionBrowser = new ReflectionBrowser();
+        if (textoReflexion != null) textoReflexion.setText("");
+        if (btnSiguienteReflexion != null) btnSiguienteReflexion.setEnabled(false);
+        if (btnResponderReflexion != null) btnResponderReflexion.setEnabled(false);
+        if (panelReflexion != null && panelReflexion.getVisibility() == android.view.View.VISIBLE)
+            stageController.closePanels();
+    }
+
     /** Read-only navigation: does not generate or persist a reflection or trigger speech. */
     private void mostrarSiguienteReflexion() {
+        if (!salve.core.identity.IdentityManager.get(this).privateAccess()) { closeReflectionView(); return; }
         reflectionBrowser.next();
         mostrarReflexionActual();
     }
 
     private void mostrarReflexionActual() {
-        String texto = reflectionBrowser.current();
-        boolean disponible = texto != null;
-        tituloReflexion.setText(getString(R.string.titulo_reflexion)
-                + (disponible ? " (" + reflectionBrowser.position() + "/" + reflectionBrowser.size() + ")" : ""));
-        textoReflexion.setText(disponible ? texto
-                : "No hay reflexiones registradas en el búfer actual. Esta vista no genera nuevas reflexiones.");
+        boolean disponible = reflectionBrowser.current() != null;
+        tituloReflexion.setText(disponible
+                ? getString(R.string.titulo_reflexion, reflectionBrowser.position()) + " / " + reflectionBrowser.size()
+                : "Reflexiones");
+        textoReflexion.setText(disponible ? reflectionBrowser.currentDetail() : reflectionBrowser.emptyMessage());
         btnSiguienteReflexion.setEnabled(reflectionBrowser.size() > 1);
         btnResponderReflexion.setEnabled(disponible);
-        stageController.showReflections();
     }
 
     // ============================================================
@@ -1571,6 +1619,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         activityResumed = false;
+        closeReflectionView();
         salve.core.identity.IdentityManager.get(this).detach(this);
         // Al dejar el móvil (pantalla apagada o cambio de app) con la app abierta, su curiosidad
         // puede empezar en unos minutos en vez de esperar al ciclo de 3 h.
