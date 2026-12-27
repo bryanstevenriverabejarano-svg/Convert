@@ -765,8 +765,9 @@ public class MotorConversacional {
         // Fictional characters in an ongoing/new story are not real interlocutor declarations.
         salve.core.conversation.StoryMode.State story = storyState();
         long identityStoryTime = System.currentTimeMillis();
+        final boolean fictionFactQuestion = salve.core.conversation.FictionFactQuestion.matches(entrada);
         final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
-                || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada);
+                || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada) || fictionFactQuestion;
         final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
         final salve.core.identity.SessionIdentity identitySession = salve.core.identity.IdentityManager.get(context).session();
         final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = identitySession
@@ -795,6 +796,13 @@ public class MotorConversacional {
         }
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
+        // A question about the memory policy is not a request for real family facts.
+        // Answer only the controller's rule, without personal retrieval or any memory promotion.
+        if (fictionFactQuestion) {
+            salve.core.trace.ExecutionTrace.note("FICCIÓN Y HECHOS", "Pregunta conceptual: ficción no constituye evidencia personal.");
+            deliverResponse(salve.core.conversation.FictionFactQuestion.answer(), AvatarMotionProtocol.parse(""), false, true, true);
+            return;
+        }
         // Explicit idea notebook commands precede memory/feedback and never enter personal recall.
         salve.core.goals.IdeaCommand ideaCommand = salve.core.goals.IdeaCommand.parse(entrada);
         if (ideaCommand != null && !fictionalAtDispatch) {

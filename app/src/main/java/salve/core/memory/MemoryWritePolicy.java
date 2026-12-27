@@ -15,6 +15,7 @@ public final class MemoryWritePolicy {
     private static final Pattern NONFACTUAL = Pattern.compile(
             "^(?:(?:salve|hola|buenas)[,!. ]+)?(?:imagina|imaginate|supongamos|supon|finge|simula|inventa|caso hipotetico|ejemplo hipotetico|"
             + "en un(?:a)? (?:cuento|historia|ejemplo|situacion|escenario)|un personaje|una personaje|"
+            + "si (?:te )?(?:invento|inventamos|imagino|imaginamos|creo|creamos) (?:un|una) personaje|"
             + "si yo fuera|si me llamara|si yo me llamara)\\b.*"
             + "|.*\\b(?:personaje fictici[oa]|personaje imaginari[oa]|historia ficticia|fictici[oa]s?|hipotetic[oa]s?|hipoteticamente|imaginari[oa]s?|en la historia|"
             + "en el cuento|en este ejemplo|roleplay|como si (?:fuera|yo fuera)|si me llamara|si yo me llamara|"
