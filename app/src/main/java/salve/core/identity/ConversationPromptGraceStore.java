@@ -40,8 +40,11 @@ final class ConversationPromptGraceStore {
     }
 
     boolean supported() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && bootCount() >= 0 && unlocked();
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && bootMarkerAvailable() && deviceReady();
     }
+
+    boolean bootMarkerAvailable() { return bootCount() >= 0; }
+    boolean deviceReady() { return unlocked(); }
 
     /** Caller must have just completed a dedicated strong OS credential prompt. */
     synchronized boolean activate(int hours) {
