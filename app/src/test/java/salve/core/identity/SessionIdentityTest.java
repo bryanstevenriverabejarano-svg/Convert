@@ -140,4 +140,24 @@ public class SessionIdentityTest {
         assertEquals(SessionIdentity.State.UNCERTAIN, s.state());
         assertFalse(s.privateAccess(true, NOW + 4));
     }
+
+    @Test public void mediumIsOnlyAClaimAndNeverGrantsOwnerAccess() {
+        SessionIdentity identity = new SessionIdentity();
+        identity.onBiometricSuccess(NOW);
+        identity.onDeclaredName("Nouclau", "Bryan", FAMILY, NOW + 1, SessionIdentity.DeclaredMedium.DIGITAL_CLAIM);
+        assertEquals(SessionIdentity.State.GUEST, identity.state());
+        assertEquals(SessionIdentity.DeclaredMedium.DIGITAL_CLAIM, identity.declaredMedium());
+        assertFalse(identity.privateAccess(true, NOW + 1));
+        assertFalse(identity.privateAccess(false, NOW + 1));
+        assertEquals(0L, identity.memoryVerificationStamp(NOW + 1));
+        identity.onDeclaredName("Nouclau", "Bryan", FAMILY, NOW + 2);
+        assertEquals(SessionIdentity.DeclaredMedium.DIGITAL_CLAIM, identity.declaredMedium());
+        identity.onDeclaredName("Ana", "Bryan", FAMILY, NOW + 3);
+        assertEquals(SessionIdentity.DeclaredMedium.UNSPECIFIED, identity.declaredMedium());
+        identity.onDeclaredName("Bryan", "Bryan", FAMILY, NOW + 4, SessionIdentity.DeclaredMedium.PHYSICAL_CLAIM);
+        assertEquals(SessionIdentity.State.UNCERTAIN, identity.state());
+        assertFalse(identity.privateAccess(true, NOW + 4));
+        identity.onBiometricSuccess(NOW + 5);
+        assertEquals(SessionIdentity.DeclaredMedium.UNSPECIFIED, identity.declaredMedium());
+    }
 }

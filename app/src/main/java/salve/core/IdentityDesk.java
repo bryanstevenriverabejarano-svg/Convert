@@ -162,17 +162,20 @@ final class IdentityDesk {
         String declaration = salve.core.identity.DeclaredSpeaker.leadingDeclaration(entrada);
         if (declaration == null) return !m.creatorSide();
         String declared = salve.core.mind.Interlocutor.extractName(declaration);
-        if (declared == null) return !m.creatorSide();
+        salve.core.identity.SessionIdentity.DeclaredMedium medium = salve.core.identity.DeclaredSpeaker.claimedMedium(entrada);
+        boolean unnamedDigitalGuest = salve.core.identity.DeclaredSpeaker.unnamedDigitalGuest(entrada);
+        if (declared == null && !unnamedDigitalGuest) return !m.creatorSide();
         salve.core.mind.Interlocutor.Known profile = m.mind().interlocutor();
         boolean wasCreator = session.isCreatorSide();
-        if (declared != null) {
+        if (unnamedDigitalGuest) session.onDeclaredGuest(medium);
+        else if (declared != null) {
             salve.core.identity.PeopleGraph graph = m.mind().peopleGraph();
             long now = System.currentTimeMillis();
             session.expire(now);
             // Solo una sesión ya verificada puede abreviar el nombre sin cambiar de interlocutor.
             boolean sameSpeaker = session.state() == salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
                     && profile.givenNames != null && salve.core.mind.Interlocutor.shortForm(profile, declared);
-            if (!sameSpeaker) session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), now);
+            if (!sameSpeaker) session.onDeclaredName(declared, graph.creator().name, graph.familyPairs(), now, medium);
         }
         if (wasCreator && !session.isCreatorSide()) {
             // Revocar también la evidencia persistida para no restaurar al dueño al reiniciar.
@@ -190,11 +193,10 @@ final class IdentityDesk {
     String confirmarQueEsElCreador(String entrada) {
         if (entrada == null || !SELF_CONFIRMATION.matcher(entrada.trim()).matches()) return null;
         if (!m.creatorSide() || m.mind().interlocutor().name != null) return null;
-        String name = m.mind().peopleGraph().creator().name;
         // A bare confirmation or a configured default name is not an explicit name declaration.
         // Do not write a profile from guessed identity. Ask for the actual declaration instead.
         salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(m.context);
-        return "Hola, " + name + ". Para guardar tu nombre con certeza, dímelo explícitamente tras verificarte."
+        return "Entendido. Para guardar tu nombre con certeza, dímelo explícitamente tras verificarte."
                 + (identity.biometricAvailable() && identity.session().state() != salve.core.identity.SessionIdentity.State.VERIFIED_CREATOR
                 ? " Si quieres abrir mis reflexiones contigo, di «verifícame»." : "");
     }

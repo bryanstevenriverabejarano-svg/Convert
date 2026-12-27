@@ -21,6 +21,8 @@ public final class SessionIdentity {
     public enum State { VERIFIED_CREATOR, PRESUMED_CREATOR, UNCERTAIN, FAMILY, GUEST }
     public enum Method { DISPOSITIVO, BIOMETRIA, DECLARACION, NINGUNO }
     public enum MemoryAuthor { VERIFIED_OWNER, GUEST, FICTION, UNKNOWN }
+    /** Self-description only, never evidence of a physical or digital identity. */
+    public enum DeclaredMedium { UNSPECIFIED, DIGITAL_CLAIM, PHYSICAL_CLAIM }
 
     /** Una verificación biométrica vale este tiempo; después se vuelve a la presunción. */
     public static final long VERIFICATION_TTL = 6L * 60 * 60 * 1000;
@@ -32,11 +34,13 @@ public final class SessionIdentity {
     private long verifiedAt;
     private long memoryVerificationEpoch;
     private boolean claimedCreator;
+    private DeclaredMedium declaredMedium = DeclaredMedium.UNSPECIFIED;
 
     public synchronized State state() { return state; }
     public synchronized Method method() { return method; }
     public synchronized String name() { return name; }
     public synchronized String relation() { return relation; }
+    public synchronized DeclaredMedium declaredMedium() { return declaredMedium; }
     public synchronized long verifiedAt() { return verifiedAt; }
 
     /** Restaura una verificación anterior (persistida) si sigue vigente. */
@@ -57,6 +61,7 @@ public final class SessionIdentity {
         name = null;
         relation = null;
         claimedCreator = false;
+        declaredMedium = DeclaredMedium.UNSPECIFIED;
     }
 
     /** Cancelación o fallo: si no hay verificación vigente, la identidad queda en duda. */
@@ -81,9 +86,15 @@ public final class SessionIdentity {
      * coincide con un familiar registrado, pasa a familiar; si no, a invitado.
      */
     public synchronized void onDeclaredName(String declared, String creatorName, List<String[]> family, long now) {
+        onDeclaredName(declared, creatorName, family, now, DeclaredMedium.UNSPECIFIED);
+    }
+
+    public synchronized void onDeclaredName(String declared, String creatorName, List<String[]> family, long now,
+                                            DeclaredMedium medium) {
         if (declared == null || declared.trim().isEmpty()) return;
         if (matches(declared, creatorName)) {
             claimedCreator = true;
+            declaredMedium = DeclaredMedium.UNSPECIFIED;
             if (state == State.VERIFIED_CREATOR && verifiedRecently(now)) return;
             if (state == State.GUEST || state == State.FAMILY || state == State.UNCERTAIN) {
                 state = State.UNCERTAIN;
@@ -95,6 +106,10 @@ public final class SessionIdentity {
             relation = null;
             return;
         }
+        // A repeated declaration can retain its claimed medium, but never authentication.
+        boolean sameDeclaredGuest = (state == State.GUEST || state == State.FAMILY) && normalize(declared).equals(normalize(name));
+        if (medium != null && medium != DeclaredMedium.UNSPECIFIED) declaredMedium = medium;
+        else if (!sameDeclaredGuest) declaredMedium = DeclaredMedium.UNSPECIFIED;
         // A newly declared non-owner cannot inherit evidence from the previous session.
         verifiedAt = 0;
         memoryVerificationEpoch++;
@@ -116,6 +131,11 @@ public final class SessionIdentity {
 
     /** «No soy Bryan», «te está hablando otra persona». */
     public synchronized void onNotCreator() {
+        onDeclaredGuest(DeclaredMedium.UNSPECIFIED);
+    }
+
+    public synchronized void onDeclaredGuest(DeclaredMedium medium) {
+        declaredMedium = medium == null ? DeclaredMedium.UNSPECIFIED : medium;
         verifiedAt = 0;
         memoryVerificationEpoch++;
         claimedCreator = false;
