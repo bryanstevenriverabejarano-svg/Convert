@@ -52,6 +52,15 @@ public final class AudioProjectionComparison {
         return receipt(first,firstStats,"OpenCL Adreno")!=null;
     }
 
+    /** Asset comparison keeps the physical projector backend CPU in both arms. */
+    public static boolean canCompareArtifacts(ModelResult first,String firstStats) {
+        return receipt(first,firstStats,"CPU")!=null;
+    }
+
+    public static boolean matchedArtifacts(ModelResult first,String firstStats,ModelResult second,String secondStats) {
+        Receipt a=receipt(first,firstStats,"CPU"), b=receipt(second,secondStats,"CPU");
+        return a!=null && b!=null && a.prefill==b.prefill && a.audio==b.audio;
+    }
     /** Both arms must have full identical token count, empty KV, fixed seed/context and Hexagon text. */
     public static boolean matched(ModelResult first,String firstStats,ModelResult second,String secondStats) {
         Receipt a=receipt(first,firstStats,"OpenCL Adreno"), b=receipt(second,secondStats,"CPU");

@@ -58,13 +58,17 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
      */
     private suspend fun prepareOptional(id: String): Result {
         return try {
+            val diagnostic = id == salve.core.voice.AudioProjectorArtifact.ID
             val jsonBytes = withContext(Dispatchers.IO) {
-                applicationContext.assets.open("config/models_optional.json").use { it.readBytes() }
+                applicationContext.assets.open(if (diagnostic) salve.core.voice.AudioProjectorArtifact.CATALOG else "config/models_optional.json").use { it.readBytes() }
             }
             val catalog = salve.core.ModelCatalog.read(jsonBytes.inputStream())
             val expected = catalog.findById(id) ?: throw java.io.IOException("Modelo solicitado ausente del catálogo")
             var completed: salve.core.ModelDownloader.DownloadEvent.Completed? = null
-            salve.core.ModelDownloader().downloadSelected(applicationContext, jsonBytes.inputStream(), id).collect { event ->
+            val downloader = salve.core.ModelDownloader()
+            val download = if (diagnostic) downloader.downloadDiagnosticProjector(applicationContext, jsonBytes.inputStream())
+                    else downloader.downloadSelected(applicationContext, jsonBytes.inputStream(), id)
+            download.collect { event ->
                 when (event) {
                     is salve.core.ModelDownloader.DownloadEvent.Progress -> updateProgress(
                         ((event.bytes * 100) / event.totalBytes).toInt().coerceIn(0, 98),
@@ -79,6 +83,13 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
             if (!salve.core.ModelPreparationPolicy.matchesCompletedArtifact(id, file.id, expected.filename,
                     expected.sizeBytes, file.file))
                 throw java.io.IOException("La descarga no confirmó exactamente el artefacto solicitado")
+            if (diagnostic) {
+                if (!salve.core.voice.AudioProjectorArtifact.catalogMatches(expected))
+                    throw java.io.IOException("Catálogo BF16 no coincide")
+                withContext(Dispatchers.IO) { salve.core.voice.AudioProjectorArtifact.verifyDownloadedHeader(file.file) }
+                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready",
+                    KEY_MESSAGE to "BF16 diagnóstico descargado y verificado; no se activó ni sustituyó ningún modelo."))
+            }
             // La visión (mmproj) no se activa: queda junto a su modelo y se carga cuando llegue una foto.
             // La voz neuronal tampoco se activa como modelo: Salve cambia de motor de voz ella sola.
             if (id == salve.core.voice.NeuralVoice.ID) {

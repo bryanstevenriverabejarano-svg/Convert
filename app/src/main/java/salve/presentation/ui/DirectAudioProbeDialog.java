@@ -59,33 +59,71 @@ final class DirectAudioProbeDialog {
                 .setTitle("Audio sintético local: elige una frase")
                 .setSingleChoiceItems(phrases,0,(d,which)->selected[0]=which)
                 .setPositiveButton("Probar sin micrófono",null)
-                .setNeutralButton("Comparar Adreno/CPU",null).setNegativeButton("Cerrar",null).create();
+                .setNeutralButton("Comparaciones",null).setNegativeButton("Cerrar",null).create();
         dialog.setOnDismissListener(d -> close());
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (preparation == null && !closed.get()) startSynthetic(phrases[selected[0]],false);
+                if (preparation == null && !closed.get()) startSynthetic(phrases[selected[0]],SyntheticMode.NORMAL);
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                if (preparation == null && !closed.get()) startSynthetic(phrases[selected[0]],true);
+                if (preparation == null && !closed.get()) showComparisons(phrases[selected[0]]);
             });
         });
         dialog.show();
     }
 
+    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT }
+
+    private void showComparisons(String expected) {
+        new AlertDialog.Builder(activity).setTitle("Comparaciones de audio sintético")
+                .setItems(new String[]{"Adreno frente a CPU (proyector actual)",
+                        "F16 actual frente a BF16 oficial (ambos CPU)",
+                        "Descargar o verificar BF16 oficial (987 MB)"}, (d,which) -> {
+                    if (closed.get() || preparation != null) return;
+                    if (which==0) startSynthetic(expected,SyntheticMode.PROJECTOR_BACKEND);
+                    else if (which==1) startSynthetic(expected,SyntheticMode.PROJECTOR_ARTIFACT);
+                    else confirmBf16Download();
+                }).setNegativeButton("Cerrar",null).show();
+    }
+
+    private void confirmBf16Download() {
+        java.io.File parent=activity.getNoBackupFilesDir();
+        java.io.File target=salve.core.voice.AudioProjectorArtifact.bf16File(parent);
+        java.io.File part=new java.io.File(target.getAbsolutePath()+".part");
+        if (!salve.core.voice.AudioProjectorArtifact.present(target)
+                && !salve.core.voice.AudioProjectorArtifact.hasSpace(parent.getUsableSpace(),part.isFile()?part.length():0L)) {
+            dialog.setTitle("Espacio insuficiente para el BF16 de diagnóstico.");
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle("Descargar BF16 para comparar")
+                .setMessage("Proyector Gemma 4 E2B de ggml-org, revisión fijada 2a8538c, 986.8 MB. "
+                        + "Solo conexión sin medición (Wi-Fi). Se guarda aparte, se verifica SHA-256 y cabecera, "
+                        + "no sustituye el F16 actual ni activa otro modelo. La comparación se inicia manualmente después.")
+                .setPositiveButton("Descargar / verificar",(d,w)->{
+                    if (closed.get()) return;
+                    salve.work.ModelDownloadWorker.enqueueOptional(activity,salve.core.voice.AudioProjectorArtifact.ID);
+                    dialog.setTitle("BF16 solicitado; revisa la notificación de descarga y verificación.");
+                }).setNegativeButton("Cancelar",null).show();
+    }
     private boolean syntheticAllowed() {
         return !closed.get() && !LiveVoiceSession.isAnyShowing() && cool()
                 && !ModelMemoryPolicy.underPressure(DeviceModelMemory.read(activity));
     }
 
-    private void startSynthetic(String expected, boolean compareProjection) {
+    private void startSynthetic(String expected, SyntheticMode mode) {
         if (!syntheticAllowed() || !salve.core.voice.NeuralVoice.diagnosticReady(activity)) {
             dialog.setTitle("Prueba sintética no disponible: requiere voz neuronal local ya inicializada y recursos suficientes.");
+            return;
+        }
+        if (mode == SyntheticMode.PROJECTOR_ARTIFACT &&
+                !salve.core.voice.AudioProjectorArtifact.present(salve.core.voice.AudioProjectorArtifact.bf16File(activity.getNoBackupFilesDir()))) {
+            dialog.setTitle("Primero descarga y verifica el BF16 desde Comparaciones; no se descarga automáticamente.");
             return;
         }
         final SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
         final DirectAudioReadiness.Request request = engine.directAudioRequest();
         final DirectAudioProbeJournal record =
-                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), compareProjection ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
+                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
         currentJournal = record;
         record.syntheticReference(expected);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
@@ -106,12 +144,42 @@ final class DirectAudioProbeDialog {
                     // Synthesize first, release any newly loaded TTS engine before Gemma preflight.
                     original = salve.core.voice.NeuralVoice.diagnosticWav(activity.getApplicationContext(), expected);
                     if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-                    DirectAudioProbe.Prepared audio = compareProjection ? null : DirectAudioProbe.prepare(original);
+                    DirectAudioProbe.Prepared audio = mode != SyntheticMode.NORMAL ? null : DirectAudioProbe.prepare(original);
                     normalized = audio == null ? null : audio.wav;
                     ModelResult prep = engine.prepareDirectAudio(request, stopped);
                     record.preparation(prep);
                     if (!prep.isSuccess()) report.append("\nNo se preparó el modelo: ").append(prep.getError());
-                    else if (compareProjection) {
+                    else if (mode == SyntheticMode.PROJECTOR_ARTIFACT) {
+                        report.append("\n\nComparación de artefactos: mismo PCM, proyector CPU en ambos, texto Hexagon, semilla y contexto. Sin normalización.");
+                        DirectAudioProbe.Signal signal=DirectAudioProbe.inspect(original);
+                        synchronized (engine) {
+                            salve.core.voice.AudioProjectorArtifact.VerifiedPair pair =
+                                    engine.verifyAudioProjectorArtifacts(request,stopped);
+                            String evidence="SHA-256 y cabeceras verificados. F16 HauhauCS da8593c ("
+                                    + salve.core.voice.AudioProjectorArtifact.F16_SHA + "), 483 tensores, audio sin límites. "
+                                    + "BF16 ggml-org 2a8538c (" + salve.core.voice.AudioProjectorArtifact.BF16_SHA
+                                    + "), 1411 tensores, 480 límites de audio adicionales; formas compartidas coinciden. "
+                                    + "Compatibilidad numérica con el modelo alterado aún por demostrar.";
+                            record.comparisonConclusion(evidence);
+                            report.append("\n").append(evidence);
+                            ModelResult a=engine.probeDirectAudioArtifactComparison(original,request,pair,false,stopped);
+                            String aStats=a.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                            if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                            report.append("\n\n").append(syntheticTrial(record,"A: F16 actual / CPU",signal,1.0,a,expected,aStats));
+                            if(salve.core.voice.AudioProjectionComparison.canCompareArtifacts(a,aStats)){
+                                ModelResult b=engine.probeDirectAudioArtifactComparison(original,request,pair,true,stopped);
+                                String bStats=b.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                                report.append("\n\n").append(syntheticTrial(record,"B: BF16 oficial / CPU",signal,1.0,b,expected,bStats));
+                                success=salve.core.voice.AudioProjectionComparison.matchedArtifacts(a,aStats,b,bStats);
+                            }
+                        }
+                        String conclusion=success ? "Par F16/BF16 confirmado por recibos. Compara los errores; no demuestra causa única."
+                                : "F16/BF16 no comparable: faltan inferencias o recibos compatibles. No sustituir el proyector.";
+                        record.comparisonConclusion(conclusion);
+                        report.append("\n\n").append(conclusion);
+                    }
+                    else if (mode == SyntheticMode.PROJECTOR_BACKEND) {
                         report.append("\n\nComparación de proyector: mismo PCM original, modelo Hexagon, semilla y contexto. Sin normalización.");
                         DirectAudioProbe.Signal signal = DirectAudioProbe.inspect(original);
                         synchronized (engine) {
@@ -161,6 +229,9 @@ final class DirectAudioProbeDialog {
                 } catch (java.util.concurrent.CancellationException stoppedTest) {
                     record.cancel();
                     report.append("\nPrueba detenida por cancelación, tiempo o recursos.");
+                } catch (java.io.IOException verification) {
+                    record.fail("No se pudieron verificar los dos proyectores fijados.");
+                    report.append("\nNo se pudieron comprobar SHA-256, metadatos o compatibilidad de los dos proyectores. No se realizó la comparación.");
                 } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
                     record.fail("No se pudo completar la síntesis o prueba local.");
                     report.append("\nNo se pudo completar la síntesis o prueba local.");

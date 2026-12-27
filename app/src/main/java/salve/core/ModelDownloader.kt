@@ -26,15 +26,30 @@ class ModelDownloader(private val client: OkHttpClient = OkHttpClient.Builder()
         downloadSelected(context, jsonStream)
 
     fun downloadSelected(context: Context, jsonStream: InputStream, preferredId: String? = null,
-                         required: Set<ModelCatalog.Capability> = setOf(ModelCatalog.Capability.TEXT)): Flow<DownloadEvent> = channelFlow {
+                         required: Set<ModelCatalog.Capability> = setOf(ModelCatalog.Capability.TEXT)): Flow<DownloadEvent> =
+        downloadSelectedTo(jsonStream, preferredId, required, ModelStore.dir(context), false)
+
+    /** Explicit diagnostic artifact only; not in the normal catalog or model directory. */
+    fun downloadDiagnosticProjector(context: Context, jsonStream: InputStream): Flow<DownloadEvent> =
+        downloadSelectedTo(jsonStream, salve.core.voice.AudioProjectorArtifact.ID,
+            setOf(ModelCatalog.Capability.TEXT),
+            salve.core.voice.AudioProjectorArtifact.diagnosticDirectory(context.noBackupFilesDir), true)
+
+    private fun downloadSelectedTo(jsonStream: InputStream, preferredId: String?,
+                                  required: Set<ModelCatalog.Capability>, directory: File,
+                                  diagnostic: Boolean): Flow<DownloadEvent> = channelFlow {
         val catalog = ModelCatalog.read(jsonStream)
         val item = catalog.selectDownload(required, preferredId)
             ?: throw IllegalArgumentException("No hay un modelo compatible con las capacidades solicitadas")
+        if (diagnostic && !salve.core.voice.AudioProjectorArtifact.catalogMatches(item))
+            throw IllegalArgumentException("El catálogo del proyector de diagnóstico no coincide")
+        if (!diagnostic && item.id == salve.core.voice.AudioProjectorArtifact.ID)
+            throw IllegalArgumentException("El proyector de diagnóstico requiere su descarga explícita")
         val jobContext = currentCoroutineContext()
         jobContext.ensureActive()
         send(DownloadEvent.Started(item.id, 1, 1))
         try {
-            val target = File(ModelStore.dir(context), item.filename)
+            val target = File(directory, item.filename)
             val transfer = VerifiedModelFile(client)
             val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
                 try { awaitCancellation() } finally { transfer.cancel() }
