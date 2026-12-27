@@ -156,6 +156,69 @@ public class MindMapTest {
         assertFalse(node(map, "tema:flores"));
     }
 
+    private static SelfModel.Question question(String id, String origin, String... sources) {
+        SelfModel.Question q = new SelfModel.Question();
+        q.id = id; q.text = "Pregunta " + id + "?"; q.origin = origin; q.createdAt = 1000;
+        q.sources = new ArrayList<>(Arrays.asList(sources));
+        return q;
+    }
+
+    private static String detail(JsonObject map, String id) {
+        for (JsonElement element : map.getAsJsonArray("nodes")) {
+            JsonObject node = element.getAsJsonObject();
+            if (id.equals(node.get("id").getAsString())) return node.get("detail").getAsString();
+        }
+        fail("missing node: " + id);
+        return "";
+    }
+
+    @Test public void questionTraceDistinguishesRealAvailableReferencesByType() {
+        SelfModel.Question q1 = question("q1", "reflexión", "recuerdos:1", "recuerdos:2", "acciones:a1");
+        SelfModel.Question q2 = question("q2", "curiosidad", "web:example.test/compact#tag", "q:q1");
+        SelfModel.Question q3 = question("q3", "reflexión", "recuerdos:3", "acciones:a2", "acciones:a3", "acciones:a4");
+        List<MindMap.Memory> memories = new ArrayList<>();
+        for (int id = 1; id <= 3; id++) memories.add(new MindMap.Memory(id, "registro " + id, new ArrayList<>(), 10, 0));
+        JsonObject map = MindMap.build(null, null, null, null, Arrays.asList(q2, q3, q1),
+                null, null, memories, null, "Bryan", Arrays.asList(
+                        new Episode("acciones:a1", "Acción sintética", 1000),
+                        new Episode("acciones:a2", "Acción sintética", 1000),
+                        new Episode("acciones:a3", "Acción sintética", 1000)));
+        assertEquals("referencia_explicita", provenance(map, "q:q1", "m:1", "origina la pregunta"));
+        assertEquals("referencia_explicita", provenance(map, "q:q1", "m:2", "origina la pregunta"));
+        assertEquals("referencia_explicita", provenance(map, "q:q3", "m:3", "origina la pregunta"));
+        assertEquals("referencia_explicita", provenance(map, "q:q2", "q:q1", "referencia a otra pregunta"));
+        assertEquals("referencia_explicita", provenance(map, "q:q1", "act:acciones:a1", "referencia a acción registrada"));
+        assertFalse(node(map, "act:acciones:a4")); // no fabricated action
+        assertTrue(detail(map, "q:q1").contains("Origen: reflexión"));
+        assertTrue(detail(map, "q:q1").contains("1970-01-01T00:00:01Z"));
+        assertTrue(detail(map, "q:q1").contains("Referencias únicas registradas: 3"));
+        assertTrue(detail(map, "q:q2").contains("Web: 1 (referencias compactas, no verificadas ni navegables aquí)"));
+        assertTrue(detail(map, "q:q3").contains("Acciones: 3 (2 disponibles)"));
+        assertTrue(detail(map, "q:q3").contains("Referencias no representadas en este mapa: 1"));
+        assertFalse(map.toString().contains("example.test")); // compact reference is never rendered as link
+        assertEquals(0, map.getAsJsonObject("stats").get("preguntas_sin_referencias").getAsInt());
+        assertEquals(2, map.getAsJsonObject("stats").get("preguntas_con_referencias_no_representadas").getAsInt());
+        assertEquals(4, q3.sources.size()); // no deletion or mutation
+    }
+
+    @Test public void noReferenceIsDifferentFromMissingAndSelfReferences() {
+        SelfModel.Question empty = question("q1", null);
+        empty.createdAt = 0;
+        SelfModel.Question missing = question("q2", "sorpresa", "recuerdos:123", "acciones:a9", "q:q9", "q:q2", "b1");
+        JsonObject map = MindMap.build(null, null, Arrays.asList(empty, missing), null, null, null, null, null);
+        assertTrue(detail(map, "q:q1").contains("Sin referencias registradas"));
+        assertTrue(detail(map, "q:q1").contains("Origen: no registrado"));
+        assertTrue(detail(map, "q:q1").contains("Fecha: no registrada"));
+        assertTrue(detail(map, "q:q2").contains("Referencias únicas registradas: 5"));
+        assertTrue(detail(map, "q:q2").contains("Referencias no representadas en este mapa: 5"));
+        assertFalse(node(map, "q:q9"));
+        assertFalse(node(map, "m:123"));
+        assertFalse(node(map, "act:acciones:a9"));
+        assertFalse(edge(map, "q:q2", "q:q2"));
+        assertEquals(1, map.getAsJsonObject("stats").get("preguntas_sin_referencias").getAsInt());
+        assertEquals(1, map.getAsJsonObject("stats").get("preguntas_con_referencias_no_representadas").getAsInt());
+    }
+
     @Test public void referencesSkipUnshownOldThoughtsAndBlankRecords() {
         List<SelfModel.Thought> thoughts = new ArrayList<>();
         for (int i = 1; i <= 8; i++) {
