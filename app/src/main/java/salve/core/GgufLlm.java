@@ -241,6 +241,9 @@ public final class GgufLlm {
         projectionGpuRequested = allowProjectionGpu;
     }
     public static synchronized boolean hasVision() { return vision != 0; }
+    public static synchronized boolean hasVisionFor(String path, boolean projectionGpu) {
+        return vision != 0 && path.equals(visionPath) && projectionGpuRequested == projectionGpu;
+    }
     public static synchronized boolean hasRequestedGpuProjection(String path) {
         return vision != 0 && projectionGpuRequested && path.equals(visionPath);
     }

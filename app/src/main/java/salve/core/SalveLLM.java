@@ -1239,7 +1239,7 @@ public class SalveLLM {
     /** User-started, local-only diagnostic. No transcript, old conversation, memory write or tool dispatch. */
     public synchronized ModelResult probeDirectAudio(byte[] wav, DirectAudioReadiness.Request request,
                                                        java.util.function.BooleanSupplier cancelled) {
-        return probeDirectAudioInternal(wav, request, cancelled, false, false);
+        return probeDirectAudioInternal(wav, request, cancelled, false, false, null);
     }
 
     /** Voluntary synthetic-only A/B; no backend switch, preference write, or automatic fallback. */
@@ -1248,18 +1248,53 @@ public class SalveLLM {
         if (!GgufLlm.usesNpu())
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "La comparación requiere el mismo modelo de texto en Hexagon.", 0L);
         try {
-            return probeDirectAudioInternal(wav, request, cancelled, true, cpuProjection);
+            return probeDirectAudioInternal(wav, request, cancelled, true, cpuProjection, null);
         } finally {
             // CPU projection is transient and must not become the usual projector.
             if (cpuProjection) GgufLlm.releaseVisionForMemory();
         }
     }
 
+    /** Verify the two pinned companions locally under the same engine lock; never download here. */
+    public synchronized salve.core.voice.AudioProjectorArtifact.VerifiedPair verifyAudioProjectorArtifacts(
+            DirectAudioReadiness.Request request, java.util.function.BooleanSupplier cancelled) throws java.io.IOException {
+        if (!LocalModelPolicy.UNCENSORED_E2B.equals(LocalModelPolicy.idForPath(modelPath))
+                || !directAudioCaptureAllowed(request) || !GgufLlm.usesNpu())
+            throw new java.io.IOException("La comparación F16/BF16 requiere el Gemma E2B fijado en Hexagon.");
+        return salve.core.voice.AudioProjectorArtifact.verifyPair(new File(ggufVisionPath()),
+                salve.core.voice.AudioProjectorArtifact.bf16File(appContext.getNoBackupFilesDir()), cancelled);
+    }
+
+    /** Same text model, CPU projector in both arms. Only a verified pair can supply a temporary companion. */
+    public synchronized ModelResult probeDirectAudioArtifactComparison(byte[] wav, DirectAudioReadiness.Request request,
+            salve.core.voice.AudioProjectorArtifact.VerifiedPair pair, boolean bf16,
+            java.util.function.BooleanSupplier cancelled) {
+        if (!LocalModelPolicy.UNCENSORED_E2B.equals(LocalModelPolicy.idForPath(modelPath))
+                || !directAudioCaptureAllowed(request) || !GgufLlm.usesNpu() || pair == null
+                || !pair.stillMatches(ggufVisionPath(), salve.core.voice.AudioProjectorArtifact.bf16File(appContext.getNoBackupFilesDir())))
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Cambió el modelo o proyector verificado.", 0L);
+        try {
+            // Release previous projector + KV before reserving another; never hold both towers.
+            GgufLlm.releaseVisionForMemory();
+            ModelMemoryPolicy.Snapshot ram=DeviceModelMemory.read(appContext);
+            if (cancelled.getAsBoolean() || !salve.core.voice.AudioProjectorArtifact.canLoad(ram.available,ram.total,ram.threshold,ram.low,ModelMemoryPolicy.RESERVE))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "RAM o temperatura insuficientes para la comparación de proyectores.", 0L);
+            String path = pair.path(bf16);
+            ModelResult result = probeDirectAudioInternal(wav, request, cancelled, true, true, path);
+            if (result.isSuccess() && (!GgufLlm.hasVisionFor(path,false) || !GgufLlm.usesNpu()
+                    || !pair.stillMatches(ggufVisionPath(),salve.core.voice.AudioProjectorArtifact.bf16File(appContext.getNoBackupFilesDir()))))
+                return ModelResult.failure(ModelResult.Status.ERROR, "No se confirmó el proyector CPU solicitado.", result.getLatencyMillis());
+            return result;
+        } finally {
+            // Default companion path is never changed; next normal media turn loads it again when safe.
+            GgufLlm.releaseVisionForMemory();
+        }
+    }
     private ModelResult probeDirectAudioInternal(byte[] wav, DirectAudioReadiness.Request request,
-            java.util.function.BooleanSupplier cancelled, boolean comparison, boolean cpuProjection) {
+            java.util.function.BooleanSupplier cancelled, boolean comparison, boolean cpuProjection, String companionOverride) {
         long start = System.nanoTime();
         if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
-        String ears = ggufVisionPath();
+        String ears = companionOverride == null ? ggufVisionPath() : companionOverride;
         if (!directAudioCaptureAllowed(request) || !GgufLlm.isLoaded(modelPath) || ears == null)
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "El modelo local debe estar activo y disponer de RAM y temperatura adecuadas.", 0L);
         try {

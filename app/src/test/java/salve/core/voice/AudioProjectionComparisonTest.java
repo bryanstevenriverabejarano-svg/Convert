@@ -56,6 +56,14 @@ public class AudioProjectionComparisonTest {
         assertFalse(AudioProjectionComparison.matched(OK,A,OK,B.replace("texto antes del audio","audio antes del texto")));
         assertFalse(AudioProjectionComparison.matched(OK,A,OK,B.replace("audio causal","audio no causal")));
     }
+    @Test public void artifactComparisonRequiresCpuForBothAndMatchingTokens() {
+        assertTrue(AudioProjectionComparison.canCompareArtifacts(OK,B));
+        assertFalse(AudioProjectionComparison.canCompareArtifacts(OK,A));
+        assertTrue(AudioProjectionComparison.matchedArtifacts(OK,B,OK,B));
+        assertFalse(AudioProjectionComparison.matchedArtifacts(OK,B,OK,A));
+        assertFalse(AudioProjectionComparison.matchedArtifacts(OK,B,OK,B.replace("76/76","77/77")));
+        assertFalse(AudioProjectionComparison.matchedArtifacts(OK,B,OK,B.replace("+0 ya en caché","+2 ya en caché")));
+    }
     @Test public void identicalFullAudioAndPromptTokenCountsRequired() {
         assertFalse(AudioProjectionComparison.matched(OK,A,OK,B.replace("76/76","75/76")));
         assertFalse(AudioProjectionComparison.matched(OK,A,OK,B.replace("76/76","77/77")));
