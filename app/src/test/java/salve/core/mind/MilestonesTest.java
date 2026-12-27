@@ -41,4 +41,43 @@ public class MilestonesTest {
         assertTrue(Milestones.asksToShowDrawing("¿Cuáles son tus hitos?"));
         assertFalse(Milestones.asksToShowDrawing("enséñame a dibujar"));
     }
+    @Test public void actualArchivedVersionsDoNotReplaceLegacyOrSameTitleVersions() {
+        Mem store = new Mem();
+        Milestones m = new Milestones(store, () -> 1000L);
+        Milestones.Milestone legacy = m.saveDrawing("concepto de salve", "conceptodesalve", "antiguo");
+        String first = "savedv1" + new String(new char[64]).replace('\0', 'a');
+        String second = "savedv1" + new String(new char[64]).replace('\0', 'b');
+        assertTrue(m.saveArchivedDrawing("concepto de salve", "conceptodesalve", first, "guardar").created);
+        assertFalse(m.saveArchivedDrawing("concepto de salve", "conceptodesalve", first, "guardar").created);
+        assertTrue(m.saveArchivedDrawing("concepto de salve", "conceptodesalve", second, "otra versión").created);
+        assertEquals(3, m.all().size());
+        assertNull(legacy.archiveKey);
+        Milestones reopened = new Milestones(store, () -> 2000L);
+        assertNull(reopened.all().get(0).archiveKey);
+        assertEquals(first, reopened.all().get(1).archiveKey);
+        assertEquals(second, reopened.findDrawing("enséñame ese dibujo").archiveKey);
+        assertTrue(Milestones.asksToShowDrawing("enséñame ese dibujo"));
+        assertTrue(reopened.forPrompt(3).contains("sin versión exacta acreditada"));
+    }
+
+    @Test public void failedMilestoneWriteNeverClaimsOrChangesHistory() {
+        SelfModelJournal.Store unavailable = new SelfModelJournal.Store() {
+            @Override public String read() { return null; }
+            @Override public void write(String json) throws Exception { throw new java.io.IOException("no space"); }
+        };
+        Milestones m = new Milestones(unavailable, () -> 1000L);
+        String key = "savedv1" + new String(new char[64]).replace('\0', 'a');
+        assertNull(m.saveArchivedDrawing("dibujo", "conceptodesalve", key, "guardar"));
+        assertTrue(m.all().isEmpty());
+    }
+
+    @Test public void corruptLegacyHistoryIsPreservedRatherThanReplaced() {
+        Mem store = new Mem();
+        store.json = "invalid";
+        Milestones m = new Milestones(store, () -> 1000L);
+        String key = "savedv1" + new String(new char[64]).replace('\0', 'a');
+        assertNull(m.saveArchivedDrawing("dibujo", "conceptodesalve", key, "guardar"));
+        assertEquals("invalid", store.json);
+    }
+
 }
