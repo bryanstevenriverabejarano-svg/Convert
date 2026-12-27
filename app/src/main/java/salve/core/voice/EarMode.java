@@ -25,11 +25,15 @@ public final class EarMode {
     /** Lo que el modelo oyó: las palabras (para las órdenes y la conversación) y el tono. */
     public static final class Heard {
         public final String text, tone;
-        Heard(String text, String tone) { this.text = text; this.tone = tone; }
+        /** Format validity is not proof of accurate hearing. */
+        public final boolean structured;
+        Heard(String text, String tone, boolean structured) {
+            this.text = text; this.tone = tone; this.structured = structured;
+        }
     }
 
-    public static final String PROMPT = "Eres el oído de Salve. Escucha el audio: es Bryan hablándote en español. "
-            + "Escribe EXACTAMENTE lo que dice, palabra por palabra, sin responderle ni añadir nada. "
+    public static final String PROMPT = "Eres el oído de Salve. Escucha el audio sin asumir quién habla ni en qué idioma. "
+            + "Escribe EXACTAMENTE lo que se oye, palabra por palabra, en su idioma original, sin traducir, responder ni añadir nada. "
             + "Contesta solo con dos líneas:\nTEXTO: <lo que dice>\nTONO: <cómo lo dice, en dos a cuatro palabras>\n"
             + "Si no se entiende ninguna palabra, escribe «TEXTO:» vacío.";
 
@@ -49,21 +53,30 @@ public final class EarMode {
         return null;
     }
 
-    /** Lee «TEXTO: …\nTONO: …»; si el modelo no respeta el formato, todo lo que dijo es el texto. */
+    /** Lee únicamente transcripción delimitada; una respuesta libre del modelo no es voz del usuario. */
     public static Heard parseHeard(String output) {
-        if (output == null) return new Heard("", "");
-        String text = null, tone = "";
+        if (output == null) return new Heard("", "", false);
+        String text = null, tone = null;
         for (String line : output.split("\\r?\\n")) {
             String l = REGEX_1.matcher(line.trim()).replaceFirst("");
             String upper = l.toUpperCase(Locale.ROOT);
-            if (upper.startsWith("TEXTO:")) text = REGEX_2.matcher(l.substring(6)).replaceFirst("").trim();
-            else if (upper.startsWith("TONO:")) tone = REGEX_2.matcher(l.substring(5)).replaceFirst("").trim();
+            if (l.isEmpty()) continue;
+            if (upper.startsWith("TEXTO:") && text == null && tone == null) {
+                text = REGEX_2.matcher(l.substring(6)).replaceFirst("").trim();
+            } else if (upper.startsWith("TONO:") && text != null && tone == null) {
+                tone = REGEX_2.matcher(l.substring(5)).replaceFirst("").trim();
+            } else {
+                // No convertir explicaciones ni transcripciones ambiguas en órdenes o recuerdos.
+                return new Heard("", "", false);
+            }
         }
-        if (text == null) text = output.trim();
+        if (text == null) return new Heard("", "", false);
+        if (tone == null) tone = "";
         text = REGEX_3.matcher(text).replaceAll("").trim();
+        if (text.isEmpty()) return new Heard("", "", true);
         if (text.length() > 600) text = text.substring(0, 600);
         if (tone.length() > 60) tone = tone.substring(0, 60);
-        return new Heard(text, REGEX_4.matcher(tone).replaceAll("").trim());
+        return new Heard(text, REGEX_4.matcher(tone).replaceAll("").trim(), true);
     }
 
     static String normalize(String value) {
