@@ -596,6 +596,29 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** Review literal source, with an explicit one-shot file confirmation; no WebView. */
+    private void showHtmlDraftConfirmation(salve.core.conversation.HtmlPageDraft.Draft draft) {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        if (!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())<=0) {
+            motorConversacional.discardHtmlDraft(draft.id); return;
+        }
+        android.widget.TextView source=new android.widget.TextView(this);
+        source.setTextSize(13); source.setTextIsSelectable(true);
+        source.setTypeface(android.graphics.Typeface.MONOSPACE);
+        int inset=(int)(14*getResources().getDisplayMetrics().density);
+        source.setPadding(inset,inset,inset,inset);
+        source.setText(draft.html);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this); scroll.addView(source);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("Borrador HTML · "+draft.filename)
+                .setView(scroll)
+                .setNegativeButton("Descartar",(d,w) -> motorConversacional.discardHtmlDraft(draft.id))
+                .setPositiveButton("Guardar archivo local",(d,w) -> motorConversacional.confirmHtmlDraft(draft.id))
+                .create();
+        dialog.setOnCancelListener(d -> motorConversacional.discardHtmlDraft(draft.id));
+        dialog.show();
+    }
+
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
         if (mensaje == null || mensaje.trim().isEmpty()) return;
         String limpio = mensaje.trim();
@@ -621,6 +644,8 @@ public class MainActivity extends AppCompatActivity {
         }
         if (salve.core.goals.GoalAutonomy.handles(limpio) || MotorConversacional.isSensorInput(limpio)
                 || salve.core.AutonomousToolRuntime.handles(limpio)
+                || !salve.core.conversation.HtmlPageDraft.brief(limpio).isEmpty()
+                || salve.core.conversation.HtmlPageDraft.listRequested(limpio)
                 || salve.core.tasks.TaskCommand.parse(limpio) != null || salve.core.agent.AgentCommand.parse(limpio) != null) {
             // Goals, sensors and explicit laboratory challenges stay in their local flows.
             motorConversacional.procesarEntrada(limpio, porVoz);
@@ -756,6 +781,12 @@ public class MainActivity extends AppCompatActivity {
                 if (!isFinishing() && !isDestroyed()) stageController.appendMessage(true, texto);
             });
         });
+        motorConversacional.setHtmlDraftListener(draft -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) showHtmlDraftConfirmation(draft);
+        }));
+        motorConversacional.setHtmlReceiptListener(receipt -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) stageController.showHtmlAttachment(receipt);
+        }));
         // Mientras piensa: qué está haciendo (sólo durante un turno que Bryan pidió, no en segundo plano).
         motorConversacional.setActivityListener(estado -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) stageController.updateThinking(estado);

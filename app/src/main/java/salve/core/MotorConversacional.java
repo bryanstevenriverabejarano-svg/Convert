@@ -803,6 +803,17 @@ public class MotorConversacional {
             deliverResponse(salve.core.conversation.FictionFactQuestion.answer(), AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
+        // Explicit, local-only HTML drafting precedes autobiographical memory
+        // and general conversation; the separate UI confirmation is required to write.
+        String htmlBrief = salve.core.conversation.HtmlPageDraft.brief(entrada);
+        if (!fictionalAtDispatch && salve.core.conversation.HtmlPageDraft.listRequested(entrada)) {
+            mesaHtml.list(entradaPorVoz, memoryDispatchStamp);
+            return;
+        }
+        if (!fictionalAtDispatch && !htmlBrief.isEmpty()) {
+            mesaHtml.propose(htmlBrief, entradaPorVoz, memoryDispatchStamp);
+            return;
+        }
         // Explicit idea notebook commands precede memory/feedback and never enter personal recall.
         salve.core.goals.IdeaCommand ideaCommand = salve.core.goals.IdeaCommand.parse(entrada);
         if (ideaCommand != null && !fictionalAtDispatch) {
@@ -3391,6 +3402,24 @@ public class MotorConversacional {
     final PhoneActionsDesk mesaAcciones = new PhoneActionsDesk(this);
     /** Escribir código cuando Bryan lo pide: autor y revisor, con el código anterior como contexto. */
     final CodeDesk mesaCodigo = new CodeDesk(this);
+    final HtmlDraftDesk mesaHtml = new HtmlDraftDesk(this);
+    volatile java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Draft> htmlDraftListener;
+    volatile java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Receipt> htmlReceiptListener;
+
+    public void setHtmlDraftListener(java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Draft> listener) {
+        htmlDraftListener=listener;
+    }
+    public void setHtmlReceiptListener(java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Receipt> listener) {
+        htmlReceiptListener=listener;
+    }
+    public void confirmHtmlDraft(String id) {
+        if (!closed) try { conversationExecutor.execute(() -> mesaHtml.confirm(id)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+    public void discardHtmlDraft(String id) {
+        if (!closed) try { conversationExecutor.execute(() -> mesaHtml.discard(id)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
     /** Fotos en la conversación: analizarlas, elegir una guardada, reconocer a quien aparece y el entorno visual. */
     final PhotoDesk mesaFotos = new PhotoDesk(this);
     final ReadingDesk lectura = new ReadingDesk(this);
