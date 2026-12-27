@@ -42,7 +42,7 @@ final class DirectAudioProbeDialog {
     }
     void show() {
         dialog = new AlertDialog.Builder(activity).setTitle("Oido directo (prueba local)")
-                .setMessage("Elige Escuchar (reconocimiento) o Modo llamada (ruta VOICE_COMMUNICATION). Primero se prepara el modelo local seleccionado (si hace falta). No hables hasta que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibe el audio directamente, sin guardar la grabacion ni ejecutar herramientas. Su interpretacion textual no verificada y las metricas se guardan en el Registro de ejecucion local, que puedes borrar.")
+                .setMessage("Elige Escuchar (reconocimiento) o Modo llamada (ruta VOICE_COMMUNICATION). Primero se prepara el modelo local seleccionado (si hace falta). No hables hasta que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibe el clip completo directamente y devuelve lo que oye literalmente, sin guardar la grabacion ni ejecutar herramientas. Su interpretacion textual no verificada y las metricas se guardan en el Registro de ejecucion local, que puedes borrar.")
                 .setPositiveButton("Escuchar", null).setNeutralButton("Modo llamada", null).setNegativeButton("Cerrar", null).create();
         dialog.setOnShowListener(d -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.RECOGNITION); else stopAndAnalyze(); });
@@ -135,12 +135,12 @@ final class DirectAudioProbeDialog {
             }); }
             @Override public void onPhrase(byte[] wav) {
                 if (closed.get()) return;
-                activity.runOnUiThread(() -> { if (!closed.get() && capture == own) { dialog.setTitle("Analizando el audio"); dialog.setMessage("Comprendiendo el audio sin dictado..."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); } });
+                activity.runOnUiThread(() -> { if (!closed.get() && capture == own) { dialog.setTitle("Analizando el audio"); dialog.setMessage("Interpretando literalmente el clip completo, sin dictado intermedio..."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); } });
                 final String message;
                 try {
                     DirectAudioProbe.Prepared audio = DirectAudioProbe.prepare(wav);
                     String stats = String.format(Locale.getDefault(),
-                            "Audio original: %d ms; RMS %.0f; pico %d.\nAudio preparado: %d ms; RMS %.0f; pico %d; ganancia %.2fx.",
+                            "Audio original: %d ms; RMS %.0f; pico %d.\nAudio preparado: %d ms; RMS %.0f; pico %d; ganancia %.2fx. Clip completo, sin recorte.",
                             audio.raw.durationMs, audio.raw.rms, audio.raw.peak,
                             audio.processed.durationMs, audio.processed.rms, audio.processed.peak, audio.gain);
                     record.signal(stats);
@@ -148,7 +148,7 @@ final class DirectAudioProbeDialog {
                     if (closed.get()) { record.cancel(); return; }
                     record.complete(result);
                     message = captureInfo + "\n" + stats + "\n\n" + (result.isSuccess()
-                            ? "Respuesta directa (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText()
+                            ? "Interpretacion literal no verificada (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText()
                             : "No se verifico la comprension: " + result.getError());
                 } catch (RuntimeException failure) { record.fail("No se pudo validar el audio capturado."); finish(own,"No se pudo validar el audio capturado."); return; }
                 finish(own,message);
