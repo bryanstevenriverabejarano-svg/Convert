@@ -2000,6 +2000,21 @@ public class MotorConversacional {
                     "El borrador sólo anunciaba una explicación; no se acredita como una lección entregada.");
         }
 
+        // A bounded rewrite can fail or tie, and the style filter deliberately
+        // preserves a whole single-sentence echo. Never re-deliver that stale answer
+        // as if it answered the different current request.
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk && !storyTurn && !fallbackUsed
+                && activePhoto == null && !evidenceRequested && resumenAccion == null
+                && cognitive != null && cognitive.receipts().isEmpty()
+                && salve.core.conversation.StaleReplyGuard.rejects(entrada, respuesta, conversationSession.snapshot())) {
+            fallbackUsed = true;
+            repetitionDetected = true;
+            respuesta = "No he logrado responder a tu mensaje actual sin repetir lo anterior.";
+            visualResponse = AvatarMotionProtocol.parse("");
+            salve.core.trace.ExecutionTrace.note("ECO FINAL",
+                    "El resultado seguía siendo la respuesta anterior a otro turno; no se acredita como una respuesta nueva.");
+        }
+
         // The result of a model call or tool invocation is evidence of work,
         // not proof of having satisfied the user's request.
         salve.core.conversation.ConversationOutcomeAudit cognitiveAudit =
