@@ -7,6 +7,25 @@ import salve.core.ModelResult;
 /** Gate a controlled projector comparison on actual native receipts, not requested routes. */
 public final class AudioProjectionComparison {
     private AudioProjectionComparison() {}
+    /** Explicit route selected by the controller, never by presence of a grammar. */
+    public enum Mode {
+        NORMAL(false,false,false),
+        LITERAL_AUDIO(true,false,false),
+        PROJECTOR_AUTO(true,true,false),
+        PROJECTOR_CPU(true,true,true);
+        public final boolean literalAudio, comparison, cpuProjection;
+        Mode(boolean literalAudio, boolean comparison, boolean cpuProjection) {
+            this.literalAudio=literalAudio; this.comparison=comparison; this.cpuProjection=cpuProjection;
+        }
+        /** Normal media, including JPEG+grammar, is never redirected to raw audio. */
+        public boolean rawWav(byte[] media, String grammar) {
+            if (!literalAudio) return false;
+            if (grammar==null || grammar.trim().isEmpty())
+                throw new IllegalArgumentException("Falta gramática literal de audio");
+            DirectAudioProbe.inspect(media);
+            return true;
+        }
+    }
     private static final Pattern PREFILL = Pattern.compile("^NPU Hexagon: leyó (\\d+) tokens \\(\\+0 ya en caché\\)");
     private static final Pattern AUDIO = Pattern.compile("; tokens AUDIO (\\d+)/(\\d+), IMAGE 0/0 \\(decodificados/previstos\\)");
     private static final String CONTRACT = "; orden diagnóstico: texto antes del audio; A/B semilla 12345; contexto 2048; atención audio causal";

@@ -1123,11 +1123,18 @@ public class SalveLLM {
      */
     private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
                                      java.util.function.BooleanSupplier cancelled) {
-        return generateGgufMedia(companion, prompt, system, media, cancelled, null, false, false);
+        return generateGgufMedia(companion, prompt, system, media, cancelled, null);
+    }
+
+    // Structured image review uses the usual media marker and grammar, not the literal WAV contract.
+    private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
+                                     java.util.function.BooleanSupplier cancelled, String structuredGrammar) {
+        return generateGgufMedia(companion, prompt, system, media, cancelled, structuredGrammar, salve.core.voice.AudioProjectionComparison.Mode.NORMAL);
     }
 
     private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
-                                     java.util.function.BooleanSupplier cancelled, String structuredGrammar, boolean comparison, boolean cpuProjection) {
+                                     java.util.function.BooleanSupplier cancelled, String structuredGrammar, salve.core.voice.AudioProjectionComparison.Mode mode) {
+        final boolean rawWav = mode.rawWav(media, structuredGrammar);
         DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext,
                 () -> (cancelled != null && cancelled.getAsBoolean()) || mediaThermalPressure());
         if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Memoria o temperatura no permiten procesar multimedia");
@@ -1138,7 +1145,7 @@ public class SalveLLM {
                 && ram.known() && !ram.low
                 && (ram.available >= (1536L * ModelMemoryPolicy.MIB + ram.threshold)
                     || GgufLlm.hasRequestedGpuProjection(companion));
-        boolean gpu = !cpuProjection && (GgufLlm.usesGpu() || smallNpu)
+        boolean gpu = !mode.cpuProjection && (GgufLlm.usesGpu() || smallNpu)
                 && gpuGuard().allowed(installStamp()) && projection.allowed(installStamp());
         if (gpu) projection.trying(); // persist before loading OR inference, even after first success
         try {
@@ -1153,9 +1160,9 @@ public class SalveLLM {
                 Log.w(TAG, "Proyección Adreno no disponible; uso CPU sin cambiar el modelo de texto");
                 GgufLlm.ensureVision(companion, false, null);
             }
-            return structuredGrammar == null
-                    ? GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, null)
-                    : GgufLlm.generateRawStructuredAudio(prompt, system, ggufContextTokens, media, watch, structuredGrammar, comparison);
+            return rawWav
+                    ? GgufLlm.generateRawStructuredAudio(prompt, system, ggufContextTokens, media, watch, structuredGrammar, mode.comparison)
+                    : GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, structuredGrammar);
         } catch (java.util.concurrent.CancellationException cancelledTurn) {
             GgufLlm.releaseVisionForMemory();
             throw cancelledTurn;
@@ -1260,7 +1267,10 @@ public class SalveLLM {
             if (signal.peak == 0) return ModelResult.failure(ModelResult.Status.ERROR, "Audio sin senal.", 0L);
             if (comparison) GgufLlm.trimCache(); // both arms read the identical prompt from empty KV
             String text = generateGgufMedia(ears, salve.core.voice.DirectAudioProbe.PROMPT,
-                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf(), comparison, cpuProjection);
+                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf(),
+                    !comparison ? salve.core.voice.AudioProjectionComparison.Mode.LITERAL_AUDIO
+                            : cpuProjection ? salve.core.voice.AudioProjectionComparison.Mode.PROJECTOR_CPU
+                            : salve.core.voice.AudioProjectionComparison.Mode.PROJECTOR_AUTO);
             if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
             String heard;
             try {

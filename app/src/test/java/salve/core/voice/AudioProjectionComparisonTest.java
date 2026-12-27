@@ -9,6 +9,30 @@ public class AudioProjectionComparisonTest {
     private static final String B=A.replace("OpenCL Adreno 0.5 s","CPU 2.1 s");
     private static final ModelResult OK=ModelResult.success("literal",10).withProvider("NPU Hexagon");
 
+    @Test public void ordinaryMediaModeDoesNotBecomeLiteralAudioWhenGrammarIsRequested() {
+        AudioProjectionComparison.Mode normal=AudioProjectionComparison.Mode.NORMAL;
+        assertFalse(normal.literalAudio); assertFalse(normal.comparison); assertFalse(normal.cpuProjection);
+        AudioProjectionComparison.Mode literal=AudioProjectionComparison.Mode.LITERAL_AUDIO;
+        assertTrue(literal.literalAudio); assertFalse(literal.comparison); assertFalse(literal.cpuProjection);
+        AudioProjectionComparison.Mode a=AudioProjectionComparison.Mode.PROJECTOR_AUTO;
+        assertTrue(a.literalAudio); assertTrue(a.comparison); assertFalse(a.cpuProjection);
+        AudioProjectionComparison.Mode b=AudioProjectionComparison.Mode.PROJECTOR_CPU;
+        assertTrue(b.literalAudio); assertTrue(b.comparison); assertTrue(b.cpuProjection);
+    }
+    @Test public void jpegWithVisualGrammarUsesNormalRouteAndCannotEnterLiteralWavRoute() {
+        byte[] jpeg={(byte)0xff,(byte)0xd8,(byte)0xff,(byte)0xe0,0,16,(byte)0xff,(byte)0xd9};
+        String visualGrammar="root ::= \"figure\"";
+        assertFalse(AudioProjectionComparison.Mode.NORMAL.rawWav(jpeg,visualGrammar));
+        assertFalse(AudioProjectionComparison.Mode.NORMAL.rawWav(jpeg,null));
+        for (AudioProjectionComparison.Mode mode : AudioProjectionComparison.Mode.values())
+            if (mode.literalAudio)
+                assertThrows(IllegalArgumentException.class,()->mode.rawWav(jpeg,visualGrammar));
+        byte[] wav=salve.devices.AudioClipRecorder.wav(new short[1600],1600,16000);
+        assertFalse(AudioProjectionComparison.Mode.NORMAL.rawWav(wav,visualGrammar));
+        assertTrue(AudioProjectionComparison.Mode.LITERAL_AUDIO.rawWav(wav,DirectAudioProbe.gbnf()));
+        assertTrue(AudioProjectionComparison.Mode.PROJECTOR_CPU.rawWav(wav,DirectAudioProbe.gbnf()));
+        assertThrows(IllegalArgumentException.class,()->AudioProjectionComparison.Mode.LITERAL_AUDIO.rawWav(wav,null));
+    }
     @Test public void actualAdrenoReceiptAllowsSecondAndMatchedCpuReceiptConfirmsPair() {
         assertTrue(AudioProjectionComparison.canCompare(OK,A));
         assertTrue(AudioProjectionComparison.matched(OK,A,OK,B));
