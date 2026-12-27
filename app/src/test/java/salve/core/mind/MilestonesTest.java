@@ -80,4 +80,28 @@ public class MilestonesTest {
         assertEquals("invalid", store.json);
     }
 
+
+    @Test public void epistemicRecallAndThirdPersonCannotRequestAnArchive() {
+        String actual = "Un recuerdo falso puede repetirse muchas veces. Si Oria recuerda siempre la misma puerta azul, eso prueba que existio? Que evidencia independiente buscarias? Dos frases.";
+        assertFalse(Milestones.asksToSaveDrawing(actual));
+        assertFalse(Milestones.asksToSaveDrawing("Si una persona recuerda siempre eso, ¿es una prueba?"));
+        assertFalse(Milestones.asksToSaveDrawing("Oria recuerda este dibujo como importante."));
+        assertFalse(Milestones.asksToSaveDrawing("¿Recuerda siempre ese dibujo?"));
+        assertFalse(Milestones.asksToSaveDrawing("¿Puedes recordar eso? ¿Es suficiente evidencia?"));
+        assertFalse(Milestones.asksToSaveDrawing("Recuerda que eso no demuestra la verdad."));
+        assertFalse(Milestones.asksToSaveDrawing("«Guarda este dibujo», dijo la protagonista."));
+        assertFalse(Milestones.asksToSaveDrawing("Si este dibujo es importante, podríamos hablar de él."));
+        assertFalse(Milestones.asksToSaveDrawing("¿Este dibujo es importante?"));
+    }
+
+    @Test public void explicitCurrentDrawingSaveRequestsStillWork() {
+        assertTrue(Milestones.asksToSaveDrawing("Salve, por favor, guarda este dibujo."));
+        assertTrue(Milestones.asksToSaveDrawing("Recuerda siempre este dibujo, es especial."));
+        assertTrue(Milestones.asksToSaveDrawing("Guarda el último dibujo."));
+        assertTrue(Milestones.asksToSaveDrawing("Guárdalo como hito."));
+        assertTrue(Milestones.asksToSaveDrawing("Este dibujo es muy importante"));
+        assertTrue(Milestones.asksToSaveDrawing("¿Puedes guardar este dibujo?"));
+        assertTrue(Milestones.asksToSaveDrawing("Guarda este dibujo, ¿vale?"));
+        assertFalse(Milestones.asksToSaveDrawing("¿Puedes guardar esta foto?"));
+    }
 }
