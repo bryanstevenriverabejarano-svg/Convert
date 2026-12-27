@@ -2173,7 +2173,7 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
                 .setNeutralButton("Oido directo", (dialog, which) -> {
                     if (directAudioProbe != null) directAudioProbe.close();
-                    directAudioProbe = new DirectAudioProbeDialog(this);
+                    directAudioProbe = new DirectAudioProbeDialog(this, inferenceChecks);
                     directAudioProbe.show();
                 }).setPositiveButton("Cerrar", null).show();
     }

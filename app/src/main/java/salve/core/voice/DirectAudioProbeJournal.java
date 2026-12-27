@@ -20,6 +20,15 @@ public final class DirectAudioProbeJournal {
         if (!finished && id != null) journal.append(id, kind, text);
     }
 
+    /** Readiness is distinct from inference and does not establish that audio was understood. */
+    public synchronized void preparation(ModelResult result) {
+        note("PREPARACIÓN DEL MODELO", result.getStatus().name() + "; motor: "
+                + (result.getProvider() == null ? "no confirmado" : result.getProvider())
+                + "; tiempo: " + result.getLatencyMillis() + " ms");
+        if (!result.isSuccess()) finish(result.getStatus() == ModelResult.Status.CANCELLED
+                ? "CANCELADA" : "PRUEBA_FALLIDA");
+    }
+
     public synchronized void captureReady(String info) {
         note("MICRÓFONO LISTO", info);
     }

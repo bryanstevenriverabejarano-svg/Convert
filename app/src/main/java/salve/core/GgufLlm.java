@@ -190,6 +190,9 @@ public final class GgufLlm {
     }
 
     public static synchronized boolean isInitialized() { return model != 0; }
+    public static synchronized boolean isLoaded(String expectedPath) {
+        return model != 0 && expectedPath != null && expectedPath.equals(loadedPath);
+    }
     /** ¿El modelo cargado piensa en la gráfica? */
     public static boolean usesGpu() { return gpuActive; }
     /** True only if the GGUF model actually offloaded to Hexagon, never merely because a chip exists. */
