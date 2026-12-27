@@ -23,21 +23,47 @@ public final class EarCapture {
     }
 
     private static final int RATE = AudioClipRecorder.SAMPLE_RATE, FRAME = RATE / 50; // 20 ms
-    private volatile boolean cancelled;
+    private volatile boolean cancelled, finishRequested;
     private Thread thread;
 
-    public void start(Listener listener) {
-        thread = new Thread(() -> run(listener), "salve-oidos-frase");
+    public void start(Listener listener) { start(listener, false); }
+
+    /** Explicit foreground recording: no silence endpoint; the user finishes or the 17 s cap does. */
+    public void startManual(Listener listener) { start(listener, true); }
+
+    private void start(Listener listener, boolean manual) {
+        thread = new Thread(() -> run(listener, manual), "salve-oidos-frase");
         thread.start();
     }
+
+    /** Stop gracefully at the next PCM frame; unlike cancel(), deliver the completed phrase. */
+    public void finishPhrase() { finishRequested = true; }
 
     public void cancel() {
         cancelled = true;
         if (thread != null) thread.interrupt();
     }
 
-    private void run(Listener listener) {
-        captureAndDeliver(() -> capture(listener), () -> cancelled, listener);
+    private void run(Listener listener, boolean manual) {
+        captureAndDeliver(() -> capture(listener, manual), () -> cancelled, listener);
+    }
+
+    interface PcmReader { int read(short[] frame); }
+
+    /** Pure bounded PCM collection: preserve every frame, including pauses. Cancel discards all audio. */
+    static Outcome manualCapture(PcmReader reader, BooleanSupplier cancelled, BooleanSupplier finished) {
+        short[] all = new short[RATE * 17], frame = new short[FRAME];
+        int filled = 0;
+        while (!cancelled.getAsBoolean() && !finished.getAsBoolean() && filled < all.length) {
+            int read = reader.read(frame);
+            if (read <= 0 || read > frame.length) return Outcome.error("el microfono dejo de enviar audio");
+            int count = Math.min(read, all.length - filled);
+            System.arraycopy(frame, 0, all, filled, count);
+            filled += count;
+        }
+        if (cancelled.getAsBoolean()) return null;
+        if (filled < RATE / 10) return Outcome.noSpeech();
+        return Outcome.phrase(AudioClipRecorder.wav(all, filled, RATE));
     }
 
     /** Terminal callbacks may synchronously run inference: they must occur only after capture returns. */
@@ -58,7 +84,7 @@ public final class EarCapture {
         static Outcome noSpeech() { return new Outcome(null, null); }
     }
 
-    private Outcome capture(Listener listener) {
+    private Outcome capture(Listener listener, boolean manual) {
         AudioRecord recorder;
         try {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -79,6 +105,11 @@ public final class EarCapture {
             catch (RuntimeException ignored) { }
             recorder.startRecording();
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) { return Outcome.error("micrófono ocupado"); }
+            if (manual) {
+                listener.onSpeechStarted(); // recorder is now ready, not a VAD claim
+                return manualCapture(frame -> recorder.read(frame, 0, frame.length),
+                        () -> cancelled, () -> finishRequested);
+            }
             SpeechEndpointer endpointer = new SpeechEndpointer();
             // Se guarda un poco de antes de empezar a hablar para no cortar la primera sílaba.
             short[] all = new short[RATE * 17];

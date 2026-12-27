@@ -8,10 +8,10 @@ package salve.core.voice;
 public final class SpeechEndpointer {
     public enum Event { NONE, SPEECH_STARTED, SPEECH_ENDED, NO_SPEECH, TOO_LONG }
 
-    static final int CALIBRATION_MS = 300, START_MS = 160, END_SILENCE_MS = 900;
+    static final int CALIBRATION_MS = 300, START_MS = 160, END_SILENCE_MS = 1600;
     static final int NO_SPEECH_MS = 8000, MAX_SPEECH_MS = 15000;
     /** Por debajo de esto ni el ruido más bajo cuenta como voz (RMS de PCM 16 bits). */
-    static final double MIN_SPEECH_RMS = 500;
+    static final double MIN_SPEECH_RMS = 220;
 
     private double noise = 0;
     private int calibrated = 0, elapsed = 0, loud = 0, quiet = 0, speech = 0;
@@ -26,7 +26,7 @@ public final class SpeechEndpointer {
             calibrated += frameMs;
             return Event.NONE;
         }
-        double threshold = Math.max(MIN_SPEECH_RMS, noise * 3.0);
+        double threshold = speaking ? Math.max(140.0, noise * 1.8) : Math.max(MIN_SPEECH_RMS, noise * 3.0);
         boolean voice = rms >= threshold;
         if (!speaking) {
             if (!voice) noise = noise * 0.97 + rms * 0.03; // el ruido de fondo cambia (túnel, ventanilla)
