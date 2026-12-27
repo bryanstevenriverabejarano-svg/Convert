@@ -52,6 +52,24 @@ public final class EpistemicPromptFocus {
             + "|(?:basta|bastan|es suficiente|son suficientes)[^.!?]{0,48} para " + JUDGMENT
             + "|(?:correlacion|asociacion|observacion|diferencia) (?:demuestra|prueba|implica|garantiza) causalidad)\\b");
 
+    // An explicit absence of experimental control is a distinct form of evidence limitation.
+    private static final Pattern UNCONTROLLED = Pattern.compile(
+            "\\b(?:no (?:controle|controlamos|controlaron|se controlo|se controlaron|medi|medimos|se midio|se midieron)"
+            + "|sin (?:controlar|medir|igualar|ajustar)|(?:variable|variables|factores?) no controlad[oa]s?)\\b");
+    private static final Pattern OBSERVATION_JUDGMENT = Pattern.compile(
+            "\\b(?:observacion(?:es)?|diferencia|resultado(?:s)?|conclusion(?:es)?|inferencia(?:s)?)\\b");
+    private static final Pattern CAUSAL_REASSESSMENT = Pattern.compile(
+            "\\b(?:segur[oa]s?|justificad[oa]s?|(?:corrig|rectific|reevalu|atribuy|conclu|infer)\\p{L}*"
+            + "|(?:podria|puede|podrian|pueden) (?:deberse|explicarse|influir)|se debe a)\\b");
+
+    static boolean uncontrolledComparison(String input) {
+        String q = FastText.foldWords(input);
+        return q.length() <= 1200 && UNCONTROLLED.matcher(q).find()
+                && OBSERVATION_JUDGMENT.matcher(q).find()
+                && CAUSAL_REASSESSMENT.matcher(q).find()
+                && (REQUEST.matcher(q).find() || q.matches(".*\\b(?:corrige|rectifica|reevalua)\\b.*"));
+    }
+
     public static boolean causalSufficiency(String input) {
         String q = FastText.foldWords(input);
         return q.length() <= 1200 && REQUEST.matcher(q).find()
@@ -60,7 +78,7 @@ public final class EpistemicPromptFocus {
 
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (causalSufficiency(input)) return true;
+        if (causalSufficiency(input) || uncontrolledComparison(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -74,6 +92,9 @@ public final class EpistemicPromptFocus {
     }
     /** Evaluate the evidence, not the strength of an earlier model statement about it. */
     public static String instruction(String input) {
+        if (uncontrolledComparison(input)) return "Separa la comparación observada de cualquier atribución causal. "
+                + "Si el caso declara variables no controladas, no jerarquices causas ni su efecto sin evidencia; "
+                + "explica qué control o comparación adicional permitiría distinguirlas. Reevalúa los datos, no la respuesta previa.";
         if (!causalSufficiency(input)) return instruction();
         return "Evalúa si lo observado permite inferir causalidad o sólo asociación. "
                 + "Indica comparación, controles o alternativas que faltan si procede. Reevalúa datos actuales: "
