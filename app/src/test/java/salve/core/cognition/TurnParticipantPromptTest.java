@@ -45,4 +45,27 @@ public class TurnParticipantPromptTest {
         assertFalse(prompt.contains("Identidad vieja que no debe copiarse"));
         assertFalse(prompt.contains("\"SELF_MODEL\":"));
     }
+
+    @Test public void guestReadingEchoRepairPreservesBothLiteralFocusAndControllerParticipant() {
+        SessionIdentity identity = new SessionIdentity();
+        identity.onDeclaredName("Nouclau", "Bryan", Collections.emptyList(), 1000, SessionIdentity.DeclaredMedium.DIGITAL_CLAIM);
+        JsonObject state = new JsonObject();
+        state.add("TURN_PARTICIPANT", TurnDispatchContext.capture(identity, "Bryan", 1001).toJson());
+        String request = "Ejercicio de comprension: Marina deja un cuaderno verde en una estanteria blanca y una taza azul en una mesa negra. De que color es la estanteria? Responde en una frase.";
+        String oldReply = "La caja es roja.";
+        String repair = salve.core.conversation.TurnFocus.textExerciseProblem(request, oldReply, Collections.singletonList(oldReply));
+        assertEquals(salve.core.conversation.TurnFocus.TEXT_EXERCISE_ECHO_REVIEW, repair);
+        List<ChatMessage> earlier = Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT, oldReply, 2));
+        String prompt = CognitivePrompt.build("", request, state, "Identidad vieja", "memoria vieja",
+                repair, earlier, Collections.emptyMap(), new JsonArray(), false, 1, 3000);
+        JsonObject data = salve.core.autonomy.AutonomousToolCommand.parseObject(prompt.substring(prompt.lastIndexOf('\n') + 1));
+        assertEquals(request, data.get("USER_INPUT").getAsString());
+        assertEquals(repair, data.getAsJsonObject("TASK_STATE").get("focus_revision").getAsString());
+        assertFalse(data.has("SELF_MODEL"));
+        assertTrue(data.getAsJsonArray("HISTORY").isEmpty());
+        assertFalse(prompt.contains(oldReply));
+        assertTrue(prompt.contains("\"declared_alias\":\"Nouclau\""));
+        assertTrue(prompt.contains("\"declared_medium\":\"DIGITAL_CLAIM\""));
+        assertTrue(prompt.length() <= 3000);
+    }
 }

@@ -1752,23 +1752,24 @@ public class MotorConversacional {
         if (!terminalLogic && currentTextTask && inference.isSuccess()) {
             // A passage question may be answered briefly with words from the passage. Do not
             // confuse that with an echo of older chat answers or restart the whole conversation.
-            if (TurnFocus.offTaskSelfIntroduction(entrada, respuesta)) {
+            String exerciseProblem = TurnFocus.textExerciseProblem(entrada, respuesta, recientes);
+            if (exerciseProblem != null) {
                 salve.core.trace.ExecutionTrace.note("FOCO DEL EJERCICIO",
-                        "Autopresentación ajena a una pregunta de comprensión; se permite una revisión focal.");
+                        exerciseProblem + " Se permite una revisión focal.");
                 if (!DeviceModelMemory.severeHeat(context) && !closed && isVoiceContextCurrent()) {
                     estado("Releo la pregunta del texto…");
                     CognitiveTurn.Outcome retry = runCognitiveTurn(entrada,
-                            TurnFocus.TEXT_EXERCISE_REVIEW + "\n" + thinkingContext,
+                            exerciseProblem + "\n" + thinkingContext,
                             resumenAccion, entradaPorVoz, null, false,
                             null, ignored -> java.util.Collections.emptyMap(), objective);
                     if (retry.handedOff || closed || !isVoiceContextCurrent()) return;
                     if (retry.result.isSuccess() && !retry.result.getText().trim().isEmpty()
-                            && !TurnFocus.offTaskSelfIntroduction(entrada, retry.result.getText())) {
+                            && TurnFocus.textExerciseProblem(entrada, retry.result.getText(), recientes) == null) {
                         respuesta = retry.result.getText();
                         displayedInference = retry.result;
                     }
                 }
-                if (TurnFocus.offTaskSelfIntroduction(entrada, respuesta)) {
+                if (TurnFocus.textExerciseProblem(entrada, respuesta, recientes) != null) {
                     fallbackUsed = true;
                     respuesta = "No he logrado responder a la pregunta del texto.";
                     salve.core.trace.ExecutionTrace.note("FOCO DEL EJERCICIO",
