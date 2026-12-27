@@ -116,6 +116,8 @@ public final class MathGrounding {
 
     /** Bloque de contexto para el modelo; vacío si no hay cuenta. */
     public static String promptBlock(String input) {
+        GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
+        if(inventory!=null)return " | CALCULO_EXACTO, grupos y retirada total: "+inventory.answer();
         WeightedUnitGrounding.Proof weighted = WeightedUnitGrounding.parse(input);
         if (weighted != null) return " | CALCULO_EXACTO, valores vinculados al enunciado: " + weighted.answer();
         ExactCalculator.Result r = requested(input);
@@ -128,6 +130,9 @@ public final class MathGrounding {
     /** Corrección para la reescritura, o null si las cuentas del borrador están bien. */
     public static String problem(String input, String draft) {
         if (draft == null || draft.trim().isEmpty()) return null;
+        GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
+        if(inventory!=null && (!mentions(draft,BigDecimal.valueOf(inventory.total))||falseEquation(draft)!=null))
+            return "usa el cálculo local de grupos y retirada total: "+inventory.answer();
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
         if(weighted!=null && (!mentions(draft, BigDecimal.valueOf(weighted.total))
                 || (weighted.missing>0 && !mentions(draft,BigDecimal.valueOf(weighted.missing)))))
@@ -143,6 +148,12 @@ public final class MathGrounding {
     /** Local laboratory receipt: anonymous numerical evidence, no user text or personal labels.
      * A match in a draft is not proof of its full semantic correctness. */
     public static String weightedReceipt(String input, String modelDraft) {
+        GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
+        if(inventory!=null)return "Grupos y retirada total: "+inventory.expression()
+                +"\nTotal comprobado: "+inventory.total
+                +"\nBorrador: "+(modelDraft!=null&&mentions(modelDraft,BigDecimal.valueOf(inventory.total))
+                ?"contiene la cifra esperada (no prueba la explicación)":"no coincide con la cifra comprobada")
+                +"\nEntrega: comprobación local con ExactCalculator; sólo números del ejercicio.";
         WeightedUnitGrounding.Proof p=WeightedUnitGrounding.parse(input);
         if(p==null) return null;
         boolean matching = modelDraft != null && mentions(modelDraft,BigDecimal.valueOf(p.total))
@@ -157,6 +168,8 @@ public final class MathGrounding {
 
     /** Último recurso tras la reescritura: garantiza que el número correcto llega a Bryan. */
     public static String ensureResult(String input, String reply) {
+        GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
+        if(inventory!=null)return inventory.answer();
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
         if (weighted!=null) return weighted.answer(); // Native proof, never a model-invented total.
         ExactCalculator.Result r = requested(input);
