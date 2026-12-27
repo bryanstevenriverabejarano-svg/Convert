@@ -1,6 +1,10 @@
 package salve.core.identity;
 
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,6 +36,8 @@ public final class IdentityManager {
     private static final String KEY_VERIFIED_AT = "verified_at";
     private static final int AUTHENTICATORS =
             BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+    private static final int GRACE_AUTHENTICATORS =
+            BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
     private static final long START_DELAY_MS = 1500;
 
     private static volatile IdentityManager instance;
@@ -42,10 +48,28 @@ public final class IdentityManager {
     private WeakReference<FragmentActivity> activity = new WeakReference<>(null);
     private volatile boolean prompting;
     private volatile boolean askedThisResume;
+    private final ConversationPromptGraceStore promptGrace;
+    private final boolean graceRevocationReceiverReady;
+    private final BroadcastReceiver graceRevocationReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            // Screen-off is deliberately conservative; an observed lock ends the comfort window.
+            revokeConversationPromptGrace();
+        }
+    };
 
     private IdentityManager(Context context) {
         app = context.getApplicationContext();
         session.restore(prefs().getLong(KEY_VERIFIED_AT, 0L), System.currentTimeMillis());
+        promptGrace = new ConversationPromptGraceStore(app);
+        boolean receiverReady = false;
+        try {
+            IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            filter.addAction("android.intent.action.USER_SWITCHED");
+            ContextCompat.registerReceiver(app, graceRevocationReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+            receiverReady = true;
+        } catch (RuntimeException unavailable) { /* cannot guarantee observed lock revocation */ }
+        graceRevocationReceiverReady = receiverReady;
+        if (!receiverReady) promptGrace.revoke();
     }
 
     public static IdentityManager get(Context context) {
@@ -90,22 +114,66 @@ public final class IdentityManager {
      */
     public void verifyOnStartIfIdle(java.util.function.BooleanSupplier busy) {
         if (askedThisResume || !biometricAvailable()) return;
-        if (session().state() == SessionIdentity.State.VERIFIED_CREATOR) return;
+        if (session().state() == SessionIdentity.State.VERIFIED_CREATOR
+                || conversationPromptGraceRemaining() > 0) return;
         askedThisResume = true;
+        final WeakReference<FragmentActivity> scheduledHost = activity;
         main.postDelayed(() -> {
+            // A previous resume must not launch its prompt over a new activity/session.
+            if (activity != scheduledHost || activity.get() == null
+                    || session().state() == SessionIdentity.State.VERIFIED_CREATOR
+                    || conversationPromptGraceRemaining() > 0) return;
             if (busy != null && busy.getAsBoolean()) {
                 Log.i(TAG, "Verificación aplazada: el sistema está ocupado.");
                 return;
             }
-            requestVerification("Salve quiere saber que eres tú", null);
+            requestAuthentication("Salve quiere saber que eres tú", null, AUTHENTICATORS, true, scheduledHost);
         }, START_DELAY_MS);
+    }
+
+    /** Local convenience only. This is NOT a verification or private-access state. */
+    public long conversationPromptGraceRemaining() {
+        return graceRevocationReceiverReady ? promptGrace.remaining() : 0L;
+    }
+
+    public boolean conversationPromptGraceAvailable() {
+        return graceRevocationReceiverReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && promptGrace.supported()
+                && authenticationAvailable(GRACE_AUTHENTICATORS);
+    }
+
+    /** Explicit separate OS proof, never grants or extends the owner's session or private access. */
+    public void pauseOpeningPrompts(int hours, Consumer<Boolean> result) {
+        if (hours < 1 || hours > 5 || !conversationPromptGraceAvailable()) {
+            if (result != null) result.accept(false);
+            return;
+        }
+        requestAuthentication("Aplazar únicamente los avisos automáticos de apertura", ok -> {
+            boolean saved = ok && promptGrace.activate(hours);
+            if (!saved) promptGrace.revoke();
+            if (result != null) result.accept(saved);
+        }, GRACE_AUTHENTICATORS, false, null);
+    }
+
+    public boolean revokeConversationPromptGrace() { return promptGrace.revoke(); }
+
+    private boolean authenticationAvailable(int authenticators) {
+        try {
+            return BiometricManager.from(app).canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS;
+        } catch (RuntimeException unavailable) { return false; }
     }
 
     /** Pide huella, rostro o PIN. {@code result} recibe true si se verifica. */
     public void requestVerification(String subtitle, Consumer<Boolean> result) {
+        requestAuthentication(subtitle, result, AUTHENTICATORS, true, null);
+    }
+
+    private void requestAuthentication(String subtitle, Consumer<Boolean> result, int authenticators,
+                                       boolean ownerVerification, WeakReference<FragmentActivity> automaticHost) {
         main.post(() -> {
             FragmentActivity host = activity.get();
-            if (host == null || host.isFinishing() || prompting || !biometricAvailable()) {
+            if (automaticHost != null && (activity != automaticHost
+                    || session().state() == SessionIdentity.State.VERIFIED_CREATOR || conversationPromptGraceRemaining() > 0)) return;
+            if (host == null || host.isFinishing() || prompting || !authenticationAvailable(authenticators)) {
                 if (result != null) result.accept(false);
                 return;
             }
@@ -114,14 +182,16 @@ public final class IdentityManager {
                     new BiometricPrompt.AuthenticationCallback() {
                         @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
                             prompting = false;
-                            long now = System.currentTimeMillis();
-                            session.onBiometricSuccess(now);
-                            prefs().edit().putLong(KEY_VERIFIED_AT, now).apply();
+                            if (ownerVerification) {
+                                long now = System.currentTimeMillis();
+                                session.onBiometricSuccess(now);
+                                prefs().edit().putLong(KEY_VERIFIED_AT, now).apply();
+                            }
                             if (result != null) result.accept(true);
                         }
                         @Override public void onAuthenticationError(int code, CharSequence message) {
                             prompting = false;
-                            session.onBiometricRejected(System.currentTimeMillis());
+                            if (ownerVerification) session.onBiometricRejected(System.currentTimeMillis());
                             if (result != null) result.accept(false);
                         }
                         // onAuthenticationFailed: intento no reconocido; el diálogo sigue abierto.
@@ -130,7 +200,7 @@ public final class IdentityManager {
                 prompt.authenticate(new BiometricPrompt.PromptInfo.Builder()
                         .setTitle("¿Eres tú?")
                         .setSubtitle(subtitle == null ? "Verificación de Salve" : subtitle)
-                        .setAllowedAuthenticators(AUTHENTICATORS)
+                        .setAllowedAuthenticators(authenticators)
                         .build());
             } catch (RuntimeException failure) {
                 prompting = false;
@@ -143,6 +213,7 @@ public final class IdentityManager {
     /** Olvida la verificación (por ejemplo, «no soy Bryan»). */
     public void clearVerification() {
         prefs().edit().remove(KEY_VERIFIED_AT).apply();
+        revokeConversationPromptGrace();
     }
 
     private SharedPreferences prefs() {
