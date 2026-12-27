@@ -7,6 +7,8 @@ import java.io.File;
 public final class ExecutionTrace {
     private static ExecutionJournal journal;
     private static File journalPath;
+    private static ExecutionJournal neuralJournal;
+    private static File neuralJournalPath;
     private static final ThreadLocal<String> current = new ThreadLocal<>();
     // Sidecar for timing only; a drawing or research task can still start its own journal.
     private static final ThreadLocal<String> conversationMetrics = new ThreadLocal<>();
@@ -20,6 +22,15 @@ public final class ExecutionTrace {
             journalPath = expected;
         }
         return journal;
+    }
+    /** Only the :neural_tts process writes this file; never share the main cached journal. */
+    public static synchronized ExecutionJournal neuralJournal(Context context) {
+        File expected = new File(context.getApplicationContext().getNoBackupFilesDir(), "neural-tts-trace");
+        if (neuralJournal == null || !expected.equals(neuralJournalPath)) {
+            neuralJournal = new ExecutionJournal(expected);
+            neuralJournalPath = expected;
+        }
+        return neuralJournal;
     }
     public static void begin(Context context, String type, String request) {
         if (current.get() == null) current.set(journal(context).begin(type, request));
