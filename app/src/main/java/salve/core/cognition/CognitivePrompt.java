@@ -221,7 +221,7 @@ public final class CognitivePrompt {
         // judgment of truth or a request for tools, sources, or another inference.
         boolean epistemicQuestion = !textExercise && requiredAction == null && EpistemicPromptFocus.relevant(input);
         if (epistemicQuestion) {
-            task.addProperty("epistemic_focus", EpistemicPromptFocus.instruction());
+            task.addProperty("epistemic_focus", EpistemicPromptFocus.instruction(input));
             int room = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
             int questionSize = new JsonPrimitive(input).toString().length() - 2;
             if (room < questionSize + 160) {
