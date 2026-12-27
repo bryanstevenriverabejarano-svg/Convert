@@ -61,9 +61,12 @@ final class DirectAudioProbeDialog {
                 activity.runOnUiThread(() -> { if (!closed.get() && capture == own) { dialog.setMessage("Comprendiendo el audio sin dictado..."); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false); } });
                 final String message;
                 try {
-                    DirectAudioProbe.Signal signal = DirectAudioProbe.inspect(wav);
-                    ModelResult result = engine.probeDirectAudio(wav, closed::get);
-                    String stats = String.format(Locale.getDefault(), "Audio: %d ms; nivel RMS %.0f; pico %d.", signal.durationMs, signal.rms, signal.peak);
+                    DirectAudioProbe.Prepared audio = DirectAudioProbe.prepare(wav);
+                    ModelResult result = engine.probeDirectAudio(audio.wav, closed::get);
+                    String stats = String.format(Locale.getDefault(),
+                            "Audio original: %d ms; RMS %.0f; pico %d.\nAudio preparado: %d ms; RMS %.0f; pico %d; ganancia %.2fx.",
+                            audio.raw.durationMs, audio.raw.rms, audio.raw.peak,
+                            audio.processed.durationMs, audio.processed.rms, audio.processed.peak, audio.gain);
                     message = stats + "\n\n" + (result.isSuccess()
                             ? "Respuesta directa (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText()
                             : "No se verifico la comprension: " + result.getError());
