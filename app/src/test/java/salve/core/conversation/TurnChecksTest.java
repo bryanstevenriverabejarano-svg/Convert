@@ -56,4 +56,17 @@ public class TurnChecksTest {
         assertFalse(guide.contains("privado"));
         assertFalse(TurnFocus.guide(q,java.util.Arrays.asList(draft,request)).contains("72"));
     }
+
+    @Test public void actualGuestAndUnknownHaveNoHardcodedCreatorCorrection() {
+        salve.core.identity.SessionIdentity session = new salve.core.identity.SessionIdentity();
+        session.onDeclaredName("Nouclau", "Bryan", java.util.Collections.emptyList(), 1000);
+        salve.core.identity.TurnDispatchContext speaker = salve.core.identity.TurnDispatchContext.capture(session, "Bryan", 1001);
+        assertNotNull(TurnChecks.problem("¿Cómo es la diferencia entre ambos mundos?",
+                "Claro, Bryan, hay una diferencia.", speaker));
+        assertNull(TurnChecks.problem("¿Cómo es la diferencia entre ambos mundos?",
+                "Bryan usa un móvil, mientras un agente digital se ejecuta en sistemas.", speaker));
+        assertNull(TurnChecks.problem("¿Sabes quién soy?", "Te presentaste como Nouclau.", speaker));
+        assertNull(TurnChecks.problem("¿Sabes quién soy?", "No puedo confirmar quién escribe.",
+                salve.core.identity.TurnDispatchContext.unknown("Bryan")));
+    }
 }
