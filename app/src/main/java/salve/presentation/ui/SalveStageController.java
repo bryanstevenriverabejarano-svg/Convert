@@ -47,6 +47,8 @@ final class SalveStageController {
     private final ArrayList<String> messages = new ArrayList<>();
     private final java.util.Map<Long, java.io.File> pdfAttachments = new java.util.HashMap<>();
     private final java.util.Map<Long, View> pdfCards = new java.util.HashMap<>();
+    private final java.util.Map<Long, salve.core.conversation.HtmlPageDraft.Receipt> htmlAttachments = new java.util.HashMap<>();
+    private final java.util.Map<Long, View> htmlCards = new java.util.HashMap<>();
     /** Hora de cada mensaje (0 = desconocida, p. ej. restaurado de una versión anterior). */
     private final ArrayList<Long> times = new ArrayList<>();
     private String active = "";
@@ -123,6 +125,7 @@ final class SalveStageController {
         if (saved != null) {
             ArrayList<String> restored = saved.getStringArrayList("stage_messages");
             ArrayList<String> restoredPdfs = saved.getStringArrayList("stage_pdf_paths");
+            ArrayList<String> restoredHtml = saved.getStringArrayList("stage_html_receipts");
             long[] restoredTimes = saved.getLongArray("stage_times");
             if (restored != null) {
                 for (int i = 0; i < restored.size(); i++) {
@@ -131,6 +134,14 @@ final class SalveStageController {
                     if (restoredPdfs != null && i < restoredPdfs.size()) {
                         java.io.File pdf = privateVoiceLabPdf(restoredPdfs.get(i));
                         if (pdf != null) pdfAttachments.put(serialCounter, pdf);
+                    }
+                    if (htmlOwnerVerified() && restoredHtml != null && i < restoredHtml.size() && restoredHtml.get(i)!=null) {
+                        String[] fields = restoredHtml.get(i).split("\\|",-1);
+                        if (fields.length == 3) try {
+                            salve.core.conversation.HtmlPageDraft.Receipt receipt = salve.core.conversation.HtmlPageDraft.restore(
+                                    activity.getFilesDir(),fields[0],fields[1],Integer.parseInt(fields[2]));
+                            htmlAttachments.put(serialCounter,receipt);
+                        } catch (java.io.IOException | RuntimeException ignored) { }
                     }
                 }
                 restoring = true; trimMessages(); renderMessages(); restoring = false;
@@ -539,6 +550,8 @@ final class SalveStageController {
             reveal.remove(gone);
             pdfAttachments.remove(gone);
             pdfCards.remove(gone);
+            htmlAttachments.remove(gone);
+            htmlCards.remove(gone);
             String prefix = gone + ":";
             sketchViews.keySet().removeIf(id -> id.startsWith(prefix));
         }
@@ -699,6 +712,14 @@ final class SalveStageController {
                 }
                 desired.add(card);
             }
+            if (!isDraft && htmlAttachments.containsKey(serial) && htmlOwnerVerified()) {
+                View card = htmlCards.get(serial);
+                if (card == null) {
+                    card = buildHtmlCard(htmlAttachments.get(serial));
+                    htmlCards.put(serial, card);
+                }
+                desired.add(card);
+            }
             // La hora va bajo el último bloque de texto del mensaje (como en cualquier app de mensajería).
             if (lastRowOfMessage != null) {
                 long when = isDraft ? 0L : m < times.size() ? times.get(m) : 0L;
@@ -716,6 +737,84 @@ final class SalveStageController {
             if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
             thread.addView(v);
         }
+    }
+
+    /** HTML cards carry actual verified files, never a marker emitted by the model. */
+    void showHtmlAttachment(salve.core.conversation.HtmlPageDraft.Receipt receipt) {
+        if (!htmlOwnerVerified()) return;
+        try { salve.core.conversation.HtmlPageDraft.verifiedFile(activity.getFilesDir(),receipt); }
+        catch (java.io.IOException invalid) { appendMessage(true,"No pude comprobar el archivo HTML."); return; }
+        appendMessage(true,"Archivo HTML local comprobado. Puedes abrirlo o compartirlo.");
+        htmlAttachments.put(serialCounter,receipt);
+        renderMessages();
+        showChat(false);
+        scrollToEnd();
+    }
+
+    private boolean htmlOwnerVerified() {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        return identity.privateAccess()
+                && identity.session().memoryVerificationStamp(System.currentTimeMillis())>0;
+    }
+
+    private View buildHtmlCard(salve.core.conversation.HtmlPageDraft.Receipt receipt) {
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16),dp(12),dp(16),dp(12));
+        card.setBackgroundResource(R.drawable.salve_chat_bubble_salve);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(12),dp(4),dp(24),dp(8)); card.setLayoutParams(lp);
+        TextView heading=new TextView(activity);
+        heading.setText("📄 "+receipt.filename+"\n"+receipt.bytes+" bytes · SHA-256 "+receipt.sha256);
+        heading.setTextColor(0xFFFFFFFF); heading.setTextSize(15); card.addView(heading);
+        htmlButton(card,"Ver código",() -> previewHtml(receipt));
+        htmlButton(card,"Abrir archivo",() -> htmlExternal(receipt,false));
+        htmlButton(card,"Compartir archivo",() -> htmlExternal(receipt,true));
+        return card;
+    }
+
+    private void htmlButton(LinearLayout card,String label,Runnable action) {
+        TextView button=new TextView(activity);
+        button.setText(label); button.setTextColor(0xFF83DFFF);
+        button.setPadding(0,dp(10),0,dp(8));
+        button.setOnClickListener(v -> action.run()); card.addView(button);
+    }
+
+    private void previewHtml(salve.core.conversation.HtmlPageDraft.Receipt receipt) {
+        if (!htmlOwnerVerified()) { htmlNotice("Verifica tu identidad para abrir el archivo privado."); return; }
+        try {
+            TextView source=new TextView(activity);
+            source.setTypeface(android.graphics.Typeface.MONOSPACE);
+            source.setTextSize(13); source.setTextIsSelectable(true);
+            // Literal text only; never load generated HTML into a WebView.
+            source.setText(salve.core.conversation.HtmlPageDraft.read(activity.getFilesDir(),receipt));
+            source.setPadding(dp(14),dp(12),dp(14),dp(12));
+            android.widget.ScrollView scroll=new android.widget.ScrollView(activity); scroll.addView(source);
+            new android.app.AlertDialog.Builder(activity).setTitle(receipt.filename).setView(scroll)
+                    .setPositiveButton("Cerrar",null).show();
+        } catch(java.io.IOException invalid) { htmlNotice("El archivo HTML no está disponible o cambió."); }
+    }
+
+    private void htmlExternal(salve.core.conversation.HtmlPageDraft.Receipt receipt,boolean share) {
+        if (!htmlOwnerVerified()) { htmlNotice("Verifica tu identidad para acceder al archivo privado."); return; }
+        try {
+            java.io.File file=salve.core.conversation.HtmlPageDraft.verifiedFile(activity.getFilesDir(),receipt);
+            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(
+                    activity,activity.getPackageName()+".provider",file);
+            android.content.Intent intent;
+            if(share) intent=new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/html")
+                    .putExtra(android.content.Intent.EXTRA_STREAM,uri);
+            else intent=new android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri,"text/html");
+            intent.setClipData(android.content.ClipData.newRawUri(receipt.filename,uri));
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // Only a human tap opens Android's chooser; no automatic navigation or network use.
+            activity.startActivity(android.content.Intent.createChooser(intent,share?"Compartir archivo HTML":"Abrir archivo HTML"));
+        } catch(java.io.IOException|RuntimeException unavailable) { htmlNotice("No se pudo abrir o compartir el archivo HTML."); }
+    }
+
+    private void htmlNotice(String text) {
+        android.widget.Toast.makeText(activity,text,android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** Only restore reports belonging to this application's private VoiceLab directory. */
@@ -1034,6 +1133,12 @@ final class SalveStageController {
             pdfPaths.add(pdf != null && pdf.isFile() ? pdf.getAbsolutePath() : "");
         }
         state.putStringArrayList("stage_pdf_paths", pdfPaths);
+        ArrayList<String> htmlReceipts = new ArrayList<>(serials.size());
+        for (long id : serials) {
+            salve.core.conversation.HtmlPageDraft.Receipt receipt = htmlAttachments.get(id);
+            htmlReceipts.add(receipt==null?"":receipt.filename+"|"+receipt.sha256+"|"+receipt.bytes);
+        }
+        state.putStringArrayList("stage_html_receipts",htmlReceipts);
         state.putCharSequence("stage_caption", caption.getText());
         state.putString("stage_panel", active);
         state.putBoolean("stage_chat_expanded", chatFullScreen);

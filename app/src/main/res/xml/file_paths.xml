@@ -6,4 +6,6 @@
     <cache-path name="nodo" path="nodo/" />
     <!-- Biblioteca de informes PDF de Salve (para «Compartir») -->
     <files-path name="informes" path="salve-improvement-reports/" />
+    <!-- Archivos HTML locales, compartidos sólo por un gesto explícito del dueño. -->
+    <files-path name="html" path="html-workshop/" />
 </paths>
