@@ -100,6 +100,7 @@ public class MainActivity extends AppCompatActivity {
             java.util.regex.Pattern.compile("(?<!\\p{L})activo");
 
 
+    private DirectAudioProbeDialog directAudioProbe;
     private final java.util.concurrent.ExecutorService inferenceChecks =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private final ActivityResultLauncher<Intent> plansLauncher = registerForActivityResult(
@@ -1730,6 +1731,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (directAudioProbe != null) { directAudioProbe.close(); directAudioProbe = null; }
         activityResumed = false;
         closeGuestHtmlPractice();
         closeReflectionView();
@@ -1757,6 +1759,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (directAudioProbe != null) { directAudioProbe.close(); directAudioProbe = null; }
         if (pCloudOAuth != null) pCloudOAuth.cancel();
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         inferenceChecks.shutdownNow();
@@ -2168,7 +2171,11 @@ public class MainActivity extends AppCompatActivity {
             report = description.toString();
         } catch (Exception error) { report = "No se pudo validar el catálogo de modelos."; }
         new AlertDialog.Builder(this).setTitle("Registro de modelos locales").setMessage(report)
-                .setPositiveButton("Cerrar", null).show();
+                .setNeutralButton("Oido directo", (dialog, which) -> {
+                    if (directAudioProbe != null) directAudioProbe.close();
+                    directAudioProbe = new DirectAudioProbeDialog(this);
+                    directAudioProbe.show();
+                }).setPositiveButton("Cerrar", null).show();
     }
 
     private void importarModeloLocal(Uri uri) {

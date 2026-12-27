@@ -1,0 +1,86 @@
+package salve.presentation.ui;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.PowerManager;
+import androidx.appcompat.app.AlertDialog;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import salve.core.DeviceModelMemory;
+import salve.core.ModelMemoryPolicy;
+import salve.core.ModelResult;
+import salve.core.SalveLLM;
+import salve.core.voice.DirectAudioProbe;
+import salve.devices.EarCapture;
+
+/** An explicitly started, foreground microphone test; no transcript, audio storage or tools. */
+final class DirectAudioProbeDialog {
+    private final Activity activity;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private AlertDialog dialog;
+    private EarCapture capture;
+    DirectAudioProbeDialog(Activity activity) { this.activity = activity; }
+    void show() {
+        dialog = new AlertDialog.Builder(activity).setTitle("Oido directo (prueba local)")
+                .setMessage("Pulsa Escuchar, di una frase y espera. Gemma recibira el audio directamente y respondera en texto. No se guarda el audio ni se ejecutan herramientas.")
+                .setPositiveButton("Escuchar", null).setNegativeButton("Cerrar", null).create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start()));
+        dialog.setOnDismissListener(d -> close());
+        dialog.show();
+    }
+    private boolean cool() {
+        if (DeviceModelMemory.severeHeat(activity)) return false;
+        if (Build.VERSION.SDK_INT < 29) return true;
+        PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.getCurrentThermalStatus() < PowerManager.THERMAL_STATUS_MODERATE;
+    }
+    private void start() {
+        if (closed.get() || capture != null) return;
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            dialog.setMessage("Permite el microfono desde los ajustes de Android para hacer esta prueba."); return;
+        }
+        if (LiveVoiceSession.isAnyShowing() || !cool() || ModelMemoryPolicy.underPressure(DeviceModelMemory.read(activity))) {
+            dialog.setMessage("Termina la conversacion de voz y espera a que haya memoria y temperatura adecuadas."); return;
+        }
+        SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
+        if (!engine.supportsAudio() || engine.isLoading()) {
+            dialog.setMessage("Primero activa y comprueba el modelo local con sus oidos."); return;
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dialog.setMessage("Escuchando una frase. Puedes cerrar para cancelar.");
+        final EarCapture own = new EarCapture(); capture = own;
+        own.start(new EarCapture.Listener() {
+            @Override public void onSpeechStarted() { activity.runOnUiThread(() -> {
+                if (!closed.get() && capture == own) dialog.setMessage("Te escucho...");
+            }); }
+            @Override public void onPhrase(byte[] wav) {
+                if (closed.get()) return;
+                activity.runOnUiThread(() -> { if (!closed.get() && capture == own) dialog.setMessage("Comprendiendo el audio sin dictado..."); });
+                final String message;
+                try {
+                    DirectAudioProbe.Signal signal = DirectAudioProbe.inspect(wav);
+                    ModelResult result = engine.probeDirectAudio(wav, closed::get);
+                    String stats = String.format(Locale.getDefault(), "Audio: %d ms; nivel RMS %.0f; pico %d.", signal.durationMs, signal.rms, signal.peak);
+                    message = stats + "\n\n" + (result.isSuccess()
+                            ? "Respuesta directa (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText()
+                            : "No se verifico la comprension: " + result.getError());
+                } catch (RuntimeException failure) { finish(own,"No se pudo validar el audio capturado."); return; }
+                finish(own,message);
+            }
+            @Override public void onNoSpeech() { finish(own,"No detecte una frase. Pulsa Escuchar otra vez si quieres repetir."); }
+            @Override public void onError(String reason) { finish(own,"No pude capturar una frase."); }
+        });
+    }
+    private void finish(EarCapture own, String message) { activity.runOnUiThread(() -> {
+        if (closed.get() || capture != own || activity.isFinishing() || activity.isDestroyed()) return;
+        capture=null; dialog.setMessage(message); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+    }); }
+    void close() {
+        if (!closed.compareAndSet(false,true)) return;
+        EarCapture old=capture; capture=null; if(old!=null) old.cancel();
+        if(dialog!=null && dialog.isShowing()) dialog.dismiss();
+    }
+}
