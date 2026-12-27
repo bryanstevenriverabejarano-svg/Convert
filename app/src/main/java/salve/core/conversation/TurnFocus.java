@@ -15,10 +15,11 @@ public final class TurnFocus {
     // Explicit, self-contained passage tasks; not a general question classifier.
     private static final Pattern READING_FRAME = Pattern.compile(
             "^(?:ejercicio (?:ficticio |inventado |hipotetico |imaginario )?"
-            + "(?:de )?comprension lectora|comprension lectora|lee (?:este|el siguiente) texto)\\s*:");
+            + "(?:de )?(?:comprension(?: lectora| de (?:texto|lectura))?|lectura)"
+            + "|comprension(?: lectora| de (?:texto|lectura))?|lee (?:este|el siguiente) texto)\\s*:");
     private static final Pattern FICTIONAL_READING = Pattern.compile("^ejercicio (?:ficticio|inventado|hipotetico|imaginario)\\b");
     private static final Pattern PRIOR_QUESTION = Pattern.compile(
-            "\\b(?:ejercicio anterior|texto anterior|pregunta anterior|recuerdas|recordabas|dijiste|otra vez)\\b");
+            "\\b(?:ejercicio anterior|texto anterior|pregunta anterior|respuesta anterior|mismo ejercicio|recuerdas|recordabas|dijiste|otra vez)\\b");
     private static final Pattern SELF_QUESTION = Pattern.compile(
             "\\b(?:quien eres|como te llamas|cual es tu nombre|quien soy)\\b");
     private static final Pattern SELF_INTRO = Pattern.compile(
@@ -38,6 +39,9 @@ public final class TurnFocus {
             + "No sustituyas la respuesta por una presentación ni inventes datos; si el fragmento no permite responder, dilo.";
     public static final String TEXT_EXERCISE_REVIEW =
             "Tu respuesta anterior sólo fue una autopresentación ajena al ejercicio. Contesta primero la pregunta del fragmento actual.";
+
+    public static final String TEXT_EXERCISE_ECHO_REVIEW =
+            "La respuesta coincide con una anterior y no contiene términos del fragmento nuevo. Relee la pregunta actual y responde primero con sus propios datos.";
 
     /** The literal passage and question must both be present; an earlier-exercise follow-up is not isolated. */
     public static boolean currentTextExercise(String input) {
@@ -76,6 +80,26 @@ public final class TurnFocus {
             if (!parts[i].trim().isEmpty() && !SELF_PROSE.matcher(parts[i]).find()) return false;
         }
         return true;
+    }
+
+    /** A literal repeat with no salient current-text terms is a narrowly evidenced echo, not a
+     * semantic correctness verdict. Single-word answers and shared information are not penalized. */
+    public static String textExerciseProblem(String input, String answer, List<String> recentReplies) {
+        if (offTaskSelfIntroduction(input, answer)) return TEXT_EXERCISE_REVIEW;
+        if (!currentTextExercise(input) || answer == null || recentReplies == null) return null;
+        String q = FastText.foldWords(input);
+        Matcher frame = READING_FRAME.matcher(q);
+        if (!frame.find()) return null;
+        String d = FastText.foldWords(answer);
+        java.util.Set<String> replyWords = contentWords(d);
+        if (replyWords.size() < 2) return null; // yes/no, names, colours or a short value may legitimately repeat
+        java.util.Set<String> passageWords = contentWords(q.substring(frame.end()));
+        replyWords.retainAll(passageWords);
+        if (!replyWords.isEmpty()) return null;
+        for (String earlier : recentReplies) {
+            if (earlier != null && d.equals(FastText.foldWords(earlier))) return TEXT_EXERCISE_ECHO_REVIEW;
+        }
+        return null;
     }
 
     private static java.util.Set<String> contentWords(String text) {

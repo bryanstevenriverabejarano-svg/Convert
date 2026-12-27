@@ -13,6 +13,37 @@ public class CurrentTextExerciseTest {
                 new ChatMessage(ChatMessage.Role.ASSISTANT, INTRO, 2));
     }
 
+    private static final String NEW_REQUEST = "Ejercicio de comprension: Marina deja un cuaderno verde en una estanteria blanca y una taza azul en una mesa negra. De que color es la estanteria? Responde en una frase.";
+
+    @Test public void comprehensionDoesNotRequireTheWordLectoraOrFiction() {
+        for (String request : new String[]{NEW_REQUEST,
+                "Ejercicio de lectura: La naranja está sobre el plato. ¿Dónde está la naranja?",
+                "Ejercicio de comprensión de texto: El autobús llega a las ocho. ¿A qué hora llega?"}) {
+            assertTrue(TurnFocus.currentTextExercise(request));
+            assertTrue(TurnFocus.independent(request));
+            assertTrue(TurnFocus.historyForPrompt(request, prior()).isEmpty());
+        }
+        assertFalse(TurnFocus.currentTextExercise("Ejercicio de comprensión: ¿Cuál fue el texto anterior?"));
+        assertFalse(TurnFocus.currentTextExercise("Ejercicio de comprensión: Marina tiene una taza. ¿Qué dije en el ejercicio anterior?"));
+    }
+
+    @Test public void literalUnrelatedEchoRequestsOneFocusedReviewWithoutAssumingTruth() {
+        List<String> previous = Arrays.asList("La caja es roja.", INTRO);
+        assertEquals(TurnFocus.TEXT_EXERCISE_ECHO_REVIEW,
+                TurnFocus.textExerciseProblem(NEW_REQUEST, "La caja es roja.", previous));
+        assertNull(TurnFocus.textExerciseProblem(NEW_REQUEST, "La estantería es blanca.", previous));
+        assertNull(TurnFocus.textExerciseProblem(NEW_REQUEST, "La caja es roja.",
+                java.util.Collections.singletonList("Una respuesta distinta.")));
+        assertNull(TurnFocus.textExerciseProblem(REQUEST, "La caja es roja.", previous)); // same data may yield the same answer
+        assertNull(TurnFocus.textExerciseProblem(NEW_REQUEST, "Roja.",
+                java.util.Collections.singletonList("Roja."))); // not enough evidence to classify a one-word answer as echo
+        assertNull(TurnFocus.textExerciseProblem(NEW_REQUEST,
+                "Soy Salve. La estantería es blanca; me gusta ese contraste.", previous));
+        assertNull(TurnFocus.textExerciseProblem("¿Qué te parece la idea que te propuse?", "La caja es roja.", previous));
+        assertNull(TurnFocus.textExerciseProblem("En el ejercicio anterior, ¿de qué color es la caja?", "La caja es roja.", previous));
+        assertEquals(TurnFocus.TEXT_EXERCISE_REVIEW, TurnFocus.textExerciseProblem(NEW_REQUEST, INTRO, previous));
+    }
+
     @Test public void actualReadingQuestionIsIndependentFictionWithoutLosingLiteralTask() {
         assertTrue(TurnFocus.currentTextExercise(REQUEST));
         assertTrue(TurnFocus.independent(REQUEST));
