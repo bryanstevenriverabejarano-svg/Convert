@@ -537,24 +537,28 @@ final class DrawingStudio {
             return originalSketchReply("El dispositivo está demasiado caliente para iniciar la composición. Inténtalo cuando se enfríe.");
         try {
             motor.estado("Imaginando toda la composición…");
-            ModelResult first = motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, ""),
-                    SalveLLM.Role.CREADOR);
+            boolean closedPrimitiveList = salve.sketch.CompositionGeometryEvidence.isClosedList(brief);
+            ModelResult first = closedPrimitiveList ? motor.llm.generateClosedPrimitiveProgram(brief, "")
+                    : motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, ""), SalveLLM.Role.CREADOR);
             if (originalSketchCancelled(first)) return originalSketchReply("El dibujo se canceló.");
+            if (closedPrimitiveList && first != null && first.isSuccess() && "none".equals(first.getText().trim())) {
+                salve.core.trace.ExecutionTrace.note("LISTA GEOMÉTRICA", "El modelo se abstuvo explícitamente sin proponer coordenadas.");
+                return originalSketchReply("No pude proponer las coordenadas de la lista; no inventé trazos de sustitución.");
+            }
             salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
             registrarGeometriaOriginal(brief, shapes, "PRIMER PROGRAMA", first);
             salve.sketch.ShapeProgram.Result exact = salve.sketch.CompositionGeometryEvidence.fitClosedList(brief, shapes);
             // A closed geometric list requires no invented scene graph. One bounded
             // retry of actual primitives is sufficient; missing forms stay missing.
-            if (exact == null && salve.sketch.CompositionGeometryEvidence.isClosedList(brief)) {
+            if (exact == null && closedPrimitiveList) {
                 if (DeviceModelMemory.severeHeat(motor.context))
                     return originalSketchReply("No pude verificar la lista geométrica y el dispositivo necesita enfriarse. No generé otros trazos.");
                 String correction = shapes == null
                         ? "No hubo un programa válido."
                         : salve.sketch.CompositionGeometryEvidence.check(brief, shapes.strokes).summary();
-                ModelResult retry = motor.llm.generateLocalResult(
-                        salve.sketch.OriginalSketchRequest.prompt(brief, correction + " Devuelve exactamente una primitiva válida por objeto, sin encabezados ni formas extras."),
-                        SalveLLM.Role.CREADOR, null);
+                ModelResult retry = motor.llm.generateClosedPrimitiveProgram(brief,
+                        correction + " Elige coordenadas válidas y distintas. No añadas ninguna forma ni encabezado.");
                 if (originalSketchCancelled(retry)) return originalSketchReply("El dibujo se canceló.");
                 shapes = retry != null && retry.isSuccess() ? salve.sketch.ShapeProgram.parse(retry.getText()) : null;
                 registrarGeometriaOriginal(brief, shapes, "SEGUNDO PROGRAMA", retry);

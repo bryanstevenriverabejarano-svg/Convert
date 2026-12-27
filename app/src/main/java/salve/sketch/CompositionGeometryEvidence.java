@@ -169,6 +169,46 @@ public final class CompositionGeometryEvidence {
         return n<=8&&((up&&down&&!left&&!right)||(left&&right&&!up&&!down))?list:"";
     }
 
+    /** Exact syntax and requested primitive categories, never coordinates. The model
+     * chooses every number or can return none; validation still measures the strokes. */
+    public static String closedPrimitiveGrammar(String brief) {
+        String list=closedList(brief);
+        if(list.isEmpty())return "";
+        StringBuilder root=new StringBuilder("root ::= \"none\" | ");
+        int n=0;
+        for(Map.Entry<Form,Constraint> e:requested(list).entrySet()){
+            String rule;
+            switch(e.getKey()){
+                case CIRCLE: rule="circle";break;
+                case TRIANGLE: rule="triangle";break;
+                case SQUARE: case RECTANGLE: rule="rect";break;
+                default:return "";
+            }
+            for(int i=0;i<e.getValue().count;i++){
+                if(n++>0)root.append(" \"\\n\" ");
+                root.append(rule);
+            }
+        }
+        if(n==0||n>8)return "";
+        root.append(" \"\\n\"?\n")
+            .append("circle ::= \"circle \" point \" \" positive\n")
+            .append("triangle ::= \"poly \" point \" \" point \" \" point\n")
+            .append("rect ::= \"rect \" point \" \" positive \" \" positive\n")
+            .append("point ::= coord \" \" coord\n")
+            .append("coord ::= \"0\" | positive\n")
+            .append("positive ::= \"100\" | [1-9] [0-9]?\n");
+        return root.toString();
+    }
+
+    /** Explain the required grammar order; the model authors all coordinates. */
+    static String closedPrimitiveOrder(String brief) {
+        String list=closedList(brief);
+        List<String> order=new ArrayList<>();
+        if(!list.isEmpty())for(Map.Entry<Form,Constraint> e:requested(list).entrySet())
+            for(int i=0;i<e.getValue().count;i++)order.add(e.getKey().label);
+        return String.join(", ",order);
+    }
+
     /** Retain only uniquely identifiable requested forms for an exhaustive list.
      * Other recognized primitives may be discarded, never unclassified details
      * or duplicate candidates for a requested type. No original array is mutated. */
