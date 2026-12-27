@@ -464,6 +464,47 @@ public class SalveLLM {
         return distributed.generateOnNode(decoratePrompt(prompt, chosen), chosen.name());
     }
 
+    /**
+     * Public synthetic exercise only. This does not call generateResult/generateLocalResult,
+     * decoratePrompt, initialize/activate a model, download, use a computation node or record memory.
+     */
+    synchronized String generateResidentPublicHtmlPreview(String prompt, java.util.function.BooleanSupplier current) {
+        if (prompt == null || prompt.length() > 3200 || !current.getAsBoolean()
+                || activationInProgress || isLoading() || !isGguf || !engineInitialized || !modelAvailable
+                || getPendingFallbackFrom() != null || ggufGpuUnconfirmed || ggufNpuUnconfirmed
+                || !LocalModelPolicy.UNCENSORED_E2B.equals(LocalModelPolicy.idForPath(modelPath))
+                || !publicPreviewCool()) return null;
+        ModelCatalog.RuntimeSnapshot verified = modelSnapshot;
+        if (!modelPath.equals(verified.path) || !verified.verifiedCapabilities.contains(ModelCatalog.Capability.TEXT)
+                || loadedGgufArtifact == null || !loadedGgufArtifact.matches(ModelPreparationPolicy.Artifact.capture(modelPath))) return null;
+        try {
+            File directory = new File(appContext.getNoBackupFilesDir(), "models").getCanonicalFile();
+            File expected = new File(directory, LocalModelPolicy.UNCENSORED_E2B_FILE);
+            if (!expected.equals(new File(modelPath).getCanonicalFile())) return null;
+        } catch (java.io.IOException | RuntimeException invalid) { return null; }
+        ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(appContext);
+        if (!ram.known() || ram.low || ram.available < ModelMemoryPolicy.required(
+                LocalModelPolicy.UNCENSORED_E2B, true, ram.threshold, GgufContextPolicy.COMPACT)) return null;
+        final long expires = android.os.SystemClock.elapsedRealtime() + 45_000L;
+        java.util.function.BooleanSupplier allowed = () -> current.getAsBoolean()
+                && android.os.SystemClock.elapsedRealtime() < expires && publicPreviewCool();
+        try {
+            synchronized (GgufLlm.class) {
+                if (!GgufLlm.isInitialized() || GgufLlm.getAdapterPath() != null || !allowed.getAsBoolean()) return null;
+                return GgufLlm.generateIsolatedPublicText(modelPath, prompt, allowed);
+            }
+        } catch (RuntimeException | LinkageError failed) { return null; }
+    }
+
+    private boolean publicPreviewCool() {
+        if (DeviceModelMemory.severeHeat(appContext)) return false;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            android.os.PowerManager power = (android.os.PowerManager) appContext.getSystemService(Context.POWER_SERVICE);
+            return power != null && power.getCurrentThermalStatus() < android.os.PowerManager.THERMAL_STATUS_MODERATE;
+        }
+        return true;
+    }
+
     /** Explicit phone-only entry point for activation, diagnostics and fallback. Never contacts nodes. */
     public synchronized ModelResult generateLocalResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
         return generateLocalResult(prompt, role, onChunk, null);
