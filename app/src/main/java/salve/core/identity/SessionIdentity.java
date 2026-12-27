@@ -178,6 +178,14 @@ public final class SessionIdentity {
 
     public synchronized boolean claimedCreator() { return claimedCreator; }
 
+    /** Ephemeral practice continuity only. This never supplies owner authorization. */
+    public synchronized long guestPreviewStamp() {
+        return state == State.GUEST && method == Method.DECLARACION ? memoryVerificationEpoch : 0L;
+    }
+    public synchronized boolean matchesGuestPreview(long expected) {
+        return expected > 0 && guestPreviewStamp() == expected;
+    }
+
     /** Immutable dispatch evidence. A subsequent verification cannot authenticate an older queued turn. */
     public synchronized long memoryVerificationStamp(long now) {
         return state == State.VERIFIED_CREATOR && verifiedRecently(now) ? memoryVerificationEpoch : 0L;

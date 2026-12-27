@@ -598,6 +598,12 @@ public class MotorConversacional {
                                 salve.core.memory.EpisodeOrigin origin) {
         if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
+        // Only MainActivity's ephemeral typed preview can admit this command; never route it
+        // through voice, memory retrieval or any generic agent/cloud processing.
+        if (salve.core.conversation.HtmlGuestPreview.requested(entrada)) {
+            if (batch != null) batch.complete();
+            return;
+        }
         goalAutonomy.userActivity();
         salve.core.tasks.TaskCommand taskControl = salve.core.tasks.TaskCommand.parse(entrada);
         Boolean globalPause = salve.core.tasks.TaskCommand.globalAutonomyPause(entrada);
@@ -3436,6 +3442,32 @@ public class MotorConversacional {
     final HtmlDraftDesk mesaHtml = new HtmlDraftDesk(this);
     volatile java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Draft> htmlDraftListener;
     volatile java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Receipt> htmlReceiptListener;
+
+    /** Typed public exercises bypass the normal chat, memory, tools, audit and export pipeline. */
+    public void previewGuestHtml(String input, long guestStamp,
+                                 java.util.function.BooleanSupplier uiCurrent,
+                                 java.util.function.Consumer<salve.core.conversation.HtmlGuestPreview.Preview> completed) {
+        salve.core.identity.SessionIdentity identity = salve.core.identity.IdentityManager.get(context).session();
+        java.util.function.BooleanSupplier current = () -> !closed
+                && uiCurrent.getAsBoolean() && identity.matchesGuestPreview(guestStamp);
+        if (!current.getAsBoolean() || llm == null) { completed.accept(null); return; }
+        try {
+            conversationExecutor.execute(() -> {
+                if (!current.getAsBoolean()) { completed.accept(null); return; }
+                goalAutonomy.beginUserTurn();
+                salve.core.conversation.HtmlGuestPreview.Preview preview = null;
+                try {
+                    preview = salve.core.conversation.HtmlGuestPreview.propose(input, current,
+                            prompt -> llm.generateResidentPublicHtmlPreview(prompt, current));
+                } catch (RuntimeException ignored) {
+                    // Nothing was written or published.
+                } finally {
+                    goalAutonomy.endUserTurn();
+                }
+                completed.accept(current.getAsBoolean() ? preview : null);
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) { completed.accept(null); }
+    }
 
     public void setHtmlDraftListener(java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Draft> listener) {
         htmlDraftListener=listener;

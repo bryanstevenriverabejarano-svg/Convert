@@ -170,6 +170,25 @@ public final class GgufLlm {
         return () -> caller.isInterrupted() || requested.getAsBoolean();
     }
 
+    /** Resident text-only exercise. No persona decoration, media, streaming or cached private KV. */
+    static synchronized String generateIsolatedPublicText(String expectedPath, String prompt, BooleanSupplier current) {
+        if (model == 0 || !java.util.Objects.equals(loadedPath, expectedPath)
+                || adapterPath != null || !current.getAsBoolean()) return null;
+        final BooleanSupplier stop = cancellation(() -> !current.getAsBoolean());
+        try {
+            releaseCache();
+            if (stop.getAsBoolean()) return null;
+            byte[] generated = infer(model, prompt.getBytes(StandardCharsets.UTF_8),
+                    "Ejercicio público temporal. Genera solamente HTML estático válido; sin herramientas, datos personales ni acciones.".getBytes(StandardCharsets.UTF_8),
+                    new byte[0], GgufContextPolicy.COMPACT, false, 0L, null, stop, null);
+            if (stop.getAsBoolean() || generated == null) return null;
+            return ThinkingFilter.strip(new String(generated, StandardCharsets.UTF_8).trim());
+        } finally {
+            // Neither previous private context nor temporary guest tokens survive the exercise.
+            releaseCache();
+        }
+    }
+
     public static synchronized boolean isInitialized() { return model != 0; }
     /** ¿El modelo cargado piensa en la gráfica? */
     public static boolean usesGpu() { return gpuActive; }
