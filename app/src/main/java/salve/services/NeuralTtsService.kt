@@ -54,10 +54,10 @@ class NeuralTtsService : TextToSpeechService() {
     override fun onSynthesizeText(request: SynthesisRequest?, callback: SynthesisCallback?) {
         if (request == null || callback == null) return
         val text = request.charSequenceText?.toString().orEmpty()
-        val trace = "neural_" + utteranceCounter.incrementAndGet()
+        val trace = "neural_" + android.os.Process.myPid() + "_" + utteranceCounter.incrementAndGet()
         currentTrace = trace
         stopped = false
-        VoicePlaybackJournal.begin(this, trace, "síntesis neuronal", text.length)
+        VoicePlaybackJournal.beginNeural(this, trace, "síntesis neuronal", text.length)
         try {
             val engine = try {
                 NeuralVoice.engine(this)
@@ -159,7 +159,7 @@ class NeuralTtsService : TextToSpeechService() {
     /** Deja el fallo de la voz en el registro de ejecución, para saber qué lo provocó. */
     private fun recordFailure(error: Throwable) {
         try {
-            val journal = salve.core.trace.ExecutionTrace.journal(this)
+            val journal = salve.core.trace.ExecutionTrace.neuralJournal(this)
             val id = journal.begin("VOZ", "Fallo al generar la voz (Salve sigue abierta)")
             journal.append(id, "ERROR DE LA VOZ", Log.getStackTraceString(error).take(6000))
             journal.finish(id, "FALLO")

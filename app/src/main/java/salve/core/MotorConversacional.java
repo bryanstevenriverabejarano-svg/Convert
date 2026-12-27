@@ -137,11 +137,13 @@ public class MotorConversacional {
                         salve.core.voice.VoicePlaybackJournal.event(id, "TTS_ERROR", 0);
                         salve.core.voice.VoicePlaybackJournal.finish(id, "ERROR");
                         finishSpeech(id, false, salve.core.voice.VoiceDiagnosticLog.Event.TTS_ERROR, 0);
+                        failNeuralVoice(created[0]);
                     }
                     @Override public void onError(String id, int errorCode) {
                         salve.core.voice.VoicePlaybackJournal.event(id, "TTS_ERROR_CODE", errorCode);
                         salve.core.voice.VoicePlaybackJournal.finish(id, "ERROR");
                         finishSpeech(id, false, salve.core.voice.VoiceDiagnosticLog.Event.TTS_ERROR_CODE, errorCode);
+                        failNeuralVoice(created[0]);
                     }
                     @Override public void onStop(String id, boolean interrupted) {
                         salve.core.voice.VoicePlaybackJournal.event(id, "TTS_STOPPED", interrupted ? 1 : 0);
@@ -162,6 +164,18 @@ public class MotorConversacional {
         created[0] = neural ? new TextToSpeech(context, ready, context.getPackageName()) : new TextToSpeech(context, ready);
         this.tts = created[0];
         usingNeuralVoice = neural;
+    }
+
+    /** Never replay failed speech: keep the chat, and use the existing configured voice policy next time. */
+    private void failNeuralVoice(TextToSpeech failed) {
+        toolHandler.post(() -> {
+            synchronized (MotorConversacional.this) {
+                if (closed || failed == null || tts != failed || !usingNeuralVoice || neuralVoiceBroken) return;
+                neuralVoiceBroken = true;
+                Log.w(TAG, "La síntesis neuronal falló; no se reenvía el texto. Se revisa la voz configurada.");
+                cambiarMotorDeVoz();
+            }
+        });
     }
 
     /** Cambia de motor si hace falta (voz neuronal descargada, activada o desactivada). */
