@@ -1316,10 +1316,9 @@ public class MotorConversacional {
             return;
         }
 
-        // 🟢 2. DETECTOR DE AUTO-PROGRAMACIÓN
-        if (inputLower.contains("programa") ||
-            inputLower.contains("escribe código") ||
-            inputLower.contains("aprende a programar")) {
+        // Author/reviewer drafts require a direct request; discussing a program
+        // or asking how to learn to code is ordinary conversation, not an action.
+        if (!storyTurn && salve.core.conversation.CodeDraftRequest.offered(entrada)) {
 
             hablar("Prepararé un fragmento de código y pediré una revisión. Te mostraré el resultado y lo que siga pendiente de probar.");
             mesaCodigo.generarYGuardarCodigo(entrada);
