@@ -48,6 +48,24 @@ public class CurrentTextExercisePromptTest {
         assertFalse(focus.contains("Vera"));
     }
 
+    @Test public void genericComprehensionAndEchoRepairKeepNewLiteralPassageInsteadOfOldReply() {
+        String q = "Ejercicio de comprension: Marina deja un cuaderno verde en una estanteria blanca y una taza azul en una mesa negra. De que color es la estanteria? Responde en una frase.";
+        List<ChatMessage> earlier = Arrays.asList(new ChatMessage(ChatMessage.Role.USER, INPUT, 1),
+                new ChatMessage(ChatMessage.Role.ASSISTANT, "La caja es roja.", 2));
+        for (String correction : new String[]{"", TurnFocus.TEXT_EXERCISE_ECHO_REVIEW}) {
+            String built = CognitivePrompt.build("", q, new JsonObject(), SELF, "memoria anterior",
+                    correction, earlier, Collections.emptyMap(), new JsonArray(), false, 2, 3000);
+            JsonObject data = data(built);
+            assertEquals(q, data.get("USER_INPUT").getAsString());
+            assertFalse(data.has("SELF_MODEL"));
+            assertTrue(data.getAsJsonArray("HISTORY").isEmpty());
+            assertFalse(built.contains("La caja es roja."));
+            assertFalse(built.contains("Vera"));
+            if (!correction.isEmpty())
+                assertEquals(correction, data.getAsJsonObject("TASK_STATE").get("focus_revision").getAsString());
+        }
+    }
+
     @Test public void priorExerciseFollowupAndNormalIdentityKeepExistingContextPath() {
         for (String request : new String[]{"En el ejercicio anterior, que objeto guardo Vera?", "¿Quién eres?"}) {
             JsonObject data = data(prompt(request, "", 6000));

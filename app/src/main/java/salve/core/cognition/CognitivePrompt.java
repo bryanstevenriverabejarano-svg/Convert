@@ -124,8 +124,13 @@ public final class CognitivePrompt {
         boolean textExercise = salve.core.conversation.TurnFocus.currentTextExercise(input)
                 && ActionToolExpectation.requiredTool(input, tools) == null
                 && (context == null || !context.contains("MODO_HISTORIA (activo)"));
-        boolean textExerciseReview = textExercise && context != null
-                && context.contains(salve.core.conversation.TurnFocus.TEXT_EXERCISE_REVIEW);
+        String textExerciseReview = null;
+        if (textExercise && context != null) {
+            if (context.contains(salve.core.conversation.TurnFocus.TEXT_EXERCISE_ECHO_REVIEW))
+                textExerciseReview = salve.core.conversation.TurnFocus.TEXT_EXERCISE_ECHO_REVIEW;
+            else if (context.contains(salve.core.conversation.TurnFocus.TEXT_EXERCISE_REVIEW))
+                textExerciseReview = salve.core.conversation.TurnFocus.TEXT_EXERCISE_REVIEW;
+        }
         if (textExercise) {
             selfModel = "";
             memory = "";
@@ -147,8 +152,8 @@ public final class CognitivePrompt {
             task.addProperty("response_language", "English");
         if (textExercise) {
             task.addProperty("focus", salve.core.conversation.TurnFocus.TEXT_EXERCISE_GUIDE);
-            if (textExerciseReview)
-                task.addProperty("focus_revision", salve.core.conversation.TurnFocus.TEXT_EXERCISE_REVIEW);
+            if (textExerciseReview != null)
+                task.addProperty("focus_revision", textExerciseReview);
         } else if (personal)
             task.addProperty("focus", "SELF_MODEL: acciones e hipótesis propias. Evita atribuir tu identidad al usuario.");
         task.addProperty("tools_remaining", callsLeft);
