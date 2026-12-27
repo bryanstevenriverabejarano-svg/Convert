@@ -68,6 +68,9 @@ public final class DirectAudioProbeJournal {
             note("COMPARACIÓN", SyntheticAudioFixture.score(expected,result.getText()));
         }
     }
+    public synchronized void comparisonConclusion(String text) {
+        note("CONTROL A/B", text);
+    }
     public synchronized void finishSynthetic(boolean success) {
         finish(success ? "PRUEBA_TERMINADA" : "PRUEBA_FALLIDA");
     }

@@ -1123,11 +1123,11 @@ public class SalveLLM {
      */
     private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
                                      java.util.function.BooleanSupplier cancelled) {
-        return generateGgufMedia(companion, prompt, system, media, cancelled, null);
+        return generateGgufMedia(companion, prompt, system, media, cancelled, null, false, false);
     }
 
     private String generateGgufMedia(String companion, String prompt, String system, byte[] media,
-                                     java.util.function.BooleanSupplier cancelled, String structuredGrammar) {
+                                     java.util.function.BooleanSupplier cancelled, String structuredGrammar, boolean comparison, boolean cpuProjection) {
         DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext,
                 () -> (cancelled != null && cancelled.getAsBoolean()) || mediaThermalPressure());
         if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Memoria o temperatura no permiten procesar multimedia");
@@ -1138,7 +1138,7 @@ public class SalveLLM {
                 && ram.known() && !ram.low
                 && (ram.available >= (1536L * ModelMemoryPolicy.MIB + ram.threshold)
                     || GgufLlm.hasRequestedGpuProjection(companion));
-        boolean gpu = (GgufLlm.usesGpu() || smallNpu)
+        boolean gpu = !cpuProjection && (GgufLlm.usesGpu() || smallNpu)
                 && gpuGuard().allowed(installStamp()) && projection.allowed(installStamp());
         if (gpu) projection.trying(); // persist before loading OR inference, even after first success
         try {
@@ -1155,7 +1155,7 @@ public class SalveLLM {
             }
             return structuredGrammar == null
                     ? GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, null)
-                    : GgufLlm.generateRawStructuredAudio(prompt, system, ggufContextTokens, media, watch, structuredGrammar);
+                    : GgufLlm.generateRawStructuredAudio(prompt, system, ggufContextTokens, media, watch, structuredGrammar, comparison);
         } catch (java.util.concurrent.CancellationException cancelledTurn) {
             GgufLlm.releaseVisionForMemory();
             throw cancelledTurn;
@@ -1232,6 +1232,24 @@ public class SalveLLM {
     /** User-started, local-only diagnostic. No transcript, old conversation, memory write or tool dispatch. */
     public synchronized ModelResult probeDirectAudio(byte[] wav, DirectAudioReadiness.Request request,
                                                        java.util.function.BooleanSupplier cancelled) {
+        return probeDirectAudioInternal(wav, request, cancelled, false, false);
+    }
+
+    /** Voluntary synthetic-only A/B; no backend switch, preference write, or automatic fallback. */
+    public synchronized ModelResult probeDirectAudioComparison(byte[] wav, DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled, boolean cpuProjection) {
+        if (!GgufLlm.usesNpu())
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "La comparación requiere el mismo modelo de texto en Hexagon.", 0L);
+        try {
+            return probeDirectAudioInternal(wav, request, cancelled, true, cpuProjection);
+        } finally {
+            // CPU projection is transient and must not become the usual projector.
+            if (cpuProjection) GgufLlm.releaseVisionForMemory();
+        }
+    }
+
+    private ModelResult probeDirectAudioInternal(byte[] wav, DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled, boolean comparison, boolean cpuProjection) {
         long start = System.nanoTime();
         if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
         String ears = ggufVisionPath();
@@ -1240,8 +1258,9 @@ public class SalveLLM {
         try {
             salve.core.voice.DirectAudioProbe.Signal signal = salve.core.voice.DirectAudioProbe.inspect(wav);
             if (signal.peak == 0) return ModelResult.failure(ModelResult.Status.ERROR, "Audio sin senal.", 0L);
+            if (comparison) GgufLlm.trimCache(); // both arms read the identical prompt from empty KV
             String text = generateGgufMedia(ears, salve.core.voice.DirectAudioProbe.PROMPT,
-                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf());
+                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf(), comparison, cpuProjection);
             if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
             String heard;
             try {

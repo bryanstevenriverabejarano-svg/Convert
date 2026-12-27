@@ -366,7 +366,7 @@ extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_releaseVision(JNIEnv *
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         JNIEnv *env, jclass, jlong handle, jbyteArray input, jbyteArray systemInput, jbyteArray grammarInput, jint contextSize, jboolean repair,
-        jboolean diagnosticAudioAfterText, jlong visionHandle, jbyteArray mediaInput, jobject cancelled, jobject sink) {
+        jboolean diagnosticAudioAfterText, jboolean comparison, jlong visionHandle, jbyteArray mediaInput, jobject cancelled, jobject sink) {
     try {
         auto *vision = reinterpret_cast<mtmd_context *>(visionHandle);
         const bool withMedia = vision && mediaInput;
@@ -381,6 +381,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         std::string system = bytes(env, systemInput);
         std::string media = withMedia ? bytes(env, mediaInput) : std::string();
         const bool wav = withMedia && salve_media_prompt::is_wav(media);
+        if (comparison && (!diagnosticAudioAfterText || !wav || !npu_active || contextSize != 2048 || repair))
+            throw std::invalid_argument("Comparación A/B requiere audio diagnóstico, Hexagon y contexto fijo");
         // The literal audio diagnostic uses Google's recommended Gemma 4 text-then-audio order.
         // The normal media route keeps its existing marker-first behavior.
         content = salve_media_prompt::insert_marker(content, withMedia ? mtmd_default_marker() : "",
@@ -442,7 +444,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                 const auto *chunk = mtmd_input_chunks_get(chunks.get(), i);
                 const auto type = mtmd_input_chunk_get_type(chunk);
                 const size_t n = mtmd_input_chunk_get_n_tokens(chunk);
-                if (type == MTMD_INPUT_CHUNK_TYPE_AUDIO) audio_tokens += n;
+                if (type == MTMD_INPUT_CHUNK_TYPE_AUDIO) {
+                    if (comparison && mtmd_decode_use_non_causal(vision, chunk))
+                        throw std::runtime_error("Comparación A/B: el audio no usa atención causal");
+                    audio_tokens += n;
+                }
                 else if (type == MTMD_INPUT_CHUNK_TYPE_IMAGE) image_tokens += n;
             }
             if ((wav && (audio_tokens == 0 || image_tokens != 0)) ||
@@ -538,6 +544,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                 if ((pos_min <= 0 || pos_min < needed) && llama_memory_seq_rm(memory, seq, common, -1)) reused = common;
             }
         }
+        if (comparison && reused != 0) throw std::runtime_error("Comparación A/B: caché de ensayo no vacía");
         if (reused == 0) llama_memory_seq_rm(memory, seq, -1, -1);
         // Se apunta exactamente el texto que queda al principio de la secuencia. Con foto o audio, solo
         // lo anterior a ellos: lo que viene detrás no es texto comparable con el próximo prompt.
@@ -575,6 +582,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                               decoded_audio_tokens, audio_tokens, decoded_image_tokens, image_tokens);
                 last_stats += media_stats;
                 if (diagnosticAudioAfterText) last_stats += "; orden diagnóstico: texto antes del audio";
+                if (comparison) last_stats += "; A/B semilla 12345; contexto 2048; atención audio causal";
             }
             return last_stats;
         };
@@ -636,7 +644,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(0.9f, 1));
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.3f));
-        llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(comparison ? 12345u : LLAMA_DEFAULT_SEED));
         std::string grammar = bytes(env, grammarInput);
         std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> constraint(nullptr, llama_sampler_free);
         if (!grammar.empty()) {
