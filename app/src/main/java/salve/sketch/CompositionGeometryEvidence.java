@@ -88,8 +88,10 @@ public final class CompositionGeometryEvidence {
         }
 
         // Horizontal order likewise requires disjoint bounding boxes.
+        boolean threeColumns=hasThreeColumns(wanted);
         for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
-            if (a.getKey()==b.getKey() || a.getValue().horizontal!=-1 || b.getValue().horizontal!=1) continue;
+            if (a.getKey()==b.getKey() || !leftOf(a.getValue().horizontal,b.getValue().horizontal)
+                    || (!threeColumns&&(a.getValue().horizontal==2||b.getValue().horizontal==2))) continue;
             List<Box> left=seen.getOrDefault(a.getKey(), Collections.emptyList());
             List<Box> right=seen.getOrDefault(b.getKey(), Collections.emptyList());
             if(left.isEmpty()||right.isEmpty()) continue;
@@ -98,6 +100,28 @@ public final class CompositionGeometryEvidence {
             for(Box x:left) for(Box y:right)
                 if(x.right>y.left+Math.min(x.width(),y.width())*.03)ordered=false;
             if(!ordered){faults++;missing.add(a.getKey().label+" deben quedar a la izquierda de "+b.getKey().label+" sin invadir su espacio");}
+        }
+
+        // The middle item must also lie in the central third of the outer
+        // horizontal span. Activate only for the explicit three-figure list.
+        Map<Form,Constraint> three = wanted;
+        if(threeColumns){
+            Box left=null,middle=null,right=null;
+            for(Map.Entry<Form,Constraint> e:three.entrySet()){
+                List<Box> boxes=seen.getOrDefault(e.getKey(),Collections.emptyList());
+                if(boxes.size()!=1)continue;
+                if(e.getValue().horizontal==-1)left=boxes.get(0);
+                if(e.getValue().horizontal==2)middle=boxes.get(0);
+                if(e.getValue().horizontal==1)right=boxes.get(0);
+            }
+            if(left!=null&&middle!=null&&right!=null){
+                checks++;
+                double width=right.right-left.left;
+                double midpoint=(middle.left+middle.right)/2;
+                if(width<=0||midpoint<left.left+width/3||midpoint>left.left+width*2/3){
+                    faults++;missing.add("la figura central debe quedar en el tercio central de la composición");
+                }
+            }
         }
 
         // An explicitly large vs small object has a relative size criterion. A lone
@@ -140,32 +164,33 @@ public final class CompositionGeometryEvidence {
      * treating an arbitrary narrative containing shape names as an exhaustive recipe. */
     private static final Pattern CLOSED_LIST=Pattern.compile(
             "^(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
-            +"(?: (?:arriba|abajo|a la izquierda|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3}"
+            +"(?: (?:arriba|abajo|a la izquierda|en el centro|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3}"
             +"(?: y (?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
-            +"(?: (?:arriba|abajo|a la izquierda|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3})+$");
+            +"(?: (?:arriba|abajo|a la izquierda|en el centro|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3})+$");
     public static boolean isClosedList(String brief) { return !closedList(brief).isEmpty(); }
     static String closedList(String brief) {
         if(brief==null)return "";
         String[] parts=brief.split(":",2);
         if(parts.length!=2)return "";
         String heading=SketchLibrary.normalize(parts[0]);
-        if(!heading.matches("^(?:dibuja|dibujame|crea|haz|ilustra) una composicion original(?: de prueba| de (?:dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras separadas)?(?: usando tu (?:propia )?imaginacion)?(?: y sin buscar en internet)?$"))
+        if(!heading.matches("^(?:dibuja|dibujame|crea|haz|ilustra) una composicion original(?: de prueba| (?:de|con) (?:dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras separadas)?(?: usando tu (?:propia )?imaginacion)?(?: y sin buscar en internet)?$"))
             return "";
         String[] clauses=parts[1].trim().split("[.!?;]");
         if(clauses.length>2)return "";
         if(clauses.length==2&&!SketchLibrary.normalize(clauses[1]).matches("^(?:llamala|llamalo|titula) [a-z0-9 ]+$"))return "";
-        String list=SketchLibrary.normalize(clauses[0]);
+        String list=SketchLibrary.normalize(clauses[0].replaceAll(",\\s*(?:y\\s+)?", " y "));
         if(!CLOSED_LIST.matcher(list).matches())return "";
         Map<Form,Constraint> wanted=requested(list);
-        int n=0;boolean up=false,down=false,left=false,right=false;
+        int n=0;boolean up=false,down=false,left=false,right=false,center=false;
         for(Constraint c:wanted.values()){
             if(!c.exact||((c.vertical==0)==(c.horizontal==0)))return "";
             n+=c.count;up|=c.vertical==-1;down|=c.vertical==1;
-            left|=c.horizontal==-1;right|=c.horizontal==1;
+            left|=c.horizontal==-1;right|=c.horizontal==1;center|=c.horizontal==2;
         }
         // If a heading states an exact total, require it to match the actual list.
-        Matcher total=Pattern.compile(" de (dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras").matcher(heading);
+        Matcher total=Pattern.compile(" (?:de|con) (dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras").matcher(heading);
         if(total.find()&&number(total.group(1))!=n)return "";
+        if(center) return left&&right&&!up&&!down&&wanted.size()==3&&n==3?list:"";
         return n<=8&&((up&&down&&!left&&!right)||(left&&right&&!up&&!down))?list:"";
     }
 
@@ -215,9 +240,11 @@ public final class CompositionGeometryEvidence {
         String list=closedList(brief);
         if(list.isEmpty())return "";
         StringBuilder out=new StringBuilder(); int line=0;
+        boolean thirds=requested(list).values().stream().anyMatch(c->c.horizontal==2);
         for(Map.Entry<Form,Constraint> e:requested(list).entrySet()){
             Constraint c=e.getValue();
-            String zone=c.horizontal==-1?"mitad izquierda (x < 50)":c.horizontal==1?"mitad derecha (x > 50)"
+            String zone=thirds?(c.horizontal==-1?"tercio izquierdo (x < 33)":c.horizontal==2?"tercio central (33 < x < 67)":"tercio derecho (x > 67)")
+                    :c.horizontal==-1?"mitad izquierda (x < 50)":c.horizontal==1?"mitad derecha (x > 50)"
                     :c.vertical==-1?"mitad superior (y < 50)":"mitad inferior (y > 50)";
             String format;
             switch(e.getKey()){
@@ -298,7 +325,7 @@ public final class CompositionGeometryEvidence {
             return null;
         Map<Form,Constraint> wanted=requested(brief);
         Map<Form,Integer> seen=new EnumMap<>(Form.class);
-        List<Integer> top=new ArrayList<>(),bottom=new ArrayList<>();
+        List<Integer> top=new ArrayList<>(),middle=new ArrayList<>(),bottom=new ArrayList<>();
         int count=0;
         for(Map.Entry<Form,Constraint> e:wanted.entrySet()){
             Constraint c=e.getValue();
@@ -314,12 +341,14 @@ public final class CompositionGeometryEvidence {
             if(c==null)return null;
             seen.put(kind,seen.getOrDefault(kind,0)+1);
             original.add(new Box(stroke));
-            ((horizontal?c.horizontal:c.vertical)==-1?top:bottom).add(i);
+            int position=horizontal?c.horizontal:c.vertical;
+            (position==-1?top:position==2?middle:bottom).add(i);
         }
         for(Map.Entry<Form,Constraint> e:wanted.entrySet())
             if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
         if(top.isEmpty()||bottom.isEmpty())return null;
-        List<List<Integer>> rows=java.util.Arrays.asList(top,bottom);
+        List<List<Integer>> rows=middle.isEmpty()?java.util.Arrays.asList(top,bottom):java.util.Arrays.asList(top,middle,bottom);
+        double cross=rows.size()==3?280:400;
         // Keep all inter-object size ratios. Slots are derived from number of actual strokes.
         double scale=Double.POSITIVE_INFINITY;
         for(List<Integer> row:rows) {
@@ -329,14 +358,14 @@ public final class CompositionGeometryEvidence {
                 Box b=original.get(i);
                 double w=b.right-b.left, h=b.height();
                 if(w<=0||h<=0)return null;
-                scale=Math.min(scale,horizontal?Math.min((cell-36)/h,400/w):Math.min((cell-36)/w,400/h));
+                scale=Math.min(scale,horizontal?Math.min((cell-36)/h,cross/w):Math.min((cell-36)/w,cross/h));
             }
         }
         if(!Double.isFinite(scale)||scale<=0)return null;
         List<float[]> moved=new ArrayList<>(Collections.nCopies(raw.strokes.size(),null));
         for(int r=0;r<rows.size();r++){
             List<Integer> row=rows.get(r);
-            double cell=960.0/row.size(), cy=r==0?240:760;
+            double cell=960.0/row.size(), cy=rows.size()==3?(r+0.5)*1000.0/3:(r==0?240:760);
             for(int j=0;j<row.size();j++){
                 int i=row.get(j); Box b=original.get(i);
                 double cx=20+cell*(j+.5), w=(b.right-b.left)*scale, h=b.height()*scale;
@@ -388,6 +417,14 @@ public final class CompositionGeometryEvidence {
     private static final Pattern BELOW=Pattern.compile("\\babajo\\b");
     private static final Pattern LEFT=Pattern.compile("\\ba la izquierda\\b");
     private static final Pattern RIGHT=Pattern.compile("\\ba la derecha\\b");
+    private static final Pattern CENTER=Pattern.compile("\\ben el centro\\b");
+    private static boolean leftOf(int a,int b){return a==-1&&(b==1||b==2)||a==2&&b==1;}
+    private static boolean hasThreeColumns(Map<Form,Constraint> wanted){
+        return wanted.size()==3&&wanted.values().stream().allMatch(c->c.exact&&c.count==1&&c.vertical==0&&c.horizontal!=0)
+                && wanted.values().stream().anyMatch(c->c.horizontal==-1)
+                && wanted.values().stream().anyMatch(c->c.horizontal==1)
+                && wanted.values().stream().anyMatch(c->c.horizontal==2);
+    }
     private static final Pattern SEPARATE=Pattern.compile("\\bseparad[oa]s?\\b");
     private static final Pattern LARGE=Pattern.compile("\\bgrandes?\\b");
     private static final Pattern SMALL=Pattern.compile("\\bpequen[oa]s?\\b");
@@ -409,8 +446,8 @@ public final class CompositionGeometryEvidence {
             if (suffix.length()>38) suffix=suffix.substring(0,38);
             boolean up=ABOVE.matcher(suffix).find(), down=BELOW.matcher(suffix).find();
             boolean sep=SEPARATE.matcher(suffix).find();
-            boolean left=LEFT.matcher(suffix).find(),right=RIGHT.matcher(suffix).find();
-            int horizontal=left==right?0:left?-1:1;
+            boolean left=LEFT.matcher(suffix).find(),right=RIGHT.matcher(suffix).find(),center=CENTER.matcher(suffix).find();
+            int horizontal=(left?1:0)+(right?1:0)+(center?1:0)!=1?0:left?-1:right?1:2;
             boolean big=LARGE.matcher(suffix).find(),little=SMALL.matcher(suffix).find();
             int size=big==little?0:big?1:-1;
             boolean exact=!MINIMUM.matcher(prefix).matches()
