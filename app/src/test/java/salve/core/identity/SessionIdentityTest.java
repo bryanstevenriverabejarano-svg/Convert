@@ -160,4 +160,21 @@ public class SessionIdentityTest {
         identity.onBiometricSuccess(NOW + 5);
         assertEquals(SessionIdentity.DeclaredMedium.UNSPECIFIED, identity.declaredMedium());
     }
+
+    @Test public void openingPromptGraceNeverEstablishesAnInterlocutorOrOwner() {
+        ConversationPromptGrace grace = new ConversationPromptGrace(NOW, 1000L, 300000L, 7);
+        SessionIdentity identity = new SessionIdentity();
+        assertTrue(grace.remaining(NOW + 100, 1100L, 7, true, true) > 0);
+        assertEquals(TurnDispatchContext.Role.UNKNOWN, TurnDispatchContext.capture(identity, "Bryan", NOW + 100).role());
+        assertFalse(identity.privateAccess(true, NOW + 100));
+        assertEquals(0L, identity.memoryVerificationStamp(NOW + 100));
+        identity.onDeclaredName("Nouclau", "Bryan", FAMILY, NOW + 200, SessionIdentity.DeclaredMedium.DIGITAL_CLAIM);
+        TurnDispatchContext participant = TurnDispatchContext.capture(identity, "Bryan", NOW + 200);
+        assertEquals(TurnDispatchContext.Role.DECLARED_GUEST, participant.role());
+        assertEquals("Nouclau", participant.alias());
+        assertFalse(identity.privateAccess(false, NOW + 200));
+        assertEquals(0L, identity.memoryVerificationStamp(NOW + 200));
+        // Revocation/no OS proof leaves even startup prompting enabled; display metadata is not authority.
+        assertEquals(0L, grace.remaining(NOW + 200, 1200L, 7, true, false));
+    }
 }

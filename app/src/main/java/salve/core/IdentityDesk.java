@@ -167,6 +167,9 @@ final class IdentityDesk {
         if (declared == null && !unnamedDigitalGuest) return !m.creatorSide();
         salve.core.mind.Interlocutor.Known profile = m.mind().interlocutor();
         boolean wasCreator = session.isCreatorSide();
+        salve.core.identity.SessionIdentity.State previousState = session.state();
+        String previousName = session.name();
+        salve.core.identity.SessionIdentity.DeclaredMedium previousMedium = session.declaredMedium();
         if (unnamedDigitalGuest) session.onDeclaredGuest(medium);
         else if (declared != null) {
             salve.core.identity.PeopleGraph graph = m.mind().peopleGraph();
@@ -182,6 +185,10 @@ final class IdentityDesk {
             salve.core.identity.IdentityManager.get(m.context).clearVerification();
             // Cambio de interlocutor: lo hablado con Bryan no entra en el contexto de otra persona.
             m.limpiarContextoConversacional();
+        } else if (previousState != session.state() || !java.util.Objects.equals(previousName, session.name())
+                || previousMedium != session.declaredMedium()) {
+            // A different conversational participant cannot inherit the optional comfort window.
+            salve.core.identity.IdentityManager.get(m.context).revokeConversationPromptGrace();
         }
         return !session.isCreatorSide();
     }

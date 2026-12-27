@@ -297,6 +297,10 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        if (salve.sketch.SketchTalk.interpretationQuestion(entrada)) {
+            String discussion = hablarDeMiDibujo(entrada);
+            return discussion.isEmpty() ? " | DIBUJO: pide interpretar un dibujo, no crear ni modificar otro. Si no tienes el dibujo o sus notas, dilo con honestidad." : discussion;
+        }
         String paintSubject = salve.sketch.SketchPaintProgram.requestedSubject(entrada);
         if (paintSubject != null) {
             drawingNoSearch.set(true);
@@ -875,6 +879,8 @@ final class DrawingStudio {
                     ? " Bryan opina que no está bien. Dale la razón si la tiene, explica con esos hechos por qué salió así "
                       + "y ofrécele rehacerlo tú misma («mejóralo»): buscarás otras referencias o lo pensarás parte por parte."
                       + (forgotten ? " Ya no reutilizarás esa versión: la quitaste de tu repertorio para hacerla mejor la próxima vez." : "")
+                    : talk == salve.sketch.SketchTalk.Kind.MEANING
+                    ? " Responde la pregunta sobre el significado de las formas del dibujo existente. Distingue lo que consta en las notas de una interpretación nueva de lo que ves. No atribuyas a la creación original una intención no documentada ni digas que has dibujado otra versión."
                     : " Explica con honestidad y en primera persona por qué lo dibujaste así, con esos hechos; si salió "
                       + "abstracto o esquemático, di el motivo real.")
                 + ESTILO_DIBUJO;
@@ -1548,7 +1554,8 @@ final class DrawingStudio {
             List<salve.sketch.ImageReferenceSearch.Candidate> commons;
             java.io.IOException commonsError = null;
             String translation = concept == null ? null : concept.english;
-            if (translation != null && !salve.core.identity.NetworkPrivacy.safeForNetwork(translation, known))
+            if (translation != null && (!salve.core.identity.NetworkPrivacy.safeForNetwork(translation, known)
+                    || !salve.sketch.DrawingRequestText.preservesExplicitName(subject, translation)))
                 translation = null;
             try { commons = search.search(subject, translation, 7, used); }
             catch (java.io.IOException failed) { commons = java.util.Collections.emptyList(); commonsError = failed; }
@@ -1917,6 +1924,10 @@ final class DrawingStudio {
         salve.sketch.SketchJournal journal = salve.sketch.Sketches.journal(motor.context);
         salve.sketch.VisualConcept known = journal.concept(subject);
         if (known != null) {
+            if (!salve.sketch.DrawingRequestText.preservesExplicitName(subject, known.name)) {
+                salve.core.trace.ExecutionTrace.note("CONCEPTO NO REUTILIZADO", "El nombre introducía Salve sin que fuera el objeto solicitado.");
+                return null;
+            }
             salve.core.trace.ExecutionTrace.note("CONTEXTO REUTILIZADO — CONCEPTO GUARDADO", new com.google.gson.Gson().toJson(known));
             return known;
         }
@@ -1926,6 +1937,10 @@ final class DrawingStudio {
             if (result == null || !result.isSuccess()) return null;
             salve.sketch.VisualConcept concept = salve.sketch.VisualConcept.parse(result.getText(), subject);
             if (!concept.isUsable()) return null;
+            if (!salve.sketch.DrawingRequestText.preservesExplicitName(subject, concept.name)) {
+                salve.core.trace.ExecutionTrace.note("CONCEPTO RECHAZADO", "El nombre introducía Salve sin que fuera el objeto solicitado.");
+                return null;
+            }
             salve.core.trace.ExecutionTrace.note("PLAN DE DIBUJO — CONCEPTO DEL MODELO", new com.google.gson.Gson().toJson(concept));
             journal.saveConcept(concept);
             if (!concept.name.isEmpty() && !concept.name.equals(subject)) {
@@ -2130,7 +2145,10 @@ final class DrawingStudio {
                 + ". Cuéntaselo en una o dos frases, sin repetir la lista de coordenadas." + ESTILO_DIBUJO;
     }
 
-    /** Su último dibujo, aunque la app se haya reiniciado (para «guarda este dibujo»). */
+    /** Exact displayed scene only; a mutable key recovered after restart cannot establish original geometry. */
+    salve.sketch.SketchScene ultimoDibujoParaHito() { return lastDrawnScene; }
+
+    /** Su último dibujo, aunque la app se haya reiniciado (reconstrucción del repertorio actual). */
     salve.sketch.SketchScene ultimoDibujo() {
         if (lastDrawnScene != null) return lastDrawnScene;
         SharedPreferences p = motor.context.getSharedPreferences("salve_last_drawing", Context.MODE_PRIVATE);

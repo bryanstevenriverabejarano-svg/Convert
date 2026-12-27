@@ -52,6 +52,7 @@ public final class Sketches {
                 byte[] buffer = new byte[16384]; int n;
                 while ((n = input.read(buffer)) != -1) bytes.write(buffer, 0, n);
                 builtIn = SketchLibrary.parse(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+                builtIn.useSavedScenes(saved(app));
                 library = builtIn.withLearned(learned(app).all());
             } catch (Exception | OutOfMemoryError error) {
                 Log.e(TAG, "No se pudo cargar el repertorio de trazos", error);
@@ -89,6 +90,15 @@ public final class Sketches {
                 learnedStore = new LearnedSketches(new java.io.File(context.getApplicationContext().getFilesDir(), "sketch"));
             return learnedStore;
         }
+    }
+
+    private static volatile SavedSketchScenes savedStore;
+
+    /** Local immutable copies of explicitly saved drawings; never part of the learnable repertoire. */
+    public static synchronized SavedSketchScenes saved(Context context) {
+        if (savedStore == null) savedStore = new SavedSketchScenes(new java.io.File(
+                context.getApplicationContext().getFilesDir(), "sketch/saved"));
+        return savedStore;
     }
 
     private static volatile SketchJournal journal;

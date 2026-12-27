@@ -35,7 +35,8 @@ public final class Milestones {
         public String title;      // «reloj, tijeras, cinta y un libro»
         public String note;       // «mi primer dibujo de una escena real»
         public String said;       // lo que dijo Bryan al guardarlo
-        public String sceneKey;   // clave del dibujo para volver a mostrarlo
+        public String sceneKey;   // clave histórica del tema/plano; mutable en el repertorio
+        public String archiveKey; // copia inmutable; null para hitos antiguos sin versión acreditada
     }
 
     private static final Gson GSON = new Gson();
@@ -45,14 +46,16 @@ public final class Milestones {
     private final SelfModelJournal.Store store;
     private final LongSupplier clock;
     private List<Milestone> list;
+    private boolean readFailed;
 
     public Milestones(SelfModelJournal.Store store, LongSupplier clock) {
         this.store = store; this.clock = clock;
         try {
             String raw = store.read();
             list = raw == null ? null : GSON.fromJson(raw, new TypeToken<ArrayList<Milestone>>() { }.getType());
-        } catch (Exception damaged) { list = null; }
-        if (list == null) list = new ArrayList<>();
+            if (raw != null && (list == null || list.stream().anyMatch(java.util.Objects::isNull))) readFailed = true;
+        } catch (Exception damaged) { list = null; readFailed = true; }
+        if (list == null || readFailed) list = new ArrayList<>();
     }
 
     /** ¿Ya hay algún dibujo guardado de este tipo (con plano de escena, o normal)? */
@@ -76,6 +79,33 @@ public final class Milestones {
         return m;
     }
 
+    public static final class ArchivedDrawing {
+        public final Milestone milestone;
+        public final boolean created;
+        ArchivedDrawing(Milestone milestone, boolean created) { this.milestone = milestone; this.created = created; }
+    }
+
+    /** Save only a verified archive reference. A different drawing of the same subject gets its own hito. */
+    public synchronized ArchivedDrawing saveArchivedDrawing(String title, String sceneKey, String archiveKey, String said) {
+        if (readFailed || !salve.sketch.SavedSketchScenes.isKey(archiveKey)) return null;
+        for (Milestone existing : list)
+            if ("dibujo".equals(existing.kind) && archiveKey.equals(existing.archiveKey))
+                return new ArchivedDrawing(existing, false);
+        if (list.size() >= MAX) return null; // never evict a saved drawing to make room
+        boolean scene = isSceneKey(sceneKey);
+        Milestone m = new Milestone();
+        m.at = clock.getAsLong(); m.kind = "dibujo"; m.title = title == null ? "" : title.trim();
+        m.sceneKey = sceneKey; m.archiveKey = archiveKey; m.said = said == null ? "" : clip(said.trim(), 200);
+        m.note = !hasDrawing(scene) ? (scene ? "mi primer dibujo de una escena real, hecho a partir de una foto" : "mi primer dibujo guardado")
+                : (scene ? "un dibujo de una escena real" : "un dibujo que Bryan quiso guardar");
+        List<Milestone> next = new ArrayList<>(list);
+        next.add(m);
+        try { store.write(GSON.toJson(next)); }
+        catch (Exception failed) { return null; }
+        list = next;
+        return new ArchivedDrawing(m, true);
+    }
+
     public synchronized List<Milestone> all() { return Collections.unmodifiableList(new ArrayList<>(list)); }
 
     /** El dibujo guardado que encaja con la petición: el primero de escena, el primero, o el último. */
@@ -88,9 +118,9 @@ public final class Milestones {
         boolean scene = REGEX_2.matcher(t).matches();
         if (scene) for (Milestone m : drawings) if (isSceneKey(m.sceneKey)) { if (first) return m; }
         if (scene) for (int i = drawings.size() - 1; i >= 0; i--) if (isSceneKey(drawings.get(i).sceneKey)) return drawings.get(i);
-        // Por nombre: «tu dibujo del reloj».
-        for (int i = drawings.size() - 1; i >= 0; i--) {
-            Milestone m = drawings.get(i);
+        // Por nombre: «tu dibujo del reloj». Si pide la primera versión, buscar desde la más antigua.
+        for (int offset = 0; offset < drawings.size(); offset++) {
+            Milestone m = drawings.get(first ? offset : drawings.size() - 1 - offset);
             for (String w : normalize(m.title).split("[^a-z0-9ñ]+")) if (w.length() >= 4 && t.contains(w)) return m;
         }
         return first ? drawings.get(0) : drawings.get(drawings.size() - 1);
@@ -104,7 +134,8 @@ public final class Milestones {
         for (int i = from; i < list.size(); i++) {
             Milestone m = list.get(i);
             b.append(i == from ? "" : "; ").append(date(m.at)).append(": ").append(m.note).append(" («").append(clip(m.title, 50)).append("»)")
-                    .append(m.said.isEmpty() ? "" : ", Bryan dijo: «" + clip(m.said, 80) + "»");
+                    .append(m.said.isEmpty() ? "" : ", Bryan dijo: «" + clip(m.said, 80) + "»")
+                    .append(m.archiveKey == null ? " (sin versión exacta acreditada)" : " (referencia a copia local; comprobar disponibilidad)");
         }
         return b.append('.').toString();
     }
@@ -112,7 +143,8 @@ public final class Milestones {
     /** Lo que dice al guardarlo, en primera persona. */
     public static String confirmation(Milestone m) {
         return "Guardado como uno de mis hitos: " + m.note + " («" + m.title + "»), el " + date(m.at)
-                + ". Lo recordaré siempre y te lo puedo volver a enseñar cuando quieras: pídeme «enséñame "
+                + (m.archiveKey != null ? ". Conservé una copia exacta local de este dibujo. Para verla, pídeme «enséñame "
+                        : ". Conservo el registro del hito; su clave histórica no acredita una versión exacta. Pídeme «enséñame ")
                 + (m.note.startsWith("mi primer dibujo de una escena") ? "mi primer dibujo de una escena" : "ese dibujo") + "».";
     }
 
@@ -130,7 +162,7 @@ public final class Milestones {
     /** «Enséñame tu primer dibujo de escena», «muéstrame tus dibujos guardados», «tus hitos»… */
     public static boolean asksToShowDrawing(String input) {
         String t = normalize(input);
-        return t.matches(".*\\b(ensename|muestrame|enseñame|vuelve a ensenar|ensenarme|ver)\\b.*\\b(primer dibujo|dibujos? guardados?|dibujo importante|"
+        return t.matches(".*\\b(ensename|muestrame|enseñame|vuelve a ensenar|ensenarme|ver)\\b.*\\b(primer dibujo|dibujos? guardados?|dibujo importante|ese dibujo|version guardada|"
                 + "tus hitos|tu hito|dibujo de (la|una) escena|mejor dibujo)\\b.*")
                 || REGEX_7.matcher(t).matches();
     }
