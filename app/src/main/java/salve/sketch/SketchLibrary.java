@@ -66,6 +66,10 @@ public final class SketchLibrary {
     private final Map<String, Motif> byId = new LinkedHashMap<>();
     private final Map<String, Motif> byWord = new LinkedHashMap<>();
     private int longestWord = 1;
+    private SavedSketchScenes savedScenes;
+
+    void useSavedScenes(SavedSketchScenes archive) { savedScenes = archive; }
+    SketchScene savedScene(String key) { return savedScenes == null ? null : savedScenes.find(key); }
 
     private SketchLibrary(List<Motif> motifs) {
         if (motifs.isEmpty()) throw new IllegalArgumentException("Biblioteca de trazos vacía");
@@ -108,7 +112,9 @@ public final class SketchLibrary {
         if (learned == null || learned.isEmpty()) return this;
         List<Motif> all = new ArrayList<>(learned);
         for (Motif m : byId.values()) if (!m.learned()) all.add(m);
-        return new SketchLibrary(all);
+        SketchLibrary merged = new SketchLibrary(all);
+        merged.useSavedScenes(savedScenes);
+        return merged;
     }
 
     static Motif parseMotif(JsonObject m, String defaultSource) {
