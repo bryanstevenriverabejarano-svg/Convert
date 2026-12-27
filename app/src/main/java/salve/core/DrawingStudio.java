@@ -296,6 +296,25 @@ final class DrawingStudio {
     void clearTurnDrawingPolicy() { drawingNoSearch.remove(); }
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
+    /** Display one resolved stored motif without generating or searching. */
+    String mostrarMotivoExplicito(String entrada, String storedSubject) {
+        drawingNoSearch.set(true);
+        salve.core.trace.ExecutionTrace.begin(motor.context, "Mostrar dibujo guardado del repertorio", entrada);
+        salve.sketch.SketchLibrary.Motif motif=salve.sketch.RepertoireDisplayRequest.resolve(storedSubject,
+                salve.sketch.Sketches.library(motor.context));
+        if(motif==null) return "No tengo un dibujo guardado que corresponda a «" + storedSubject
+                + "». No he creado ni buscado otro; puedo dibujarlo si me lo pides.";
+        salve.sketch.SketchScene scene=salve.sketch.SketchScene.compose(java.util.Collections.singletonList(motif));
+        if(scene==null||scene.strokes.isEmpty())return "Encontré «"+motif.name+"», pero no pude recuperar sus trazos.";
+        salve.core.trace.ExecutionTrace.note("CONTEXTO DE LA TAREA", "Mostrar motivo explícito del repertorio; sin redefinir ni generar trazos.");
+        empezarDibujo(scene);
+        lastSketchSubject=scene.title;
+        String tag=motor.turnSketchTag.get();
+        return tag!=null&&tag.equals(salve.sketch.SketchProtocol.tag(scene))
+                ? "Te muestro «"+motif.name+"», del repertorio existente. No he creado otro dibujo."
+                : "Encontré «"+motif.name+"», pero no pude preparar su tarjeta de dibujo.";
+    }
+
     String prepararDibujo(String entrada) {
         if (salve.sketch.SketchTalk.interpretationQuestion(entrada)) {
             String discussion = hablarDeMiDibujo(entrada);

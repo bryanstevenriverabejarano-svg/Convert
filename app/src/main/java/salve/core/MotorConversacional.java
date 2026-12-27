@@ -1027,6 +1027,19 @@ public class MotorConversacional {
                     + (hito.said.isEmpty() ? "" : " Me dijiste: «" + hito.said + "»."));
             return;
         }
+        // A named stored-drawing command is handled before semantic self-command/catalog
+        // routing. Milestone retrieval above keeps its separate immutable archive semantics.
+        String storedMotif=salve.sketch.RepertoireDisplayRequest.subject(entrada);
+        if (storedMotif != null && !fictionalAtDispatch && !cortexSeguridad.estaEnBloqueo()) {
+            if (!creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                hablar("Necesito que verifiques tu identidad para mostrar un dibujo guardado.");
+                return;
+            }
+            conversationSession.addUser(entrada);
+            String displayed=dibujo.mostrarMotivoExplicito(entrada, storedMotif);
+            deliverResponse(salve.sketch.SketchProtocol.literalText(displayed), AvatarMotionProtocol.parse(""), true);
+            return;
+        }
         if (salve.core.visual.SceneGraph.isCommand(entrada)) {
             VisualMemoryRecord photo = activePhoto;
             if (photo == null) { hablar("Mándame una foto o elige una guardada y la miro con calma: qué hay y dónde está cada cosa."); return; }
