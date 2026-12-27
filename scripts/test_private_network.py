@@ -151,8 +151,9 @@ class NodeAppTests(unittest.TestCase):
     def test_node_arguments_carry_fixed_location_or_owner_store(self):
         import salve_nodo_app as app
         paths = {name: Path('/x') / name for name in ('nodo.pem', 'nodo.key', 'ca.pem', 'token', 'token-ubicacion')}
-        config = {'port': 8443, 'model': 'm', 'location': {'lat': 42.8, 'lon': -2.6, 'city': 'Vitoria-Gasteiz', 'country': 'España', 'zone': ''}}
+        config = {'port': 8443, 'model': 'm', 'local_host': '192.168.1.20', 'location': {'lat': 42.8, 'lon': -2.6, 'city': 'Vitoria-Gasteiz', 'country': 'España', 'zone': ''}}
         args = app.node_args(config, paths)
+        self.assertEqual('192.168.1.20', args[args.index('--bind') + 1])
         self.assertIn('--client-ca', args); self.assertEqual('8443', args[args.index('--port') + 1])
         self.assertEqual('Vitoria-Gasteiz', args[args.index('--ciudad') + 1])
         self.assertNotIn('--location-directory', args)

@@ -38,8 +38,22 @@ Otras órdenes:
 SalveNodo.exe --reconfigurar   volver a responder las preguntas
 SalveNodo.exe --qr             volver a abrir el QR
 SalveNodo.exe --autoprueba     comprobar certificados y TLS mutuo sin tocar tu configuración
+SalveNodo.exe --diagnostico   recursos y disponibilidad local sin arrancar servicios
+SalveNodo.exe --diagnostico --modelo C:\modelos\modelo.gguf --llama-server C:\llama\llama-server.exe --gpu
 SalveNodo.exe --version
 ```
+
+El diagnóstico no abre la configuración, certificados ni perfil; no conecta al backend ni
+arranca el servidor. La opción `--gpu` añade telemetría local, sin asumir que llama-server
+puede usar esa GPU. Comprueba únicamente la presencia de archivos, RAM libre y hilos de CPU.
+El mínimo conservador es 2,5 GB de RAM libre o el tamaño del GGUF más 1,5 GB, el mayor de ambos;
+no garantiza que quepa o funcione el modelo. Si falta RAM o archivo, el asistente no arranca
+un modelo configurado. No se toca un backend administrado por el dueño.
+
+El asistente escucha únicamente en la IPv4 privada de ese PC que se configuró. Si el perfil
+anterior tenía un nombre DNS u otra dirección como IP local, usa `--reconfigurar` para indicar
+la IPv4 privada; el DDNS remoto sigue siendo opcional y explícito. No abre puertos del router.
+No se activa detección local, Guardián ni Hogar por defecto.
 
 ## Opción 2 · Con Python (Windows, Linux o macOS)
 
@@ -108,7 +122,7 @@ activar escenas a través de tu **Home Assistant local**, siempre con tu confirm
 
 ```
 python salve_private_network.py crear --host-local 192.168.1.20 --host-remoto mipc.duckdns.org --puerto 8443 --nombre "Mi PC"
-python salve_compute_node.py --port 8443 \
+python salve_compute_node.py --bind 192.168.1.20 --port 8443 \
   --tls-cert ~/.salve/red/nodo.pem --tls-key ~/.salve/red/nodo.key --client-ca ~/.salve/red/ca.pem \
   --token-file ~/.salve/red/token --model mi-modelo --backend http://127.0.0.1:8080 \
   --lat 42.8467 --lon -2.6716 --ciudad Vitoria-Gasteiz --pais España

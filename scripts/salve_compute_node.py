@@ -664,7 +664,7 @@ def main(argv=None, ready=None):
                         help='Modelo local en loopback; https://127.0.0.1:8080 si llama-server tiene TLS')
     parser.add_argument('--backend-ca', type=Path, help='CA del backend, solo si --backend usa https')
     parser.add_argument('--announce-ip', help='Anunciar en esta IPv4 privada mediante mDNS (requiere zeroconf)')
-    parser.add_argument('--bind', default='0.0.0.0', help='Dirección donde escuchar (por defecto, todas)')
+    parser.add_argument('--bind', default='127.0.0.1', help='Dirección explícita de escucha (por defecto, solo este PC)')
     parser.add_argument('--port', type=int, default=8443)
     parser.add_argument('--tls-cert', type=Path, required=True, help='Certificado del nodo (nodo.pem)')
     parser.add_argument('--tls-key', type=Path, required=True, help='Clave del nodo (nodo.key)')
