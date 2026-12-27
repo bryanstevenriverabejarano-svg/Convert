@@ -578,7 +578,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                     if (!current.getAsBoolean()) return;
                     long timestamp = now();
                     if (!metrics.recognized(token, timestamp)) return;
-                    voiceLab.event(token, "oidos", "final_chars=" + heard.text.length() + " tono=" + heard.tone);
+                    if (!heard.structured) recognitionErrorText = "No pude obtener una transcripción fiable con mis oídos.";
+                    voiceLab.event(token, "oidos", "structured=" + heard.structured
+                            + " final_chars=" + heard.text.length() + " tono=" + heard.tone);
                     destroyRecognizer();
                     apply(loop.recognized(token, heard.text, timestamp));
                 });
