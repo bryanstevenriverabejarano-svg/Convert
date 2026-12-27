@@ -209,6 +209,35 @@ public final class CompositionGeometryEvidence {
         return String.join(", ",order);
     }
 
+    /** Give the model per-line grammar meaning and relative regions, not any
+     * shape coordinates. Shapes may be repositioned only after independent checks. */
+    static String closedPrimitiveGuide(String brief) {
+        String list=closedList(brief);
+        if(list.isEmpty())return "";
+        StringBuilder out=new StringBuilder(); int line=0;
+        for(Map.Entry<Form,Constraint> e:requested(list).entrySet()){
+            Constraint c=e.getValue();
+            String zone=c.horizontal==-1?"mitad izquierda (x < 50)":c.horizontal==1?"mitad derecha (x > 50)"
+                    :c.vertical==-1?"mitad superior (y < 50)":"mitad inferior (y > 50)";
+            String format;
+            switch(e.getKey()){
+                case CIRCLE:format="circle cx cy radio; centro y radio positivo, el contorno debe caber";break;
+                case TRIANGLE:format="poly x1 y1 x2 y2 x3 y3; tres vértices distintos no alineados";break;
+                case SQUARE:format="rect x y ancho alto; ancho = alto, positivo";break;
+                case RECTANGLE:format="rect x y ancho alto; ancho y alto positivos y diferentes";break;
+                default:return "";
+            }
+            for(int i=0;i<c.count;i++){
+                out.append(++line).append(". ").append(format).append("; ").append(zone);
+                if(c.separate)out.append("; sin tocar las otras figuras");
+                if(c.size>0)out.append("; de mayor tamaño relativo");
+                if(c.size<0)out.append("; de menor tamaño relativo");
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
     /** Retain only uniquely identifiable requested forms for an exhaustive list.
      * Other recognized primitives may be discarded, never unclassified details
      * or duplicate candidates for a requested type. No original array is mutated. */

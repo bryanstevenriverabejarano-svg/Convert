@@ -518,7 +518,7 @@ public class SalveLLM {
         try {
             if (!logicExplanation) initEngineIfNeeded();
             if (contextUnconfirmed && isLiteRT) { contextGuard().loading(LiteRTLlm.getContextTokens()); confirming = true; }
-            String decorated = decoratePrompt(prompt, role);
+            String decorated = trustedGrammar == null ? decoratePrompt(prompt, role) : prompt;
             String identity = role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath) : ModelRuntimeInfo.context(modelPath);
             String text;
             if (trustedGrammar != null) salve.core.trace.ExecutionTrace.note("FORMATO GEOMÉTRICO", isGguf
@@ -546,7 +546,9 @@ public class SalveLLM {
                 if (onNpu && ggufNpuUnconfirmed) npuGuard().trying();
                 try {
                     try {
-                        text = GgufLlm.generate(decorated, identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual.",
+                        text = GgufLlm.generate(decorated, trustedGrammar == null
+                                ? identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual."
+                                : "Propón las coordenadas del dibujo solicitado. Devuelve sólo las primitivas en el formato dado, o none si no puedes proponerlas.",
                                 ggufContextTokens, null, watch, onChunk, trustedGrammar != null ? trustedGrammar : role == Role.RESEARCH_EVIDENCE
                                         ? salve.core.research.ResearchEvidenceConstraints.gbnf()
                                         : role == Role.PARALLEL_SCHEDULE_INPUT ? salve.core.autonomy.ParallelScheduleGrounding.gbnf()
@@ -590,9 +592,10 @@ public class SalveLLM {
             } else {
                 decorated = salve.core.cognition.CognitivePrompt.withEngine(decorated, ModelRuntimeInfo.name(modelPath), true, null);
                 boolean structured = salve.core.cognition.CognitivePrompt.isCognitive(decorated);
-                text = isLiteRT ? LiteRTLlm.generateStreaming(identity + decorated, structured,
+                String localPrompt = trustedGrammar == null ? identity + decorated : decorated;
+                text = isLiteRT ? LiteRTLlm.generateStreaming(localPrompt, structured,
                         salve.core.cognition.CognitivePrompt.isFormatRepair(decorated), role == Role.NARRADOR && !structured, onChunk)
-                        : BasicLocalLlm.chatSinglePrompt(identity + decorated);
+                        : BasicLocalLlm.chatSinglePrompt(localPrompt);
                 if (!isLiteRT && onChunk != null && text != null) onChunk.accept(text);
             }
             long latency = (System.nanoTime() - start) / 1_000_000L;
