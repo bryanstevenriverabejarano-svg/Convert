@@ -888,29 +888,62 @@ public class MotorConversacional {
             hablar(salve.core.schema.Abstraction.list(mind().concepts().all(), mind().concepts().pending(10)));
             return;
         }
-        // «Guarda este dibujo, es importante»: un hito que recuerda siempre (y puede volver a enseñar).
-        salve.sketch.SketchScene ultimoDibujo = salve.core.mind.Milestones.asksToSaveDrawing(entrada) ? dibujo.ultimoDibujo() : null;
-        long desdeDibujo = System.currentTimeMillis() - dibujo.ultimoDibujoEn();
-        if (ultimoDibujo != null && salve.core.mind.Milestones.asksToSaveDrawing(entrada) && creatorSide()
-                && (desdeDibujo < 5 * 60_000L || (desdeDibujo < 6 * 3_600_000L && entrada.toLowerCase(java.util.Locale.ROOT).contains("dibujo")))) {
-            salve.core.mind.Milestones.Milestone hito = mind().milestones().saveDrawing(ultimoDibujo.title, ultimoDibujo.key, entrada);
-            memoria.guardarRecuerdo("Hito del " + salve.core.mind.Biography.date(hito.at) + ": " + hito.note + " («" + hito.title + "»)."
-                            + (hito.said.isEmpty() ? "" : " Bryan lo guardó diciendo: «" + hito.said + "»."),
-                    "orgullo", 10, java.util.Arrays.asList("hito", "dibujo", "mi_dibujo"));
-            mind().indexNewMemoriesAsync();
-            registrarAccion(salve.core.mind.SelfActionLog.Kind.DRAW, "guardar un dibujo como hito", hito.note);
-            hablar(salve.core.mind.Milestones.confirmation(hito));
+        // Explicitly save the geometry that was actually displayed, not a mutable learned name.
+        if (salve.core.mind.Milestones.asksToSaveDrawing(entrada)) {
+            if (!creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                hablar("Necesito que verifiques tu identidad para guardar un dibujo como hito.");
+                return;
+            }
+            salve.sketch.SketchScene ultimoDibujo = dibujo.ultimoDibujoParaHito();
+            long desdeDibujo = System.currentTimeMillis() - dibujo.ultimoDibujoEn();
+            if (ultimoDibujo == null || desdeDibujo < 0 || !(desdeDibujo < 5 * 60_000L
+                    || (desdeDibujo < 6 * 3_600_000L && entrada.toLowerCase(java.util.Locale.ROOT).contains("dibujo")))) {
+                hablar("No tengo el dibujo original reciente disponible para fijarlo como hito. Muéstrame el dibujo que quieres conservar y vuelve a pedírmelo.");
+                return;
+            }
+            if (ultimoDibujo.isObservedPreview()) {
+                hablar("Ese boceto es una vista temporal; no guardaré sus trazos como hito persistente. Elige un dibujo del repertorio que quieras conservar.");
+                return;
+            }
+            try {
+                String archiveKey = salve.sketch.Sketches.saved(context).save(ultimoDibujo);
+                salve.core.mind.Milestones.ArchivedDrawing saved = mind().milestones()
+                        .saveArchivedDrawing(ultimoDibujo.title, ultimoDibujo.key, archiveKey, entrada);
+                if (saved == null) {
+                    hablar("No pude guardar el registro del hito. No sustituiré ni borraré tus dibujos anteriores.");
+                    return;
+                }
+                salve.core.mind.Milestones.Milestone hito = saved.milestone;
+                if (saved.created) {
+                    memoria.guardarRecuerdo("Hito del " + salve.core.mind.Biography.date(hito.at) + ": " + hito.note + " («" + hito.title + "»)."
+                                    + (hito.said.isEmpty() ? "" : " Bryan lo guardó diciendo: «" + hito.said + "»."),
+                            "orgullo", 10, java.util.Arrays.asList("hito", "dibujo", "mi_dibujo"));
+                    mind().indexNewMemoriesAsync();
+                    registrarAccion(salve.core.mind.SelfActionLog.Kind.DRAW, "guardar un dibujo como hito", hito.note);
+                }
+                // The save confirmation itself has an immutable chat card. A previous,
+                // mutable chat marker is not rewritten or passed off as this archive.
+                salve.sketch.SketchScene archivedCard = salve.sketch.Sketches.saved(context).find(archiveKey);
+                if (archivedCard != null) turnSketchTag.set(salve.sketch.SketchProtocol.tag(archivedCard));
+                hablar(saved.created ? salve.core.mind.Milestones.confirmation(hito)
+                        : "Ya conservaba esta versión exacta local como hito. No la he sobrescrito ni duplicado.");
+            } catch (java.io.IOException | RuntimeException unavailable) {
+                hablar("No pude verificar una copia exacta local del dibujo. No afirmaré que lo guardé como hito.");
+            }
             return;
         }
-        if (salve.core.mind.Milestones.asksToShowDrawing(entrada) && creatorSide()) {
+        if (salve.core.mind.Milestones.asksToShowDrawing(entrada)) {
+            if (!creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                hablar("Necesito que verifiques tu identidad para mostrar tus dibujos guardados.");
+                return;
+            }
             salve.core.mind.Milestones.Milestone hito = mind().milestones().findDrawing(entrada);
-            salve.sketch.SketchLibrary lib = salve.sketch.Sketches.library(context);
-            salve.sketch.SketchScene guardado = hito == null || lib == null ? null : salve.sketch.SketchScene.fromKey(lib, hito.sceneKey);
             if (hito == null) { hablar("Todavía no tengo ningún dibujo guardado como hito. Cuando te guste uno, dime «guarda este dibujo»."); return; }
+            salve.sketch.SketchScene guardado = salve.sketch.Sketches.saved(context).find(hito.archiveKey);
             if (guardado == null) { hablar("Recuerdo " + hito.note + " («" + hito.title + "»), del " + salve.core.mind.Biography.date(hito.at)
-                    + ", pero ya no tengo todas sus piezas para volver a trazarlo."); return; }
+                    + ", pero no tengo una copia exacta verificable de esa versión. No la sustituiré por el dibujo actual del repertorio."); return; }
             dibujo.empezarDibujo(guardado);
-            hablar("Aquí lo tienes: " + hito.note + ", del " + salve.core.mind.Biography.date(hito.at) + "."
+            hablar("Aquí tienes la versión exacta guardada: " + hito.note + ", del " + salve.core.mind.Biography.date(hito.at) + "."
                     + (hito.said.isEmpty() ? "" : " Me dijiste: «" + hito.said + "»."));
             return;
         }

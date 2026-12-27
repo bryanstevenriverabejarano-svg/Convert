@@ -73,6 +73,14 @@ public final class SketchScene {
 
     public boolean isObservedPreview() { return TransientSketchPreview.isKey(key); }
 
+    /** Rebind a validated detached snapshot to its immutable replay key, never recomposing motifs. */
+    static SketchScene savedCopy(String key, SketchScene raw) {
+        List<float[]> strokes = new ArrayList<>();
+        for (float[] stroke : raw.strokes) strokes.add(stroke.clone());
+        return new SketchScene(key, raw.title, raw.width, raw.height, strokes,
+                new ArrayList<>(raw.motifs), new ArrayList<>(raw.parts), new ArrayList<>(raw.paintRegions));
+    }
+
     /** Clave + huella de las líneas: si vuelve a aprender «mueble», no reutiliza el trazado viejo. */
     public final String cacheKey;
 
@@ -87,6 +95,7 @@ public final class SketchScene {
     /** null si la clave no tiene ningún motivo conocido. */
     public static SketchScene fromKey(SketchLibrary library, String key) {
         if (TransientSketchPreview.isKey(key)) return TransientSketchPreview.resolve(key);
+        if (SavedSketchScenes.isReservedKey(key)) return library == null || !SavedSketchScenes.isKey(key) ? null : library.savedScene(key);
         if (library == null || key == null || key.length() > 120) return null;
         if (PLACED.matcher(key.split("\\+")[0].trim()).matches()) {
             // Una escena con plano: cada motivo en su caja (viene de una foto real).
