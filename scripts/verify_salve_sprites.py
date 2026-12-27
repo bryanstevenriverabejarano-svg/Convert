@@ -63,6 +63,19 @@ for body in BODIES:
           image.load()
           assert image.mode == 'RGBA', name
           assert image.size == (spec['width'], spec['height']), name
+          if 'eyeOverlay' in spec:
+              patch = spec['eyeOverlay']
+              assert body == 'realistic' and name in {'view_hd_02','view_hd_03','view_hd_04','view_hd_06','view_hd_07','view_hd_08'}
+              assert patch['file'] == name + '_eyes.png'
+              x, y, w, h = (patch[k] for k in ('x','y','width','height'))
+              assert 0 < w <= 256 and 0 < h <= 160 and 0 <= x <= image.width - w and 0 <= y <= image.height - h
+              patch_path = ASSETS / patch['file']
+              assert hashlib.sha256(patch_path.read_bytes()).hexdigest() == patch['sha256']
+              with Image.open(patch_path) as eyes:
+                  assert eyes.mode == 'RGBA' and eyes.size == (w, h)
+                  original = image.crop((x, y, x + w, y + h))
+                  assert eyes.getchannel('A').tobytes() == original.getchannel('A').tobytes(), (name, 'alpha changed')
+                  assert eyes.convert('RGB').tobytes() != original.convert('RGB').tobytes(), (name, 'empty correction')
           alpha = image.getchannel('A')
           histogram = alpha.histogram()
           # Las ilustraciones de rodillas (wake) llenan su celda con el pelo: 25 % de fondo transparente basta
