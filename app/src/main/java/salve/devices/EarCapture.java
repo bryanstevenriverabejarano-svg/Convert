@@ -7,6 +7,8 @@ import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.NoiseSuppressor;
 
 import salve.core.voice.SpeechEndpointer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Micrófono del «modo oídos»: escucha hasta que Bryan termina una frase (SpeechEndpointer) y entrega
@@ -35,26 +37,48 @@ public final class EarCapture {
     }
 
     private void run(Listener listener) {
-        int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        captureAndDeliver(() -> capture(listener), () -> cancelled, listener);
+    }
+
+    /** Terminal callbacks may synchronously run inference: they must occur only after capture returns. */
+    static void captureAndDeliver(Supplier<Outcome> capture, BooleanSupplier cancelled, Listener listener) {
+        Outcome outcome = capture.get();
+        if (cancelled.getAsBoolean() || outcome == null) return;
+        if (outcome.wav != null) listener.onPhrase(outcome.wav);
+        else if (outcome.error != null) listener.onError(outcome.error);
+        else listener.onNoSpeech();
+    }
+
+    static final class Outcome {
+        final byte[] wav;
+        final String error;
+        private Outcome(byte[] wav, String error) { this.wav = wav; this.error = error; }
+        static Outcome phrase(byte[] wav) { return new Outcome(wav, null); }
+        static Outcome error(String reason) { return new Outcome(null, reason); }
+        static Outcome noSpeech() { return new Outcome(null, null); }
+    }
+
+    private Outcome capture(Listener listener) {
         AudioRecord recorder;
         try {
+            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            if (min <= 0) return Outcome.error("formato de micrófono no disponible");
             recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
-        } catch (SecurityException | IllegalArgumentException e) {
-            if (!cancelled) listener.onError("sin acceso al micrófono");
-            return;
+        } catch (RuntimeException e) {
+            return Outcome.error("sin acceso al micrófono");
         }
         AcousticEchoCanceler echo = null;
         NoiseSuppressor noise = null;
         try {
-            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) { if (!cancelled) listener.onError("micrófono ocupado"); return; }
+            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) { return Outcome.error("micrófono ocupado"); }
             int session = recorder.getAudioSessionId();
             try { if (AcousticEchoCanceler.isAvailable()) { echo = AcousticEchoCanceler.create(session); if (echo != null) echo.setEnabled(true); } }
             catch (RuntimeException ignored) { }
             try { if (NoiseSuppressor.isAvailable()) { noise = NoiseSuppressor.create(session); if (noise != null) noise.setEnabled(true); } }
             catch (RuntimeException ignored) { }
             recorder.startRecording();
-            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) { if (!cancelled) listener.onError("micrófono ocupado"); return; }
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) { return Outcome.error("micrófono ocupado"); }
             SpeechEndpointer endpointer = new SpeechEndpointer();
             // Se guarda un poco de antes de empezar a hablar para no cortar la primera sílaba.
             short[] all = new short[RATE * 17];
@@ -62,7 +86,7 @@ public final class EarCapture {
             short[] frame = new short[FRAME];
             while (!cancelled) {
                 int read = recorder.read(frame, 0, FRAME);
-                if (read <= 0) { if (!cancelled) listener.onError("el micrófono dejó de enviar audio"); return; }
+                if (read <= 0) { return Outcome.error("el micrófono dejó de enviar audio"); }
                 if (startAt < 0 && filled > RATE) { // sin hablar todavía: solo se guarda el último medio segundo
                     int keep = RATE / 2;
                     System.arraycopy(all, filled - keep, all, 0, keep);
@@ -82,23 +106,22 @@ public final class EarCapture {
                         int from = Math.max(0, startAt);
                         short[] phrase = new short[filled - from];
                         System.arraycopy(all, from, phrase, 0, phrase.length);
-                        if (!cancelled) listener.onPhrase(AudioClipRecorder.wav(phrase, phrase.length, RATE));
-                        return;
+                        return Outcome.phrase(AudioClipRecorder.wav(phrase, phrase.length, RATE));
                     }
                     case NO_SPEECH:
-                        if (!cancelled) listener.onNoSpeech();
-                        return;
+                        return Outcome.noSpeech();
                     default:
                         break;
                 }
             }
+            return null;
         } catch (RuntimeException failure) {
-            if (!cancelled) listener.onError("fallo del micrófono");
+            return Outcome.error("fallo del micrófono");
         } finally {
-            try { recorder.stop(); } catch (IllegalStateException ignored) { }
+            try { recorder.stop(); } catch (RuntimeException ignored) { }
+            try { if (echo != null) echo.release(); } catch (RuntimeException ignored) { }
+            try { if (noise != null) noise.release(); } catch (RuntimeException ignored) { }
             recorder.release();
-            if (echo != null) echo.release();
-            if (noise != null) noise.release();
         }
     }
 }
