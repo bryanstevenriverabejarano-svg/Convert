@@ -470,6 +470,12 @@ public class MotorConversacional {
     private final ThreadLocal<String> auditTurnInput = new ThreadLocal<>();
     private final ThreadLocal<salve.core.conversation.ConversationOutcomeEvidence> deliveryEvidence =
             new ThreadLocal<>();
+    private final ThreadLocal<salve.core.identity.TurnDispatchContext> turnParticipant = new ThreadLocal<>();
+
+    private salve.core.identity.TurnDispatchContext currentParticipant() {
+        salve.core.identity.TurnDispatchContext participant = turnParticipant.get();
+        return participant == null ? salve.core.identity.TurnDispatchContext.unknown(salve.core.identity.PeopleGraph.DEFAULT_CREATOR_NAME) : participant;
+    }
 
     /** Controller-owned evidence only, from the worker processing this turn. */
     void attachDeliveryEvidence(salve.core.conversation.ConversationOutcomeEvidence evidence) {
@@ -651,6 +657,7 @@ public class MotorConversacional {
                     salve.core.trace.ExecutionTrace.finish(closed || !isVoiceContextCurrent() ? "CANCELADA" : "TURNO_TERMINADO");
                     auditTurnInput.remove();
                     deliveryEvidence.remove();
+                    turnParticipant.remove();
                     literalDrawingReply.remove(); literalDrawingTurn.remove();
                     dibujo.clearTurnDrawingPolicy();
                     goalAutonomy.endUserTurn();
@@ -727,8 +734,15 @@ public class MotorConversacional {
         final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
                 || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada);
         final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
-        final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = salve.core.identity.IdentityManager.get(context).session()
+        final salve.core.identity.SessionIdentity identitySession = salve.core.identity.IdentityManager.get(context).session();
+        final salve.core.identity.SessionIdentity.MemoryAuthor memoryAuthor = identitySession
                 .memoryAuthor(memoryDispatchStamp, fictionalAtDispatch, identityStoryTime);
+        String creatorLabel = salve.core.identity.PeopleGraph.DEFAULT_CREATOR_NAME;
+        if (identitySession.memoryVerificationStamp(identityStoryTime) > 0) {
+            String knownName = mind().interlocutor().name;
+            if (knownName != null) creatorLabel = knownName;
+        }
+        turnParticipant.set(salve.core.identity.TurnDispatchContext.capture(identitySession, creatorLabel, identityStoryTime));
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
@@ -1800,7 +1814,7 @@ public class MotorConversacional {
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
                             salve.core.conversation.MemoryRecall.problem(respuesta, recallTurn, memoryOpen, memoryFound),
-                            salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()),
+                            salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, respuesta, currentParticipant()),
                                     salve.core.reasoning.MathGrounding.problem(entrada, respuesta))));
             if (review.needsRewrite() && !DeviceModelMemory.severeHeat(context)) {
                 String issue = review.english || salve.core.conversation.LanguageGuard.requestsEnglish(entrada) ? "idioma"
@@ -1815,7 +1829,7 @@ public class MotorConversacional {
                         salve.core.conversation.ReplyReviewer.review(retry.result.getText(), entrada, recientes, lastReading, !storyTurn,
                                 salve.core.conversation.TurnChecks.join(
                                         salve.core.conversation.MemoryRecall.problem(retry.result.getText(), recallTurn, memoryOpen, memoryFound),
-                                        salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), creatorSide()),
+                                        salve.core.conversation.TurnChecks.join(salve.core.conversation.TurnChecks.problem(entrada, retry.result.getText(), currentParticipant()),
                                                 salve.core.reasoning.MathGrounding.problem(entrada, retry.result.getText())))),
                         review)) {
                     respuesta = retry.result.getText();
@@ -1998,7 +2012,7 @@ public class MotorConversacional {
             mind().lessons().delivered(usable && !creativeOk && !storyTurn);
             boolean checkable = salve.core.reasoning.MathGrounding.requested(entrada) != null;
             boolean verifiedRepair = usable && repair != null && checkable
-                    && salve.core.conversation.TurnChecks.problem(entrada, respuesta, creatorSide()) == null
+                    && salve.core.conversation.TurnChecks.problem(entrada, respuesta, currentParticipant()) == null
                     && !salve.core.conversation.ReplyReviewer.review(
                     respuesta, entrada, recientes, lastReading, !storyTurn,
                     salve.core.conversation.TurnChecks.join(
@@ -2251,7 +2265,7 @@ public class MotorConversacional {
     ModelResult generarTextoCreativo(String entrada, salve.core.conversation.StoryMode.State story,
                                              int parts, LiveWriting live) {
         String self = "";
-        try { self = mind().selfModelForPrompt(entrada, 1100); } catch (RuntimeException ignored) { }
+        try { self = mind().selfModelForPrompt(entrada, 1100, currentParticipant()); } catch (RuntimeException ignored) { }
         String listener = live == null ? null : live.listener;
         String storyBlock = story == null ? null : salve.core.conversation.StoryMode.promptBlock(story, entrada);
         java.util.List<salve.core.conversation.ChatMessage> history = conversationSession.snapshot();
@@ -2529,7 +2543,7 @@ public class MotorConversacional {
         // diciendo «no puedo acceder a mis recuerdos de forma automática».
         String memory = evidence == null ? (tools.containsKey("memory.lookup")
                 ? "No consultada aún; si te pregunta por algo de antes, usa memory.lookup: tus recuerdos los buscas tú."
-                : "Cerrada: tus recuerdos privados se abren cuando Bryan se verifica con la huella o la cara.")
+                : "Cerrada: recuerdos privados del creador no disponibles sin autorización de la sesión.")
                 : evidence.getStatus().name() + "\n" + evidence.getDataContext();
         // Su cuerpo y lo que ha hecho entran completos sólo cuando el tema va de ella; si no, una línea.
         boolean aboutHerself = salve.avatar.AstralBodySense.relevant(input);
@@ -2563,6 +2577,7 @@ public class MotorConversacional {
             "SOLVE_CHALLENGE".equals(requiredAction)?salve.core.autonomy.ParallelScheduleGrounding.interpret(input):null;
         if(proposalFrame!=null)salve.core.trace.ExecutionTrace.begin(context,"Propuesta matemática",
             "Propuestas numéricas del modelo y datos contrastados, sin guardar texto libre.");
+        final salve.core.identity.TurnDispatchContext participant = currentParticipant();
         CognitiveTurn.Outcome outcome = CognitiveTurn.run((results, repair, remaining) -> {
             int budget = llm == null ? 10500 : llm.getConversationPromptBudgetChars();
             // Solo para el mensaje de Bryan de este turno (no para fotos ni exámenes que reutilizan el turno cognitivo).
@@ -2572,7 +2587,9 @@ public class MotorConversacional {
             String hint = !literalExercise && !photoAnalysis && activePhoto == null && toolOverride == null
                     && historyOverride == null && requiredAction == null && !repair && results.size() == 0
                     ? mind().reasoningHint(llm, input) : "";
-            String prompt = CognitivePrompt.build(mesaMente.cognitiveCore(), input, mesaMente.cognitiveState(), mind().selfModelForPrompt(input, 1700),
+            com.google.gson.JsonObject controllerState = mesaMente.cognitiveState();
+            controllerState.add("TURN_PARTICIPANT", participant.toJson());
+            String prompt = CognitivePrompt.build(mesaMente.cognitiveCore(), input, controllerState, mind().selfModelForPrompt(input, 1700, participant),
                     memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget);
             String engineBefore = GgufLlm.getLastStats();
             long started = System.nanoTime();

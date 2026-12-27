@@ -331,6 +331,10 @@ public final class MindRuntime {
     }
 
     public String selfModelForPrompt(String input, int maxChars) {
+        return selfModelForPrompt(input, maxChars, null);
+    }
+
+    public String selfModelForPrompt(String input, int maxChars, salve.core.identity.TurnDispatchContext participant) {
         if (maxChars <= 0) return "";
         try {
             salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
@@ -338,14 +342,20 @@ public final class MindRuntime {
             boolean privateAccess = identity.privateAccess();
             RecuerdoEntity row = privateAccess ? ownNameRow() : null;
             String name = row == null ? null : Interlocutor.givenName(row.frase);
+            salve.core.identity.TurnDispatchContext address = participant == null
+                    ? salve.core.identity.TurnDispatchContext.capture(session, salve.core.identity.PeopleGraph.DEFAULT_CREATOR_NAME,
+                            System.currentTimeMillis()) : participant;
             String head = (name == null ? "Aplicación: Salve. Nombre personal sin confirmar en este turno."
                     : "Mi nombre [" + Episode.memoryId(row.id) + ", declaración]: " + name)
-                    + "\n" + salve.core.identity.IdentityPrompt.render(session, peopleGraph(),
-                    identity.biometricAvailable(), System.currentTimeMillis()) + "\n";
+                    + "\nINTERLOCUTOR: " + address.addressRule() + "\n";
             StringBuilder out = new StringBuilder(head);
             if (privateAccess) {
+                if (address.localOwnerSession()) {
+                    String family = peopleGraph().familyFor(session.state(), session.name());
+                    if (!family.isEmpty()) out.append(family).append('\n');
+                }
                 Interlocutor.Known profile = interlocutor();
-                if (profile.givenNames != null) out.append("Nombres de pila del interlocutor: ")
+                if (address.localOwnerSession() && profile.givenNames != null) out.append("Nombres de pila del interlocutor: ")
                         .append(profile.givenNames).append(". Ambos son suyos. Un homónimo puede ser otra persona.\n");
                 out.append(journal.caution(input));
             }
@@ -577,6 +587,9 @@ public final class MindRuntime {
             case FAMILY:
                 return "Eres " + session.name() + ", " + salve.core.identity.PeopleGraph.display(session.relation())
                         + " de " + first + ", según te presentaste.";
+            case PRESUMED_CREATOR:
+                return "El dispositivo tiene a " + first + " configurado como mi creador, pero no puedo confirmar quién escribe. "
+                        + "Si quieres, preséntate; una declaración no demuestra identidad.";
             case UNCERTAIN:
                 return (session.claimedCreator() ? "Dices que eres " + first + ", pero no he podido confirmarlo. "
                         : "No estoy segura de quién eres. ")
