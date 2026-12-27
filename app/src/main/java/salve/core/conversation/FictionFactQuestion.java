@@ -7,8 +7,8 @@ import salve.core.text.FastText;
  * It does not answer who is someone's actual family, infer identity, or write memory. */
 public final class FictionFactQuestion {
     private FictionFactQuestion() {}
-    private static final Pattern PREMISE = Pattern.compile("\\b(?:si (?:te )?(?:invento|inventamos|imagino|imaginamos|creo|creamos) (?:un|una) personaje|personaje (?:fictici[oa]|inventad[oa]|imaginari[oa])|(?:un|una) personaje (?:de|para) (?:un|una) (?:cuento|historia) fictici[oa])\\b");
-    private static final Pattern PROMOTION = Pattern.compile("\\b(?:deberias|debes|tendrias que|podrias|puedes|seria correcto|es correcto|habria que|deberia)\\b.{0,45}?\\b(?:recordar|guardar|registrar|considerar|tratar|creer|tomar|clasificar|anotar|archivar)\\b|\\b(?:recordarias|guardarias|registrarias|considerarias|tratarias|creerias|tomarias|clasificarias|anotarias|archivarias)\\b");
+    private static final Pattern PREMISE = Pattern.compile("\\b(?:si (?:te )?(?:invento|inventamos|imagino|imaginamos|creo|creamos) (?:un|una) personaje|personaje (?:fictici[oa]|inventad[oa]|imaginari[oa])|(?:un|una) personaje (?:de|para) (?:un|una) (?:cuento|historia|novela) fictici[oa])\\b");
+    private static final Pattern PROMOTION = Pattern.compile("\\b(?:deberias|debes|tendrias que|podrias|puedes|seria correcto|es correcto|habria que|deberia)\\b.{0,45}?\\b(?:recordar|guardar|registrar|considerar|tratar|creer|tomar|clasificar|anotar|archivar)(?:lo|la|los|las|se)?\\b|\\b(?:recordarias|guardarias|registrarias|considerarias|tratarias|creerias|tomarias|clasificarias|anotarias|archivarias)\\b");
     private static final Pattern FACT_TARGET = Pattern.compile("\\b(?:persona real|miembro real|familiar real|hecho real|hecho verdadero|dato real|recuerdo personal|dato personal|perfil real|familia real|miembro de mi familia|como (?:un )?hecho)\\b");
     public static boolean matches(String input) {
         if (input == null || input.length() > 350 || !input.contains("?")) return false;
