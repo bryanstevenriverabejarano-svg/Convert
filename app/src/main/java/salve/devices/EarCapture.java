@@ -18,23 +18,59 @@ public final class EarCapture {
     public interface Listener {
         /** First valid PCM frame has arrived; distinct from detecting speech. */
         default void onCaptureReady() { }
+        default void onCaptureInfo(CaptureInfo info) { }
         void onSpeechStarted();
         void onPhrase(byte[] wav);
         void onNoSpeech();
         void onError(String reason);
     }
 
+    /** Explicit diagnostic choice; ordinary conversation keeps its original source. */
+    public enum Source {
+        RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION, "Reconocimiento"),
+        COMMUNICATION(MediaRecorder.AudioSource.VOICE_COMMUNICATION, "Comunicacion");
+        final int value;
+        final String label;
+        Source(int value, String label) { this.value = value; this.label = label; }
+    }
+
+    /** Effect state reported by Android, not a certificate of acoustic quality. */
+    public enum EffectState {
+        ACTIVE("activo"), INACTIVE("inactivo"), UNKNOWN("no confirmado");
+        final String label;
+        EffectState(String label) { this.label = label; }
+    }
+
+    public static final class CaptureInfo {
+        public final Source source;
+        public final EffectState echo, noise;
+        CaptureInfo(Source source, EffectState echo, EffectState noise) {
+            this.source = source; this.echo = echo; this.noise = noise;
+        }
+        public String summary() {
+            return "Fuente: " + source.label + "; eco: " + echo.label + "; ruido: " + noise.label + ".";
+        }
+    }
+
+    private static EffectState effectState(android.media.audiofx.AudioEffect effect) {
+        try {
+            if (effect == null) return EffectState.UNKNOWN;
+            return effect.getEnabled() ? EffectState.ACTIVE : EffectState.INACTIVE;
+        } catch (RuntimeException unavailable) { return EffectState.UNKNOWN; }
+    }
+
     private static final int RATE = AudioClipRecorder.SAMPLE_RATE, FRAME = RATE / 50; // 20 ms
     private volatile boolean cancelled, finishRequested;
     private Thread thread;
 
-    public void start(Listener listener) { start(listener, false); }
+    public void start(Listener listener) { start(listener, false, Source.RECOGNITION); }
 
     /** Explicit foreground recording: no silence endpoint; the user finishes or the 17 s cap does. */
-    public void startManual(Listener listener) { start(listener, true); }
+    public void startManual(Listener listener) { startManual(listener, Source.RECOGNITION); }
+    public void startManual(Listener listener, Source source) { start(listener, true, java.util.Objects.requireNonNull(source)); }
 
-    private void start(Listener listener, boolean manual) {
-        thread = new Thread(() -> run(listener, manual), "salve-oidos-frase");
+    private void start(Listener listener, boolean manual, Source source) {
+        thread = new Thread(() -> run(listener, manual, source), "salve-oidos-frase");
         thread.start();
     }
 
@@ -46,8 +82,8 @@ public final class EarCapture {
         if (thread != null) thread.interrupt();
     }
 
-    private void run(Listener listener, boolean manual) {
-        captureAndDeliver(() -> capture(listener, manual), () -> cancelled, listener);
+    private void run(Listener listener, boolean manual, Source source) {
+        captureAndDeliver(() -> capture(listener, manual, source), () -> cancelled, listener);
     }
 
     interface PcmReader { int read(short[] frame); }
@@ -92,12 +128,12 @@ public final class EarCapture {
         static Outcome noSpeech() { return new Outcome(null, null); }
     }
 
-    private Outcome capture(Listener listener, boolean manual) {
+    private Outcome capture(Listener listener, boolean manual, Source source) {
         AudioRecord recorder;
         try {
             int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             if (min <= 0) return Outcome.error("formato de micrófono no disponible");
-            recorder = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
+            recorder = new AudioRecord(source.value, RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
         } catch (RuntimeException e) {
             return Outcome.error("sin acceso al micrófono");
@@ -114,8 +150,13 @@ public final class EarCapture {
             recorder.startRecording();
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) { return Outcome.error("micrófono ocupado"); }
             if (manual) {
+                final AcousticEchoCanceler sessionEcho = echo;
+                final NoiseSuppressor sessionNoise = noise;
                 return manualCapture(frame -> recorder.read(frame, 0, frame.length),
-                        () -> cancelled, () -> finishRequested, listener::onCaptureReady);
+                        () -> cancelled, () -> finishRequested, () -> {
+                            listener.onCaptureInfo(new CaptureInfo(source, effectState(sessionEcho), effectState(sessionNoise)));
+                            listener.onCaptureReady();
+                        });
             }
             SpeechEndpointer endpointer = new SpeechEndpointer();
             // Se guarda un poco de antes de empezar a hablar para no cortar la primera sílaba.

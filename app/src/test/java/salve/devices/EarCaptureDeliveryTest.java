@@ -111,6 +111,15 @@ public class EarCaptureDeliveryTest {
         assertTrue(events.isEmpty());
     }
 
+    @Test public void captureInfoDistinguishesActiveInactiveAndUnknownEffects() {
+        EarCapture.CaptureInfo info = new EarCapture.CaptureInfo(EarCapture.Source.COMMUNICATION,
+                EarCapture.EffectState.ACTIVE, EarCapture.EffectState.UNKNOWN);
+        assertEquals("Fuente: Comunicacion; eco: activo; ruido: no confirmado.", info.summary());
+        EarCapture.CaptureInfo baseline = new EarCapture.CaptureInfo(EarCapture.Source.RECOGNITION,
+                EarCapture.EffectState.INACTIVE, EarCapture.EffectState.ACTIVE);
+        assertEquals("Fuente: Reconocimiento; eco: inactivo; ruido: activo.", baseline.summary());
+    }
+
     @Test public void cancelledCaptureWithoutOutcomeDoesNotDispatch() {
         List<String> events = new ArrayList<>();
         EarCapture.captureAndDeliver(() -> null, () -> true, listener(events));
