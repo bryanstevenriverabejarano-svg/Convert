@@ -286,6 +286,13 @@ public final class GgufLlm {
 
     /** Dónde se fue el tiempo de la última respuesta (leer el mensaje / escribir), y si fue por gráfica. */
     public static String getLastStats() { return stats; }
+    /** Call under the engine lock after successful BF16 audio inference; never labels images or A/B receipts. */
+    public static synchronized String recordBf16AudioReceipt() {
+        String receipt=salve.core.voice.AudioProjectorPolicy.verifiedReceipt(stats,backendName());
+        stats += "; artefacto "+salve.core.voice.AudioProjectorPolicy.BF16_RECEIPT;
+        android.util.Log.i("GgufLlm",receipt);
+        return receipt;
+    }
     private static native byte[] infer(long model, byte[] prompt, byte[] system, byte[] grammar, int contextTokens, boolean repair,
                                        boolean diagnosticAudioAfterText, boolean comparison, long vision, byte[] media, BooleanSupplier cancelled,
                                        java.util.function.Consumer<Object> sink);

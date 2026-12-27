@@ -94,10 +94,11 @@ final class VoiceCommandsDesk {
      */
     String escuchar(salve.core.voice.ListenCommand listen) {
         if (m.llm == null || !m.llm.supportsAudio())
-            return "Para oír necesito uno de los Gemma 4 sin censura con su archivo de visión y audio: dime «usa el modelo sin censura».";
+            return m.llm==null?"Oídos no disponibles.":m.llm.audioProjectorStatus();
         if (androidx.core.content.ContextCompat.checkSelfPermission(m.context, android.Manifest.permission.RECORD_AUDIO)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED)
             return "Necesito permiso de micrófono para escuchar. Dámelo en los ajustes de la app.";
+        final salve.core.voice.DirectAudioReadiness.Request pinned=m.llm.requiresBf16Audio()?m.llm.directAudioRequest():null;
         new Thread(() -> {
             try {
                 Thread.sleep(700);
@@ -109,16 +110,24 @@ final class VoiceCommandsDesk {
                 }
             } catch (InterruptedException stop) { return; }
             if (m.closed) return;
+            if(pinned!=null) {
+                ModelResult ready=m.llm.prepareDirectAudio(pinned,() -> m.closed);
+                if(!ready.isSuccess() || !m.llm.directAudioCaptureAllowed(pinned)) {
+                    if(!m.closed)m.hablar(ready.isSuccess()?"Cambió la configuración de los oídos.":ready.getError());
+                    return;
+                }
+            }
             byte[] wav;
             try { wav = salve.devices.AudioClipRecorder.record(listen.seconds, () -> m.closed); }
             catch (SecurityException | IllegalStateException | IllegalArgumentException mic) {
                 m.hablar("No pude usar el micrófono: " + mic.getMessage() + ".");
                 return;
             }
-            ModelResult heard = m.llm.generateAudioResult(listen.question, wav, () -> m.closed);
+            ModelResult heard = pinned==null?m.llm.generateAudioResult(listen.question, wav, () -> m.closed)
+                    : m.llm.generatePreparedAudioResult(listen.question,wav,pinned,() -> m.closed);
             if (!m.closed) m.hablar(heard.isSuccess() ? heard.getText() : heard.getError());
         }, "salve-oidos").start();
-        return "Te escucho " + listen.seconds + " segundos…";
+        return pinned==null?"Te escucho " + listen.seconds + " segundos…":"Primero preparo los oídos BF16 y después escucharé "+listen.seconds+" segundos.";
     }
 
     String tonoOido() {
@@ -156,6 +165,7 @@ final class VoiceCommandsDesk {
         boolean on = command == salve.core.voice.EarMode.Command.ON;
         m.context.getSharedPreferences("salve_prefs", Context.MODE_PRIVATE).edit().putBoolean(MotorConversacional.EAR_MODE_KEY, on).apply();
         if (!on) return "Vale, vuelvo a usar el dictado del móvil para entenderte.";
+        if(m.llm!=null && m.llm.requiresBf16Audio() && !m.llm.supportsAudio())return m.llm.audioProjectorStatus();
         if (m.llm == null || !m.llm.supportsAudio())
             return "Lo activo, pero para oírte de verdad necesito uno de los Gemma 4 sin censura con su archivo de visión y oídos "
                     + "descargado. Mientras tanto sigo con el dictado.";

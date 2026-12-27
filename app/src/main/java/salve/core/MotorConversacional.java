@@ -2400,6 +2400,20 @@ public class MotorConversacional {
     /** Activado y con un modelo que oye: la conversación por voz usa sus oídos en vez del dictado. */
     public boolean earModeUsable() { return earModeEnabled() && llm != null && llm.supportsAudio(); }
 
+    public boolean bf16EarRequired() { return earModeEnabled() && llm!=null && llm.requiresBf16Audio(); }
+    public String earProjectorStatus() { return llm==null?"Oídos no disponibles.":llm.audioProjectorStatus(); }
+    public salve.core.voice.DirectAudioReadiness.Request earRequest() { return llm.directAudioRequest(); }
+    public ModelResult prepareEarRequest(salve.core.voice.DirectAudioReadiness.Request request,java.util.function.BooleanSupplier stopped) {
+        return llm.prepareDirectAudio(request,stopped);
+    }
+    public boolean earRequestReady(salve.core.voice.DirectAudioReadiness.Request request) {
+        return earModeEnabled() && llm.directAudioCaptureAllowed(request);
+    }
+    public salve.core.voice.EarMode.Heard hearPrepared(byte[] wav,salve.core.voice.DirectAudioReadiness.Request request,java.util.function.BooleanSupplier stopped) {
+        salve.core.voice.EarMode.Heard heard=llm.hearPrepared(wav,request,stopped);
+        pendingTone=heard.tone==null || heard.tone.isEmpty()?null:heard.tone;
+        return heard;
+    }
     /** El modelo oye la frase (llamar fuera del hilo principal). Guarda el tono para la respuesta. */
     public salve.core.voice.EarMode.Heard oirFrase(byte[] wav, java.util.function.BooleanSupplier cancelled) {
         salve.core.voice.EarMode.Heard heard = llm.hear(wav, cancelled);

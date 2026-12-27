@@ -30,14 +30,15 @@ class ModelDownloader(private val client: OkHttpClient = OkHttpClient.Builder()
         downloadSelectedTo(jsonStream, preferredId, required, ModelStore.dir(context), false)
 
     /** Explicit diagnostic artifact only; not in the normal catalog or model directory. */
-    fun downloadDiagnosticProjector(context: Context, jsonStream: InputStream): Flow<DownloadEvent> =
+    fun downloadDiagnosticProjector(context: Context, jsonStream: InputStream,
+                                    allowed: java.util.function.BooleanSupplier = java.util.function.BooleanSupplier { true }): Flow<DownloadEvent> =
         downloadSelectedTo(jsonStream, salve.core.voice.AudioProjectorArtifact.ID,
             setOf(ModelCatalog.Capability.TEXT),
-            salve.core.voice.AudioProjectorArtifact.diagnosticDirectory(context.noBackupFilesDir), true)
+            salve.core.voice.AudioProjectorArtifact.diagnosticDirectory(context.noBackupFilesDir), true, allowed)
 
     private fun downloadSelectedTo(jsonStream: InputStream, preferredId: String?,
                                   required: Set<ModelCatalog.Capability>, directory: File,
-                                  diagnostic: Boolean): Flow<DownloadEvent> = channelFlow {
+                                  diagnostic: Boolean, allowed: java.util.function.BooleanSupplier = java.util.function.BooleanSupplier { true }): Flow<DownloadEvent> = channelFlow {
         val catalog = ModelCatalog.read(jsonStream)
         val item = catalog.selectDownload(required, preferredId)
             ?: throw IllegalArgumentException("No hay un modelo compatible con las capacidades solicitadas")
@@ -60,7 +61,7 @@ class ModelDownloader(private val client: OkHttpClient = OkHttpClient.Builder()
                         { bytes, total, verifying ->
                             trySend(if (verifying) DownloadEvent.Verifying(item.id)
                                 else DownloadEvent.Progress(item.id, 1, 1, bytes, total))
-                        }, { !jobContext.isActive })
+                        }, { !jobContext.isActive || !allowed.asBoolean })
                 }
             } finally {
                 cancellation.cancel()

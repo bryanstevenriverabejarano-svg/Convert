@@ -46,6 +46,14 @@ public class EarModeTest {
         assertEquals("", heard.tone);
     }
 
+    @Test public void technicalReceiptNeverChangesHeardWordsOrFormatValidity() {
+        EarMode.Heard heard=EarMode.parseHeard("TEXTO: hola\nTONO: tranquilo").withReceipt("BF16 / Adreno");
+        assertEquals("hola",heard.text);
+        assertEquals("tranquilo",heard.tone);
+        assertTrue(heard.structured);
+        assertEquals("BF16 / Adreno",heard.receipt);
+        assertFalse(EarMode.parseHeard("inventado").withReceipt("BF16 / CPU").structured);
+    }
     @Test public void preservesStructuredTranscriptionInOriginalLanguage() {
         assertEquals("Je voudrais deux livres.", EarMode.parseHeard(
                 "TEXTO: Je voudrais deux livres.\nTONO: calme").text);
