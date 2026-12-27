@@ -19,7 +19,7 @@ public final class ObservedSketchIntent {
         return requested(value) && text.matches(".*\\b(?:web|internet|pagina|abriste|abrir|descargaste|descargar)\\b.*");
     }
     public static boolean forbidsSearch(String value) {
-        return NO_SEARCH.matcher(normalize(value)).find() || (DrawingRequestText.ownImagination(value)
+        return NO_SEARCH.matcher(normalize(value)).find() || ((DrawingRequestText.ownImagination(value) || DrawingRequestText.forbidsRepertoire(value))
                 && !DrawingRequestText.requestsReferences(value));
     }
     private static String normalize(String value) {

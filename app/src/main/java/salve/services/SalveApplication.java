@@ -6,6 +6,17 @@ import salve.data.util.CloudLogger;
 
 public class SalveApplication extends Application {
     private static TTSManager ttsManager;
+    private boolean mainProcess;
+
+    /** Android 26/27 fallback reads the current process name, never another app. */
+    private static String processName() {
+        if (android.os.Build.VERSION.SDK_INT >= 28) return Application.getProcessName();
+        try (java.io.InputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
+            java.io.ByteArrayOutputStream name = new java.io.ByteArrayOutputStream();
+            for (int c; name.size() < 256 && (c = in.read()) > 0;) name.write(c);
+            return name.toString("UTF-8");
+        } catch (java.io.IOException unavailable) { return null; }
+    }
 
     /**
      * Antes que cualquier proveedor, tarea o pantalla: si hay una restauración de la memoria de Salve
@@ -14,6 +25,9 @@ public class SalveApplication extends Application {
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(base);
+        mainProcess = salve.core.voice.NeuralTtsProcess.isMain(base.getPackageName(), processName());
+        // Never restore memory or initialize app-level runtimes inside the native TTS worker.
+        if (!mainProcess) return;
         try { salve.data.continuity.SalveContinuity.applyPending(this); }
         catch (RuntimeException failure) { android.util.Log.e("Salve/Continuity", "Restauración no aplicada", failure); }
     }
@@ -21,6 +35,7 @@ public class SalveApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (!mainProcess) return;
         // Lo primero: si algo la tumba, que quede escrito por qué.
         CrashReport.install(this);
         CloudLogger.initialize(this);
