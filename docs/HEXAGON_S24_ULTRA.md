@@ -23,7 +23,7 @@ partir del nombre del procesador, de una descarga completada o de un código fus
 ## Cómo generar la variante experimental
 
 El workflow `.github/workflows/salve-hexagon-preview.yml` compila una **APK de prueba
-independiente** desde un PR de la rama de integración. No cambia la release
+independiente** únicamente por ejecución manual (`workflow_dispatch`). No cambia la release
 `salve-ultima` ni sube esta compilación experimental como actualización obligatoria.
 
 - Primero construye `libggml-hexagon.so` (biblioteca **Android ARM64**) y
@@ -37,9 +37,12 @@ independiente** desde un PR de la rama de integración. No cambia la release
 - Luego usa Gradle/NDK habitual de Salve con `SALVE_ENABLE_HEXAGON=1` y
   copia ambos binarios precompilados al APK. No toca las versiones de las
   bibliotecas base, el código de memoria ni las otras rutas de inferencia.
-- La publicación se limita a un artefacto de GitHub Actions de **dos días**,
-  no a una nueva release. Es la APK `app-preview.apk` bajo
-  `salve-hexagon-v75-preview-<commit>`.
+- La APK experimental se entrega como artefacto de GitHub Actions de **dos días**
+  (`salve-hexagon-v75-preview-<commit>`) y como descarga directa de la prerelease
+  separada `salve-hexagon-prueba`, nunca de `salve-ultima`.
+- Para la preview de emergencia con exactamente la misma configuración de la
+  publicación normal, usa el workflow **Publicar APK de Salve**, Run workflow
+  en main y marca `preview`; es solo un artefacto separado.
 
 ### Reproducción local con Docker + Android SDK
 

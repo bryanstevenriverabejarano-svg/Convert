@@ -25,11 +25,6 @@ jobs:
             instrumentation_task: ':app:assembleDebugAndroidTest'
             package_id: com.salve.app
             label: Salve
-          - variant: preview
-            task_suffix: Preview
-            instrumentation_task: ''
-            package_id: com.salve.app.preview
-            label: Salve (prueba)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -67,6 +62,7 @@ jobs:
           python3 scripts/audit_cognitive_dependencies.py --json build/cognitive-dependencies.json
           bash scripts/test-research-kernel.sh
           bash scripts/test-compute-router.sh
+          bash scripts/test-distribute-salve-apk.sh
 
       - name: Verify transparent Salve sprites and body animation
         run: |
@@ -212,7 +208,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
-      # Sin subir el APK como artefacto: llenaba la cuota de GitHub (2 × 167 MB por cada cambio) y nadie lo
+      # Sin subir el APK normal como artefacto de cada cambio: llenaba la cuota de GitHub y nadie lo
       # usaba. El móvil instala Salve desde la release «salve-ultima» (salve-release.yml), que no gasta esa cuota.
 
   agent-sandbox:

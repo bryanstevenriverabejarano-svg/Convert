@@ -87,33 +87,35 @@ Consulta [relieve 3D y sentidos del teléfono](docs/RELIEVE_3D_Y_SENTIDOS.md).
 
 ## Instalar desde el móvil
 
-En una ejecución correcta de **Actions → Android tests and APK**, descarga el
-artefacto `salve-preview-arm64-…`, extrae el ZIP y abre `app-preview.apk`.
-Aparecerá como **Salve (prueba)**, con identificador `com.salve.app.preview`.
+La actualización normal está en [salve-debug-arm64.apk](https://github.com/bryanstevenriverabejarano-svg/Convert/releases/download/salve-ultima/salve-debug-arm64.apk)
+de la release fija **salve-ultima**. Se instala directamente (app **Salve**,
+identificador `com.salve.app`), sin ZIP. El archivo `SHA256SUMS.txt` de esa release
+solo corresponde a la APK normal actual.
 
-Esta copia puede convivir con Salve (`com.salve.app`) aunque las APK estén firmadas
-con certificados distintos. Tiene recuerdos, ajustes y modelos descargados propios;
-no migra automáticamente los datos de la instalación anterior. No es necesario
-desinstalar Salve ni borrar sus datos para probarla.
+Para una actualización de la instalación existente se necesita el mismo certificado
+de firma y una versión compatible. La publicación conserva la clave persistente
+configurada en `SALVE_DEBUG_KEYSTORE_B64`; sin dicha clave, una compilación puede
+tener otra firma. **«Aplicación no instalada» es un aviso genérico**, no una
+confirmación del motivo. No desinstales Salve ni borres sus datos para probar una APK
+con firma diferente; no publiques ningún `debug.keystore` o clave privada.
 
-El artefacto `salve-debug-arm64-…` conserva el identificador original. Para usarlo
-como actualización de una instalación existente, necesita el mismo certificado
-de firma que esa instalación (además de una versión compatible). **«Aplicación no
-instalada» es un aviso genérico**, no una confirmación del motivo.
+### Preview de emergencia (manual)
 
-Estas APK de CI usan la clave de depuración del runner. El certificado puede
-cambiar entre ejecuciones, incluso para la copia de prueba. No se garantiza
-actualizar una APK de otra ejecución: para distribuir actualizaciones hay que
-configurar una clave persistente mediante almacenamiento privado de secretos.
-Para actualizar la Salve instalada desde Android Studio sin perder sus datos,
-hay que recuperar su clave original. No publiques ningún `debug.keystore` o
-clave privada en este repositorio.
+El flujo normal de PR y main solo compila **debug**. Si necesitas la app separada
+**Salve (prueba)** (`com.salve.app.preview`), ve a **Actions → Publicar APK de Salve
+→ Run workflow**, selecciona main y marca `preview`. El flujo usa la misma configuración
+de compilación, firma, voz y bibliotecas de la publicación normal, pero entrega el
+artefacto temporal `salve-preview-arm64-<commit>` por separado. No modifica
+`salve-ultima`. Un APK preview antiguo que aún aparezca en esa release es histórico.
 
-Cada ZIP incluye la huella de la APK (`.sha256`), la información pública del
-certificado (`.signing.txt`) y la identidad del paquete (`.badging.txt`).
-CI verifica ambas variantes, su firma, arquitectura ARM64, bibliotecas de 16 KB
-y los sprites transparentes empaquetados. La prueba de instalación en un teléfono sigue siendo
-una comprobación aparte.
+La copia preview puede convivir con Salve y tiene recuerdos, ajustes y modelos
+descargados propios; no migra automáticamente los datos de la instalación anterior.
+El artefacto manual incluye APK, `SHA256SUMS.txt`, identidad pública del certificado
+y del paquete. La CI verifica la APK normal, su firma, ARM64, bibliotecas de 16 KB y
+sprites empaquetados; la instalación física sigue siendo una comprobación aparte.
+
+La variante experimental específica de Hexagon sigue disponible por separado en
+**Actions → Salve Hexagon V75 experimental APK → Run workflow**.
 
 ## Preparar el Android SDK
 
