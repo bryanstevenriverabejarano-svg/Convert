@@ -42,6 +42,60 @@ public final class CognitiveTurn {
         }
         /** Controller-generated tool receipts, never untrusted model thoughts. */
         public JsonArray receipts() { return receipts.deepCopy(); }
+        /**
+         * A completed symbolic comparison is terminal evidence for this literal fictional request.
+         * Never infer completion from model prose or a failed/foreign receipt. The canonical
+         * controller text is re-derived without calling the tool or any model again.
+         */
+        public String verifiedLogicReceipt(String input) {
+            if (handedOff || result.getStatus() == ModelResult.Status.CANCELLED || receipts.size() != 1)
+                return null;
+            SyntheticContradictionCheck.Result checked = SyntheticContradictionCheck.check(input);
+            if (checked == null || !receipts.get(0).isJsonObject()) return null;
+            JsonObject item = receipts.get(0).getAsJsonObject();
+            String data = checked.receipt();
+            return SyntheticContradictionCheck.TOOL.equals(stringField(item, "name"))
+                    && "completed".equals(stringField(item, "status"))
+                    && data.equals(stringField(item, "data")) ? data : null;
+        }
+
+        /** Retain the checked result and its existing provenance, even if a later model call failed. */
+        public Outcome finishVerifiedLogic(String input) {
+            String canonical = verifiedLogicReceipt(input);
+            if (canonical == null) return null;
+            String display = result.getText();
+            if (result.isSuccess() && display != null) {
+                if (display.equals(canonical)) return this;
+                JsonObject item = receipts.get(0).getAsJsonObject();
+                String acceptedPrefix = canonical + "\n\nExplicación del modelo (contrastada con el recibo):\n";
+                String unverifiedPrefix = canonical + "\n\nExplicación del modelo (sin verificación adicional):\n";
+                if ("controller_fallback".equals(stringField(item, "origin"))) {
+                    if ("accepted".equals(stringField(item, "explanation_status"))
+                            && display.startsWith(acceptedPrefix)
+                            && SyntheticLogicExplanation.checkedText(SyntheticContradictionCheck.check(input),
+                                    display.substring(acceptedPrefix.length())) != null)
+                        return this;
+                } else if (display.startsWith(unverifiedPrefix)) {
+                    // Preserve existing explicit non-verification label on the direct tool path.
+                    return this;
+                }
+            }
+            return new Outcome(ModelResult.success(canonical, 0), false, receipts);
+        }
+
+        /** Voice budget can omit optional prose, but never cut the controller's evidence in half. */
+        public String logicDisplayWithinBudget(String input, int maxChars) {
+            Outcome terminal = finishVerifiedLogic(input);
+            if (terminal == null) return null;
+            String display = terminal.result.getText();
+            return display.length() <= maxChars ? display : terminal.verifiedLogicReceipt(input);
+        }
+
+        private static String stringField(JsonObject item, String key) {
+            return item.has(key) && item.get(key).isJsonPrimitive()
+                    && item.get(key).getAsJsonPrimitive().isString() ? item.get(key).getAsString() : null;
+        }
+
         /** Only a single certified pre-dispatch failure may be recovered without duplicating work.
          * Ordinary execution errors, previous receipts, cancellation and handoffs are not eligible. */
         public boolean rejectedBeforeDispatch(String toolName) {
