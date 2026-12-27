@@ -217,6 +217,22 @@ public final class CognitivePrompt {
         skeleton.add("TOOL_CATALOG", turnCatalog);
         if (maxChars - ENGINE_RESERVE - header.length() - skeleton.toString().length() - 1 < 550)
             header = PREFIX + state + "\n" + MINIMAL + CONTRACT + ROLE_ANCHOR;
+        // An epistemic question can be open conversation: a compact method hint, never a
+        // judgment of truth or a request for tools, sources, or another inference.
+        boolean epistemicQuestion = !textExercise && requiredAction == null && EpistemicPromptFocus.relevant(input);
+        if (epistemicQuestion) {
+            task.addProperty("epistemic_focus", EpistemicPromptFocus.instruction());
+            int room = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
+            int questionSize = new JsonPrimitive(input).toString().length() - 2;
+            if (room < questionSize + 160) {
+                // Use the existing compact-context contract when needed; never displace
+                // the literal question merely to keep optional epistemic guidance.
+                String minimalHeader = PREFIX + state + "\n" + MINIMAL + CONTRACT + ROLE_ANCHOR;
+                int compactRoom = maxChars - ENGINE_RESERVE - minimalHeader.length() - data.toString().length() - 1;
+                if (compactRoom >= questionSize + 160) header = minimalHeader;
+                else task.remove("epistemic_focus");
+            }
+        }
         // Frame is optional; never displace the user message or required JSON contract.
         // This compact observation is recalculated as tool receipts arrive.
         SituationalDecisionFrame situation = SituationalDecisionFrame.observe(input, results, tools);
@@ -251,6 +267,10 @@ public final class CognitivePrompt {
                 < new JsonPrimitive(input).toString().length() - 2)
             task.remove("teaching_focus");
         int remaining = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
+        if (task.has("epistemic_focus") && new JsonPrimitive(input).toString().length() - 2 > remaining) {
+            task.remove("epistemic_focus");
+            remaining = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
+        }
         if (remaining < 120) throw new IllegalArgumentException("Catálogo o estado demasiado grande para el contexto");
         // Stable budget: worked out only from what is the same in every inference of this
         // turn (rules, the turn's catalog, a fixed allowance for task metadata). That way memory,
@@ -267,6 +287,11 @@ public final class CognitivePrompt {
                 - skeleton.toString().length() - 1 - taskAllowance(maxChars, task));
         stable = Math.max(stable, Math.min(remaining, 120));
         int userBudget = Math.max(80, stable * 2 / 5);
+        if (epistemicQuestion) {
+            int complete = new JsonPrimitive(input).toString().length() - 2;
+            // Do not trade the question being evaluated for this optional instruction.
+            if (complete <= remaining) userBudget = Math.max(userBudget, complete);
+        }
         if (textExercise) {
             int complete = new JsonPrimitive(input).toString().length() - 2;
             if (complete > remaining)

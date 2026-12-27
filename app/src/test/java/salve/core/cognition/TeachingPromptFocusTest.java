@@ -73,6 +73,22 @@ public class TeachingPromptFocusTest {
         }
     }
 
+    @Test public void teachingAndEpistemicLimitsCoexistWithoutReplacingTheQuestion() {
+        String q = "Enséñame cómo valorar dos hipótesis incompatibles con datos insuficientes. ¿Cuál sería más fiable?";
+        for (int cap : new int[]{3000,3500,6000}) {
+            String built = CognitivePrompt.build("",q,new JsonObject(),"Soy Salve.","","",
+                    Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,cap);
+            assertTrue(built.length() <= cap);
+            JsonObject json = data(built);
+            JsonObject task = json.getAsJsonObject("TASK_STATE");
+            assertEquals(q,json.get("USER_INPUT").getAsString());
+            assertEquals(TeachingPromptFocus.instruction(),task.get("teaching_focus").getAsString());
+            assertEquals(EpistemicPromptFocus.instruction(),task.get("epistemic_focus").getAsString());
+            assertFalse(task.has("required_action"));
+            assertEquals(CognitiveTurn.MAX_INFERENCES,task.get("max_inferences").getAsInt());
+        }
+    }
+
     @Test public void openDialogueAndNarrativeAreNotConstrainedByTeachingMetadata() {
         String normal = CognitivePrompt.build("", "¿Qué te gusta imaginar?",new JsonObject(),"Soy Salve.","","",
                 Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,3000);
