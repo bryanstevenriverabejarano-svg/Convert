@@ -1921,6 +1921,20 @@ public class MotorConversacional {
             visualResponse = AvatarMotionProtocol.parse("");
         }
 
+        // The ordinary reviewer already got its bounded chance. An exact whole-answer
+        // echo to a clearly different question must not be delivered as if it answered it.
+        final boolean staleEchoRejected = !terminalLogic && !currentTextTask && !creativeOk && !storyTurn
+                && inference.isSuccess() && cognitive != null && cognitive.receipts().size() == 0
+                && salve.core.conversation.StaleReplyGuard.exactUnrelatedEcho(
+                        entrada, respuesta, conversationSession.snapshot());
+        if (staleEchoRejected) {
+            fallbackUsed = true;
+            respuesta = "No he logrado responder a esta pregunta; estaba repitiendo mi respuesta anterior.";
+            visualResponse = AvatarMotionProtocol.parse("");
+            salve.core.trace.ExecutionTrace.note("ECO NO RESUELTO",
+                    "Respuesta íntegra repetida de otra pregunta; se reconoce el fallo sin otra inferencia.");
+        }
+
         // 🟡 4. GOBERNADOR DE LONGITUD
         int maxResponseChars = creativeOk ? salve.core.conversation.CreativeRequest.maxCharsFor(creativeParts)
                 : VoiceResponsePolicy.maxResponseChars(entradaPorVoz,
@@ -2027,7 +2041,7 @@ public class MotorConversacional {
                     mind().lessons().learn("yo", lastReading == null ? "" : lastReading.task, null, lesson);
             }
         } finally { spokenWhileWriting.remove(); }
-        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
+        if (!staleEchoRejected && !terminalLogic && !currentTextTask && inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
     }
 
 
