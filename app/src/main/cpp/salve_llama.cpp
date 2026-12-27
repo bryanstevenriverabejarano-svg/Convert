@@ -369,6 +369,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
     try {
         auto *vision = reinterpret_cast<mtmd_context *>(visionHandle);
         const bool withMedia = vision && mediaInput;
+        last_stats.clear(); // never expose previous-turn multimedia evidence after a failed inference
         if (contextSize != 7168 && contextSize != 4096 && contextSize != 2048) throw std::invalid_argument("Contexto GGUF no admitido");
         auto *model = reinterpret_cast<llama_model *>(handle);
         Request request(env, cancelled);
@@ -420,8 +421,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
         std::vector<llama_token> tokens;
         std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(nullptr, mtmd_input_chunks_free);
         int count = 0;
+        size_t audio_tokens = 0, image_tokens = 0, decoded_audio_tokens = 0, decoded_image_tokens = 0;
         if (withMedia) {
             std::string media = bytes(env, mediaInput);
+            const bool wav = media.size() >= 12 && media.compare(0, 4, "RIFF") == 0
+                    && media.compare(8, 4, "WAVE") == 0;
             auto wrapped = mtmd_helper_bitmap_init_from_buf(vision, reinterpret_cast<const unsigned char *>(media.data()),
                                                             media.size(), false, mtmd_helper_init_opt_default());
             std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> bitmap(wrapped.bitmap, mtmd_bitmap_free);
@@ -431,7 +435,19 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
             mtmd_input_text text{prompt.c_str(), prompt.size(), true, true};
             const mtmd_bitmap *bitmaps[] = {bitmap.get()};
             if (mtmd_tokenize(vision, chunks.get(), &text, bitmaps, 1) != 0)
-                throw std::runtime_error("No se pudo preparar la foto para el modelo");
+                throw std::runtime_error("No se pudo preparar la entrada multimedia para el modelo");
+            for (size_t i = 0; i < mtmd_input_chunks_size(chunks.get()); ++i) {
+                const auto *chunk = mtmd_input_chunks_get(chunks.get(), i);
+                const auto type = mtmd_input_chunk_get_type(chunk);
+                const size_t n = mtmd_input_chunk_get_n_tokens(chunk);
+                if (type == MTMD_INPUT_CHUNK_TYPE_AUDIO) audio_tokens += n;
+                else if (type == MTMD_INPUT_CHUNK_TYPE_IMAGE) image_tokens += n;
+            }
+            if ((wav && (audio_tokens == 0 || image_tokens != 0)) ||
+                (audio_tokens == 0 && image_tokens == 0)) {
+                last_stats = "Multimedia rechazada: no contiene los tokens de entrada esperados";
+                throw std::runtime_error("La entrada multimedia no produjo los tokens esperados; no se generó una respuesta");
+            }
             count = static_cast<int>(mtmd_helper_get_n_tokens(chunks.get()));
         } else {
             count = -llama_tokenize(vocab, prompt.data(), length, nullptr, 0, true, true);
@@ -549,9 +565,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                           prefill > 0 ? seconds(started) - prefill : 0.0);
             last_stats = text;
             if (withMedia) {
-                char media_stats[160];
-                std::snprintf(media_stats, sizeof(media_stats), "; proyector %s %.1f s, decodificación multimedia %.1f s",
-                              projection_opencl ? "OpenCL Adreno" : "CPU", projection_seconds, media_decode_seconds);
+                char media_stats[256];
+                std::snprintf(media_stats, sizeof(media_stats),
+                              "; proyector %s %.1f s, decodificación multimedia %.1f s; tokens AUDIO %zu/%zu, IMAGE %zu/%zu (decodificados/previstos)",
+                              projection_opencl ? "OpenCL Adreno" : "CPU", projection_seconds, media_decode_seconds,
+                              decoded_audio_tokens, audio_tokens, decoded_image_tokens, image_tokens);
                 last_stats += media_stats;
             }
             return last_stats;
@@ -586,6 +604,11 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                         status = mtmd_helper_decode_image_chunk(vision, ctx, chunk, embeddings, past, seq,
                                                                batchSize, &next, nullptr, nullptr);
                         media_decode_seconds += seconds(decode_started);
+                        if (status == 0) {
+                            const size_t n = mtmd_input_chunk_get_n_tokens(chunk);
+                            if (type == MTMD_INPUT_CHUNK_TYPE_AUDIO) decoded_audio_tokens += n;
+                            else if (type == MTMD_INPUT_CHUNK_TYPE_IMAGE) decoded_image_tokens += n;
+                        }
                     }
                 } else {
                     throw std::runtime_error("Tipo de entrada multimedia no admitido");
@@ -594,6 +617,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_salve_core_GgufLlm_infer(
                 if (status != 0) throw std::runtime_error("Falló la lectura de la foto o el audio");
                 past = next;
             }
+            if (withMedia && (decoded_audio_tokens != audio_tokens || decoded_image_tokens != image_tokens))
+                throw std::runtime_error("Entrada multimedia incompleta: faltan tokens decodificados");
         } catch (const Cancelled &) { throw; }
           catch (const std::exception &e) {
             prefill = seconds(started);
