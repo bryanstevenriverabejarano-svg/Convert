@@ -192,6 +192,9 @@ public class MainActivity extends AppCompatActivity {
     private boolean pendingLiveVoicePermission;
     private boolean pendingLiveVoiceStart;
     private boolean activityResumed;
+    private final java.util.concurrent.atomic.AtomicLong guestHtmlSerial = new java.util.concurrent.atomic.AtomicLong();
+    private android.app.AlertDialog guestHtmlDialog;
+    private final android.os.Handler guestHtmlHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     
     // ===== CONCIENCIA FUNCIONAL =====
     private TextView tvNivelConciencia;
@@ -619,11 +622,83 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    /** No message, file, receipt, clipboard or saved activity state is produced by public practice. */
+    private void closeGuestHtmlPractice() {
+        guestHtmlSerial.incrementAndGet();
+        guestHtmlHandler.removeCallbacksAndMessages(null);
+        android.app.AlertDialog previous = guestHtmlDialog;
+        guestHtmlDialog = null;
+        if (previous != null) previous.dismiss();
+    }
+
+    private void guestHtmlNotice(String message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private void startGuestHtmlPractice(String input, boolean voice) {
+        inputChat.setText("");
+        salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(this).session();
+        long stamp = session.guestPreviewStamp();
+        if (voice || stamp <= 0 || !activityResumed) {
+            guestHtmlNotice("Para practicar sin guardar, escribe desde una sesión de invitado declarada.");
+            return;
+        }
+        if (salve.core.conversation.HtmlGuestPreview.brief(input).isEmpty()) {
+            guestHtmlNotice("Usa: Ensaya HTML sin guardar: tema público: [ejemplo no personal].");
+            return;
+        }
+        long token = guestHtmlSerial.get();
+        guestHtmlNotice("Ejercicio local temporal. No se creará ningún archivo.");
+        motorConversacional.previewGuestHtml(input, stamp,
+                () -> guestHtmlSerial.get() == token,
+                preview -> runOnUiThread(() -> {
+                    if (guestHtmlSerial.get() != token || !activityResumed || isFinishing() || isDestroyed()
+                            || !session.matchesGuestPreview(stamp)) return;
+                    if (preview == null) {
+                        guestHtmlNotice("No pude validar un borrador local ahora. No se guardó ni descargó nada en este ejercicio.");
+                        return;
+                    }
+                    android.widget.TextView source = new android.widget.TextView(this);
+                    source.setTypeface(android.graphics.Typeface.MONOSPACE);
+                    source.setTextSize(13); source.setSaveEnabled(false); source.setTextIsSelectable(false);
+                    source.setText(preview.source);
+                    int inset = (int)(14 * getResources().getDisplayMetrics().density);
+                    source.setPadding(inset,inset,inset,inset);
+                    android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                    scroll.setSaveEnabled(false); scroll.addView(source);
+                    android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                            .setTitle("Ejercicio HTML · temporal, sin archivo")
+                            .setView(scroll).setPositiveButton("Cerrar",null).create();
+                    guestHtmlDialog = dialog;
+                    dialog.setOnDismissListener(d -> {
+                        source.setText("");
+                        guestHtmlHandler.removeCallbacksAndMessages(null);
+                        if (guestHtmlDialog == dialog) guestHtmlDialog = null;
+                    });
+                    dialog.show();
+                    // Identity changes invalidate both future results and an already-visible preview.
+                    guestHtmlHandler.post(new Runnable() {
+                        @Override public void run() {
+                            if (guestHtmlDialog != dialog) return;
+                            if (!activityResumed || guestHtmlSerial.get() != token || !session.matchesGuestPreview(stamp)) {
+                                closeGuestHtmlPractice(); return;
+                            }
+                            guestHtmlHandler.postDelayed(this, 200L);
+                        }
+                    });
+                }));
+    }
+
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
         if (mensaje == null || mensaje.trim().isEmpty()) return;
         String limpio = mensaje.trim();
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
+        closeGuestHtmlPractice();
+        if (salve.core.conversation.HtmlGuestPreview.requested(limpio)) {
+            startGuestHtmlPractice(limpio, porVoz);
+            return;
+        }
         stageController.appendMessage(false, limpio);
         // «Te enseño a dibujar una lámpara»: abre el lienzo para dibujar con el dedo.
         java.util.regex.Matcher teach = ENSENAR_DIBUJO.matcher(limpio);
@@ -1654,6 +1729,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         activityResumed = false;
+        closeGuestHtmlPractice();
         closeReflectionView();
         salve.core.identity.IdentityManager.get(this).detach(this);
         // Al dejar el móvil (pantalla apagada o cambio de app) con la app abierta, su curiosidad
