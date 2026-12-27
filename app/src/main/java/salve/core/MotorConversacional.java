@@ -785,8 +785,7 @@ public class MotorConversacional {
             if (memoryAuthor != salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
                     || !salve.core.goals.IdeaCommand.authorized(identitySession, memoryDispatchStamp, false, System.currentTimeMillis())) {
                 response = "Para consultar o conservar ideas necesito una sesión del propietario verificada.";
-            } else if (mind().journal().isPaused() && ideaCommand.action != salve.core.goals.IdeaCommand.Action.LIST
-                    && ideaCommand.action != salve.core.goals.IdeaCommand.Action.DESCRIBE) {
+            } else if (!ideaCommand.readOnly() && mind().journal().isPaused()) {
                 response = "La memoria está pausada; no he modificado el diario de ideas.";
             } else {
                 try {
@@ -796,6 +795,7 @@ public class MotorConversacional {
                         case SAVE_LAST: response = ideas.saveLastProposal(conversationSession.snapshot(), now); break;
                         case LIST: response = ideas.list(); break;
                         case DESCRIBE: response = ideas.describe(ideaCommand.id); break;
+                        case RECALL_EARLIER: response = ideas.recallEarlierProposal(); break;
                         case PLAN: response = ideas.plan(ideaCommand.id, ideaCommand.argument, now); break;
                         case LINK_RESULT:
                             salve.core.agent.AgentRun run = salve.core.agent.AgentRuntime.get(context).resolve(ideaCommand.argument);

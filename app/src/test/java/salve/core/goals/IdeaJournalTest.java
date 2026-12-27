@@ -106,4 +106,53 @@ public class IdeaJournalTest {
         identity.onDeclaredName("Invitado", "Creador", Collections.emptyList(), 1002);
         assertFalse(IdeaCommand.authorized(identity, stamp, false, 1003));
     }
+
+    @Test public void naturalEarlierProjectQueryDoesNotUseUnrelatedConversation() throws Exception {
+        String q = "Que proyecto creativo propusiste hace unos minutos y que faltaba decidir? Dos frases.";
+        IdeaCommand command = IdeaCommand.parse(q);
+        assertNotNull(command);
+        assertEquals(IdeaCommand.Action.RECALL_EARLIER, command.action);
+        assertTrue(command.readOnly());
+        MemoryStore store = new MemoryStore();
+        IdeaJournal journal = new IdeaJournal(store);
+        assertTrue(journal.recallEarlierProposal().contains("No tengo un proyecto guardado"));
+        assertNull(store.data);
+        String id = save(journal);
+        String persisted = store.data;
+        // A later compass discussion is outside the typed notebook; no dialogue is passed to recall.
+        assertNull(IdeaCommand.parse("¿Qué es una brújula y cómo se usa?"));
+        String answer = new IdeaJournal(store).recallEarlierProposal();
+        assertTrue(answer.contains(PROPOSAL));
+        assertTrue(answer.contains(id));
+        assertTrue(answer.contains("falta confirmar el plan"));
+        assertFalse(answer.contains("brújula"));
+        assertEquals(persisted, store.data);
+        journal.plan(id, GOAL, 20);
+        assertTrue(journal.recallEarlierProposal().contains("falta un resultado independientemente comprobado"));
+        journal.linkVerified(id, verifiedRun(), 50);
+        assertTrue(journal.recallEarlierProposal().contains("no para toda la propuesta"));
+    }
+
+    @Test public void multipleSavedIdeasRequireSelectionAndReadOnlyDoesNotRewrite() throws Exception {
+        MemoryStore store = new MemoryStore();
+        IdeaJournal journal = new IdeaJournal(store);
+        String first = save(journal);
+        String second = journal.saveLastProposal(Collections.singletonList(new ChatMessage(
+                ChatMessage.Role.ASSISTANT, "Estudiar la luz de una linterna.", 12)), 13).split(" ")[1];
+        String persisted = store.data;
+        String answer = journal.recallEarlierProposal();
+        assertTrue(answer.contains("varias propuestas"));
+        assertTrue(answer.contains(first));
+        assertTrue(answer.contains(second));
+        assertEquals(persisted, store.data);
+    }
+
+    @Test public void naturalRecallRequiresExplicitEarlierSelfProposedProject() {
+        assertTrue(IdeaCommand.parse("¿Cuál era el proyecto que me propusiste antes?").readOnly());
+        assertTrue(IdeaCommand.parse("¿Recuerdas tu propuesta de hace un rato?").readOnly());
+        assertNull(IdeaCommand.parse("¿Qué proyecto debería hacer ahora?"));
+        assertNull(IdeaCommand.parse("¿Qué idea tenía Bryan antes?"));
+        assertNull(IdeaCommand.parse("Imagina una historia ficticia sobre un proyecto que propusiste antes."));
+        assertNull(IdeaCommand.parse("Cuéntame una historia sobre tu propuesta."));
+    }
 }

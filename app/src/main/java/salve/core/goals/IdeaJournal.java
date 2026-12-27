@@ -104,9 +104,33 @@ public final class IdeaJournal {
         return out.toString();
     }
 
+    /** Scoped retrieval only: never consult the current chat, profile, graph, or a semantic guess.
+     * With multiple stored ideas the user chooses the ID, rather than recency inventing a match. */
+    public synchronized String recallEarlierProposal() throws Exception {
+        State state = load();
+        if (state.ideas.isEmpty()) return "No tengo un proyecto guardado en mi diario de ideas. No puedo confirmar cuál propuse ni qué faltaba decidir.";
+        if (state.ideas.size() > 1) {
+            StringBuilder out = new StringBuilder("Tengo varias propuestas guardadas; no puedo saber a cuál te refieres sin elegir el ID:");
+            for (Entry entry : state.ideas) out.append("\n").append(entry.id).append(" · ").append(entry.stage)
+                    .append(" · ").append(entry.proposal.substring(0, Math.min(120, entry.proposal.length())));
+            return out.append("\nConsulta idea ID para leer la propuesta exacta y lo que sigue pendiente.").toString();
+        }
+        Entry entry = state.ideas.get(0);
+        String next = entry.stage == Stage.PROPOSED
+                ? "No consta un objetivo aprobado ni una decisión específica registrada fuera de esa propuesta; falta confirmar el plan."
+                : entry.stage == Stage.PLANNED
+                    ? "El objetivo está aprobado; falta un resultado independientemente comprobado."
+                    : "Consta un resultado comprobado para ese objetivo concreto, no para toda la propuesta.";
+        return describeEntry(entry) + "\n" + next;
+    }
+
     public synchronized String describe(String id) throws Exception {
         Entry entry = resolve(load(), id);
         if (entry == null) return "No encuentro una idea con ese ID único.";
+        return describeEntry(entry);
+    }
+
+    private String describeEntry(Entry entry) {
         return "Idea " + entry.id + " · " + entry.stage + "\nPropuesta de la conversación (no evidencia):\n" + entry.proposal
                 + (entry.goal == null ? "" : "\nObjetivo autorizado: " + entry.goal)
                 + (entry.stage != Stage.VERIFIED_RESULT ? "\nSin resultado comprobado."
