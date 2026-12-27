@@ -16,12 +16,18 @@ public final class DirectAudioReadiness {
     public static final class Request {
         private final String model, companion;
         private final long selection, started;
+        private final boolean legacyComparison;
         public Request(String model, String companion, long selection, long started) {
+            this(model,companion,selection,started,false);
+        }
+        public Request(String model,String companion,long selection,long started,boolean legacyComparison) {
+            this.legacyComparison=legacyComparison;
             this.model = model;
             this.companion = companion;
             this.selection = selection;
             this.started = started;
         }
+        public boolean legacyComparison() { return legacyComparison; }
         public boolean matches(String model, String companion, long selection) {
             return this.model != null && this.companion != null
                     && Objects.equals(this.model, model) && Objects.equals(this.companion, companion)

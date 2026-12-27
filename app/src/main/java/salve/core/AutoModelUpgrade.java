@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 public final class AutoModelUpgrade {
     static final String PREFS = "salve_prefs";
     static final String VISION_KEY = "auto_uncensored_vision_requested_at";
+    static final String AUDIO_KEY = "auto_e2b_bf16_requested_at";
     static final String VOICE_KEY = "auto_neural_voice_requested_at";
 
     private AutoModelUpgrade() { }
@@ -20,6 +21,12 @@ public final class AutoModelUpgrade {
         try {
             SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             String active = LocalModelPolicy.idForPath(SalveLLM.getInstance(context).activeModelPath());
+            // Same verified file used by the prior diagnostic; do not download another copy.
+            if (salve.core.voice.AudioProjectorPolicy.needsAutomaticDownload(active,context.getNoBackupFilesDir())
+                    && System.currentTimeMillis()-prefs.getLong(AUDIO_KEY,0L)>12L*60*60*1000) {
+                prefs.edit().putLong(AUDIO_KEY,System.currentTimeMillis()).apply();
+                salve.work.ModelDownloadWorker.enqueueAutomaticAudio(context);
+            }
             // Voz neuronal (Bryan la pidió): se descarga sola si el APK trae el motor y no la ha desactivado.
             if (salve.core.voice.NeuralVoice.packaged(context) && salve.core.voice.NeuralVoice.enabled(context)
                     && !salve.core.voice.NeuralVoice.modelFile(context).isFile()

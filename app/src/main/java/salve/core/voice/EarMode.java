@@ -24,11 +24,17 @@ public final class EarMode {
 
     /** Lo que el modelo oyó: las palabras (para las órdenes y la conversación) y el tono. */
     public static final class Heard {
-        public final String text, tone;
+        public final String text, tone, receipt;
         /** Format validity is not proof of accurate hearing. */
         public final boolean structured;
         Heard(String text, String tone, boolean structured) {
-            this.text = text; this.tone = tone; this.structured = structured;
+            this(text,tone,structured,"");
+        }
+        private Heard(String text,String tone,boolean structured,String receipt) {
+            this.text = text; this.tone = tone; this.structured = structured; this.receipt=receipt;
+        }
+        public Heard withReceipt(String evidence) {
+            return new Heard(text,tone,structured,evidence==null?"":evidence);
         }
     }
 

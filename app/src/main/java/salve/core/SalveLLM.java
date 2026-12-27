@@ -84,6 +84,7 @@ public class SalveLLM {
     private volatile boolean activationInProgress;
     private boolean fallbackRequested;
     private volatile long selectionVersion;
+    private volatile salve.core.voice.AudioProjectorArtifact.VerifiedBf16 verifiedBf16;
     private volatile String runtimeStatus = "Local: sin modelo cargado";
     private java.util.function.BooleanSupplier installationCancelled = () -> false;
     private volatile boolean visionModel = false;
@@ -826,6 +827,7 @@ public class SalveLLM {
             if (isGguf) report.append(String.format(java.util.Locale.getDefault(), " Con 2048: %.2f GiB.",
                     ModelMemoryPolicy.required(id, false, ram.threshold, GgufContextPolicy.COMPACT) / (double)(1024 * ModelMemoryPolicy.MIB)));
         }
+        report.append("\n").append(audioProjectorStatus());
         String error = lastErrorMessage;
         if (error != null && !error.isEmpty()) report.append("\nÚltimo fallo: ").append(error);
         if (isGguf && !GgufLlm.getLastStats().isEmpty()) report.append("\nÚltima respuesta GGUF (").append(GgufLlm.getLastStats()).append(").");
@@ -973,6 +975,7 @@ public class SalveLLM {
                     fallbackRequested = false;
                     selectionVersion++;
                     publishStatus("activo");
+                    if(requiresBf16Audio())AutoModelUpgrade.maybeUpgrade(appContext);
                     return result;
                 }
                 result = ModelResult.failure(ModelResult.Status.ERROR, "No se pudo guardar el modelo seleccionado", 0L);
@@ -1138,6 +1141,10 @@ public class SalveLLM {
         DeviceModelMemory.Watch watch = new DeviceModelMemory.Watch(appContext,
                 () -> (cancelled != null && cancelled.getAsBoolean()) || mediaThermalPressure());
         if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Memoria o temperatura no permiten procesar multimedia");
+        // Return to the ordinary F16 vision route without counting the previous BF16 tower as free RAM.
+        String bf16=bf16AudioFile().getAbsolutePath();
+        if(!bf16.equals(companion) && (GgufLlm.hasVisionFor(bf16,false) || GgufLlm.hasVisionFor(bf16,true)))
+            GgufLlm.releaseVisionForMemory();
         ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(appContext);
         GgufGpuGuard projection = GgufGpuGuard.forProjection(acceleratorStore());
         boolean smallNpu = GgufLlm.usesNpu()
@@ -1189,17 +1196,62 @@ public class SalveLLM {
     }
 
     /** ¿El modelo activo puede oír? Los Gemma 4 sin censura, cuando su mmproj (ojos y oídos) está descargado. */
-    public boolean supportsAudio() { return modelAvailable && ggufVisionPath() != null; }
+    public boolean requiresBf16Audio() {
+        return isGguf && salve.core.voice.AudioProjectorPolicy.requiresBf16(LocalModelPolicy.idForPath(modelPath));
+    }
+    private File bf16AudioFile() {
+        return salve.core.voice.AudioProjectorArtifact.bf16File(appContext.getNoBackupFilesDir());
+    }
+    private String ggufAudioPath() {
+        if(!isGguf)return null;
+        return salve.core.voice.AudioProjectorPolicy.audioPath(LocalModelPolicy.idForPath(modelPath),
+                ggufVisionPath(),appContext.getNoBackupFilesDir());
+    }
+    public boolean supportsAudio() { return modelAvailable && ggufAudioPath() != null; }
+    private boolean bf16Verified() {
+        salve.core.voice.AudioProjectorArtifact.VerifiedBf16 proof=verifiedBf16;
+        return proof!=null && proof.stillMatches(bf16AudioFile());
+    }
+    public String audioProjectorStatus() {
+        if(!requiresBf16Audio())return supportsAudio()?"Oídos: componente local del modelo.":"Oídos no disponibles.";
+        if(ggufAudioPath()==null)return salve.core.voice.AudioProjectorPolicy.MISSING;
+        return bf16Verified()?"Oídos: BF16 oficial verificado; visión F16 sin cambios."
+                :"Oídos: BF16 presente, pendiente de verificar antes de usarlo.";
+    }
+    /** Worker-only. Full SHA once per unchanged local file; never switch to the visual F16. */
+    private void verifyDefaultAudio(java.util.function.BooleanSupplier stopped) throws java.io.IOException {
+        if(requiresBf16Audio() && !bf16Verified())
+            verifiedBf16=salve.core.voice.AudioProjectorArtifact.verifyBf16(bf16AudioFile(),stopped);
+    }
+    /** Admit the extra tower only after releasing another projector, never retain both. */
+    private boolean defaultAudioResources(String path) {
+        if(!requiresBf16Audio())return true;
+        if(path==null || !directAudioResourcesReady())return false;
+        if(GgufLlm.hasVisionFor(path,false) || GgufLlm.hasVisionFor(path,true))return true;
+        GgufLlm.releaseVisionForMemory();
+        ModelMemoryPolicy.Snapshot ram=DeviceModelMemory.read(appContext);
+        return salve.core.voice.AudioProjectorArtifact.canLoad(ram.available,ram.total,ram.threshold,ram.low,ModelMemoryPolicy.RESERVE);
+    }
+    private String requestAudioPath(DirectAudioReadiness.Request request) {
+        return request.legacyComparison()?ggufVisionPath():ggufAudioPath();
+    }
 
     /** Pin the explicitly selected local model and matching companion at the user's click. */
     public DirectAudioReadiness.Request directAudioRequest() {
-        return new DirectAudioReadiness.Request(modelPath, ggufVisionPath(), selectionVersion,
+        return new DirectAudioReadiness.Request(modelPath, ggufAudioPath(), selectionVersion,
                 android.os.SystemClock.elapsedRealtime());
+    }
+
+    /** Original visual F16 is available only in the explicitly selected comparisons. */
+    public DirectAudioReadiness.Request directAudioComparisonRequest() {
+        return new DirectAudioReadiness.Request(modelPath,ggufVisionPath(),selectionVersion,
+                android.os.SystemClock.elapsedRealtime(),true);
     }
 
     /** Nonblocking recheck for the foreground dialog; never takes the native engine lock. */
     public boolean directAudioCaptureAllowed(DirectAudioReadiness.Request request) {
-        return request.matches(modelPath, ggufVisionPath(), selectionVersion)
+        return request.matches(modelPath, requestAudioPath(request), selectionVersion)
+                && (request.legacyComparison() || !requiresBf16Audio() || bf16Verified())
                 && isGguf && engineInitialized && modelAvailable && !isLoading()
                 && getPendingFallbackFrom() == null && directAudioResourcesReady();
     }
@@ -1212,8 +1264,19 @@ public class SalveLLM {
     public synchronized ModelResult prepareDirectAudio(DirectAudioReadiness.Request request,
                                                          java.util.function.BooleanSupplier cancelled) {
         java.util.function.LongSupplier now = android.os.SystemClock::elapsedRealtime;
+        if(!request.legacyComparison() && requiresBf16Audio()) {
+            if(!request.matches(modelPath,ggufAudioPath(),selectionVersion))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE,audioProjectorStatus(),0L);
+            try {
+                verifyDefaultAudio(() -> cancelled.getAsBoolean() || request.expired(now.getAsLong()) || !directAudioResourcesReady());
+            } catch(java.util.concurrent.CancellationException stopped) {
+                return ModelResult.failure(ModelResult.Status.CANCELLED,"Verificación BF16 detenida; no se activó el micrófono.",0L);
+            } catch(java.io.IOException invalid) {
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"BF16 inválido o incompleto. Descarga o verifica el archivo en Comparaciones; no se usará F16.",0L);
+            }
+        }
         ModelResult prepared = DirectAudioReadiness.prepare(request, now, cancelled,
-                () -> new DirectAudioReadiness.State(modelPath, ggufVisionPath(), selectionVersion,
+                () -> new DirectAudioReadiness.State(modelPath, requestAudioPath(request), selectionVersion,
                         isGguf && modelAvailable && getPendingFallbackFrom() == null,
                         engineInitialized && GgufLlm.isLoaded(modelPath), isLoading(), directAudioResourcesReady()),
                 () -> {
@@ -1232,6 +1295,11 @@ public class SalveLLM {
                                 ? "cargado, pendiente de comprobar respuesta" : "seleccionado, pendiente de cargar");
                     }
                 });
+        if(prepared.isSuccess() && !request.legacyComparison() && requiresBf16Audio()) {
+            if(!bf16Verified() || !defaultAudioResources(ggufAudioPath()))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"BF16 no verificado o RAM insuficiente para los oídos.",prepared.getLatencyMillis());
+            return prepared.withProvider(GgufLlm.backendName()+"; "+salve.core.voice.AudioProjectorPolicy.BF16_RECEIPT);
+        }
         return prepared.isSuccess() ? prepared.withProvider(GgufLlm.backendName()) : prepared;
     }
 
@@ -1310,12 +1378,16 @@ public class SalveLLM {
             java.util.function.BooleanSupplier cancelled, boolean comparison, boolean cpuProjection, String companionOverride) {
         long start = System.nanoTime();
         if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
-        String ears = companionOverride == null ? ggufVisionPath() : companionOverride;
+        if(comparison!=request.legacyComparison())
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"Ruta de diagnóstico incorrecta.",0L);
+        String ears = companionOverride == null ? requestAudioPath(request) : companionOverride;
         if (!directAudioCaptureAllowed(request) || !GgufLlm.isLoaded(modelPath) || ears == null)
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "El modelo local debe estar activo y disponer de RAM y temperatura adecuadas.", 0L);
         try {
             salve.core.voice.DirectAudioProbe.Signal signal = salve.core.voice.DirectAudioProbe.inspect(wav);
             if (signal.peak == 0) return ModelResult.failure(ModelResult.Status.ERROR, "Audio sin senal.", 0L);
+            if(!comparison && requiresBf16Audio() && (!bf16Verified() || !defaultAudioResources(ears)))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"BF16 no verificado o RAM insuficiente para los oídos.",0L);
             if (comparison) GgufLlm.trimCache(); // both arms read the identical prompt from empty KV
             String text = generateGgufMedia(ears, salve.core.voice.DirectAudioProbe.PROMPT,
                     salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf(),
@@ -1331,7 +1403,12 @@ public class SalveLLM {
                 return ModelResult.failure(ModelResult.Status.ERROR, salve.core.voice.DirectAudioProbe.FORMAT_ERROR,
                         (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
             }
-            return ModelResult.success(heard, (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
+            String provider=GgufLlm.backendName();
+            if(!comparison && requiresBf16Audio()) {
+                if(!bf16Verified())return ModelResult.failure(ModelResult.Status.ERROR,"El archivo BF16 cambió durante la prueba.",0L);
+                provider=GgufLlm.recordBf16AudioReceipt();
+            }
+            return ModelResult.success(heard, (System.nanoTime() - start) / 1_000_000L).withProvider(provider);
         } catch (java.util.concurrent.CancellationException e) {
             return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
         } catch (Exception | LinkageError e) {
@@ -1342,17 +1419,24 @@ public class SalveLLM {
 
     public synchronized ModelResult generateAudioResult(String prompt, byte[] wav, java.util.function.BooleanSupplier cancelled) {
         long start = System.nanoTime();
-        String ears = ggufVisionPath();
+        String ears = ggufAudioPath();
         if (!modelAvailable || ears == null) return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
-                "Para oír necesito uno de los Gemma 4 sin censura con su archivo de visión y audio descargado.", 0L);
+                audioProjectorStatus(), 0L);
         if (wav == null || wav.length <= 44) return ModelResult.failure(ModelResult.Status.ERROR, "No llegó sonido del micrófono", 0L);
         try {
+            verifyDefaultAudio(() -> cancelled.getAsBoolean() || !directAudioResourcesReady());
             initEngineIfNeeded(false);
+            if(!defaultAudioResources(ears))
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"RAM o temperatura insuficientes para los oídos.",0L);
             String text = generateGgufMedia(ears, prompt,
                     ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", wav, cancelled);
             if (text == null || text.trim().isEmpty()) throw new IllegalStateException("El modelo no dijo nada del audio");
             lastErrorMessage = null;
             publishStatus("activo");
+            if(requiresBf16Audio()) {
+                if(!bf16Verified())return ModelResult.failure(ModelResult.Status.ERROR,"El archivo BF16 cambió durante la inferencia.",0L);
+                return ModelResult.success(text,(System.nanoTime()-start)/1_000_000L).withProvider(GgufLlm.recordBf16AudioReceipt());
+            }
             return ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L).withProvider(ModelRuntimeInfo.name(modelPath));
         } catch (java.util.concurrent.CancellationException e) {
             return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
@@ -1367,6 +1451,18 @@ public class SalveLLM {
         }
     }
 
+    /** Pinned capture must never be routed to a different selected model or companion after recording. */
+    public synchronized ModelResult generatePreparedAudioResult(String prompt,byte[] wav,DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled) {
+        if(request==null || request.legacyComparison() || !directAudioCaptureAllowed(request))
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"Cambió el modelo, BF16 o los recursos antes de interpretar el audio.",0L);
+        return generateAudioResult(prompt,wav,cancelled);
+    }
+    public salve.core.voice.EarMode.Heard hearPrepared(byte[] wav,DirectAudioReadiness.Request request,java.util.function.BooleanSupplier cancelled) {
+        ModelResult result=generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled);
+        if(!result.isSuccess())throw new IllegalStateException(result.getError());
+        return salve.core.voice.EarMode.parseHeard(result.getText()).withReceipt(result.getProvider());
+    }
     /** Modo oídos: el modelo oye la frase de Bryan y devuelve lo que dijo y cómo lo dijo. */
     public salve.core.voice.EarMode.Heard hear(byte[] wav, java.util.function.BooleanSupplier cancelled) {
         ModelResult result = generateAudioResult(salve.core.voice.EarMode.PROMPT, wav, cancelled);

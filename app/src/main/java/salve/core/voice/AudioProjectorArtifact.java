@@ -172,6 +172,27 @@ public final class AudioProjectorArtifact {
             if(!validHeader(readHeader(input),true))throw new IOException("BF16 no coincide con la torre Gemma E2B fijada");
         }
     }
+    /** Local proof established by a full digest and header check, cached only in this process. */
+    public static final class VerifiedBf16 {
+        private final File file;
+        private final long modified;
+        private VerifiedBf16(File file,long modified){this.file=file;this.modified=modified;}
+        public boolean stillMatches(File candidate) {
+            return candidate!=null && file.equals(candidate.getAbsoluteFile())
+                    && present(file) && file.lastModified()==modified;
+        }
+    }
+
+    public static VerifiedBf16 verifyBf16(File file,BooleanSupplier stopped) throws IOException {
+        file=file.getAbsoluteFile();
+        long modified=file.lastModified();
+        if(stopped.getAsBoolean())throw new CancellationException();
+        verifyDownloadedHeader(file);
+        if(!BF16_SHA.equals(digest(file,stopped)))throw new IOException("SHA-256 BF16 incorrecto");
+        VerifiedBf16 proof=new VerifiedBf16(file,modified);
+        if(!proof.stillMatches(file))throw new IOException("El BF16 cambió durante la comprobación");
+        return proof;
+    }
     public static final class VerifiedPair {
         private final File original,alternative;
         private final long originalModified,alternativeModified;

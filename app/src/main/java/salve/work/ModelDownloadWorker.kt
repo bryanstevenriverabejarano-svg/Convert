@@ -56,17 +56,50 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
      * SHA-256 y activación con una respuesta real. Si no carga (RAM) o no responde, SalveLLM
      * restaura el modelo anterior.
      */
+    private fun selectedE2b(): Boolean = salve.core.voice.AudioProjectorPolicy.requiresBf16(
+        salve.core.LocalModelPolicy.idForPath(salve.core.SalveLLM.getInstance(applicationContext).activeModelPath()))
+
+    private fun unmeteredWifi(): android.net.Network? {
+        val manager=applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return null
+        val network=manager.activeNetwork ?: return null
+        val caps=manager.getNetworkCapabilities(network) ?: return null
+        return network.takeIf { caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
+    }
+
     private suspend fun prepareOptional(id: String): Result {
+        val diagnostic=id==salve.core.voice.AudioProjectorArtifact.ID
+        val automaticAudio=diagnostic && tags.contains(AUTOMATIC_AUDIO_TAG)
+        if(automaticAudio && !selectedE2b())
+            return Result.success(workDataOf(KEY_OPTIONAL_ID to id,KEY_STATUS to "ready",KEY_MESSAGE to "BF16 aplazado: Gemma E2B no seleccionado."))
+        val wifi=if(diagnostic) unmeteredWifi() else null
+        if(diagnostic && wifi==null)return Result.retry()
         return try {
-            val diagnostic = id == salve.core.voice.AudioProjectorArtifact.ID
+
             val jsonBytes = withContext(Dispatchers.IO) {
                 applicationContext.assets.open(if (diagnostic) salve.core.voice.AudioProjectorArtifact.CATALOG else "config/models_optional.json").use { it.readBytes() }
             }
             val catalog = salve.core.ModelCatalog.read(jsonBytes.inputStream())
             val expected = catalog.findById(id) ?: throw java.io.IOException("Modelo solicitado ausente del catálogo")
             var completed: salve.core.ModelDownloader.DownloadEvent.Completed? = null
-            val downloader = salve.core.ModelDownloader()
-            val download = if (diagnostic) downloader.downloadDiagnosticProjector(applicationContext, jsonBytes.inputStream())
+            if(diagnostic) {
+                val target=salve.core.voice.AudioProjectorArtifact.bf16File(applicationContext.noBackupFilesDir)
+                val part=java.io.File(target.absolutePath+".part")
+                if(!salve.core.voice.AudioProjectorArtifact.present(target)
+                    && !salve.core.voice.AudioProjectorArtifact.hasSpace(applicationContext.noBackupFilesDir.usableSpace,
+                        if(part.isFile)part.length() else 0L))
+                    throw java.io.IOException("Espacio insuficiente para el BF16 de audio.")
+            }
+            // Bind downloads to the verified Wi-Fi network; never migrate a BF16 transfer to SIM.
+            val downloader=if(wifi!=null) salve.core.ModelDownloader(okhttp3.OkHttpClient.Builder()
+                .connectTimeout(25,java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25,java.util.concurrent.TimeUnit.SECONDS)
+                .socketFactory(wifi.socketFactory)
+                .dns { host -> wifi.getAllByName(host).toList() }.build()) else salve.core.ModelDownloader()
+            val download = if (diagnostic) downloader.downloadDiagnosticProjector(applicationContext, jsonBytes.inputStream()) {
+                unmeteredWifi()==wifi && (!automaticAudio || selectedE2b())
+            }
                     else downloader.downloadSelected(applicationContext, jsonBytes.inputStream(), id)
             download.collect { event ->
                 when (event) {
@@ -88,7 +121,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     throw java.io.IOException("Catálogo BF16 no coincide")
                 withContext(Dispatchers.IO) { salve.core.voice.AudioProjectorArtifact.verifyDownloadedHeader(file.file) }
                 return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready",
-                    KEY_MESSAGE to "BF16 diagnóstico descargado y verificado; no se activó ni sustituyó ningún modelo."))
+                    KEY_MESSAGE to "BF16 de audio descargado y verificado; se usa con Gemma E2B, sin cambiar el modelo ni los ojos F16."))
             }
             // La visión (mmproj) no se activa: queda junto a su modelo y se carga cuando llegue una foto.
             // La voz neuronal tampoco se activa como modelo: Salve cambia de motor de voz ella sola.
@@ -98,7 +131,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                     KEY_MESSAGE to "Voz neuronal lista: Salve ya habla con ella."))
             }
             if (salve.core.LocalModelPolicy.isVisionCompanion(id))
-                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to "$id: componente de visión y audio instalado y verificado; falta comprobar una inferencia."))
+                return Result.success(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "ready", KEY_MESSAGE to if(id==salve.core.LocalModelPolicy.UNCENSORED_E2B_VISION) "$id: F16 de visión instalado; para audio se usa BF16 aparte." else "$id: componente de visión y audio instalado y verificado; falta comprobar una inferencia."))
             val llm = salve.core.SalveLLM.getInstance(applicationContext)
             val alreadyVerified = withContext(Dispatchers.IO) {
                 llm.canReuseVerifiedDownload(file.file.absolutePath, file.supportsVision) { isStopped }
@@ -128,6 +161,9 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            if(automaticAudio && !selectedE2b())
+                return Result.success(workDataOf(KEY_OPTIONAL_ID to id,KEY_STATUS to "ready",KEY_MESSAGE to "BF16 aplazado al cambiar de modelo."))
+            if(diagnostic && unmeteredWifi()!=wifi && !isStopped)return Result.retry()
             android.util.Log.e("ModelDownloadWorker", "Modelo opcional fallido", error)
             Result.failure(workDataOf(KEY_OPTIONAL_ID to id, KEY_STATUS to "error", KEY_MESSAGE to (error.message ?: "No se pudo preparar $id")))
         }
@@ -183,6 +219,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         private const val KEY_FALLBACK = "fallback_only"
         /** Input-only key. Do not copy it into WorkManager output. */
         private const val KEY_REQUEST_ID = "requested_model_id"
+        private const val AUTOMATIC_AUDIO_TAG = "automatic-e2b-audio"
         /** Legacy input plus progress/output for status UI; not authoritative in appended work. */
         const val KEY_OPTIONAL_ID = "optional_model_id"
 
@@ -195,7 +232,10 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
         /** Download or activate a distinct target, respecting the existing serial Wi-Fi chain. */
         @JvmStatic fun enqueueOptional(context: Context, id: String) = enqueueOptionalOnce(context, id)
 
-        private fun enqueueOptionalOnce(context: Context, id: String) {
+        @JvmStatic fun enqueueAutomaticAudio(context: Context) =
+            enqueueOptionalOnce(context,salve.core.voice.AudioProjectorArtifact.ID,true)
+
+        private fun enqueueOptionalOnce(context: Context, id: String, automaticAudio: Boolean = false) {
             val app = context.applicationContext
             optionalQueue.execute {
                 try {
@@ -206,6 +246,7 @@ class ModelDownloadWorker(appContext: Context, params: WorkerParameters) : Corou
                         return@execute
                     val work = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
                         .setInputData(workDataOf(KEY_REQUEST_ID to id))
+                        .apply { if(automaticAudio) addTag(AUTOMATIC_AUDIO_TAG) }
                         .addTag(salve.core.ModelPreparationPolicy.tag(id))
                         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                             .setRequiresStorageNotLow(true).build()).build()

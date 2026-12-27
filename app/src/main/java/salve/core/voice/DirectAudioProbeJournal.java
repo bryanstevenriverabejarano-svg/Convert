@@ -37,12 +37,14 @@ public final class DirectAudioProbeJournal {
         note("MÉTRICAS DE AUDIO", metrics);
     }
 
-    public synchronized void complete(ModelResult result) {
+    public synchronized void complete(ModelResult result) { complete(result,""); }
+    public synchronized void complete(ModelResult result,String nativeStats) {
         if (finished) return;
         note("MODELO", result.getStatus().name() + "; motor: "
                 + (result.getProvider() == null ? "no confirmado" : result.getProvider())
                 + "; tiempo: " + result.getLatencyMillis() + " ms");
         if (result.isSuccess()) {
+            if(nativeStats!=null && !nativeStats.isEmpty())note("INFERENCIA NATIVA",nativeStats);
             note("INTERPRETACIÓN NO VERIFICADA", result.getText());
             finish("PRUEBA_TERMINADA");
         } else {

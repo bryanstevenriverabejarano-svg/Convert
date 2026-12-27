@@ -76,7 +76,7 @@ final class DirectAudioProbeDialog {
 
     private void showComparisons(String expected) {
         new AlertDialog.Builder(activity).setTitle("Comparaciones de audio sintético")
-                .setItems(new String[]{"Adreno frente a CPU (proyector actual)",
+                .setItems(new String[]{"Adreno frente a CPU (F16 anterior)",
                         "F16 actual frente a BF16 oficial (ambos CPU)",
                         "BF16 oficial: CPU frente a Adreno (diagnóstico)",
                         "Descargar o verificar BF16 oficial (987 MB)"}, (d,which) -> {
@@ -100,7 +100,7 @@ final class DirectAudioProbeDialog {
         new AlertDialog.Builder(activity).setTitle("Descargar BF16 para comparar")
                 .setMessage("Proyector Gemma 4 E2B de ggml-org, revisión fijada 2a8538c, 986.8 MB. "
                         + "Solo conexión sin medición (Wi-Fi). Se guarda aparte, se verifica SHA-256 y cabecera, "
-                        + "no sustituye el F16 actual ni activa otro modelo. La comparación se inicia manualmente después.")
+                        + "no sustituye los ojos F16 ni activa otro modelo. Gemma E2B lo usa para audio; las comparaciones siguen siendo voluntarias.")
                 .setPositiveButton("Descargar / verificar",(d,w)->{
                     if (closed.get()) return;
                     salve.work.ModelDownloadWorker.enqueueOptional(activity,salve.core.voice.AudioProjectorArtifact.ID);
@@ -123,7 +123,7 @@ final class DirectAudioProbeDialog {
             return;
         }
         final SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
-        final DirectAudioReadiness.Request request = engine.directAudioRequest();
+        final DirectAudioReadiness.Request request = mode==SyntheticMode.NORMAL ? engine.directAudioRequest() : engine.directAudioComparisonRequest();
         final DirectAudioProbeJournal record =
                 new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode == SyntheticMode.BF16_BACKEND ? "SYNTHETIC_TTS_BF16_BACKEND_AB" : mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
         currentJournal = record;
@@ -389,11 +389,15 @@ final class DirectAudioProbeDialog {
                             audio.raw.durationMs, audio.raw.rms, audio.raw.peak,
                             audio.processed.durationMs, audio.processed.rms, audio.processed.peak, audio.gain);
                     record.signal(stats);
-                    ModelResult result = engine.probeDirectAudio(audio.wav, request, closed::get);
+                    ModelResult result; String nativeStats;
+                    synchronized(engine) {
+                        result = engine.probeDirectAudio(audio.wav, request, closed::get);
+                        nativeStats = result.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                    }
                     if (closed.get()) { record.cancel(); return; }
-                    record.complete(result);
+                    record.complete(result,nativeStats);
                     message = captureInfo + "\n" + stats + "\n\n" + (result.isSuccess()
-                            ? "Interpretacion literal no verificada (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText()
+                            ? "Interpretacion literal no verificada (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText() + "\n" + nativeStats
                             : "No se verifico la comprension: " + result.getError());
                 } catch (RuntimeException failure) { record.fail("No se pudo validar el audio capturado."); finish(own,"No se pudo validar el audio capturado."); return; }
                 finish(own,message);

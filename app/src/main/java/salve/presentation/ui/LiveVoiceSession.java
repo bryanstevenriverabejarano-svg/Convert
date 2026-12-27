@@ -80,6 +80,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     private salve.devices.EarCapture ear;
     /** Los oídos fallaron en esta sesión: se sigue con el dictado hasta abrir otra. */
     private boolean earFailed;
+    private Thread earPreparation;
     private AudioFocusRequest audioFocusRequest;
     private boolean focusHeld;
     private boolean automaticInterruptDispatch;
@@ -368,8 +369,15 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             apply(loop.stop(VoiceConversationLoop.StopReason.MICROPHONE_PERMISSION));
             return;
         }
+        if(motor.bf16EarRequired()) {
+            if(!motor.earModeUsable()) {
+                recognitionErrorText=motor.earProjectorStatus();
+                apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
+            } else prepareBf16Ear(token);
+            return;
+        }
         if (!earFailed && motor.earModeUsable()) {
-            beginEarCapture(token);
+            beginEarCapture(token,null);
             return;
         }
         try {
@@ -550,7 +558,30 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
      * Modo oídos: Salve graba la frase con su propio micrófono y la oye con su modelo (Gemma 4 sin
      * censura): entiende lo que el dictado escribe mal y nota el tono. Si algo falla, el dictado.
      */
-    private void beginEarCapture(long token) {
+    private void prepareBf16Ear(long token) {
+        final salve.core.voice.DirectAudioReadiness.Request request=motor.earRequest();
+        backend=motor.earProjectorStatus();
+        Thread worker=new Thread(() -> {
+            salve.core.ModelResult result=motor.prepareEarRequest(request,() -> Thread.currentThread().isInterrupted());
+            Thread me=Thread.currentThread();
+            handler.post(() -> {
+                if(earPreparation!=me || dismissed || !loop.owns(token) || loop.state()!=VoiceConversationLoop.State.LISTENING)return;
+                earPreparation=null;
+                if(!result.isSuccess() || !motor.earRequestReady(request)
+                        || activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+                    recognitionErrorText=result.isSuccess()?"Cambió la configuración de los oídos.":result.getError();
+                    apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
+                    return;
+                }
+                beginEarCapture(token,request);
+                renderState();
+            });
+        },"salve-bf16-ear-prepare");
+        earPreparation=worker;
+        worker.start();
+    }
+
+    private void beginEarCapture(long token,salve.core.voice.DirectAudioReadiness.Request request) {
         final salve.devices.EarCapture capture = new salve.devices.EarCapture();
         ear = capture;
         backend = "Escucha: oídos de Salve (su propio modelo, sin Internet).\n" + motor.getVoiceStatus();
@@ -571,9 +602,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                     caption.setText("Te estoy oyendo…");
                 });
                 salve.core.voice.EarMode.Heard heard;
-                try { heard = motor.oirFrase(wav, () -> !current.getAsBoolean()); }
+                try { heard = request==null?motor.oirFrase(wav, () -> !current.getAsBoolean()):motor.hearPrepared(wav,request,() -> !current.getAsBoolean()); }
                 catch (RuntimeException failed) {
-                    handler.post(() -> earFallback(token, capture, failed.getMessage()));
+                    handler.post(() -> earFallback(token, capture, failed.getMessage(),request!=null));
                     return;
                 }
                 handler.post(() -> {
@@ -582,7 +613,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                     if (!metrics.recognized(token, timestamp)) return;
                     if (!heard.structured) recognitionErrorText = "No pude obtener una transcripción fiable con mis oídos.";
                     voiceLab.event(token, "oidos", "structured=" + heard.structured
-                            + " final_chars=" + heard.text.length() + " tono=" + heard.tone);
+                            + " final_chars=" + heard.text.length() + " tono=" + heard.tone + " recibo=" + heard.receipt);
                     destroyRecognizer();
                     apply(loop.recognized(token, heard.text, timestamp));
                 });
@@ -598,13 +629,18 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                     apply(loop.recognitionFailed(token, VoiceConversationLoop.RecognitionFailure.SILENCE, timestamp));
                 });
             }
-            @Override public void onError(String reason) { handler.post(() -> earFallback(token, capture, reason)); }
+            @Override public void onError(String reason) { handler.post(() -> earFallback(token, capture, reason,request!=null)); }
         });
     }
 
     /** Los oídos no pudieron: el resto de la sesión se usa el dictado de Android. */
-    private void earFallback(long token, salve.devices.EarCapture capture, String reason) {
+    private void earFallback(long token, salve.devices.EarCapture capture, String reason,boolean pinnedBf16) {
         if (dismissed || ear != capture) return;
+        if(pinnedBf16 || motor.bf16EarRequired()) {
+            recognitionErrorText="No pude usar los oídos BF16 ("+(reason==null?"error":reason)+"). No activo el dictado automáticamente.";
+            apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
+            return;
+        }
         earFailed = true;
         long timestamp = now();
         recognitionErrorText = "No pude usar mis oídos (" + (reason == null ? "error" : reason) + "); sigo con el dictado del móvil.";
@@ -615,6 +651,8 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     }
 
     private void destroyRecognizer() {
+        Thread preparing=earPreparation; earPreparation=null;
+        if(preparing!=null)preparing.interrupt();
         salve.devices.EarCapture oldEar = ear;
         ear = null;
         if (oldEar != null) oldEar.cancel();
