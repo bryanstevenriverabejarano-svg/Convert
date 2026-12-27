@@ -187,6 +187,12 @@ public final class CognitivePrompt {
         }
         if (tools.containsKey("evidence.inspect"))
             task.addProperty("evidence_policy", "Si pregunta por mi actividad pasada, usa evidence.inspect: scope sleep, execution o both. Nunca inventes hechos sin registro.");
+        // A request for an experimental method needs the outcome metric, not just a
+        // predicted result. Keep this a first-pass hint, not a tool or verification claim.
+        boolean methodFocus = !textExercise && requiredAction == null
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"))
+                && MethodPromptFocus.relevant(input);
+        if (methodFocus) task.addProperty("method_focus", MethodPromptFocus.instruction());
         if (repair) task.addProperty("correction", logicalReceiptReceived
                 ? "La explicación anterior no cumplió el contrato; responde con JSON y usa el recibo lógico ya disponible."
                 : requiredAction == null
@@ -241,6 +247,10 @@ public final class CognitivePrompt {
                 || maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1
                 < minimumEvidence) task.remove("cognitive_cycle");
 
+        // Keep the literal question above this optional method guidance if the budget is tight.
+        if (methodFocus && maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1
+                < new JsonPrimitive(input).toString().length() - 2)
+            task.remove("method_focus");
         int remaining = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
         if (remaining < 120) throw new IllegalArgumentException("Catálogo o estado demasiado grande para el contexto");
         // Stable budget: worked out only from what is the same in every inference of this
@@ -263,6 +273,10 @@ public final class CognitivePrompt {
             if (complete > remaining)
                 throw new IllegalArgumentException("El ejercicio no cabe completo en el contexto; no se enviará una pregunta parcial.");
             userBudget = complete;
+        }
+        if (methodFocus) {
+            int complete = new JsonPrimitive(input).toString().length() - 2;
+            if (complete <= remaining) userBudget = Math.max(userBudget, complete);
         }
         int userUsed = put(data, "USER_INPUT", input, userBudget);
         remaining -= userUsed;
