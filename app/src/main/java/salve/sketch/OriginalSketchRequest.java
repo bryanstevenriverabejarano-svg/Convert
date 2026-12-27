@@ -21,11 +21,20 @@ public final class OriginalSketchRequest {
     /** Empty means that the existing single motif, photo, and conversational paths still own the turn. */
     public static String brief(String input) {
         if (input == null) return "";
-        String raw = input.trim();
-        if (raw.isEmpty() || raw.length() > 400) return "";
+        if (input.trim().isEmpty() || input.length() > 400) return "";
+        String raw = DrawingRequestText.command(input);
         String t = SketchLibrary.normalize(raw);
         if (!DIRECT.matcher(t).find() || OBSERVED.matcher(t).find()) return "";
-        if (!ObservedSketchIntent.forbidsSearch(raw) && REFERENCES.matcher(t).find()) return "";
+        boolean imagination=DrawingRequestText.ownImagination(raw);
+        if (!ObservedSketchIntent.forbidsSearch(input) && (REFERENCES.matcher(t).find()
+                || (imagination && DrawingRequestText.requestsReferences(input)))) return "";
+        if (imagination) {
+            // Imagination is an instruction about how to compose, not a subject name or permission
+            // to re-search. Do not divert a personal portrait or an explicit revision of old work.
+            if (DrawingRequestText.requestsReferences(input) || DrawingRequestText.revision(raw)
+                    || SelfPortraitRequest.of(raw, "").any()) return "";
+            return raw;
+        }
         if (COMPOSITION.matcher(t).find()) return raw;
         // A spatially specified, compound local request should not be reduced to the first icon.
         if (ObservedSketchIntent.forbidsSearch(raw) && RELATION.matcher(t).find()
