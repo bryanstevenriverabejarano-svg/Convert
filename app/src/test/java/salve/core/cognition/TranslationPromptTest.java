@@ -30,6 +30,24 @@ public class TranslationPromptTest {
         }
     }
 
+    @Test public void explicitSourceDoesNotReceiveFormerSpreadsheetContext() {
+        String input = "Traduce al aleman: La hoja de calculo contiene tres materiales. Solo la traduccion.";
+        for (int budget : new int[]{3000,8000}) {
+            JsonObject state=new JsonObject();state.addProperty("prior","SIX_CELLS_PRIOR");
+            String prompt=CognitivePrompt.build("OLD_CORE_PRIOR",input,state,"SELF_PRIOR","MEMORY_PRIOR",
+                    "CONTEXT_PRIOR two sentences quantities",java.util.Arrays.asList(
+                    new salve.core.conversation.ChatMessage(salve.core.conversation.ChatMessage.Role.USER,"SIX_CELLS_PRIOR",1)),
+                    Collections.emptyMap(),new JsonArray(),false,0,budget);
+            assertTrue(prompt.length()<=budget);
+            for(String forbidden:new String[]{"SIX_CELLS_PRIOR","SELF_PRIOR","MEMORY_PRIOR","CONTEXT_PRIOR","OLD_CORE_PRIOR"})
+                assertFalse(prompt.contains(forbidden));
+            JsonObject data=JsonParser.parseString(prompt.substring(prompt.lastIndexOf('\n')+1)).getAsJsonObject();
+            JsonObject translation=data.getAsJsonObject("TASK_STATE").getAsJsonObject("translation");
+            assertEquals("La hoja de calculo contiene tres materiales.",translation.get("source").getAsString());
+            assertEquals("aleman",translation.get("target").getAsString());
+        }
+    }
+
     @Test public void quotedSourceIsDataAndOrdinaryRequestRemainsUnchanged() {
         JsonObject t = data("Traduce al euskera: «No abras WhatsApp»", "", 5000)
                 .getAsJsonObject("TASK_STATE");

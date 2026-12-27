@@ -2,9 +2,7 @@ package salve.core.reports;
 
 import android.content.Context;
 import java.io.File;
-import java.nio.file.Files;
 import salve.core.ModelResult;
-import salve.core.PdfGenerator;
 import salve.core.SalveLLM;
 
 /** Local, evidence-first PDF reports from background work. Never publishes data to GitHub. */
@@ -56,11 +54,7 @@ public final class AutonomousReportWriter {
         Context app = context.getApplicationContext();
         try {
             File directory = new File(app.getFilesDir(), DIRECTORY);
-            if (!directory.exists() && !directory.mkdirs()) return null;
-            File generated = new PdfGenerator(app).crearPdfDesdeTexto(body, "salve-autonomo");
-            File destination = new File(directory, "informe-" + System.currentTimeMillis() + ".pdf");
-            Files.copy(generated.toPath(), destination.toPath());
-            generated.delete();
+            File destination = PrivateReportPdf.render(directory, body);
             // Su ficha en la biblioteca: título, tipo y resumen (si falla, el PDF sigue ahí).
             ReportLibrary.writeMeta(ReportLibrary.describe(destination, body, System.currentTimeMillis()));
             return destination;

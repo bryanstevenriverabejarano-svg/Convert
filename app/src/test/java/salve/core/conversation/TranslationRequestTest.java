@@ -13,6 +13,8 @@ public class TranslationRequestTest {
     }
 
     @Test public void actualRequestsSeparateSourceAndDestination() {
+        request("Traduce al aleman: La hoja de calculo contiene tres materiales. Solo la traduccion.",
+                "La hoja de calculo contiene tres materiales.", "aleman", true);
         request("Traduce al ingles: El vaso esta sobre la mesa. Solo la traduccion.",
                 "El vaso esta sobre la mesa.", "ingles", true);
         request("Traduce al frances: La llave esta debajo de la silla. Solo la traduccion.",

@@ -16,10 +16,12 @@ import salve.data.db.MemoriaDatabase;
 public final class GoalAutonomyRuntime {
     private static volatile GoalAutonomyRuntime instance;
     private final GoalAutonomy goals;
+    private final salve.core.goals.IdeaJournal ideas;
     private final AtomicInteger activeTurns = new AtomicInteger();
 
     private GoalAutonomyRuntime(Context context) {
         Context app = context.getApplicationContext();
+        ideas = new salve.core.goals.IdeaJournal(new GoalFileStore(new File(app.getNoBackupFilesDir(), "autonomy/ideas.json")));
         MemoriaDatabase database = MemoriaDatabase.getInstance(app);
         ConversationMemoryGrounding memory = new ConversationMemoryGrounding(database.recuerdoDao(),
                 database.knowledgeNodeDao(), database.knowledgeRelationDao());
@@ -61,6 +63,9 @@ public final class GoalAutonomyRuntime {
     public boolean hasActiveConversation() { return activeTurns.get() > 0; }
 
     public void endUserTurn() { activeTurns.decrementAndGet(); }
+
+    /** Separate typed notebook; no background execution, profile facts, or cloud synchronization. */
+    public salve.core.goals.IdeaJournal ideas() { return ideas; }
 
     public String respond(String input) { return goals.respond(input); }
 
