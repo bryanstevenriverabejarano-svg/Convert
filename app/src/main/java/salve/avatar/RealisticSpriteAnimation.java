@@ -39,8 +39,10 @@ public final class RealisticSpriteAnimation {
         if (motion.gesture == AvatarMotion.Gesture.WAVE) return waveFrame(motion.gestureProgress);
         if (SleepWakeAnimation.handles(motion.gesture))
             return SleepWakeAnimation.gesture(motion.gesture, motion.gestureProgress, false);
+        // Keep the living base illustration during ordinary voice turns. Frame 6 was a static listening/think pose.
+        // Explicit body actions and requested gestures above retain priority; the base has live mouth and eye layers.
+        if (motion.listening || motion.thinking || motion.speaking) return new Frame("base", 0, false, 1);
         if (motion.gesture == AvatarMotion.Gesture.EXPLAIN) return new Frame("poses", 5, false, 1);
-        if (motion.listening || motion.thinking) return new Frame("poses", 6, false, 1);
         return new Frame("base", 0, false, 1);
     }
 
