@@ -22,6 +22,7 @@ final class PublicDrawingBrief {
     /** Only explicit direct drawing requests. Raw words remain subject to the existing network privacy gate. */
     static String subject(String input) {
         if (input == null || input.length() > 400) return "";
+        input = DrawingRequestText.command(input);
         String first = input.split("[\\r\\n.!?;]", 2)[0].trim();
         Matcher direct = DIRECT.matcher(first);
         if (!direct.matches()) return "";

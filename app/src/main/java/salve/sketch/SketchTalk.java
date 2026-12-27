@@ -13,7 +13,7 @@ public final class SketchTalk {
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("[«»\"]");
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("^(dibujo|silueta|ilustracion|icono|line|drawing|silhouette|clip|vector|caricatura|cartoon).*");
 
-    public enum Kind { NONE, WHY, CRITIQUE, LOOK }
+    public enum Kind { NONE, WHY, CRITIQUE, LOOK, MEANING }
 
     private SketchTalk() { }
 
@@ -31,9 +31,36 @@ public final class SketchTalk {
     private static final Pattern LOOK = Pattern.compile(
             "\\b(mira|mirate|observa|revisa|analiza) (tu|el|ese|este) (propio )?dibujo\\b|\\bque ves en (tu|el|ese) dibujo\\b");
 
+    // A reference to an earlier drawing or a question about its meaning is not consent
+    // to redraw it. Check separate explicit drawing/revision commands before treating
+    // a descriptive question as read-only.
+    private static final Pattern MEANING = Pattern.compile(
+            "\\b(?:que (?:represent\\w*|signific\\w*|simboliz\\w*|expres\\w*|transmit\\w*)"
+            + "|que (?:querias|quisiste|intentaste) (?:representar|expresar|transmitir|simbolizar|decir)"
+            + "|cual es el (?:significado|sentido|simbolismo)"
+            + "|explica(?:me)? (?:de nuevo |otra vez )?(?:el significado|el sentido|que represent\\w*|que signific\\w*))\\b");
+    private static final Pattern EXPLICIT_ACTION = Pattern.compile(
+            "(?:^|\\b(?:y|luego|despues|tambien|por favor|ahora) )(?:(?:salve|por favor|ahora|luego|despues|tambien) )*"
+            + "(?:dibuja\\b|dibujame\\b|dibujal[oa]s?\\b|pinta\\b|pintame\\b|pintal[oa]s?\\b|ilustra\\b|traza\\b|"
+            + "rehaz\\b|rehazl[oa]\\b|redibuja\\b|redibujal[oa]\\b|mejoral[oa]\\b|mejora el dibujo\\b|"
+            + "haz(?:me)? (?:otro|un) dibujo\\b|(?:puedes|podrias) (?:dibujar|pintar|rehacer|mejorar|redibujar)\\b)");
+    private static final Pattern VISUAL_DISCUSSION = Pattern.compile("\\b(?:dibuj\\w*|bocet\\w*|ilustracion(?:es)?|trazo[s]?|figura[s]?|forma[s]?|circulo[s]?|anillo[s]?|linea[s]?|colore?s?|simbolo[s]?|conexiones|flecha[s]?)\\b");
+    public static boolean interpretationQuestion(String input) {
+        if (input == null || input.trim().isEmpty()) return false;
+        String t = SketchLibrary.normalize(input);
+        if (!MEANING.matcher(t).find() || !VISUAL_DISCUSSION.matcher(t).find()) return false;
+        for (String clause : DrawingRequestText.stripVocatives(input).split("[.!?;:\\n]+")) {
+            if (EXPLICIT_ACTION.matcher(SketchLibrary.normalize(clause)).find()) return false;
+        }
+        // Meaning questions without a drawing mention are still not drawing orders;
+        // the conversational controller decides if there is relevant visual context.
+        return true;
+    }
+
     public static Kind parse(String input) {
         String t = SketchLibrary.normalize(input);
         if (t.isEmpty() || t.length() > 300) return Kind.NONE;
+        if (interpretationQuestion(input)) return Kind.MEANING;
         if (LOOK.matcher(t).find()) return Kind.LOOK;
         if (WHY.matcher(t).find()) return Kind.WHY;
         if (CRITIQUE.matcher(t).find()) return Kind.CRITIQUE;

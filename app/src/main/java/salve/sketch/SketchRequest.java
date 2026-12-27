@@ -121,7 +121,7 @@ public final class SketchRequest {
     private static final Pattern FREE = Pattern.compile("^(algo|lo que (tu )?quieras|lo que te apetezca|lo que (te )?guste|cualquier cosa|un dibujo|algo bonito|algo para mi)?$");
     private static final Set<String> FILLER = new HashSet<>(Arrays.asList(
             "un", "una", "unos", "unas", "el", "la", "los", "las", "lo", "de", "del", "al", "a", "y", "e", "con", "en",
-            "mi", "mis", "tu", "tus", "su", "sus", "me", "te", "nos", "por", "favor", "porfa", "porfavor", "salve",
+            "mi", "mis", "tu", "tus", "su", "sus", "me", "te", "nos", "por", "favor", "porfa", "porfavor",
             "ahora", "otra", "otro", "vez", "pequeno", "pequena", "grande", "bonito", "bonita", "simple", "sencillo",
             "que", "se", "vea", "ver", "para", "mi", "dibujo", "dibujar", "muy", "poco", "rapido", "aqui", "hola",
             "busca", "buscar", "buscas", "referencia", "referencias", "imagen", "imagenes", "fotos", "internet",
@@ -133,17 +133,19 @@ public final class SketchRequest {
             "ok", "bueno", "nada", "si", "dale", "venga", "quiero", "hazlo", "haslo", "pues", "joder", "ensene", "ensenaste", "hice", "hiciste", "anterior", "antes", "perfeccionalo", "reconocible"));
 
     public static SketchRequest parse(String input, SketchLibrary library) {
+        input = DrawingRequestText.command(input);
         String text = SketchLibrary.normalize(input);
         if (library == null || text.isEmpty() || text.length() > 400 || NEGATED.matcher(text).find())
             return new SketchRequest(Kind.NONE, null, null);
         if (LIST.matcher(text).find()) return new SketchRequest(Kind.LIST, null, null);
+        if (SketchTalk.interpretationQuestion(input)) return new SketchRequest(Kind.NONE, null, null);
         SelfPortraitRequest portrait = SelfPortraitRequest.of(input, "");
         if (portrait.salve && !portrait.bryan && SELF.matcher(text).find()) {
             SketchLibrary.Motif self = library.byId("salve");
             return self == null ? new SketchRequest(Kind.NONE, null, null)
                     : new SketchRequest(Kind.SELF, SketchScene.compose(java.util.Collections.singletonList(self)), null);
         }
-        boolean references = REFERENCES.matcher(text).find() && !ObservedSketchIntent.forbidsSearch(text);
+        boolean references = REFERENCES.matcher(text).find() && !ObservedSketchIntent.forbidsSearch(input);
         boolean improve = IMPROVE.matcher(text).find();
         String wish = wishes(text);
         // Keep explicit people as the subject before the generic filler filter strips "salve",
@@ -254,6 +256,7 @@ public final class SketchRequest {
         String t = SketchLibrary.normalize(input);
         if (input != null && REGEX_1.matcher(input.trim()).matches()) return FollowUp.SHOW;
         if (t.isEmpty() || t.length() > 160) return FollowUp.NONE;
+        if (SketchTalk.interpretationQuestion(input)) return FollowUp.NONE;
         if (MORE.matcher(t).find()) return FollowUp.IMPROVE;
         if (SHOW.matcher(t).find()) return FollowUp.SHOW;
         for (String w : t.split(" ")) for (String target : SHOW_WORDS)

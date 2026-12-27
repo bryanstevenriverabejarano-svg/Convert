@@ -18,7 +18,10 @@ public final class ObservedSketchIntent {
         String text = normalize(value);
         return requested(value) && text.matches(".*\\b(?:web|internet|pagina|abriste|abrir|descargaste|descargar)\\b.*");
     }
-    public static boolean forbidsSearch(String value) { return NO_SEARCH.matcher(normalize(value)).find(); }
+    public static boolean forbidsSearch(String value) {
+        return NO_SEARCH.matcher(normalize(value)).find() || (DrawingRequestText.ownImagination(value)
+                && !DrawingRequestText.requestsReferences(value));
+    }
     private static String normalize(String value) {
         return value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ").trim().replaceAll("\\s+", " ");
