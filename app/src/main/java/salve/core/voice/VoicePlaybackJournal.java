@@ -43,11 +43,20 @@ public final class VoicePlaybackJournal {
     private VoicePlaybackJournal() { }
 
     public static void begin(Context context, String key, String category, int textChars) {
+        begin(context, key, category, textChars, false);
+    }
+
+    /** Called only by the isolated synthesis service. Main playback keeps its own journal. */
+    public static void beginNeural(Context context, String key, String category, int textChars) {
+        begin(context, key, category, textChars, true);
+    }
+
+    private static void begin(Context context, String key, String category, int textChars, boolean neural) {
         if (context == null || key == null || !safeKey(key) || category == null || textChars < 0) return;
         Context app = context.getApplicationContext();
         long start = SystemClock.elapsedRealtime();
         IO.execute(() -> {
-            ExecutionJournal journal = ExecutionTrace.journal(app);
+            ExecutionJournal journal = neural ? ExecutionTrace.neuralJournal(app) : ExecutionTrace.journal(app);
             String id = journal.begin("Voz · " + category,
                     "Eventos reales del sintetizador; sin audio ni texto de la conversación.");
             if (id == null) return;

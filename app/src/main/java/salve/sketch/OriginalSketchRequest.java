@@ -11,6 +11,8 @@ public final class OriginalSketchRequest {
             "\\b(?:dibujo|ilustracion) (?:original|inventad[oa]|imaginari[oa])\\b"
             + "|^(?:salve )?(?:por favor )?(?:dibuja|dibujame|pinta|pintame|ilustra|ilustrame|traza|trazame|crea|creame|haz|hazme|inventa|inventame) "
             + "(?:un|una) (?:composicion|escena)\\b");
+    private static final Pattern ORIGINAL_IDEA=Pattern.compile(
+            "^(?:salve )?(?:por favor )?(?:dibuja|dibujame|pinta|pintame|ilustra|ilustrame|traza|trazame) (?:tu|una|la) (?:propia )?(?:idea|interpretacion|representacion|vision) original\\b");
     private static final Pattern RELATION = Pattern.compile("\\b(?:sobre|encima de|debajo de|a la derecha de|a la izquierda de|detras de|delante de)\\b");
     private static final Pattern REFERENCES = Pattern.compile("\\b(?:busca|buscar|consulta|consultar|usa|utiliza|con)\\b(?: \\w+){0,4} (?:referencias|imagenes|fotos|internet)\\b");
     private static final Pattern OBSERVED = Pattern.compile("\\b(?:de memoria|lo que (?:ves|viste|hay)|(?:de|segun|desde|como) (?:la|esta|esa|mi|tu|una) (?:foto|imagen)|(?:foto|imagen) (?:anterior|adjunta|seleccionada|que))\\b");
@@ -25,7 +27,7 @@ public final class OriginalSketchRequest {
         String raw = DrawingRequestText.command(input);
         String t = SketchLibrary.normalize(raw);
         if (!DIRECT.matcher(t).find() || OBSERVED.matcher(t).find()) return "";
-        boolean imagination=DrawingRequestText.ownImagination(raw);
+        boolean imagination=DrawingRequestText.ownImagination(raw) || ORIGINAL_IDEA.matcher(t).find() || DrawingRequestText.forbidsRepertoire(raw);
         if (!ObservedSketchIntent.forbidsSearch(input) && (REFERENCES.matcher(t).find()
                 || (imagination && DrawingRequestText.requestsReferences(input)))) return "";
         if (imagination) {
@@ -44,6 +46,15 @@ public final class OriginalSketchRequest {
 
     /** The existing shape syntax stays intact, but its short name is not the user's full brief. */
     public static String prompt(String brief, String feedback) {
+        String closed = CompositionGeometryEvidence.closedList(brief);
+        if (!closed.isEmpty()) return "Construye un boceto geométrico nuevo, en un lienzo 0..100. x crece a la derecha, y hacia abajo. "
+                + "Tú eliges todas las coordenadas. Las formas válidas pueden recolocarse después, sin cambiar sus contornos. "
+                + "Escribe exactamente una línea de comando y números por figura según el formato de cada línea; no escribas títulos, explicaciones ni adornos.\n"
+                + "ORDEN DE FORMAS: " + CompositionGeometryEvidence.closedPrimitiveOrder(brief) + "\n"
+                + CompositionGeometryEvidence.closedPrimitiveGuide(brief)
+                + "ENCARGO: " + closed + "\n"
+                + "Si no puedes proponer coordenadas válidas, responde none.\n"
+                + (feedback == null ? "" : feedback);
         return ShapeProgram.prompt("composición nueva")
                 + "\nENCARGO COMPLETO: «" + brief + "»\n"
                 + "Conserva todos los objetos, cantidades y relaciones espaciales solicitados. "

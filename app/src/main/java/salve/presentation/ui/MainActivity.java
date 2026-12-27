@@ -754,6 +754,10 @@ public class MainActivity extends AppCompatActivity {
         reconocimientoFacial = new ReconocimientoFacial(this);
         motorConversacional  = new MotorConversacional(this, memoria, diario);
         motorConversacional.setAvatarSession(salve.avatar.AvatarMotionController.get().openSession(this));
+        motorConversacional.setReportListener(file -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed() && activityResumed
+                    && salve.core.identity.IdentityManager.get(this).privateAccess()) stageController.showPdfAttachment(file);
+        }));
         motorConversacional.setPhotoListener(record -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             photoInChat = record;
@@ -1929,6 +1933,15 @@ public class MainActivity extends AppCompatActivity {
         TextView explanation = new TextView(this);
         explanation.setText("Busca una voz femenina que te guste usando ‘Guardar y escuchar’. Android no indica el género de las voces: hay que comprobar su timbre al escucharlas. La selección automática prefiere español latinoamericano sin red; puedes instalar otras voces con el botón inferior.\n\n" + motorConversacional.getVoiceStatus());
         form.addView(explanation);
+        android.widget.CheckBox readChat = new android.widget.CheckBox(this);
+        readChat.setText("Leer respuestas de chat escrito (esta sesión)");
+        readChat.setChecked(motorConversacional.readsTypedReplies());
+        readChat.setOnCheckedChangeListener((button, checked) -> {
+            motorConversacional.setReadsTypedReplies(checked);
+            Toast.makeText(this, checked ? "Lectura del chat activada." : "Solo texto en el chat escrito.",
+                    Toast.LENGTH_SHORT).show();
+        });
+        form.addView(readChat);
         android.widget.CheckBox network = new android.widget.CheckBox(this);
         network.setText("Permitir voces que envían texto al motor por Internet");
         network.setChecked(profile.allowNetwork);

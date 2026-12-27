@@ -89,6 +89,7 @@
         <!-- Voz neuronal de Salve: su propio motor de texto a voz (sherpa-onnx, sin internet). -->
         <service
             android:name="salve.services.NeuralTtsService"
+            android:process=":neural_tts"
             android:exported="true"
             android:label="Voz de Salve">
             <intent-filter>

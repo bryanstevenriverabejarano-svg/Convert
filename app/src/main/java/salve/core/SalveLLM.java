@@ -466,6 +466,19 @@ public class SalveLLM {
 
     /** Explicit phone-only entry point for activation, diagnostics and fallback. Never contacts nodes. */
     public synchronized ModelResult generateLocalResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
+        return generateLocalResult(prompt, role, onChunk, null);
+    }
+
+    /** Trusted drawing controller computes a grammar from the bounded recognized list;
+     * never accepts arbitrary caller-supplied grammar or synthesizes coordinates. */
+    synchronized ModelResult generateClosedPrimitiveProgram(String brief, String feedback) {
+        String grammar = salve.sketch.CompositionGeometryEvidence.closedPrimitiveGrammar(brief);
+        if (grammar.isEmpty()) return ModelResult.failure(ModelResult.Status.ERROR, "La lista geométrica no está cerrada", 0L);
+        return generateLocalResult(salve.sketch.OriginalSketchRequest.prompt(brief, feedback), Role.CREADOR, null, grammar);
+    }
+
+    private ModelResult generateLocalResult(String prompt, Role role, java.util.function.Consumer<String> onChunk,
+                                             String trustedGrammar) {
         long start = System.nanoTime();
         if (Thread.currentThread().isInterrupted()) return ModelResult.failure(
                 ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
@@ -493,7 +506,7 @@ public class SalveLLM {
         if (!logicExplanation && !activationInProgress
                 && (LocalModelPolicy.idForPath(modelPath) != null || !modelAvailable)
                 && getPendingFallbackFrom() != null) {
-            if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
+            if (tryCachedFallback()) return generateLocalResult(prompt, role, onChunk, trustedGrammar);
             if (Thread.currentThread().isInterrupted()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Turno cancelado", 0L);
             try { salve.work.ModelDownloadWorker.enqueueFallback(appContext); } catch (Exception ignored) { SafeLog.w(TAG, "No se pudo encolar la descarga de respaldo", ignored); }
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
@@ -505,9 +518,12 @@ public class SalveLLM {
         try {
             if (!logicExplanation) initEngineIfNeeded();
             if (contextUnconfirmed && isLiteRT) { contextGuard().loading(LiteRTLlm.getContextTokens()); confirming = true; }
-            String decorated = decoratePrompt(prompt, role);
+            String decorated = trustedGrammar == null ? decoratePrompt(prompt, role) : prompt;
             String identity = role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath) : ModelRuntimeInfo.context(modelPath);
             String text;
+            if (trustedGrammar != null) salve.core.trace.ExecutionTrace.note("FORMATO GEOMÉTRICO", isGguf
+                    ? "Gramática local de primitivas solicitadas, coordenadas generadas por el modelo."
+                    : "Motor sin gramática nativa; se mantiene la verificación geométrica posterior.");
             if (isGguf) {
                 // Respuesta de solo texto con la memoria justa: los ojos y oídos (≈1 GB) no hacen falta
                 // ahora y son lo primero que se puede soltar antes de que Android cierre la app.
@@ -530,8 +546,10 @@ public class SalveLLM {
                 if (onNpu && ggufNpuUnconfirmed) npuGuard().trying();
                 try {
                     try {
-                        text = GgufLlm.generate(decorated, identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual.",
-                                ggufContextTokens, null, watch, onChunk, role == Role.RESEARCH_EVIDENCE
+                        text = GgufLlm.generate(decorated, trustedGrammar == null
+                                ? identity + "Usa el idioma solicitado, por defecto español. Prioriza el mensaje actual."
+                                : "Propón las coordenadas del dibujo solicitado. Devuelve sólo las primitivas en el formato dado, o none si no puedes proponerlas.",
+                                ggufContextTokens, null, watch, onChunk, trustedGrammar != null ? trustedGrammar : role == Role.RESEARCH_EVIDENCE
                                         ? salve.core.research.ResearchEvidenceConstraints.gbnf()
                                         : role == Role.PARALLEL_SCHEDULE_INPUT ? salve.core.autonomy.ParallelScheduleGrounding.gbnf()
                                         : logicExplanation ? salve.core.cognition.SyntheticLogicExplanation.gbnf() : null);
@@ -563,7 +581,7 @@ public class SalveLLM {
                     GgufLlm.reset();
                     engineInitialized = false;
                     // Si ya se oyó parte por la gráfica, el reintento no la repite: llega entera al final.
-                    return generateLocalResult(prompt, role, GgufLlm.lastStreamed() ? null : onChunk);
+                    return generateLocalResult(prompt, role, GgufLlm.lastStreamed() ? null : onChunk, trustedGrammar);
                 }
                 finally {
                     int used = GgufLlm.getContextTokens();
@@ -574,9 +592,10 @@ public class SalveLLM {
             } else {
                 decorated = salve.core.cognition.CognitivePrompt.withEngine(decorated, ModelRuntimeInfo.name(modelPath), true, null);
                 boolean structured = salve.core.cognition.CognitivePrompt.isCognitive(decorated);
-                text = isLiteRT ? LiteRTLlm.generateStreaming(identity + decorated, structured,
+                String localPrompt = trustedGrammar == null ? identity + decorated : decorated;
+                text = isLiteRT ? LiteRTLlm.generateStreaming(localPrompt, structured,
                         salve.core.cognition.CognitivePrompt.isFormatRepair(decorated), role == Role.NARRADOR && !structured, onChunk)
-                        : BasicLocalLlm.chatSinglePrompt(identity + decorated);
+                        : BasicLocalLlm.chatSinglePrompt(localPrompt);
                 if (!isLiteRT && onChunk != null && text != null) onChunk.accept(text);
             }
             long latency = (System.nanoTime() - start) / 1_000_000L;
@@ -613,7 +632,7 @@ public class SalveLLM {
             Log.e(TAG, "Falló la inferencia local", e);
             boolean fallback = !activationInProgress && !Thread.currentThread().isInterrupted()
                     && requestDolphinFallback(e);
-            if (fallback && tryCachedFallback()) return generateLocalResult(prompt, role, onChunk);
+            if (fallback && tryCachedFallback()) return generateLocalResult(prompt, role, onChunk, trustedGrammar);
             publishStatus("no disponible; consulta el respaldo");
             return ModelResult.failure(Thread.currentThread().isInterrupted()
                     ? ModelResult.Status.CANCELLED : ModelResult.Status.ERROR,

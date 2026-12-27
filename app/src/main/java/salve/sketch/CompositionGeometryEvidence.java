@@ -87,6 +87,19 @@ public final class CompositionGeometryEvidence {
             if (!ordered) { faults++; missing.add(a.getKey().label+" deben quedar arriba de "+b.getKey().label+" sin invadir su espacio"); }
         }
 
+        // Horizontal order likewise requires disjoint bounding boxes.
+        for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
+            if (a.getKey()==b.getKey() || a.getValue().horizontal!=-1 || b.getValue().horizontal!=1) continue;
+            List<Box> left=seen.getOrDefault(a.getKey(), Collections.emptyList());
+            List<Box> right=seen.getOrDefault(b.getKey(), Collections.emptyList());
+            if(left.isEmpty()||right.isEmpty()) continue;
+            checks++;
+            boolean ordered=true;
+            for(Box x:left) for(Box y:right)
+                if(x.right>y.left+Math.min(x.width(),y.width())*.03)ordered=false;
+            if(!ordered){faults++;missing.add(a.getKey().label+" deben quedar a la izquierda de "+b.getKey().label+" sin invadir su espacio");}
+        }
+
         // An explicitly large vs small object has a relative size criterion. A lone
         // adjective "large" has no objective reference, so only measure its box.
         for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
@@ -123,10 +136,165 @@ public final class CompositionGeometryEvidence {
      * Move/scale the model's real strokes uniformly into separate boxes, keeping relative sizes.
      * No invented shape, no change to drawings with connections or unclassified detail.
      */
+    /** Narrow, closed list only; a colon introducing the complete list prevents
+     * treating an arbitrary narrative containing shape names as an exhaustive recipe. */
+    private static final Pattern CLOSED_LIST=Pattern.compile(
+            "^(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
+            +"(?: (?:arriba|abajo|a la izquierda|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3}"
+            +"(?: y (?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
+            +"(?: (?:arriba|abajo|a la izquierda|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3})+$");
+    public static boolean isClosedList(String brief) { return !closedList(brief).isEmpty(); }
+    static String closedList(String brief) {
+        if(brief==null)return "";
+        String[] parts=brief.split(":",2);
+        if(parts.length!=2)return "";
+        String heading=SketchLibrary.normalize(parts[0]);
+        if(!heading.matches("^(?:dibuja|dibujame|crea|haz|ilustra) una composicion original(?: de prueba| de (?:dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras separadas)?(?: usando tu (?:propia )?imaginacion)?(?: y sin buscar en internet)?$"))
+            return "";
+        String[] clauses=parts[1].trim().split("[.!?;]");
+        if(clauses.length>2)return "";
+        if(clauses.length==2&&!SketchLibrary.normalize(clauses[1]).matches("^(?:llamala|llamalo|titula) [a-z0-9 ]+$"))return "";
+        String list=SketchLibrary.normalize(clauses[0]);
+        if(!CLOSED_LIST.matcher(list).matches())return "";
+        Map<Form,Constraint> wanted=requested(list);
+        int n=0;boolean up=false,down=false,left=false,right=false;
+        for(Constraint c:wanted.values()){
+            if(!c.exact||((c.vertical==0)==(c.horizontal==0)))return "";
+            n+=c.count;up|=c.vertical==-1;down|=c.vertical==1;
+            left|=c.horizontal==-1;right|=c.horizontal==1;
+        }
+        // If a heading states an exact total, require it to match the actual list.
+        Matcher total=Pattern.compile(" de (dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras").matcher(heading);
+        if(total.find()&&number(total.group(1))!=n)return "";
+        return n<=8&&((up&&down&&!left&&!right)||(left&&right&&!up&&!down))?list:"";
+    }
+
+    /** Exact syntax and requested primitive categories, never coordinates. The model
+     * chooses every number or can return none; validation still measures the strokes. */
+    public static String closedPrimitiveGrammar(String brief) {
+        String list=closedList(brief);
+        if(list.isEmpty())return "";
+        StringBuilder root=new StringBuilder("root ::= \"none\" | ");
+        int n=0;
+        for(Map.Entry<Form,Constraint> e:requested(list).entrySet()){
+            String rule;
+            switch(e.getKey()){
+                case CIRCLE: rule="circle";break;
+                case TRIANGLE: rule="triangle";break;
+                case SQUARE: case RECTANGLE: rule="rect";break;
+                default:return "";
+            }
+            for(int i=0;i<e.getValue().count;i++){
+                if(n++>0)root.append(" \"\\n\" ");
+                root.append(rule);
+            }
+        }
+        if(n==0||n>8)return "";
+        root.append(" \"\\n\"?\n")
+            .append("circle ::= \"circle \" point \" \" positive\n")
+            .append("triangle ::= \"poly \" point \" \" point \" \" point\n")
+            .append("rect ::= \"rect \" point \" \" positive \" \" positive\n")
+            .append("point ::= coord \" \" coord\n")
+            .append("coord ::= \"0\" | positive\n")
+            .append("positive ::= \"100\" | [1-9] [0-9]?\n");
+        return root.toString();
+    }
+
+    /** Explain the required grammar order; the model authors all coordinates. */
+    static String closedPrimitiveOrder(String brief) {
+        String list=closedList(brief);
+        List<String> order=new ArrayList<>();
+        if(!list.isEmpty())for(Map.Entry<Form,Constraint> e:requested(list).entrySet())
+            for(int i=0;i<e.getValue().count;i++)order.add(e.getKey().label);
+        return String.join(", ",order);
+    }
+
+    /** Give the model per-line grammar meaning and relative regions, not any
+     * shape coordinates. Shapes may be repositioned only after independent checks. */
+    static String closedPrimitiveGuide(String brief) {
+        String list=closedList(brief);
+        if(list.isEmpty())return "";
+        StringBuilder out=new StringBuilder(); int line=0;
+        for(Map.Entry<Form,Constraint> e:requested(list).entrySet()){
+            Constraint c=e.getValue();
+            String zone=c.horizontal==-1?"mitad izquierda (x < 50)":c.horizontal==1?"mitad derecha (x > 50)"
+                    :c.vertical==-1?"mitad superior (y < 50)":"mitad inferior (y > 50)";
+            String format;
+            switch(e.getKey()){
+                case CIRCLE:format="circle cx cy radio; centro y radio positivo, el contorno debe caber";break;
+                case TRIANGLE:format="poly x1 y1 x2 y2 x3 y3; tres vértices distintos no alineados";break;
+                case SQUARE:format="rect x y ancho alto; ancho = alto, positivo";break;
+                case RECTANGLE:format="rect x y ancho alto; ancho y alto positivos y diferentes";break;
+                default:return "";
+            }
+            for(int i=0;i<c.count;i++){
+                out.append(++line).append(". ").append(format).append("; ").append(zone);
+                if(c.separate)out.append("; sin tocar las otras figuras");
+                if(c.size>0)out.append("; de mayor tamaño relativo");
+                if(c.size<0)out.append("; de menor tamaño relativo");
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /** Retain only uniquely identifiable requested forms for an exhaustive list.
+     * Other recognized primitives may be discarded, never unclassified details
+     * or duplicate candidates for a requested type. No original array is mutated. */
+    /** A structural rejection receipt, with no raw model text or requested labels. */
+    public static String closedListDiagnostic(String brief, ShapeProgram.Result raw) {
+        String list=closedList(brief);
+        if(list.isEmpty())return "";
+        if(raw==null)return "lista sin programa";
+        if(raw.strokes.size()>8)return "demasiados trazos";
+        if(raw.rejected>raw.shapes)return "más trazos rechazados que válidos";
+        Map<Form,Constraint> wanted=requested(list);
+        Map<Form,Integer> seen=new EnumMap<>(Form.class);
+        int extras=0,unclassified=0;
+        for(float[] stroke:raw.strokes){
+            Form form=classify(stroke);
+            if(form==null)unclassified++;
+            else if(!wanted.containsKey(form))extras++;
+            else seen.put(form,seen.getOrDefault(form,0)+1);
+        }
+        int missing=0,duplicate=0;
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet()){
+            int difference=seen.getOrDefault(e.getKey(),0)-e.getValue().count;
+            missing+=Math.max(0,-difference);duplicate+=Math.max(0,difference);
+        }
+        return "lista: faltantes="+missing+"; duplicados="+duplicate+"; extras reconocidos="+extras+"; no clasificables="+unclassified;
+    }
+    public static ShapeProgram.Result fitClosedList(String brief, ShapeProgram.Result raw){
+        String list=closedList(brief);
+        if(list.isEmpty()||raw==null||raw.strokes.size()>8||raw.rejected>raw.shapes)return null;
+        Map<Form,Constraint> wanted=requested(list);
+        Map<Form,Integer> seen=new EnumMap<>(Form.class);
+        List<float[]> selected=new ArrayList<>();
+        for(float[] stroke:raw.strokes){
+            Form form=classify(stroke);
+            if(form==null)return null;
+            Constraint c=wanted.get(form);
+            if(c==null)continue;
+            int n=seen.getOrDefault(form,0)+1;
+            if(n>c.count)return null;
+            seen.put(form,n);selected.add(stroke.clone());
+        }
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet())
+            if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
+        ShapeProgram.Result candidate=ShapeProgram.normalize(selected,selected.size(),raw.rejected);
+        candidate.closedGeometry=true; // scoped to this candidate; no global minimum change
+        ShapeProgram.Result corrected=repairRows(list,candidate);
+        if(corrected!=null)candidate=corrected;
+        if(check(list,candidate.strokes).failures()!=0)return null;
+        candidate.closedGeometry=true;
+        return candidate;
+    }
+
     public static ShapeProgram.Result repairRows(String brief, ShapeProgram.Result raw) {
         if(raw==null||!raw.isUsable()||raw.strokes.size()>8||check(brief,raw.strokes).failures()==0) return null;
         String t=SketchLibrary.normalize(brief);
-        if(t.matches(".*\\b(?:conect\\w*|superpon\\w*|dentro|entre|izquierda|derecha|detras|delante|encima de|debajo de|tocando)\\b.*"))
+        boolean horizontal=!closedList("Dibuja una composicion original: "+brief).isEmpty() && requested(brief).values().stream().allMatch(c->c.horizontal!=0&&c.vertical==0);
+        if((!horizontal&&t.matches(".*\\b(?:izquierda|derecha)\\b.*"))||t.matches(".*\\b(?:conect\\w*|superpon\\w*|dentro|entre|detras|delante|encima de|debajo de|tocando)\\b.*"))
             return null;
         Map<Form,Constraint> wanted=requested(brief);
         Map<Form,Integer> seen=new EnumMap<>(Form.class);
@@ -134,7 +302,7 @@ public final class CompositionGeometryEvidence {
         int count=0;
         for(Map.Entry<Form,Constraint> e:wanted.entrySet()){
             Constraint c=e.getValue();
-            if(!c.exact||c.vertical==0||e.getKey()==Form.DIAGONAL) return null;
+            if(!c.exact||(horizontal?c.horizontal:c.vertical)==0||(!horizontal&&c.horizontal!=0)||e.getKey()==Form.DIAGONAL) return null;
             count+=c.count;
         }
         if(wanted.size()<2||count!=raw.strokes.size())return null;
@@ -146,7 +314,7 @@ public final class CompositionGeometryEvidence {
             if(c==null)return null;
             seen.put(kind,seen.getOrDefault(kind,0)+1);
             original.add(new Box(stroke));
-            (c.vertical==-1?top:bottom).add(i);
+            ((horizontal?c.horizontal:c.vertical)==-1?top:bottom).add(i);
         }
         for(Map.Entry<Form,Constraint> e:wanted.entrySet())
             if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
@@ -156,12 +324,12 @@ public final class CompositionGeometryEvidence {
         double scale=Double.POSITIVE_INFINITY;
         for(List<Integer> row:rows) {
             double cell=960.0/row.size();
-            row.sort(java.util.Comparator.comparingDouble(i->(original.get(i).left+original.get(i).right)/2));
+            row.sort(java.util.Comparator.comparingDouble(i->horizontal?(original.get(i).top+original.get(i).bottom)/2:(original.get(i).left+original.get(i).right)/2));
             for(int i:row){
                 Box b=original.get(i);
                 double w=b.right-b.left, h=b.height();
                 if(w<=0||h<=0)return null;
-                scale=Math.min(scale,Math.min((cell-36)/w,400/h));
+                scale=Math.min(scale,horizontal?Math.min((cell-36)/h,400/w):Math.min((cell-36)/w,400/h));
             }
         }
         if(!Double.isFinite(scale)||scale<=0)return null;
@@ -172,13 +340,15 @@ public final class CompositionGeometryEvidence {
             for(int j=0;j<row.size();j++){
                 int i=row.get(j); Box b=original.get(i);
                 double cx=20+cell*(j+.5), w=(b.right-b.left)*scale, h=b.height()*scale;
-                float[] target={(float)(cx-w/2),(float)(cy-h/2),(float)(cx+w/2),(float)(cy+h/2)};
+                double x=horizontal?cy:cx,y=horizontal?cx:cy;
+                float[] target={(float)(x-w/2),(float)(y-h/2),(float)(x+w/2),(float)(y+h/2)};
                 List<float[]> fitted=PartPlan.fitInto(Collections.singletonList(raw.strokes.get(i)),target,false);
                 if(fitted.size()!=1)return null;
                 moved.set(i,fitted.get(0));
             }
         }
         ShapeProgram.Result corrected=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
+        corrected.closedGeometry=raw.closedGeometry;
         corrected.parts.addAll(raw.parts);
         corrected.summary=raw.summary;
         // Never select the layout just because the renderer could place it.
@@ -205,7 +375,7 @@ public final class CompositionGeometryEvidence {
     }
 
     private static final class Constraint {
-        int count, vertical, size;
+        int count, vertical, horizontal, size;
         boolean exact, separate;
         Constraint(int count, boolean exact, int vertical, boolean separate, int size) {
             this.count=count; this.exact=exact; this.vertical=vertical; this.separate=separate; this.size=size;
@@ -216,6 +386,8 @@ public final class CompositionGeometryEvidence {
     private static final Pattern AMBIGUOUS=Pattern.compile(".*\\b(?:mas de|hasta|entre|menos de|aproximadamente|unos|unas)\\s*$");
     private static final Pattern ABOVE=Pattern.compile("\\barriba\\b");
     private static final Pattern BELOW=Pattern.compile("\\babajo\\b");
+    private static final Pattern LEFT=Pattern.compile("\\ba la izquierda\\b");
+    private static final Pattern RIGHT=Pattern.compile("\\ba la derecha\\b");
     private static final Pattern SEPARATE=Pattern.compile("\\bseparad[oa]s?\\b");
     private static final Pattern LARGE=Pattern.compile("\\bgrandes?\\b");
     private static final Pattern SMALL=Pattern.compile("\\bpequen[oa]s?\\b");
@@ -237,6 +409,8 @@ public final class CompositionGeometryEvidence {
             if (suffix.length()>38) suffix=suffix.substring(0,38);
             boolean up=ABOVE.matcher(suffix).find(), down=BELOW.matcher(suffix).find();
             boolean sep=SEPARATE.matcher(suffix).find();
+            boolean left=LEFT.matcher(suffix).find(),right=RIGHT.matcher(suffix).find();
+            int horizontal=left==right?0:left?-1:1;
             boolean big=LARGE.matcher(suffix).find(),little=SMALL.matcher(suffix).find();
             int size=big==little?0:big?1:-1;
             boolean exact=!MINIMUM.matcher(prefix).matches()
@@ -246,9 +420,11 @@ public final class CompositionGeometryEvidence {
             // Repeated mentions are ambiguous (not additive) and are only lower bounds.
             if (previous!=null) {
                 count=Math.max(previous.count,count);
-                exact=false; vertical=0; sep=false; size=0;
+                exact=false; vertical=0; horizontal=0; sep=false; size=0;
             }
-            expected.put(kind,new Constraint(count,exact,vertical,sep,size));
+            Constraint constraint=new Constraint(count,exact,vertical,sep,size);
+            constraint.horizontal=horizontal;
+            expected.put(kind,constraint);
         }
         return expected;
     }
