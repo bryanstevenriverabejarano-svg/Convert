@@ -20,4 +20,18 @@ public class ReportAttachmentPolicyTest {
         assertNull(ReportAttachmentPolicy.resolve(root,elsewhere.getAbsolutePath()));
         assertNull(ReportAttachmentPolicy.resolve(root,new File(reports,"informe-10.pdf").getAbsolutePath()));
     }
+
+    @Test public void unverifiedAccessCannotResolveProtectedReportsButVoiceLabPolicyStays() throws Exception {
+        File root=Files.createTempDirectory("report-card-authorization-test").toFile();
+        File reports=new File(root,"salve-improvement-reports");
+        File voice=new File(root,"voicelab");
+        assertTrue(reports.mkdirs()); assertTrue(voice.mkdirs());
+        File protectedFile=new File(reports,"informe-123.pdf");
+        File voiceFile=new File(voice,"informe-456.pdf");
+        Files.write(protectedFile.toPath(),"%PDF-1.4 fixture".getBytes(StandardCharsets.US_ASCII));
+        Files.write(voiceFile.toPath(),"%PDF-1.4 fixture".getBytes(StandardCharsets.US_ASCII));
+        assertNull(ReportAttachmentPolicy.resolve(root,protectedFile.getPath(),false));
+        assertEquals(protectedFile.getCanonicalFile(),ReportAttachmentPolicy.resolve(root,protectedFile.getPath(),true));
+        assertEquals(voiceFile.getCanonicalFile(),ReportAttachmentPolicy.resolve(root,voiceFile.getPath(),false));
+    }
 }

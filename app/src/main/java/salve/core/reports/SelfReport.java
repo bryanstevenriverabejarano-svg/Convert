@@ -34,6 +34,27 @@ public final class SelfReport {
         return ASKED.matcher(normalized).find();
     }
 
+    /** A verified turn must carry the same controller-owned proof that was current at dispatch.
+     * A statement of identity, a presumed device owner or a later authentication is not proof. */
+    public static boolean authorized(salve.core.identity.SessionIdentity identity, long dispatchStamp,
+            boolean fictional, long now) {
+        return identity != null && identity.memoryAuthor(dispatchStamp, fictional, now)
+                == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
+    }
+
+    /** Existing protected attachments can be read only by a currently verified owner session. */
+    public static boolean verifiedSession(salve.core.identity.SessionIdentity identity, long now) {
+        return identity != null && identity.memoryVerificationStamp(now) > 0;
+    }
+
+    /** Explicit preflight only; never opens authentication or starts a document/model call. */
+    public static String accessDenial(String input, boolean fictional, boolean authorized, boolean htmlRoute) {
+        if (htmlRoute || fictional || authorized || !requested(input)) return null;
+        return "Para crear y adjuntar un PDF en la biblioteca necesito una sesión del propietario verificada. "
+                + "Si eres el propietario, di «verifícame», confirma con el sistema del teléfono y vuelve a pedir el PDF. "
+                + "No he creado ni adjuntado ningún archivo.";
+    }
+
     public static String description() {
         return "{titulo:string,contenido:string}: guardas TU informe en PDF en tu biblioteca de informes; "
                 + "solo con lo que has comprobado en este turno, sin inventar";
