@@ -261,4 +261,14 @@ public class CognitiveToolCatalogTest {
         assertEquals(2, result.receipts().size());
         assertFalse(result.rejectedBeforeDispatch("SOLVE_CHALLENGE"));
     }
+
+    @Test public void explicitSyntheticPdfIsOfferedOnlyWithOwnerAccess() {
+        String request = "Crea un informe PDF de prueba sobre tres figuras geometricas: circulo, triangulo y cuadrado. Usa solo esos datos de prueba, sin recuerdos personales.";
+        assertTrue(CognitiveToolCatalog.build(request, false, true, false, NO_OP)
+                .containsKey(salve.core.reports.SelfReport.TOOL));
+        assertFalse(CognitiveToolCatalog.build(request, false, false, false, NO_OP)
+                .containsKey(salve.core.reports.SelfReport.TOOL));
+        assertFalse(CognitiveToolCatalog.build("No generes un PDF.", false, true, false, NO_OP)
+                .containsKey(salve.core.reports.SelfReport.TOOL));
+    }
 }

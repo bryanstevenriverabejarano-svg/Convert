@@ -9,12 +9,18 @@ import java.nio.charset.StandardCharsets;
 public final class ReportAttachmentPolicy {
     private ReportAttachmentPolicy() {}
     public static File resolve(File filesDir, String path) {
+        return resolve(filesDir, path, true);
+    }
+    /** Authorize protected report roots before opening even the PDF signature. VoiceLab is unchanged. */
+    public static File resolve(File filesDir, String path, boolean allowProtectedReports) {
         if(filesDir==null||path==null||path.isEmpty())return null;
         try {
             File pdf=new File(path).getCanonicalFile();
             File root=new File(filesDir,"voicelab").getCanonicalFile();
             File reports=new File(filesDir,"salve-improvement-reports").getCanonicalFile();
-            if ((!root.equals(pdf.getParentFile())&&!reports.equals(pdf.getParentFile()))
+            boolean voiceLab = root.equals(pdf.getParentFile());
+            boolean protectedReport = reports.equals(pdf.getParentFile());
+            if ((!voiceLab && !(allowProtectedReports && protectedReport))
                     || !pdf.isFile() || !pdf.getName().matches("informe-[0-9]{1,19}(?:-[a-f0-9-]{36})?\\.pdf")
                     || pdf.length()<5 || pdf.length()>8L*1024*1024) return null;
             byte[] magic=new byte[5];

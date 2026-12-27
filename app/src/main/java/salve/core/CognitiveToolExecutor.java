@@ -459,15 +459,17 @@ final class CognitiveToolExecutor {
                         path -> salve.core.mind.SelfCodeLoader.source(m.context, path)));
             }
             case salve.core.reports.SelfReport.TOOL: {
-                if (!salve.core.identity.IdentityManager.get(m.context).privateAccess())
-                    throw new IllegalArgumentException("Solo para Bryan verificado");
+                if (!m.reportOwnerAuthorized())
+                    throw new IllegalArgumentException("Solo para una sesión del propietario verificada en este turno");
                 if (!salve.core.reports.SelfReport.requested(input))
                     throw new IllegalArgumentException("Bryan no ha pedido un informe en este turno");
                 String body = salve.core.reports.SelfReport.compose(
                         CognitiveReply.string(args, "titulo"), CognitiveReply.string(args, "contenido"));
                 m.estado("Guardando mi informe en PDF…");
+                if (!m.reportOwnerAuthorized()) throw new IllegalStateException("Autorización no vigente; no se creó el PDF");
                 java.io.File saved = salve.core.reports.AutonomousReportWriter.saveText(m.context, body);
                 if (saved == null) throw new IllegalStateException("No se pudo escribir el PDF");
+                if (!m.reportOwnerAuthorized()) throw new IllegalStateException("Autorización no vigente; no se adjuntó el PDF");
                 m.publishReportFile(saved);
                 return new CognitiveTurn.Receipt("INFORME_GUARDADO: " + saved.getName()
                         + " en Registro de ejecución → Informes. Díselo a Bryan con ese nombre.");

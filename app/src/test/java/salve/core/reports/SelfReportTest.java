@@ -54,4 +54,57 @@ public class SelfReportTest {
 
     @Test(expected = IllegalArgumentException.class)
     public void emptyReportIsRejected() { SelfReport.compose("t", "   "); }
+
+    private static final String SYNTHETIC_PDF =
+            "Crea un informe PDF de prueba sobre tres figuras geometricas: circulo, triangulo y cuadrado. Usa solo esos datos de prueba, sin recuerdos personales.";
+    @Test public void syntheticReportStillNeedsARealVerifiedDispatchProof() {
+        assertTrue(SelfReport.requested(SYNTHETIC_PDF));
+        salve.core.identity.SessionIdentity identity = new salve.core.identity.SessionIdentity();
+        long now = 1000L;
+        assertTrue(identity.privateAccess(false, now)); // historical presumption must not authorize PDF
+        assertFalse(SelfReport.verifiedSession(identity, now));
+        assertFalse(SelfReport.authorized(identity, 0, false, now));
+        String denial = SelfReport.accessDenial(SYNTHETIC_PDF, false, false, false);
+        assertTrue(denial.contains("verifícame"));
+        assertTrue(denial.contains("No he creado ni adjuntado"));
+        identity.onBiometricSuccess(now);
+        long proof = identity.memoryVerificationStamp(now);
+        assertTrue(SelfReport.verifiedSession(identity, now));
+        assertTrue(SelfReport.authorized(identity, proof, false, now));
+        assertNull(SelfReport.accessDenial(SYNTHETIC_PDF, false, true, false));
+    }
+    @Test public void staleOrAbsentProofCannotInheritANewerVerification() {
+        salve.core.identity.SessionIdentity identity = new salve.core.identity.SessionIdentity();
+        identity.onBiometricSuccess(1000L);
+        long old = identity.memoryVerificationStamp(1000L);
+        assertFalse(SelfReport.authorized(identity, 0, false, 1000L));
+        assertFalse(SelfReport.authorized(identity, old, true, 1000L));
+        identity.onBiometricSuccess(1001L);
+        assertFalse(SelfReport.authorized(identity, old, false, 1001L));
+        long valid = identity.memoryVerificationStamp(1001L);
+        assertTrue(SelfReport.authorized(identity, valid, false, 1001L));
+        assertFalse(SelfReport.authorized(identity, valid, false,
+                1001L + salve.core.identity.SessionIdentity.VERIFICATION_TTL));
+        identity.onNotCreator();
+        assertFalse(SelfReport.verifiedSession(identity, 1002L));
+        assertFalse(SelfReport.authorized(identity, valid, false, 1002L));
+    }
+    @Test public void denialDoesNotInterruptNegatedHypotheticalOrFictionalRequests() {
+        assertNull(SelfReport.accessDenial("No generes un PDF.", false, false, false));
+        assertNull(SelfReport.accessDenial("¿Qué es un PDF?", false, false, false));
+        assertNull(SelfReport.accessDenial("Si generas un PDF, ¿cuál sería el tamaño?", false, false, false));
+        assertNull(SelfReport.accessDenial(SYNTHETIC_PDF, true, false, false));
+        assertNull(SelfReport.accessDenial("Crea un informe en Word.", false, false, false));
+    }
+
+    @Test public void explicitHtmlBriefWithReportWordKeepsItsOwnRoute() {
+        String html = "Crea una página HTML con un informe sobre Marte";
+        assertTrue(SelfReport.requested(html)); // the report recognizer is intentionally broad
+        boolean htmlRoute = !salve.core.conversation.HtmlPageDraft.brief(html).isEmpty();
+        assertTrue(htmlRoute);
+        assertNull(SelfReport.accessDenial(html, false, false, htmlRoute));
+        assertTrue(salve.core.conversation.HtmlPageDraft.listRequested("lista mis archivos HTML"));
+        assertTrue(salve.core.conversation.HtmlPageDraft.brief(SYNTHETIC_PDF).isEmpty());
+        assertNotNull(SelfReport.accessDenial(SYNTHETIC_PDF, false, false, false));
+    }
 }
