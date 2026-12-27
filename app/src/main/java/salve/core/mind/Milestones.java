@@ -21,10 +21,17 @@ public final class Milestones {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile(".*\\b(primer|primero|primera)\\b.*");
     private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile(".*\\bescena\\b.*");
-    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(".*\\b(guarda|guardalo|guardala|guardame|conserva|recuerda|recuerdalo|no olvides)\\b.*\\b(dibujo|esto|este|eso|lo)\\b.*");
+    // A real archive operation requires a direct command, not the occurrence of a verb
+    // and a deictic word somewhere in an unrelated (possibly hypothetical) sentence.
+    private static final String REQUEST_PREFIX = "^(?:(?:salve|por favor|porfa) )*";
+    private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile(REQUEST_PREFIX
+            + "(?:(?:puedes|podrias) (?:guardar|conservar)|guarda|guardame|conserva|recuerda|no olvides) "
+            + "(?:siempre )?(?:(?:(?:este|ese|el|mi|tu|ultimo|un) (?:ultimo )?)?dibujo|esto|este|eso|lo)\\b.*");
+    private static final java.util.regex.Pattern POLITE_REQUEST = java.util.regex.Pattern.compile(REQUEST_PREFIX
+            + "(?:puedes|podrias) (?:guardar|conservar)\\b.*");
     private static final java.util.regex.Pattern REGEX_4 = java.util.regex.Pattern.compile(".*\\b(foto|recuerdo de|mi nombre)\\b.*");
-    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(".*\\b(este|ese) dibujo es (muy )?(importante|especial)\\b.*");
-    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(".*\\bguardalo\\b.*\\b(importante|especial)\\b.*");
+    private static final java.util.regex.Pattern REGEX_5 = java.util.regex.Pattern.compile(REQUEST_PREFIX + "(?:este|ese) dibujo es (muy )?(importante|especial)\\b.*");
+    private static final java.util.regex.Pattern REGEX_6 = java.util.regex.Pattern.compile(REQUEST_PREFIX + "(?:guardalo|guardala|recuerdalo)\\b.*\\b(importante|especial|hito)\\b.*");
     private static final java.util.regex.Pattern REGEX_7 = java.util.regex.Pattern.compile(".*\\b(cuales son|que) (tus hitos|dibujos has guardado)\\b.*");
     private static final java.util.regex.Pattern REGEX_8 = java.util.regex.Pattern.compile("[a-z0-9]{2,32}( \\d{1,2}){4}");
     private static final java.util.regex.Pattern REGEX_9 = java.util.regex.Pattern.compile("[¿?¡!.,;:«»\"]+");
@@ -152,7 +159,11 @@ public final class Milestones {
 
     /** «Guarda este dibujo», «guárdalo, es importante», «este dibujo es importante», «recuerda este dibujo»… */
     public static boolean asksToSaveDrawing(String input) {
+        if (input == null || input.trim().matches("(?s)^[«\\\"“‘'].*")) return false;
         String t = normalize(input);
+        // Keep polite explicit save requests; ordinary questions and quoted requests cannot write.
+        if (input.contains("?") && !POLITE_REQUEST.matcher(t).matches()
+                && !FastText.foldWords(input).matches(".*\\b(?:vale|de acuerdo)\\?\\s*$")) return false;
         return t.length() < 220 && (REGEX_3.matcher(t).matches()
                 && !REGEX_4.matcher(t).matches()
                 || REGEX_5.matcher(t).matches()
