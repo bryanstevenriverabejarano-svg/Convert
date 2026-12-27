@@ -86,7 +86,7 @@ public final class TurnChecks {
         if (claimsSaving(draft))
             out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si la persona quiere guardar un cuento, "
                     + "dile que te diga «guarda ese cuento»");
-        if (announcesOnly(draft))
+        if (announcesOnly(draft) || salve.core.cognition.TeachingPromptFocus.promiseOnly(input, draft))
             out.add("solo anunciaste lo que ibas a hacer, sin hacerlo: hazlo ya en esta misma respuesta");
         // Ask-demand alignment, not model-supplied self-evaluation. A generic
         // greeting must not count as an explanation merely because it says "soy".

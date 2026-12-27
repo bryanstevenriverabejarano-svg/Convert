@@ -1968,6 +1968,16 @@ public class MotorConversacional {
                     "El borrador no distinguía conversación de autorización; se entrega un hecho del controlador.");
         }
 
+        // If the bounded review still only promises a requested lesson, do not claim delivery.
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk && !storyTurn && !fallbackUsed
+                && salve.core.cognition.TeachingPromptFocus.promiseOnly(entrada, respuesta)) {
+            fallbackUsed = true;
+            respuesta = "No he logrado completar la explicación.";
+            visualResponse = AvatarMotionProtocol.parse("");
+            salve.core.trace.ExecutionTrace.note("ENSEÑANZA INCOMPLETA",
+                    "El borrador sólo anunciaba una explicación; no se acredita como una lección entregada.");
+        }
+
         // The result of a model call or tool invocation is evidence of work,
         // not proof of having satisfied the user's request.
         salve.core.conversation.ConversationOutcomeAudit cognitiveAudit =
