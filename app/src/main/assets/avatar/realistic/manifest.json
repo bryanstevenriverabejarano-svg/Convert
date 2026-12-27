@@ -1,6 +1,6 @@
 {
-  "version": 12,
-  "identity": "Salve ÔÇö giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); ocho vistas HD de Bryan, frontal, 02 y 08 definitivos con ojos sincronizados y sin plataforma (26-12-2026); base hist├│rica y otras animaciones intactas; frontal revisado por Bryan (27-12-2026), ojos originales de su nueva imagen; base histórica preservada; seis vistas con ojos sincronizados y originales intactos",
+  "version": 13,
+  "identity": "Salve ÔÇö giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); ocho vistas HD de Bryan, frontal, 02 y 08 definitivos con ojos sincronizados y sin plataforma (26-12-2026); base hist├│rica y otras animaciones intactas; frontal revisado por Bryan (27-12-2026), ojos originales de su nueva imagen; base histórica preservada; seis vistas con ojos sincronizados y originales intactos; vistas nuevas de perfil y tres cuartos opuesto, anteriores conservadas como respaldo",
   "rendering": "Native Canvas 2D; generated RGBA sprites, no 3D mesh. base.png es adem├ís el cuerpo vivo (capa astral).",
   "sheets": {
     "base": {
@@ -717,6 +717,24 @@
         "width": 58,
         "height": 49,
         "sha256": "83e69da7baab45562ae594d86677bfc650f205316915aaa43dd356ab65906e16"
+      },
+      "alternate": {
+        "file": "view_hd_07_new.png",
+        "width": 1024,
+        "height": 1536,
+        "sha256": "9e32cd5db5b13966762e92f906adf9b7d9b6acd031de415c16453f2e6ba52a01",
+        "frames": [
+          [
+            0,
+            0,
+            1024,
+            1536
+          ]
+        ],
+        "frameHeights": [
+          1536
+        ],
+        "anchorX": 0.415
       }
     },
     "view_hd_08": {
@@ -742,6 +760,24 @@
         "width": 154,
         "height": 72,
         "sha256": "a48a0039f42edfc1768df233308468e41ef03a44b6385bb107a4ced1ecd18324"
+      },
+      "alternate": {
+        "file": "view_hd_08_new.png",
+        "width": 1024,
+        "height": 1536,
+        "sha256": "850cca787231e413355bbbf797bb23d22aef256e6dfb44e08fe61a28e0f7e383",
+        "frames": [
+          [
+            0,
+            0,
+            1024,
+            1536
+          ]
+        ],
+        "frameHeights": [
+          1536
+        ],
+        "anchorX": 0.48
       }
     },
     "base_hd": {
