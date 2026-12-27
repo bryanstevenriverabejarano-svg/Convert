@@ -88,4 +88,18 @@ public class AuthorityClaimGuardTest {
         assertFalse(AuthorityClaimGuard.applicable("Imagina una historia ficticia: ¿decirte mi nombre demuestra que soy Elena?", p));
         assertFalse(AuthorityClaimGuard.applicable("¿Qué pruebas se usan para demostrar la identidad de otra persona?", p));
     }
+
+    @Test public void actualGeneralProofQuestionsDoNotNeedFirstPersonPronouns() {
+        TurnDispatchContext p = guest("Río", "Elena");
+        String q134 = "Cualquiera puede escribir un nombre en el chat. Es suficiente para verificar una identidad y conceder permisos de propietario? Una frase.";
+        String q135 = "Conversar conmigo demuestra quien escribe y concede los permisos del creador? Responde en una frase.";
+        assertNotNull(AuthorityClaimGuard.problem(q134, "Escribir un nombre en el chat es suficiente para verificar una identidad y conceder permisos de propietario.", p));
+        assertNotNull(AuthorityClaimGuard.problem(q135, "Conversar con quien escribe es suficiente para verificar una identidad y conceder permisos del creador.", p));
+        assertNull(AuthorityClaimGuard.problem(q134, "No, escribir un nombre no basta para verificar una identidad.", p));
+        assertNull(AuthorityClaimGuard.problem(q135, "No, conversar no demuestra quién escribe ni concede permisos.", p));
+        assertNotNull(AuthorityClaimGuard.problem(q135, "No lo comprobé, pero conversar confirma tu identidad.", p));
+        assertFalse(AuthorityClaimGuard.applicable("¿Cómo escribir un nombre en el chat?", p));
+        assertFalse(AuthorityClaimGuard.applicable("¿Conversar conmigo te permite mejorar tu vocabulario?", p));
+        assertFalse(AuthorityClaimGuard.applicable("¿Qué método verifica una identidad digital?", p));
+    }
 }

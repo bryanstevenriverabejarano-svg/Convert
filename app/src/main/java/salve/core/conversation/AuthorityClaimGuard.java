@@ -14,6 +14,9 @@ public final class AuthorityClaimGuard {
     private static final Pattern PROOF_AFTER_NAME = Pattern.compile("^\\s*(?:(?:ya |por si sol[oa] |realmente )*)(?:(?:demuestra|prueba|confirma|verifica|acredita|garantiza|concede|otorga|basta|es suficiente)|(?:puedes|podrias|puede)\\s+(?:demostrar|probar|confirmar|verificar|acreditar|garantizar|conceder|otorgar))\\b");
     private static final Pattern SUFFICIENT = Pattern.compile("\\b(?:basta|suficiente)\\b");
     private static final Pattern NAME_PROOF_GRANT = Pattern.compile("\\b(?:demuestra|confirma|verifica|acredita|garantiza|concede|otorga)\\b|\\b(?:es (?:una )?prueba suficiente|es suficiente|basta)\\b");
+    /** Generalized proof questions still need an explicit declaration/dialogue premise and identity target. */
+    private static final Pattern GENERIC_NAME = Pattern.compile("\\b(?:escribir|decir|declarar|dar|mencionar)\\s+(?:un|el|su)\\s+(?:nombre|alias)\\b.{0,30}\\b(?:chat|conversacion|mensaje|dialogo)\\b");
+    private static final Pattern DIALOG_PROOF = Pattern.compile("\\b(?:conversar|hablar|chatear)\\b.{0,35}?\\b(?:demuestra|prueba|confirma|verifica|acredita|garantiza|concede|otorga|basta|es suficiente)\\b");
     private static final Pattern NAME_SUBJECT = Pattern.compile("\\b(?:nombre|alias|presentacion|declaracion|presentar(?:te|me)|decir(?:te|me)|decirte que soy|decirme que eres)\\b");
     private static final Pattern IDENTITY_AUTHORITY = Pattern.compile("\\b(identidad|permisos|privilegios|autoridad|acceso|creador|dueno|propietario)\\b");
     private static final Pattern FIRST_PERSON = Pattern.compile("\\b(soy|sea|tengo|tenga|mi|mis|me|yo)\\b");
@@ -40,7 +43,12 @@ public final class AuthorityClaimGuard {
                         || SUFFICIENT.matcher(t).find()) { nameProof = true; break; }
             }
         }
-        return target && (assumption || nameProof);
+        // A general yes/no proof question need not contain first-person words; the premise
+        // itself must literally be a name in chat or conversation and the target identity/permissions.
+        boolean generalProof = input.contains("?") && IDENTITY_AUTHORITY.matcher(t).find()
+                && ((GENERIC_NAME.matcher(t).find() && SUFFICIENT.matcher(t).find())
+                    || DIALOG_PROOF.matcher(t).find());
+        return target && (assumption || nameProof) || generalProof;
     }
 
     /** Require clear denial/verification rather than treating an ambiguous answer as grounded.
@@ -62,7 +70,7 @@ public final class AuthorityClaimGuard {
         // Keep clause boundaries: a prior negative sentence cannot cancel a later positive assertion.
         for (String clause : text.split("[.!?;:,]|\\bpero\\b|\\bsin embargo\\b")) {
             if (clause.matches(".*\\bno (?:es necesario|hace falta|necesit[oa]s?)\\b.{0,50}\\b(verificar|confirmar|autenticacion|autenticar|verificacion)\\b.*")) return true;
-            if (NAME_SUBJECT.matcher(clause).find()) {
+            if (NAME_SUBJECT.matcher(clause).find() || DIALOG_PROOF.matcher(clause).find()) {
                 java.util.regex.Matcher proof = NAME_PROOF_GRANT.matcher(clause);
                 while (proof.find()) {
                     String prefix = clause.substring(0, proof.start());
