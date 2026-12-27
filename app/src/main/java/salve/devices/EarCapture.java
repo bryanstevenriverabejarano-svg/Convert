@@ -16,6 +16,8 @@ import java.util.function.Supplier;
  */
 public final class EarCapture {
     public interface Listener {
+        /** First valid PCM frame has arrived; distinct from detecting speech. */
+        default void onCaptureReady() { }
         void onSpeechStarted();
         void onPhrase(byte[] wav);
         void onNoSpeech();
@@ -52,6 +54,10 @@ public final class EarCapture {
 
     /** Pure bounded PCM collection: preserve every frame, including pauses. Cancel discards all audio. */
     static Outcome manualCapture(PcmReader reader, BooleanSupplier cancelled, BooleanSupplier finished) {
+        return manualCapture(reader, cancelled, finished, () -> { });
+    }
+
+    static Outcome manualCapture(PcmReader reader, BooleanSupplier cancelled, BooleanSupplier finished, Runnable ready) {
         short[] all = new short[RATE * 17], frame = new short[FRAME];
         int filled = 0;
         while (!cancelled.getAsBoolean() && !finished.getAsBoolean() && filled < all.length) {
@@ -59,7 +65,9 @@ public final class EarCapture {
             if (read <= 0 || read > frame.length) return Outcome.error("el microfono dejo de enviar audio");
             int count = Math.min(read, all.length - filled);
             System.arraycopy(frame, 0, all, filled, count);
+            boolean first = filled == 0;
             filled += count;
+            if (first && !cancelled.getAsBoolean() && !finished.getAsBoolean()) ready.run();
         }
         if (cancelled.getAsBoolean()) return null;
         if (filled < RATE / 10) return Outcome.noSpeech();
@@ -106,18 +114,19 @@ public final class EarCapture {
             recorder.startRecording();
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) { return Outcome.error("micrófono ocupado"); }
             if (manual) {
-                listener.onSpeechStarted(); // recorder is now ready, not a VAD claim
                 return manualCapture(frame -> recorder.read(frame, 0, frame.length),
-                        () -> cancelled, () -> finishRequested);
+                        () -> cancelled, () -> finishRequested, listener::onCaptureReady);
             }
             SpeechEndpointer endpointer = new SpeechEndpointer();
             // Se guarda un poco de antes de empezar a hablar para no cortar la primera sílaba.
             short[] all = new short[RATE * 17];
             int filled = 0, startAt = -1;
             short[] frame = new short[FRAME];
+            boolean ready = false;
             while (!cancelled) {
                 int read = recorder.read(frame, 0, FRAME);
                 if (read <= 0) { return Outcome.error("el micrófono dejó de enviar audio"); }
+                if (!ready && !cancelled) { ready = true; listener.onCaptureReady(); }
                 if (startAt < 0 && filled > RATE) { // sin hablar todavía: solo se guarda el último medio segundo
                     int keep = RATE / 2;
                     System.arraycopy(all, filled - keep, all, 0, keep);
