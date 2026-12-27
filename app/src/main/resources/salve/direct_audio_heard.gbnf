@@ -1,0 +1,5 @@
+# One literal diagnostic result. This grammar constrains syntax, not the words heard.
+root ::= ws "{" ws "\"heard\"" ws ":" ws nonempty-string ws "}" ws
+nonempty-string ::= "\"" char+ "\""
+char ::= [^"\\\x00-\x1f] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})
+ws ::= [ \t\n\r]*

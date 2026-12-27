@@ -1153,12 +1153,14 @@ public class SalveLLM {
                 Log.w(TAG, "Proyección Adreno no disponible; uso CPU sin cambiar el modelo de texto");
                 GgufLlm.ensureVision(companion, false, null);
             }
-            return GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, structuredGrammar);
+            return structuredGrammar == null
+                    ? GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, null)
+                    : GgufLlm.generateRawStructuredMedia(prompt, system, ggufContextTokens, media, watch, structuredGrammar);
         } catch (java.util.concurrent.CancellationException cancelledTurn) {
             GgufLlm.releaseVisionForMemory();
             throw cancelledTurn;
         } catch (RuntimeException | LinkageError failure) {
-            if (gpu) {
+            if (gpu && !(structuredGrammar != null && failure instanceof IllegalArgumentException)) {
                 projection.disable();
                 GgufLlm.releaseVisionForMemory();
             }
@@ -1239,14 +1241,21 @@ public class SalveLLM {
             salve.core.voice.DirectAudioProbe.Signal signal = salve.core.voice.DirectAudioProbe.inspect(wav);
             if (signal.peak == 0) return ModelResult.failure(ModelResult.Status.ERROR, "Audio sin senal.", 0L);
             String text = generateGgufMedia(ears, salve.core.voice.DirectAudioProbe.PROMPT,
-                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled);
+                    salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf());
             if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
-            if (text == null || text.trim().isEmpty()) return ModelResult.failure(ModelResult.Status.ERROR, "No hubo respuesta al audio.", 0L);
-            return ModelResult.success(text, (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
+            String heard;
+            try {
+                heard = salve.core.voice.DirectAudioProbe.parseHeard(text);
+            } catch (IllegalArgumentException malformed) {
+                return ModelResult.failure(ModelResult.Status.ERROR, salve.core.voice.DirectAudioProbe.FORMAT_ERROR,
+                        (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
+            }
+            return ModelResult.success(heard, (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
         } catch (java.util.concurrent.CancellationException e) {
             return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
         } catch (Exception | LinkageError e) {
-            return ModelResult.failure(ModelResult.Status.ERROR, "No se pudo completar la prueba local de audio.", 0L);
+            return ModelResult.failure(ModelResult.Status.ERROR, "No se pudo completar la prueba local de audio con su contrato literal.",
+                    (System.nanoTime() - start) / 1_000_000L).withProvider(GgufLlm.backendName());
         }
     }
 

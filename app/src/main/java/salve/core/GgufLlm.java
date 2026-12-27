@@ -103,6 +103,20 @@ public final class GgufLlm {
     /** Explicit controller-selected syntax; no page or prompt can grant this mode. */
     static synchronized String generate(String prompt, String system, int requestedContext, byte[] media,
             BooleanSupplier cancelled, java.util.function.Consumer<String> onChunk, String structuredGrammar) {
+        return generateInternal(prompt, system, requestedContext, media, cancelled, onChunk, structuredGrammar, false);
+    }
+
+    /** Controller-owned media grammar whose returned JSON must be parsed without text cleanup. */
+    static synchronized String generateRawStructuredMedia(String prompt, String system, int requestedContext,
+            byte[] media, BooleanSupplier cancelled, String structuredGrammar) {
+        if (media == null || structuredGrammar == null || structuredGrammar.trim().isEmpty())
+            throw new IllegalArgumentException("Falta audio o gramática del diagnóstico");
+        return generateInternal(prompt, system, requestedContext, media, cancelled, null, structuredGrammar, true);
+    }
+
+    private static String generateInternal(String prompt, String system, int requestedContext, byte[] media,
+            BooleanSupplier cancelled, java.util.function.Consumer<String> onChunk, String structuredGrammar,
+            boolean rawStructured) {
         if (model == 0) throw new IllegalStateException("GGUF no está inicializado");
         if (media != null && vision == 0) throw new IllegalStateException("El modelo no tiene la visión cargada");
         // Los ojos se pasan siempre que estén cargados (aunque no haya foto): el motor usa entonces un
@@ -129,8 +143,16 @@ public final class GgufLlm {
             byte[] identity = ModelRuntimeInfo.forContext(instructions, selected).getBytes(StandardCharsets.UTF_8);
             LiveText live = onChunk == null || cognitive || structuredGrammar != null || media != null ? null : new LiveText(onChunk);
             try {
-                return ThinkingFilter.strip(new String(infer(model, input, identity, grammar, selected,
-                        repair, eyes, media, stop, live), StandardCharsets.UTF_8).trim());
+                byte[] generated = infer(model, input, identity, grammar, selected, repair, eyes, media, stop, live);
+                // The diagnostic parser, not ThinkingFilter, decides whether the whole JSON document is valid.
+                if (rawStructured) {
+                    try {
+                        return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(generated)).toString();
+                    } catch (java.nio.charset.CharacterCodingException invalid) {
+                        throw new IllegalArgumentException("Salida estructurada UTF-8 no válida", invalid);
+                    }
+                }
+                return ThinkingFilter.strip(new String(generated, StandardCharsets.UTF_8).trim());
             } finally {
                 String measured = lastStats();
                 stats = measured == null ? "" : measured;

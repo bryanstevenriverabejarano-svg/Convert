@@ -37,6 +37,19 @@ def main():
             assert (native.returncode == 0) == case['valid'], f"GBNF mismatch: {case['name']}"
     print(f"PASS: {len(cases)} cases validated by JSON Schema and native llama.cpp GBNF")
 
+    # The same packaged diagnostic grammar used by the app's multimedia decoder.
+    heard_cases = json.loads((root / 'app/src/test/resources/cognition/direct_audio_heard_cases.json').read_text(encoding='utf-8'))
+    with tempfile.TemporaryDirectory(prefix='salve-audio-grammar-') as temp:
+        sample = Path(temp) / 'heard.json'
+        for case in heard_cases:
+            sample.write_text(case['text'], encoding='utf-8')
+            native = subprocess.run([str(args.validator.resolve()), str(resources / 'direct_audio_heard.gbnf'), str(sample)],
+                                    capture_output=True, text=True, timeout=10)
+            if native.returncode not in (0, 1):
+                raise AssertionError(f"Audio {case['name']}: grammar engine failed: {native.stderr}")
+            assert (native.returncode == 0) == case['valid'], f"Audio GBNF mismatch: {case['name']}"
+    print(f"PASS: {len(heard_cases)} direct-audio cases validated by native llama.cpp GBNF")
+
 
 if __name__ == '__main__':
     main()
