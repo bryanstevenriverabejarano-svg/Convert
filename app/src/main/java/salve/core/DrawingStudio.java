@@ -542,11 +542,17 @@ final class DrawingStudio {
             if (originalSketchCancelled(first)) return originalSketchReply("El dibujo se canceló.");
             salve.sketch.ShapeProgram.Result shapes = first != null && first.isSuccess()
                     ? salve.sketch.ShapeProgram.parse(first.getText()) : null;
+            salve.sketch.ShapeProgram.Result exact = salve.sketch.CompositionGeometryEvidence.fitClosedList(brief, shapes);
+            boolean verifiedList = exact != null;
+            if (verifiedList) {
+                salve.core.trace.ExecutionTrace.note("LISTA GEOMÉTRICA", "Seleccioné " + exact.shapes + " trazos existentes de " + shapes.shapes + "; rechazados en la generación: " + shapes.rejected + ". Verifiqué la geometría solicitada sin generar otros trazos.");
+                shapes = exact;
+            }
             boolean usable = shapes != null && shapes.isUsable();
             salve.sketch.ShapeProgram.Result placedFirst =
-                    salve.sketch.CompositionGeometryEvidence.repairRows(brief, shapes);
+                    verifiedList ? null : salve.sketch.CompositionGeometryEvidence.repairRows(brief, shapes);
             boolean boxesAdjusted = placedFirst != null;
-            if (boxesAdjusted) {
+            if (placedFirst != null) {
                 shapes = placedFirst; usable = true;
                 salve.core.trace.ExecutionTrace.note("PLANO ORIGINAL",
                         "Separé las filas con cajas de los trazos existentes; no generé formas nuevas.");
@@ -558,7 +564,10 @@ final class DrawingStudio {
             boolean heatDeferred = false;
             // Do the independent geometric check before invoking the visual model. A known
             // spatial defect already provides feedback and does not justify a projector reload.
-            if (salve.sketch.OriginalSketchRequest.reviewBeforeCorrection(usable, geometry.failures())) {
+            if (verifiedList) {
+                reviewAttempted = true; // objective closed-list check, no visual inference
+                heatDeferred = DeviceModelMemory.severeHeat(motor.context);
+            } else if (salve.sketch.OriginalSketchRequest.reviewBeforeCorrection(usable, geometry.failures())) {
                 if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
                 else {
                     reviewAttempted = true;
@@ -571,7 +580,7 @@ final class DrawingStudio {
             if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
             int grade = salve.sketch.OriginalSketchRequest.reviewRank(review);
             boolean retried = false;
-            if (salve.sketch.OriginalSketchRequest.needsCorrection(usable, geometry.failures(), grade)) {
+            if (!verifiedList && salve.sketch.OriginalSketchRequest.needsCorrection(usable, geometry.failures(), grade)) {
                 if (heatDeferred || DeviceModelMemory.severeHeat(motor.context)) heatDeferred = true;
                 else {
                     motor.estado("Intentando completar o corregir los trazos…");
@@ -661,7 +670,7 @@ final class DrawingStudio {
             if (scene == null) return originalSketchReply("No pude preparar el boceto de la composición.");
             empezarDibujo(scene);
             int finalGrade = salve.sketch.OriginalSketchRequest.reviewRank(review);
-            String assessment = geometry.failures() > 0
+            String assessment = verifiedList ? "Verifiqué las cantidades y posiciones de la lista geométrica cerrada; no hice revisión visual adicional." : geometry.failures() > 0
                     ? geometry.summary() + " No puedo dar por completo el dibujo, aunque mi revisión visual crea reconocerlo."
                     : finalGrade == 0 ? "No pude comprobar visualmente todos los requisitos."
                     : finalGrade == 3 ? "Mi revisión visual estima que se reconocen los elementos solicitados."

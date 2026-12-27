@@ -44,6 +44,8 @@ public final class OriginalSketchRequest {
 
     /** The existing shape syntax stays intact, but its short name is not the user's full brief. */
     public static String prompt(String brief, String feedback) {
+        String closed = CompositionGeometryEvidence.closedList(brief);
+        if (!closed.isEmpty()) return "Lienzo de 100x100; x a la derecha, y hacia abajo. Escribe una primitiva por línea, exactamente las solicitadas, sin adornos ni ejemplos. Sintaxis: rect x y ancho alto; circle x y radio; poly x1 y1 x2 y2 x3 y3 ... (cerrado).\nENCARGO: " + closed + "\n" + (feedback == null ? "" : feedback);
         return ShapeProgram.prompt("composición nueva")
                 + "\nENCARGO COMPLETO: «" + brief + "»\n"
                 + "Conserva todos los objetos, cantidades y relaciones espaciales solicitados. "
