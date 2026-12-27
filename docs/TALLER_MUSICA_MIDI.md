@@ -1,0 +1,11 @@
+# Taller de música original: contrato MIDI inicial
+
+Esta etapa **no está conectada al chat, no reproduce ni crea archivos en Android**. Es el codificador local de datos de una composición original futura, independiente del reproductor/Spotify. No descarga canciones, no acepta referencias a obras, no reconstruye melodías protegidas ni contiene un generador de música. El futuro compositor debe aceptar sólo material original autorizado y rechazar la reproducción de obras protegidas; la validación numérica no demuestra originalidad musical.
+
+Un borrador contiene tempo en BPM (40–240), máximo 4 canales melódicos MIDI (0–15 excepto el canal 9 reservado a percusión), instrumentos General MIDI (programa 0–127), y hasta 512 eventos nota con tick inicial, duración positiva, canal, altura 0–127 y velocidad 1–127. Resolución 480 ticks por negra, máximo 128 negras. Se rechazan notas del mismo canal/altura superpuestas, más de 8 voces por canal o 16 simultáneas. Ordenación determinista; primero nota off y luego on cuando coinciden los ticks.
+
+La revisión del borrador inmutable lleva SHA-256 de su representación canónica, no de un archivo ya escrito. Una edición crea otro borrador y exige otra confirmación. `approve` requiere que el futuro controlador aporte confirmación explícita, huella exacta y época del propietario autenticado; no es una API de autenticación ni una herramienta disponible al modelo. `encode` sólo produce los bytes después de esa confirmación de un solo uso, comprobando la misma época antes y después y la misma instancia de borrador.
+
+El resultado es un Standard MIDI File formato 0 con cabecera MThd, pista MTrk, tempo, cambios de programa, note-on/off, deltas VLQ y fin de pista. Pruebas JVM verifican la lectura por un parser MIDI independiente, duración y mensajes, rangos, polifonía, edición, revocación y confirmación. Los datos de prueba son intervalos aislados sintéticos, no obras musicales.
+
+Antes de conectar el taller al chat se requiere: flujo de propuesta por modelo autorizado a producir música original, revisión de la partitura y capacidad de edición, confirmación biométrica/propietario vigente vinculada a la huella, escritura exclusiva en carpeta privada, comprobación del archivo realmente creado y tarjeta de archivo. Compartir o reproducir requerirá otra acción explícita; no habrá ejecución ni transmisión automática.
