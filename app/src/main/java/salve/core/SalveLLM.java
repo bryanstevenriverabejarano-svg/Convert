@@ -1147,6 +1147,8 @@ public class SalveLLM {
                     || GgufLlm.hasRequestedGpuProjection(companion));
         boolean gpu = !mode.cpuProjection && (GgufLlm.usesGpu() || smallNpu)
                 && gpuGuard().allowed(installStamp()) && projection.allowed(installStamp());
+        if (mode.requiresAdreno() && !gpu)
+            throw new IllegalStateException("Adreno no disponible bajo las protecciones actuales.");
         if (gpu) projection.trying(); // persist before loading OR inference, even after first success
         try {
             try {
@@ -1156,6 +1158,7 @@ public class SalveLLM {
                 projection.disable();
                 gpu = false;
                 GgufLlm.releaseVisionForMemory();
+                if (mode.requiresAdreno()) throw failure;
                 if (watch.getAsBoolean()) throw new java.util.concurrent.CancellationException("Recursos insuficientes para reintentar");
                 Log.w(TAG, "Proyección Adreno no disponible; uso CPU sin cambiar el modelo de texto");
                 GgufLlm.ensureVision(companion, false, null);
@@ -1269,6 +1272,19 @@ public class SalveLLM {
     public synchronized ModelResult probeDirectAudioArtifactComparison(byte[] wav, DirectAudioReadiness.Request request,
             salve.core.voice.AudioProjectorArtifact.VerifiedPair pair, boolean bf16,
             java.util.function.BooleanSupplier cancelled) {
+        return probeVerifiedAudioProjector(wav, request, pair, bf16, true, cancelled);
+    }
+
+    /** Same verified BF16 artifact, CPU or strictly requested Adreno; never alter model defaults. */
+    public synchronized ModelResult probeBf16AudioBackendComparison(byte[] wav, DirectAudioReadiness.Request request,
+            salve.core.voice.AudioProjectorArtifact.VerifiedPair pair, boolean cpuProjection,
+            java.util.function.BooleanSupplier cancelled) {
+        return probeVerifiedAudioProjector(wav, request, pair, true, cpuProjection, cancelled);
+    }
+
+    private ModelResult probeVerifiedAudioProjector(byte[] wav, DirectAudioReadiness.Request request,
+            salve.core.voice.AudioProjectorArtifact.VerifiedPair pair, boolean bf16, boolean cpuProjection,
+            java.util.function.BooleanSupplier cancelled) {
         if (!LocalModelPolicy.UNCENSORED_E2B.equals(LocalModelPolicy.idForPath(modelPath))
                 || !directAudioCaptureAllowed(request) || !GgufLlm.usesNpu() || pair == null
                 || !pair.stillMatches(ggufVisionPath(), salve.core.voice.AudioProjectorArtifact.bf16File(appContext.getNoBackupFilesDir())))
@@ -1280,10 +1296,10 @@ public class SalveLLM {
             if (cancelled.getAsBoolean() || !salve.core.voice.AudioProjectorArtifact.canLoad(ram.available,ram.total,ram.threshold,ram.low,ModelMemoryPolicy.RESERVE))
                 return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "RAM o temperatura insuficientes para la comparación de proyectores.", 0L);
             String path = pair.path(bf16);
-            ModelResult result = probeDirectAudioInternal(wav, request, cancelled, true, true, path);
-            if (result.isSuccess() && (!GgufLlm.hasVisionFor(path,false) || !GgufLlm.usesNpu()
+            ModelResult result = probeDirectAudioInternal(wav, request, cancelled, true, cpuProjection, path);
+            if (result.isSuccess() && (!GgufLlm.hasVisionFor(path,!cpuProjection) || !GgufLlm.usesNpu()
                     || !pair.stillMatches(ggufVisionPath(),salve.core.voice.AudioProjectorArtifact.bf16File(appContext.getNoBackupFilesDir()))))
-                return ModelResult.failure(ModelResult.Status.ERROR, "No se confirmó el proyector CPU solicitado.", result.getLatencyMillis());
+                return ModelResult.failure(ModelResult.Status.ERROR, "No se confirmó el proyector solicitado.", result.getLatencyMillis());
             return result;
         } finally {
             // Default companion path is never changed; next normal media turn loads it again when safe.
@@ -1305,6 +1321,7 @@ public class SalveLLM {
                     salve.core.voice.DirectAudioProbe.SYSTEM, wav, cancelled, salve.core.voice.DirectAudioProbe.gbnf(),
                     !comparison ? salve.core.voice.AudioProjectionComparison.Mode.LITERAL_AUDIO
                             : cpuProjection ? salve.core.voice.AudioProjectionComparison.Mode.PROJECTOR_CPU
+                            : companionOverride != null ? salve.core.voice.AudioProjectionComparison.Mode.PROJECTOR_ADRENO_REQUIRED
                             : salve.core.voice.AudioProjectionComparison.Mode.PROJECTOR_AUTO);
             if (cancelled.getAsBoolean()) return ModelResult.failure(ModelResult.Status.CANCELLED, "Prueba cancelada", 0L);
             String heard;

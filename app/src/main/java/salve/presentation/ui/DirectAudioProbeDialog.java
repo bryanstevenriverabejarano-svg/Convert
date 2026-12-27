@@ -72,16 +72,18 @@ final class DirectAudioProbeDialog {
         dialog.show();
     }
 
-    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT }
+    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT, BF16_BACKEND }
 
     private void showComparisons(String expected) {
         new AlertDialog.Builder(activity).setTitle("Comparaciones de audio sintético")
                 .setItems(new String[]{"Adreno frente a CPU (proyector actual)",
                         "F16 actual frente a BF16 oficial (ambos CPU)",
+                        "BF16 oficial: CPU frente a Adreno (diagnóstico)",
                         "Descargar o verificar BF16 oficial (987 MB)"}, (d,which) -> {
                     if (closed.get() || preparation != null) return;
                     if (which==0) startSynthetic(expected,SyntheticMode.PROJECTOR_BACKEND);
                     else if (which==1) startSynthetic(expected,SyntheticMode.PROJECTOR_ARTIFACT);
+                    else if (which==2) startSynthetic(expected,SyntheticMode.BF16_BACKEND);
                     else confirmBf16Download();
                 }).setNegativeButton("Cerrar",null).show();
     }
@@ -115,7 +117,7 @@ final class DirectAudioProbeDialog {
             dialog.setTitle("Prueba sintética no disponible: requiere voz neuronal local ya inicializada y recursos suficientes.");
             return;
         }
-        if (mode == SyntheticMode.PROJECTOR_ARTIFACT &&
+        if ((mode == SyntheticMode.PROJECTOR_ARTIFACT || mode == SyntheticMode.BF16_BACKEND) &&
                 !salve.core.voice.AudioProjectorArtifact.present(salve.core.voice.AudioProjectorArtifact.bf16File(activity.getNoBackupFilesDir()))) {
             dialog.setTitle("Primero descarga y verifica el BF16 desde Comparaciones; no se descarga automáticamente.");
             return;
@@ -123,7 +125,7 @@ final class DirectAudioProbeDialog {
         final SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
         final DirectAudioReadiness.Request request = engine.directAudioRequest();
         final DirectAudioProbeJournal record =
-                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
+                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode == SyntheticMode.BF16_BACKEND ? "SYNTHETIC_TTS_BF16_BACKEND_AB" : mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
         currentJournal = record;
         record.syntheticReference(expected);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
@@ -149,6 +151,36 @@ final class DirectAudioProbeDialog {
                     ModelResult prep = engine.prepareDirectAudio(request, stopped);
                     record.preparation(prep);
                     if (!prep.isSuccess()) report.append("\nNo se preparó el modelo: ").append(prep.getError());
+                    else if (mode == SyntheticMode.BF16_BACKEND) {
+                        String evidence="Mismo artefacto BF16 oficial, PCM original sin normalizar, texto Hexagon, semilla y contexto. "
+                                + "OpenCL del runtime convierte pesos BF16 a F16 en el búfer GPU; no prueba aritmética BF16 nativa ni ejecución exclusiva de todos los operadores en GPU. "
+                                + "No se cambia el proyector habitual.";
+                        report.append("\n\n").append(evidence);
+                        DirectAudioProbe.Signal signal=DirectAudioProbe.inspect(original);
+                        synchronized (engine) {
+                            salve.core.voice.AudioProjectorArtifact.VerifiedPair pair =
+                                    engine.verifyAudioProjectorArtifacts(request,stopped);
+                            String verified="SHA-256 y cabeceras verificadas. BF16 ggml-org 2a8538c ("
+                                    + salve.core.voice.AudioProjectorArtifact.BF16_SHA + ").";
+                            record.comparisonConclusion(evidence+" "+verified);
+                            report.append("\n").append(verified);
+                            ModelResult a=engine.probeBf16AudioBackendComparison(original,request,pair,true,stopped);
+                            String aStats=a.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                            if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                            report.append("\n\n").append(syntheticTrial(record,"A: BF16 / CPU",signal,1.0,a,expected,aStats));
+                            if(salve.core.voice.AudioProjectionComparison.canCompareBf16Backends(a,aStats)){
+                                ModelResult b=engine.probeBf16AudioBackendComparison(original,request,pair,false,stopped);
+                                String bStats=b.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                                report.append("\n\n").append(syntheticTrial(record,"B: BF16 / Adreno solicitado",signal,1.0,b,expected,bStats));
+                                success=salve.core.voice.AudioProjectionComparison.matchedBf16Backends(a,aStats,b,bStats);
+                            }
+                        }
+                        String conclusion=success ? "Par BF16 CPU/Adreno confirmado por recibos. Compara velocidad y errores; no cambiar el proyector habitual."
+                                : "BF16 CPU/Adreno no comparable: faltan inferencias o recibos compatibles. Una caída a CPU no cuenta como Adreno.";
+                        record.comparisonConclusion(conclusion);
+                        report.append("\n\n").append(conclusion);
+                    }
                     else if (mode == SyntheticMode.PROJECTOR_ARTIFACT) {
                         report.append("\n\nComparación de artefactos: mismo PCM, proyector CPU en ambos, texto Hexagon, semilla y contexto. Sin normalización.");
                         DirectAudioProbe.Signal signal=DirectAudioProbe.inspect(original);
