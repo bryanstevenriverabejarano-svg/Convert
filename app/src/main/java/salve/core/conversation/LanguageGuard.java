@@ -59,10 +59,38 @@ public final class LanguageGuard {
                 && !q.matches(".*\\b(puedo|hablar|ingles|claro|espanol|hola|estoy|como|que|mi|para|en)\\b.*");
     }
 
-    /** «Dímelo en español», «repítelo en español», «tradúcelo», «lo que dijiste en inglés…». */
+    // This guard is only for re-answering a previous English message in Spanish, not for
+    // translating arbitrary new text. A different/ambiguous explicit target goes to the model.
+    private static final java.util.regex.Pattern FOLLOW_UP_PUNCTUATION = java.util.regex.Pattern.compile("[¿?¡!.,;:]");
+    private static final String COURTESY = "(?:(?:salve|oye|u+m+|m+|eh+|por favor|puedes|podrias|quiero que) )*";
+    private static final String SPANISH_TARGET = "(?:en|al|a) (?:espanol|castellano)";
+    private static final String PRIOR_REPLY = "(?:lo que (?:me )?(?:dijiste|dijistes|escribiste|respondiste|acabas de decir)"
+            + "(?: antes)?(?: en ingles)?|tu (?:ultima|anterior) respuesta(?: en ingles)?)";
+    private static final String TRANSLATE_PRIOR = "(?:traducelo|traduce lo|traduceme|traducirlo)";
+    private static final String SAY_AGAIN = "(?:dimelo|repitelo|di lo|repite lo|dime|repite|darmelo|decirmelo)";
+    private static final java.util.regex.Pattern SPANISH_FOLLOW_UP = java.util.regex.Pattern.compile(
+            COURTESY + "(?:"
+                    + TRANSLATE_PRIOR + "(?: (?:del ingles|desde el ingles))?(?: " + SPANISH_TARGET + ")?"
+                    + "|" + SAY_AGAIN + " " + SPANISH_TARGET
+                    + "|" + SPANISH_TARGET
+                    + "|(?:traduce|traduceme) " + PRIOR_REPLY + "(?: " + SPANISH_TARGET + ")?"
+                    + "|" + PRIOR_REPLY + " (?:"
+                    + TRANSLATE_PRIOR + "(?: " + SPANISH_TARGET + ")?|" + SAY_AGAIN + " " + SPANISH_TARGET + ")"
+                    + "|no (?:me )?hables en ingles"
+                    + "|por que (?:me )?(?:hablas|escribes|respondes) en ingles"
+                    + ")(?: por favor)?");
+
+    /** A conservative follow-up referring to the previous reply, with Spanish as its target. */
     public static boolean asksForSpanish(String input) {
-        String t = FastText.collapseSpaces(REGEX_2.matcher(FastText.stripMarks(Normalizer.normalize(input == null ? "" : input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
-        return t.matches(".*\\b(en espanol|en castellano|traducelo|traduce lo|traduceme|no hables en ingles|"
-                + "por que (me )?(hablas|escribes|respondes) en ingles|dijiste (antes )?en ingles)\\b.*");
+        if (input == null || input.length() > 350) return false;
+        // A quotation may be the source of a new translation. Never substitute old English text for it.
+        if (input.indexOf('"') >= 0 || input.indexOf('«') >= 0 || input.indexOf('»') >= 0
+                || input.indexOf('“') >= 0 || input.indexOf('”') >= 0
+                || input.indexOf('‘') >= 0 || input.indexOf('’') >= 0 || input.indexOf('\'') >= 0)
+            return false;
+        // Unlike the language classifier, keep non-Latin letters, digits and symbols: they may
+        // be the new source text, even when the user has not quoted it.
+        String t = FastText.foldWords(input, FOLLOW_UP_PUNCTUATION);
+        return SPANISH_FOLLOW_UP.matcher(t).matches();
     }
 }
