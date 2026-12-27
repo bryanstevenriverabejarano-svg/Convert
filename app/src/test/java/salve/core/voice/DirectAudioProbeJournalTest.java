@@ -1,0 +1,52 @@
+package salve.core.voice;
+
+import org.junit.Test;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
+import salve.core.ModelResult;
+import salve.core.trace.ExecutionJournal;
+import java.io.File;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class DirectAudioProbeJournalTest {
+    @Rule public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test public void retainsExactInterpretationOnlyAsUnverifiedLocalDiagnostic() throws Exception {
+        File dir = folder.newFolder();
+        ExecutionJournal journal = new ExecutionJournal(dir);
+        DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "RECOGNITION");
+        probe.captureReady("Eco activo, ruido no confirmado.");
+        probe.signal("Audio original: 4200 ms; RMS 600.");
+        assertEquals("EN_CURSO", journal.recent().get(0).status);
+        String literal = "El gato   duerme\njunto a un árbol.";
+        probe.complete(ModelResult.success(literal, 1520).withProvider("NPU Hexagon"));
+        ExecutionJournal.Task task = new ExecutionJournal(dir).recent().get(0);
+        assertEquals("PRUEBA_TERMINADA", task.status);
+        assertEquals("INTERPRETACIÓN NO VERIFICADA", task.events.get(4).kind);
+        assertEquals(literal, task.events.get(4).text);
+        assertEquals(5, task.events.size());
+        assertTrue(ExecutionJournal.transcript(task).contains("no guarda audio"));
+    }
+
+    @Test public void cancellationRejectsLateModelResult() throws Exception {
+        ExecutionJournal journal = new ExecutionJournal(folder.newFolder());
+        DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "COMMUNICATION");
+        probe.cancel();
+        probe.complete(ModelResult.success("no registrar", 1));
+        ExecutionJournal.Task task = journal.recent().get(0);
+        assertEquals("CANCELADA", task.status);
+        assertEquals(1, task.events.size());
+    }
+
+    @Test public void modelFailureDoesNotMasqueradeAsRecognizedSpeech() throws Exception {
+        ExecutionJournal journal = new ExecutionJournal(folder.newFolder());
+        DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "RECOGNITION");
+        probe.complete(ModelResult.failure(ModelResult.Status.ERROR, "internal detail", 22));
+        ExecutionJournal.Task task = journal.recent().get(0);
+        assertEquals("PRUEBA_FALLIDA", task.status);
+        assertEquals(2, task.events.size());
+        assertFalse(ExecutionJournal.transcript(task).contains("internal detail"));
+        assertFalse(ExecutionJournal.transcript(task).contains("INTERPRETACIÓN NO VERIFICADA"));
+    }
+}
