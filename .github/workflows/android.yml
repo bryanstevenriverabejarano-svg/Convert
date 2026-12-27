@@ -22,10 +22,12 @@ jobs:
         include:
           - variant: debug
             task_suffix: Debug
+            instrumentation_task: ':app:assembleDebugAndroidTest'
             package_id: com.salve.app
             label: Salve
           - variant: preview
             task_suffix: Preview
+            instrumentation_task: ''
             package_id: com.salve.app.preview
             label: Salve (prueba)
     runs-on: ubuntu-24.04
@@ -92,9 +94,11 @@ jobs:
         timeout-minutes: 10
         run: bash scripts/fetch-neural-voice.sh
 
-      - name: Run JVM tests and build the ARM64 APK
+      - name: Run JVM tests and build the ARM64 APK (and debug instrumentation APK)
         timeout-minutes: 30
         # The checked-in daemon criteria still select/download JetBrains JDK 21.
+        # Compile the opt-in debug device tests in the same Gradle task graph, reusing
+        # project configuration, compiled classes and the native build. No tests are skipped.
         # TVM runtime fetching and generative model downloads are not build tasks.
         # Compile errors and failing tests are also published as one annotation, readable
         # through the checks API without downloading the full log.
@@ -103,7 +107,7 @@ jobs:
           mkdir -p build
           if ! bash ./gradlew --no-daemon --stacktrace --console=plain --max-workers=2 \
               --init-script scripts/android-arm64.init.gradle \
-              :app:test${{ matrix.task_suffix }}UnitTest :app:assemble${{ matrix.task_suffix }} 2>&1 | tee build/gradle.log; then
+              :app:test${{ matrix.task_suffix }}UnitTest :app:assemble${{ matrix.task_suffix }} ${{ matrix.instrumentation_task }} 2>&1 | tee build/gradle.log; then
             summary=$( { grep -E "^e: |^w: .*error|error:|FAILED|Exception at|expected:<|\.(java|kt):[0-9]+" build/gradle.log | grep -v "^\s*at " | head -30; grep -A14 "What went wrong" build/gradle.log | head -30; } )
             summary="${summary//'%'/'%25'}"; summary="${summary//$'\n'/'%0A'}"
             echo "::error title=Gradle::${summary}"
@@ -121,13 +125,6 @@ jobs:
           path: app/build/vida-shots/
           if-no-files-found: ignore
           retention-days: 14
-
-      - name: Compile opt-in real device inference tests
-        if: matrix.variant == 'debug'
-        run: >-
-          bash ./gradlew --no-daemon --console=plain --max-workers=2
-          --init-script scripts/android-arm64.init.gradle
-          :app:assembleDebugAndroidTest
 
       - name: Execute 104 autonomous tool challenges in four rounds
         timeout-minutes: 5

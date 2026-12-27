@@ -185,6 +185,12 @@ public final class CognitivePrompt {
                     + "Primero llama a required_action y espera el recibo. "
                     + "Si el controlador falla, informa que no se ha realizado.");
         }
+        // A requested sentence count is a task-level constraint, independent of voice
+        // character limits. Do not constrain ordinary open dialogue or tool/story receipts.
+        String responseFormat = !textExercise && requiredAction == null
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"))
+                ? ResponseFormatDirective.instruction(input) : null;
+        if (responseFormat != null) task.addProperty("response_format", responseFormat);
         if (tools.containsKey("evidence.inspect"))
             task.addProperty("evidence_policy", "Si pregunta por mi actividad pasada, usa evidence.inspect: scope sleep, execution o both. Nunca inventes hechos sin registro.");
         // Teaching is an explanation/transfer objective, not permission to write memory,
@@ -299,6 +305,10 @@ public final class CognitivePrompt {
             userBudget = complete;
         }
         if (teachingFocus) {
+            int complete = new JsonPrimitive(input).toString().length() - 2;
+            if (complete <= remaining) userBudget = Math.max(userBudget, complete);
+        }
+        if (responseFormat != null) {
             int complete = new JsonPrimitive(input).toString().length() - 2;
             if (complete <= remaining) userBudget = Math.max(userBudget, complete);
         }
