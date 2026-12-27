@@ -109,6 +109,8 @@ public final class VoiceConversationLoop {
         silenceRetries = transientRetries = 0;
         silentSince = -1L;
         String combined = heldSpeech.isEmpty() ? text : heldSpeech + " " + text;
+        // ASR may finalize a stop instruction in several clauses; it is still an explicit stop.
+        if (!heldSpeech.isEmpty() && isStopCommand(combined)) return stop(StopReason.USER);
         if (heldFragments < MAX_HELD_FRAGMENTS
                 && combined.length() <= MAX_HELD_CHARACTERS
                 && looksIncomplete(combined)) {

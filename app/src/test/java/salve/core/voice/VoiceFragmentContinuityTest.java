@@ -85,6 +85,58 @@ public class VoiceFragmentContinuityTest {
         assertFalse(loop.hasHeldSpeech());
     }
 
+    @Test public void fragmentedStopInstructionEndsSessionInsteadOfReachingModel() {
+        for (boolean handsFree : new boolean[]{false, true}) {
+            for (String[] fragments : new String[][]{
+                    {"deja de", "escucharme"},
+                    {"Salve, deja de", "escuchar"},
+                    {"termina el modo de", "voz"},
+                    {"sal del modo de", "voz"}
+            }) {
+                VoiceConversationLoop loop = new VoiceConversationLoop(handsFree);
+                long first = loop.start(0).token;
+                assertEquals(fragments[0], Action.CONTINUE, loop.recognized(first, fragments[0], 80).action);
+                long second = loop.tick(430).token;
+                VoiceConversationLoop.Step stopped = loop.recognized(second, fragments[1], 500);
+                assertEquals(fragments[0] + " " + fragments[1], Action.STOP, stopped.action);
+                assertEquals(StopReason.USER, stopped.reason);
+                assertEquals(State.STOPPED, loop.state());
+                assertEquals("", stopped.text); // no dispatch to the model
+                assertFalse(loop.hasHeldSpeech());
+                assertEquals(Action.NONE, loop.tick(1_000).action); // no microphone rearm
+                assertEquals(Action.NONE, loop.recognized(second, "duplicado", 1_100).action);
+            }
+        }
+    }
+
+    @Test public void fragmentedNegationOrMentionRemainsOrdinarySpeech() {
+        for (String[] fragments : new String[][]{
+                {"No quiero que", "dejes de escucharme"},
+                {"Explícame cómo", "se usa termina el modo de voz"},
+                {"¿Cómo salir del", "modo de voz?"}
+        }) {
+            VoiceConversationLoop loop = new VoiceConversationLoop(true);
+            long first = loop.start(0).token;
+            assertEquals(Action.CONTINUE, loop.recognized(first, fragments[0], 80).action);
+            long second = loop.tick(430).token;
+            VoiceConversationLoop.Step done = loop.recognized(second, fragments[1], 500);
+            assertEquals(Action.SUBMIT, done.action);
+            assertEquals(fragments[0] + " " + fragments[1], done.text);
+            assertEquals(State.THINKING, loop.state());
+        }
+    }
+
+    @Test public void fragmentedStopCannotBeCompletedByAnOutdatedAsrCallback() {
+        VoiceConversationLoop loop = new VoiceConversationLoop(true);
+        long first = loop.start(0).token;
+        assertEquals(Action.CONTINUE, loop.recognized(first, "deja de", 80).action);
+        long second = loop.tick(430).token;
+        assertEquals(Action.NONE, loop.recognized(first, "escucharme", 500).action);
+        assertEquals(State.LISTENING, loop.state());
+        assertTrue(loop.owns(second));
+        assertEquals(Action.SUBMIT, loop.recognized(second, "hacer ruido", 501).action);
+    }
+
     @Test public void lifecycleAndPermissionStopClearHeldSpeech() {
         VoiceConversationLoop loop = new VoiceConversationLoop();
         long token = loop.start(0).token;
