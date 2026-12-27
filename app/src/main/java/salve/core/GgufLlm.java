@@ -103,20 +103,20 @@ public final class GgufLlm {
     /** Explicit controller-selected syntax; no page or prompt can grant this mode. */
     static synchronized String generate(String prompt, String system, int requestedContext, byte[] media,
             BooleanSupplier cancelled, java.util.function.Consumer<String> onChunk, String structuredGrammar) {
-        return generateInternal(prompt, system, requestedContext, media, cancelled, onChunk, structuredGrammar, false);
+        return generateInternal(prompt, system, requestedContext, media, cancelled, onChunk, structuredGrammar, false, false);
     }
 
     /** Controller-owned WAV diagnostic, text before audio, raw JSON parsed without text cleanup. */
     static synchronized String generateRawStructuredAudio(String prompt, String system, int requestedContext,
-            byte[] media, BooleanSupplier cancelled, String structuredGrammar) {
+            byte[] media, BooleanSupplier cancelled, String structuredGrammar, boolean comparison) {
         if (media == null || structuredGrammar == null || structuredGrammar.trim().isEmpty())
             throw new IllegalArgumentException("Falta audio o gramática del diagnóstico");
-        return generateInternal(prompt, system, requestedContext, media, cancelled, null, structuredGrammar, true);
+        return generateInternal(prompt, system, requestedContext, media, cancelled, null, structuredGrammar, true, comparison);
     }
 
     private static String generateInternal(String prompt, String system, int requestedContext, byte[] media,
             BooleanSupplier cancelled, java.util.function.Consumer<String> onChunk, String structuredGrammar,
-            boolean rawStructuredAudio) {
+            boolean rawStructuredAudio, boolean comparison) {
         if (model == 0) throw new IllegalStateException("GGUF no está inicializado");
         if (media != null && vision == 0) throw new IllegalStateException("El modelo no tiene la visión cargada");
         // Los ojos se pasan siempre que estén cargados (aunque no haya foto): el motor usa entonces un
@@ -137,14 +137,15 @@ public final class GgufLlm {
         byte[] input = user.getBytes(StandardCharsets.UTF_8);
         byte[] grammar = structuredGrammar != null ? structuredGrammar.getBytes(StandardCharsets.UTF_8)
                 : cognitive ? salve.core.cognition.CognitiveOutputConstraints.gbnf().getBytes(StandardCharsets.UTF_8) : new byte[0];
-        GgufContextPolicy.Generation result = GgufContextPolicy.generate(requestedContext, selected -> {
+        GgufContextPolicy.Generation result = GgufContextPolicy.generate(
+                comparison ? GgufContextPolicy.COMPACT : requestedContext, selected -> {
             contextTokens = selected;
             // Con 2048 tokens el inventario completo de capacidades no deja sitio: va el corto.
             byte[] identity = ModelRuntimeInfo.forContext(instructions, selected).getBytes(StandardCharsets.UTF_8);
             LiveText live = onChunk == null || cognitive || structuredGrammar != null || media != null ? null : new LiveText(onChunk);
             try {
                 byte[] generated = infer(model, input, identity, grammar, selected, repair,
-                        rawStructuredAudio, eyes, media, stop, live);
+                        rawStructuredAudio, comparison, eyes, media, stop, live);
                 // The diagnostic parser, not ThinkingFilter, decides whether the whole JSON document is valid.
                 if (rawStructuredAudio) {
                     try {
@@ -203,7 +204,7 @@ public final class GgufLlm {
             if (stop.getAsBoolean()) return null;
             byte[] generated = infer(model, prompt.getBytes(StandardCharsets.UTF_8),
                     "Ejercicio público temporal. Genera solamente HTML estático válido; sin herramientas, datos personales ni acciones.".getBytes(StandardCharsets.UTF_8),
-                    new byte[0], GgufContextPolicy.COMPACT, false, false, 0L, null, stop, null);
+                    new byte[0], GgufContextPolicy.COMPACT, false, false, false, 0L, null, stop, null);
             if (stop.getAsBoolean() || generated == null) return null;
             return ThinkingFilter.strip(new String(generated, StandardCharsets.UTF_8).trim());
         } finally {
@@ -283,7 +284,7 @@ public final class GgufLlm {
     /** Dónde se fue el tiempo de la última respuesta (leer el mensaje / escribir), y si fue por gráfica. */
     public static String getLastStats() { return stats; }
     private static native byte[] infer(long model, byte[] prompt, byte[] system, byte[] grammar, int contextTokens, boolean repair,
-                                       boolean diagnosticAudioAfterText, long vision, byte[] media, BooleanSupplier cancelled,
+                                       boolean diagnosticAudioAfterText, boolean comparison, long vision, byte[] media, BooleanSupplier cancelled,
                                        java.util.function.Consumer<Object> sink);
     private static native void releaseCache();
 

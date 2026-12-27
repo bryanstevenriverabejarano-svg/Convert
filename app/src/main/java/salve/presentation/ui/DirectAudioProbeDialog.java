@@ -58,12 +58,17 @@ final class DirectAudioProbeDialog {
         dialog = new AlertDialog.Builder(activity)
                 .setTitle("Audio sintético local: elige una frase")
                 .setSingleChoiceItems(phrases,0,(d,which)->selected[0]=which)
-                .setPositiveButton("Probar sin micrófono",null).setNegativeButton("Cerrar",null).create();
+                .setPositiveButton("Probar sin micrófono",null)
+                .setNeutralButton("Comparar Adreno/CPU",null).setNegativeButton("Cerrar",null).create();
         dialog.setOnDismissListener(d -> close());
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (preparation != null || closed.get()) return;
-            startSynthetic(phrases[selected[0]]);
-        }));
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (preparation == null && !closed.get()) startSynthetic(phrases[selected[0]],false);
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                if (preparation == null && !closed.get()) startSynthetic(phrases[selected[0]],true);
+            });
+        });
         dialog.show();
     }
 
@@ -72,7 +77,7 @@ final class DirectAudioProbeDialog {
                 && !ModelMemoryPolicy.underPressure(DeviceModelMemory.read(activity));
     }
 
-    private void startSynthetic(String expected) {
+    private void startSynthetic(String expected, boolean compareProjection) {
         if (!syntheticAllowed() || !salve.core.voice.NeuralVoice.diagnosticReady(activity)) {
             dialog.setTitle("Prueba sintética no disponible: requiere voz neuronal local ya inicializada y recursos suficientes.");
             return;
@@ -80,10 +85,11 @@ final class DirectAudioProbeDialog {
         final SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
         final DirectAudioReadiness.Request request = engine.directAudioRequest();
         final DirectAudioProbeJournal record =
-                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), "SYNTHETIC_TTS");
+                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), compareProjection ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
         currentJournal = record;
         record.syntheticReference(expected);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         dialog.getListView().setEnabled(false);
         dialog.setTitle("Generando audio sintético en RAM; no se escucha ni graba.");
         final long deadline = SystemClock.elapsedRealtime() + 180_000L;
@@ -100,11 +106,33 @@ final class DirectAudioProbeDialog {
                     // Synthesize first, release any newly loaded TTS engine before Gemma preflight.
                     original = salve.core.voice.NeuralVoice.diagnosticWav(activity.getApplicationContext(), expected);
                     if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-                    DirectAudioProbe.Prepared audio = DirectAudioProbe.prepare(original);
-                    normalized = audio.wav;
+                    DirectAudioProbe.Prepared audio = compareProjection ? null : DirectAudioProbe.prepare(original);
+                    normalized = audio == null ? null : audio.wav;
                     ModelResult prep = engine.prepareDirectAudio(request, stopped);
                     record.preparation(prep);
                     if (!prep.isSuccess()) report.append("\nNo se preparó el modelo: ").append(prep.getError());
+                    else if (compareProjection) {
+                        report.append("\n\nComparación de proyector: mismo PCM original, modelo Hexagon, semilla y contexto. Sin normalización.");
+                        DirectAudioProbe.Signal signal = DirectAudioProbe.inspect(original);
+                        synchronized (engine) {
+                            ModelResult a = engine.probeDirectAudioComparison(original, request, stopped, false);
+                            String aStats = a.isSuccess() ? salve.core.GgufLlm.getLastStats() : "";
+                            if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                            report.append("\n\n").append(syntheticTrial(record,"A: automático",signal,1.0,a,expected,aStats));
+                            if (salve.core.voice.AudioProjectionComparison.canCompare(a,aStats)) {
+                                ModelResult b = engine.probeDirectAudioComparison(original,request,stopped,true);
+                                String bStats = b.isSuccess() ? salve.core.GgufLlm.getLastStats() : "";
+                                if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                                report.append("\n\n").append(syntheticTrial(record,"B: CPU solicitado",signal,1.0,b,expected,bStats));
+                                success = salve.core.voice.AudioProjectionComparison.matched(a,aStats,b,bStats);
+                            }
+                        }
+                        String conclusion = success
+                                ? "Par A/B confirmado por recibos. Compara los errores; una sola frase no demuestra una causa."
+                                : "A/B no comparable: falta confirmar ambas rutas, tokens y condiciones; no se atribuye el fallo a ningún proyector.";
+                        record.comparisonConclusion(conclusion);
+                        report.append("\n\n").append(conclusion);
+                    }
                     else {
                         ModelResult raw; String rawStats;
                         synchronized (engine) {
