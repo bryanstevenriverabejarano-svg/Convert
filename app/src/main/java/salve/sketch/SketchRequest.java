@@ -137,7 +137,8 @@ public final class SketchRequest {
         if (library == null || text.isEmpty() || text.length() > 400 || NEGATED.matcher(text).find())
             return new SketchRequest(Kind.NONE, null, null);
         if (LIST.matcher(text).find()) return new SketchRequest(Kind.LIST, null, null);
-        if (SELF.matcher(text).find()) {
+        SelfPortraitRequest portrait = SelfPortraitRequest.of(input, "");
+        if (portrait.salve && !portrait.bryan && SELF.matcher(text).find()) {
             SketchLibrary.Motif self = library.byId("salve");
             return self == null ? new SketchRequest(Kind.NONE, null, null)
                     : new SketchRequest(Kind.SELF, SketchScene.compose(java.util.Collections.singletonList(self)), null);
@@ -145,6 +146,11 @@ public final class SketchRequest {
         boolean references = REFERENCES.matcher(text).find() && !ObservedSketchIntent.forbidsSearch(text);
         boolean improve = IMPROVE.matcher(text).find();
         String wish = wishes(text);
+        // Keep explicit people as the subject before the generic filler filter strips "salve",
+        // "tu" or "mi". The controller checks the original instruction again before using images.
+        if (portrait.any()) return new SketchRequest(Kind.UNKNOWN, null,
+                portrait.together() ? "Bryan y Salve" : portrait.salve ? "salve" : "Bryan",
+                references, improve, wish);
         // «Mejora el dibujo y añádele una puerta», «ponle una cruz a la iglesia»: partes para un dibujo.
         PartPlan.Add add = PartPlan.add(text);
         if (add != null) {
