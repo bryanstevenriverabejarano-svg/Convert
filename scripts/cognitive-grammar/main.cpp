@@ -1,6 +1,7 @@
 // Tests the same pinned llama.cpp grammar engine without downloading model weights.
 #include "llama-grammar.h"
 #include "unicode.h"
+#include "media_prompt_order_test.h"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -14,6 +15,8 @@ static std::string read(const char *path) {
     return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 int main(int argc, char **argv) {
+    if (argc == 2 && std::string(argv[1]) == "--media-prompt-order-self-test")
+        return run_media_prompt_order_test();
     if (argc != 3) return 2;
     try {
         const auto rule = read(argv[1]);

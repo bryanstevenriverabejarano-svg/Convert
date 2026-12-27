@@ -1155,7 +1155,7 @@ public class SalveLLM {
             }
             return structuredGrammar == null
                     ? GgufLlm.generate(prompt, system, ggufContextTokens, media, watch, null, null)
-                    : GgufLlm.generateRawStructuredMedia(prompt, system, ggufContextTokens, media, watch, structuredGrammar);
+                    : GgufLlm.generateRawStructuredAudio(prompt, system, ggufContextTokens, media, watch, structuredGrammar);
         } catch (java.util.concurrent.CancellationException cancelledTurn) {
             GgufLlm.releaseVisionForMemory();
             throw cancelledTurn;
