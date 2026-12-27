@@ -1663,6 +1663,40 @@ public class MainActivity extends AppCompatActivity {
                         .setTitle("Estado de los motores")
                         .setMessage(motorConversacional.getModelStatusDescription() + "\n" + motorConversacional.getVoiceStatus())
                         .setPositiveButton("Cerrar", null).show())
+                .setPositiveButton("Sesión", (dialog, which) -> mostrarAvisosIdentidad())
+                .setNegativeButton("Cerrar", null).show();
+    }
+
+    private void mostrarAvisosIdentidad() {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(this);
+        long remaining = identity.conversationPromptGraceRemaining();
+        String status = remaining > 0 ? "Avisos de apertura aplazados: quedan "
+                + ((remaining + 59999L) / 60000L) + " minutos." : "Avisos automáticos de apertura activos (comportamiento normal).";
+        new AlertDialog.Builder(this).setTitle("Avisos de identidad")
+                .setMessage(status + "\n\nPuedes aplazar únicamente los avisos automáticos de apertura de 1 a 5 horas tras confirmar con Android. "
+                        + "No se abre ningún dato privado ni se cambia la verificación de acciones sensibles. Se cancela al bloquear el dispositivo "
+                        + "si Salve está en ejecución, cambiar de interlocutor, reiniciar Android, expirar o perder la prueba del sistema. "
+                        + "Al volver a abrir la app sólo se conserva si Android aún permite comprobar la credencial.")
+                .setPositiveButton("Elegir duración", (dialog, which) -> {
+                    if (!identity.conversationPromptGraceAvailable()) {
+                        Toast.makeText(this, "Android no puede comprobar una credencial fuerte con el dispositivo desbloqueado. Se mantienen los avisos actuales.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    new AlertDialog.Builder(this).setTitle("Aplazar avisos de apertura")
+                            .setItems(new String[]{"1 hora", "2 horas", "3 horas", "4 horas", "5 horas"}, (choices, index) -> {
+                                if (index < 0 || index >= 5) return;
+                                int hours = index + 1;
+                                identity.pauseOpeningPrompts(hours, ok -> {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    Toast.makeText(this, ok ? "Avisos de apertura aplazados durante " + hours + (hours == 1 ? " hora." : " horas.")
+                                            : "No se pudo activar el aplazamiento. Se mantienen los avisos actuales.", Toast.LENGTH_LONG).show();
+                                });
+                            }).setNegativeButton("Cancelar", null).show();
+                })
+                .setNeutralButton("Reanudar avisos", (dialog, which) -> {
+                    boolean revoked = identity.revokeConversationPromptGrace();
+                    Toast.makeText(this, revoked ? "Avisos automáticos reanudados." : "Aplazamiento desactivado; no pude confirmar el borrado local.", Toast.LENGTH_LONG).show();
+                })
                 .setNegativeButton("Cerrar", null).show();
     }
 
