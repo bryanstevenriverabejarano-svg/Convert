@@ -3045,6 +3045,7 @@ public class MotorConversacional {
             try { listener.accept(file); } catch (RuntimeException ignored) { /* PDF remains in private library. */ }
         }
     }
+
      void setActivePhoto(VisualMemoryRecord photo) {
         if (closed) return;
         if(photo!=null&&photo!=activePhoto)researchConversation.clear();
