@@ -57,6 +57,19 @@ for body in BODIES:
               target_h = min(dh, 1536)
               target_w = int(dw * target_h / dh + .5)
               assert [target_w, target_h] == rig['size'], (name, 'HD texture must align to rig')
+      if 'alternate' in spec:
+          alt = spec['alternate']
+          assert body == 'realistic' and name in {'view_hd_07','view_hd_08'}
+          assert alt['file'] == name + '_new.png' and (alt['width'], alt['height']) == (1024,1536)
+          assert alt['frames'] == [[0,0,1024,1536]] and alt['frameHeights'] == [1536]
+          assert .35 <= alt['anchorX'] <= .65
+          alternative = ASSETS / alt['file']
+          assert hashlib.sha256(alternative.read_bytes()).hexdigest() == alt['sha256']
+          with Image.open(alternative) as art:
+              assert art.mode == 'RGBA' and art.size == (1024,1536)
+              hist = art.getchannel('A').histogram()
+              assert hist[0] > art.width * art.height * .25
+              assert sum(hist[240:]) > art.width * art.height * .10
       path = ASSETS / (name + '.png')
       assert hashlib.sha256(path.read_bytes()).hexdigest() == spec['sha256'], name
       with Image.open(path) as image:

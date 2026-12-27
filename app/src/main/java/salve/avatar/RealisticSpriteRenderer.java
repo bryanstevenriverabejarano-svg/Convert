@@ -115,8 +115,17 @@ final class RealisticSpriteRenderer {
             // para Canvas y evita gastar 24 MiB de RAM en solo cuatro giros.
             int sample = hd?AvatarTurn.hdDecodeSample(spec.getInt("width"),spec.getInt("height")):
                     name.startsWith("turn_g") ? 2 : 1;
-            Bitmap bitmap;
-            try (InputStream file = context.getAssets().open("avatar/" + folder + "/" + name + ".png")) {
+            Bitmap bitmap = null;
+            JSONObject alternate = "realistic".equals(folder) && name.matches("view_hd_0[78]")
+                    ? spec.optJSONObject("alternate") : null;
+            if (alternate != null) {
+                bitmap = loadAlternateView(context, folder, name, alternate);
+                if (bitmap != null) {
+                    spec = alternate;
+                    sample = 1;
+                }
+            }
+            if (bitmap == null) try (InputStream file = context.getAssets().open("avatar/" + folder + "/" + name + ".png")) {
                 BitmapFactory.Options options = new BitmapFactory.Options();
                 options.inScaled = false;
                 options.inSampleSize = sample;
@@ -165,6 +174,36 @@ final class RealisticSpriteRenderer {
         }
     }
 
+    /** Prefer the two authored opposite views; decode just one texture per angle. */
+    private static Bitmap loadAlternateView(Context context, String folder, String name, JSONObject spec) {
+        Bitmap bitmap = null;
+        try {
+            String filename = spec.getString("file");
+            if (!filename.equals(name + "_new.png") || spec.getInt("width") != 1024
+                    || spec.getInt("height") != 1536 || !Float.isFinite((float)spec.getDouble("anchorX"))
+                    || spec.getDouble("anchorX") < .35 || spec.getDouble("anchorX") > .65
+                    || spec.getJSONArray("frames").length() != 1
+                    || spec.getJSONArray("frameHeights").length() != 1
+                    || spec.getJSONArray("frameHeights").getInt(0) != 1536)
+                throw new java.io.IOException("Invalid alternate view geometry");
+            JSONArray region = spec.getJSONArray("frames").getJSONArray(0);
+            if (region.length() != 4 || region.getInt(0) != 0 || region.getInt(1) != 0
+                    || region.getInt(2) != 1024 || region.getInt(3) != 1536)
+                throw new java.io.IOException("Invalid alternate frame");
+            try (InputStream input = context.getAssets().open("avatar/" + folder + "/" + filename)) {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inScaled = false;
+                bitmap = BitmapFactory.decodeStream(input, null, options);
+            }
+            if (bitmap == null || bitmap.getWidth() != 1024 || bitmap.getHeight() != 1536 || !bitmap.hasAlpha())
+                throw new java.io.IOException("Invalid alternate pixels");
+            return bitmap;
+        } catch (Exception | OutOfMemoryError error) {
+            if (bitmap != null) bitmap.recycle();
+            Log.w("SalveSprites", "Se conserva la vista anterior: " + name, error);
+            return null;
+        }
+    }
     /** Local authored eye correction; replace only the validated small rectangle before HD scaling. */
     private static void applyEyeOverlay(Context context, String folder, String name,
             JSONObject spec, Bitmap bitmap, int sample) {
