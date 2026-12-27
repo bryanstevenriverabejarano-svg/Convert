@@ -1382,9 +1382,7 @@ public class MotorConversacional {
         }
 
         // 🟢 2. DETECTOR DE AUTO-PROGRAMACIÓN
-        if (inputLower.contains("programa") ||
-            inputLower.contains("escribe código") ||
-            inputLower.contains("aprende a programar")) {
+        if (salve.core.conversation.CodeGenerationIntent.requestsCode(entrada)) {
 
             hablar("Prepararé un fragmento de código y pediré una revisión. Te mostraré el resultado y lo que siga pendiente de probar.");
             mesaCodigo.generarYGuardarCodigo(entrada);
