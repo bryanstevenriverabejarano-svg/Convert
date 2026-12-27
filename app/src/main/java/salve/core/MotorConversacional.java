@@ -217,6 +217,16 @@ public class MotorConversacional {
     }
 
     private final ThreadLocal<Boolean> silentVoiceReplies = new ThreadLocal<>();
+    private final salve.core.voice.ChatReadAloud chatReadAloud = new salve.core.voice.ChatReadAloud();
+
+    public boolean readsTypedReplies() { return chatReadAloud.enabled(); }
+    public synchronized void setReadsTypedReplies(boolean enabled) {
+        chatReadAloud.setEnabled(enabled);
+        if (!enabled && !liveVoiceChannel.isActive()) stopVoicePlayback();
+    }
+    private boolean mayReadChatReply() {
+        return chatReadAloud.allows(liveVoiceTurn.get() != null);
+    }
     private salve.core.voice.LiveVoiceChannel.Ticket activeUtteranceOwner;
 
     private static final class PendingVoiceResponse {
@@ -264,13 +274,14 @@ public class MotorConversacional {
         private final salve.core.voice.LiveVoiceChannel.Ticket owner = liveVoiceTurn.get();
         private final salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch = liveVoiceBatch.get();
         private final boolean silent = Boolean.TRUE.equals(silentVoiceReplies.get());
+        private final boolean spokenInput = chatReadAloud.isExplicitVoiceInput();
         private final boolean retained = batch != null && batch.retain();
         private final java.util.concurrent.atomic.AtomicBoolean completed = new java.util.concurrent.atomic.AtomicBoolean();
 
         void run(Runnable action) {
             if (!completed.compareAndSet(false, true)) return;
             try {
-                withVoiceContext(owner, batch, silent, () -> {
+                chatReadAloud.withInput(spokenInput, () -> withVoiceContext(owner, batch, silent, () -> {
                     if (closed || (owner != null && !liveVoiceChannel.owns(owner))
                             || (batch != null && !retained)) return;
                     try { action.run(); }
@@ -278,7 +289,7 @@ public class MotorConversacional {
                         if (owner == null) throw error;
                         hablar("No pude completar esta parte de la petición. Puedes volver a intentarlo.");
                     }
-                });
+                }));
             } finally { if (retained) batch.complete(); }
         }
 
@@ -568,6 +579,14 @@ public class MotorConversacional {
                                 salve.core.voice.LiveVoiceChannel.Ticket ticket,
                                 salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch,
                                 salve.core.memory.EpisodeOrigin origin) {
+        chatReadAloud.withInput(entradaPorVoz, () -> encolarEntradaConLectura(entrada, entradaPorVoz,
+                forcePrivateBudget, ticket, batch, origin));
+    }
+
+    private void encolarEntradaConLectura(String entrada, boolean entradaPorVoz, boolean forcePrivateBudget,
+                                salve.core.voice.LiveVoiceChannel.Ticket ticket,
+                                salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch,
+                                salve.core.memory.EpisodeOrigin origin) {
         if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
         goalAutonomy.userActivity();
@@ -576,12 +595,12 @@ public class MotorConversacional {
         salve.core.agent.AgentCommand agentControl = salve.core.agent.AgentCommand.parse(entrada);
         if (agentControl != null && (agentControl.action == salve.core.agent.AgentCommand.Action.CANCEL
                 || agentControl.action == salve.core.agent.AgentCommand.Action.UNSUBSCRIBE)) {
-            salve.core.tasks.ResearchTaskRuntime.CONTROLS.execute(() -> {
+            salve.core.tasks.ResearchTaskRuntime.CONTROLS.execute(() -> chatReadAloud.withInput(entradaPorVoz, () -> {
                 String response;
                 try { response = salve.core.agent.AgentRuntime.get(context).respond(agentControl); }
                 catch (RuntimeException failed) { response = "No pude actualizar el plan; sus datos se conservan."; }
                 if (!closed) deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
-            });
+            }));
             return;
         }
         if (Boolean.TRUE.equals(globalPause) || taskControl != null &&
@@ -589,7 +608,7 @@ public class MotorConversacional {
                 || taskControl.action == salve.core.tasks.TaskCommand.Action.PAUSE_ALL)) {
             // Cancellation has its own executor: never queue it behind model inference or touch Room on the UI thread.
             if (Boolean.TRUE.equals(globalPause)) goalAutonomy.respond(entrada);
-            salve.core.tasks.ResearchTaskRuntime.CONTROLS.execute(() -> {
+            salve.core.tasks.ResearchTaskRuntime.CONTROLS.execute(() -> chatReadAloud.withInput(entradaPorVoz, () -> {
                 String response;
                 try {
                     salve.core.tasks.ResearchTaskRuntime tasks = salve.core.tasks.ResearchTaskRuntime.get(context);
@@ -602,7 +621,7 @@ public class MotorConversacional {
                     response = "No pude actualizar el estado de las tareas; sus datos se conservan.";
                 }
                 if (!closed) deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
-            });
+            }));
             return;
         }
         if (AutonomousToolRuntime.isPauseCommand(entrada)) {
@@ -643,7 +662,7 @@ public class MotorConversacional {
                 .memoryVerificationStamp(System.currentTimeMillis());
         if (batch != null) batch.retain();
         try {
-            conversationExecutor.execute(() -> {
+            conversationExecutor.execute(() -> chatReadAloud.withInput(entradaPorVoz, () -> {
                 final AvatarMotionController.Session session;
                 final long turn;
                 synchronized (MotorConversacional.this) {
@@ -682,7 +701,7 @@ public class MotorConversacional {
                     avatarTurn.remove();
                     voiceTurn.remove();
                 }
-            });
+            }));
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
             if (batch != null) batch.complete();
             // The activity may close between checking closed and submitting the turn.
@@ -2422,7 +2441,7 @@ public class MotorConversacional {
             generation = voiceTurn.get();
             avatarTurnId = currentAvatarTurn();
             voiceAllowed = generation != null && liveVoiceTurn.get() == null && liveVoiceBatch.get() == null
-                    && !Boolean.TRUE.equals(silentVoiceReplies.get());
+                    && !Boolean.TRUE.equals(silentVoiceReplies.get()) && mayReadChatReply();
         }
 
         @Override public void accept(String chunk) {
@@ -2487,7 +2506,7 @@ public class MotorConversacional {
     /** Lee una frase de un texto que aún se está escribiendo (cola, sin cortar la anterior). */
     private synchronized boolean hablarFragmento(String text, Long generation, long turn) {
         if (closed || text == null || text.trim().isEmpty() || generation == null || listening || tts == null || !ttsReady) return false;
-        if (liveVoiceChannel.isActive() || !voiceTurnGate.maySpeak(generation)) return false;
+        if (!mayReadChatReply() || liveVoiceChannel.isActive() || !voiceTurnGate.maySpeak(generation)) return false;
         String id = "salve_stream_" + (++utteranceSequence);
         streamUtterances.put(id, turn);
         salve.core.voice.VoicePlaybackJournal.begin(context, id, "fragmento de flujo", text.length());
@@ -3217,6 +3236,12 @@ public class MotorConversacional {
             if (publishUi && listener != null) listener.onHablar(appendPublicImage(withSketches(texto + sourcesNote), publicImageKey));
             return;
         }
+        // History was committed above. Muted chat still receives the complete UI message.
+        final String mutedText = texto + sourcesNote;
+        final String mutedImage = publicImageKey;
+        if (chatReadAloud.publishWithoutSpeechIfMuted(owner != null, () -> {
+            if (publishUi && listener != null) listener.onHablar(appendPublicImage(withSketches(mutedText), mutedImage));
+        })) return;
         if (owner == null && liveVoiceChannel.isActive()) {
             // A late asynchronous tool reply must not stop/restart a live session's audio.
             if (publishUi && listener != null) listener.onHablar(appendPublicImage(withSketches(texto + sourcesNote), publicImageKey));
@@ -3589,7 +3614,7 @@ public class MotorConversacional {
 
     public synchronized void previewVoice() {
         String sample = "Hola. Esta es una prueba de voz. Puedes escuchar el ritmo de las palabras y las pausas entre frases.";
-        deliverResponse(sample, AvatarMotionProtocol.parse(sample), false);
+        chatReadAloud.withInput(true, () -> deliverResponse(sample, AvatarMotionProtocol.parse(sample), false));
     }
 
     public synchronized List<VoiceSelectionPolicy.Choice> getVoiceChoices() {
