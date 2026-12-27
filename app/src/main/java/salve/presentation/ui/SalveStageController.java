@@ -822,12 +822,11 @@ final class SalveStageController {
         android.widget.Toast.makeText(activity,text,android.widget.Toast.LENGTH_LONG).show();
     }
 
-    /** Only restore reports belonging to this application's private VoiceLab directory. */
+    /** VoiceLab retains its own policy; protected report attachments require current owner proof. */
     private java.io.File privateReportPdf(String path) {
-        java.io.File file = salve.core.reports.ReportAttachmentPolicy.resolve(activity.getFilesDir(), path);
-        if (file != null && !salve.core.reports.ReportAttachmentPolicy.voiceLab(file)
-                && !salve.core.identity.IdentityManager.get(activity).privateAccess()) return null;
-        return file;
+        boolean ownerVerified = salve.core.reports.SelfReport.verifiedSession(
+                salve.core.identity.IdentityManager.get(activity).session(), System.currentTimeMillis());
+        return salve.core.reports.ReportAttachmentPolicy.resolve(activity.getFilesDir(), path, ownerVerified);
     }
 
     /** Private PDF attachment, shown in chat without writing to Downloads. */
