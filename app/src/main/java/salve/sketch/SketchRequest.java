@@ -134,7 +134,8 @@ public final class SketchRequest {
 
     public static SketchRequest parse(String input, SketchLibrary library) {
         input = DrawingRequestText.command(input);
-        String text = SketchLibrary.normalize(input);
+        boolean noRepertoire = DrawingRequestText.forbidsRepertoire(input);
+        String text = SketchLibrary.normalize(DrawingRequestText.subjectCommand(input));
         if (library == null || text.isEmpty() || text.length() > 400 || NEGATED.matcher(text).find())
             return new SketchRequest(Kind.NONE, null, null);
         if (LIST.matcher(text).find()) return new SketchRequest(Kind.LIST, null, null);
@@ -194,7 +195,7 @@ public final class SketchRequest {
         if (split != null) {
             String main = split.get(0);
             SketchScene known = null;
-            if (!references && !improve)
+            if (!references && !improve && !noRepertoire)
                 for (SketchLibrary.Mention m : library.mentions(main, false))
                     if (!m.motif.self) { known = SketchScene.compose(java.util.Collections.singletonList(m.motif)); break; }
             return withParts(Kind.WITH_PARTS, known, main, split.subList(1, split.size()), "", references, improve, wish);
@@ -221,7 +222,7 @@ public final class SketchRequest {
         if (PRONOUN_ONLY.matcher(verb.group(1)).matches() && meaningful(subject).isEmpty())
             return new SketchRequest(Kind.AGAIN, null, null);
         List<SketchLibrary.Motif> motifs = new ArrayList<>();
-        for (SketchLibrary.Mention m : library.mentions(subject, false)) if (!m.motif.self) motifs.add(m.motif);
+        if (!noRepertoire) for (SketchLibrary.Mention m : library.mentions(subject, false)) if (!m.motif.self) motifs.add(m.motif);
         if (!motifs.isEmpty()) return new SketchRequest(Kind.DRAW, SketchScene.compose(motifs), null);
         if (FREE.matcher(subject).matches()) return new SketchRequest(Kind.FREE, null, null);
         String rest = meaningful(subject);
