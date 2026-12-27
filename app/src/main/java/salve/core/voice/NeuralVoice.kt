@@ -60,7 +60,10 @@ object NeuralVoice {
     /** El motor (se crea la primera vez, tarda ~1 s). */
     @JvmStatic @Synchronized fun engine(context: Context): OfflineTts {
         engine?.let { return it }
-        val data = prepareData(context)
+        return newEngine(context, prepareData(context)).also { engine = it }
+    }
+
+    private fun newEngine(context: Context, data: File): OfflineTts {
         val config = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
@@ -72,7 +75,7 @@ object NeuralVoice {
                 provider = "cpu",
             ),
         )
-        return OfflineTts(config = config).also { engine = it }
+        return OfflineTts(config = config)
     }
 
     /**
@@ -82,6 +85,28 @@ object NeuralVoice {
     @JvmStatic @Synchronized fun synthesize(context: Context, sentence: String, speed: Float): FloatArray =
         engine(context).generate(sentence, sid = FEMALE_SPEAKER, speed = speed).samples
 
+    /** Opt-in QA only: do not prepare/download files or touch the other TTS service process. */
+    @JvmStatic fun diagnosticReady(context: Context): Boolean = try {
+        val data = File(context.noBackupFilesDir, "neural-voice")
+        ready(context) && File(data, "version.txt").readText() == DATA_VERSION &&
+                File(data, "tokens.txt").isFile && File(data, "espeak-ng-data").isDirectory
+    } catch (missing: Exception) { false }
+
+    /** Separate short-lived engine, using only existing files, returned PCM only in memory. */
+    @JvmStatic fun diagnosticWav(context: Context, fixture: String): ByteArray {
+        require(diagnosticReady(context) && SyntheticAudioFixture.phrases().contains(fixture))
+        val tts = newEngine(context, File(context.noBackupFilesDir, "neural-voice"))
+        try {
+            val samples = tts.generate(fixture, sid = FEMALE_SPEAKER, speed = 1f).samples
+            try {
+                return SyntheticAudioFixture.wav(samples, tts.sampleRate())
+            } finally {
+                samples.fill(0f)
+            }
+        } finally {
+            tts.release()
+        }
+    }
     @JvmStatic @Synchronized fun release() {
         engine?.release()
         engine = null

@@ -52,6 +52,25 @@ public final class DirectAudioProbeJournal {
         }
     }
 
+    /** Synthetic fixed fixture metadata only; never raw samples or microphone data. */
+    public synchronized void syntheticReference(String expected) {
+        note("REFERENCIA SINTÉTICA", expected);
+    }
+    public synchronized void syntheticTrial(String label, DirectAudioProbe.Signal signal,
+                                             double gain, ModelResult result, String expected, String nativeStats) {
+        note("MÉTRICAS SINTÉTICAS", String.format(java.util.Locale.ROOT,
+                "%s; %d ms; RMS %.0f; pico %d; ganancia %.2fx; estado %s; motor %s; %d ms",
+                label,signal.durationMs,signal.rms,signal.peak,gain,result.getStatus(),
+                result.getProvider()==null?"no confirmado":result.getProvider(),result.getLatencyMillis()));
+        if (result.isSuccess()) {
+            if (nativeStats != null && !nativeStats.isEmpty()) note("INFERENCIA NATIVA",nativeStats);
+            note("INTERPRETACIÓN SINTÉTICA", result.getText());
+            note("COMPARACIÓN", SyntheticAudioFixture.score(expected,result.getText()));
+        }
+    }
+    public synchronized void finishSynthetic(boolean success) {
+        finish(success ? "PRUEBA_TERMINADA" : "PRUEBA_FALLIDA");
+    }
     public synchronized void fail(String reason) {
         note("RESULTADO", reason);
         finish("PRUEBA_FALLIDA");

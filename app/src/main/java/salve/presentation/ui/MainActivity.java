@@ -2175,6 +2175,10 @@ public class MainActivity extends AppCompatActivity {
                     if (directAudioProbe != null) directAudioProbe.close();
                     directAudioProbe = new DirectAudioProbeDialog(this, inferenceChecks);
                     directAudioProbe.show();
+                }).setNegativeButton("Audio sintético", (dialog, which) -> {
+                    if (directAudioProbe != null) directAudioProbe.close();
+                    directAudioProbe = new DirectAudioProbeDialog(this, inferenceChecks);
+                    directAudioProbe.showSynthetic();
                 }).setPositiveButton("Cerrar", null).show();
     }
 

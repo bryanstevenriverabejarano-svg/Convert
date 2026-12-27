@@ -51,6 +51,120 @@ final class DirectAudioProbeDialog {
         dialog.setOnDismissListener(d -> close());
         dialog.show();
     }
+    /** A separate explicit synthetic test: no permission request, EarCapture, playback, or chat. */
+    void showSynthetic() {
+        String[] phrases = salve.core.voice.SyntheticAudioFixture.phrases();
+        final int[] selected = {0};
+        dialog = new AlertDialog.Builder(activity)
+                .setTitle("Audio sintético local: elige una frase")
+                .setSingleChoiceItems(phrases,0,(d,which)->selected[0]=which)
+                .setPositiveButton("Probar sin micrófono",null).setNegativeButton("Cerrar",null).create();
+        dialog.setOnDismissListener(d -> close());
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (preparation != null || closed.get()) return;
+            startSynthetic(phrases[selected[0]]);
+        }));
+        dialog.show();
+    }
+
+    private boolean syntheticAllowed() {
+        return !closed.get() && !LiveVoiceSession.isAnyShowing() && cool()
+                && !ModelMemoryPolicy.underPressure(DeviceModelMemory.read(activity));
+    }
+
+    private void startSynthetic(String expected) {
+        if (!syntheticAllowed() || !salve.core.voice.NeuralVoice.diagnosticReady(activity)) {
+            dialog.setTitle("Prueba sintética no disponible: requiere voz neuronal local ya inicializada y recursos suficientes.");
+            return;
+        }
+        final SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
+        final DirectAudioReadiness.Request request = engine.directAudioRequest();
+        final DirectAudioProbeJournal record =
+                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), "SYNTHETIC_TTS");
+        currentJournal = record;
+        record.syntheticReference(expected);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        dialog.getListView().setEnabled(false);
+        dialog.setTitle("Generando audio sintético en RAM; no se escucha ni graba.");
+        final long deadline = SystemClock.elapsedRealtime() + 180_000L;
+        java.util.function.BooleanSupplier stopped = () -> !syntheticAllowed()
+                || Thread.currentThread().isInterrupted() || SystemClock.elapsedRealtime() >= deadline;
+        try {
+            preparation = inferenceChecks.submit(() -> {
+                byte[] original = null, normalized = null;
+                StringBuilder report = new StringBuilder("Referencia conocida: ").append(expected)
+                        .append("\nVoz local sintetizada (no voz humana). No se activa micrófono ni altavoz.");
+                boolean success = false;
+                try {
+                    if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                    // Synthesize first, release any newly loaded TTS engine before Gemma preflight.
+                    original = salve.core.voice.NeuralVoice.diagnosticWav(activity.getApplicationContext(), expected);
+                    if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                    DirectAudioProbe.Prepared audio = DirectAudioProbe.prepare(original);
+                    normalized = audio.wav;
+                    ModelResult prep = engine.prepareDirectAudio(request, stopped);
+                    record.preparation(prep);
+                    if (!prep.isSuccess()) report.append("\nNo se preparó el modelo: ").append(prep.getError());
+                    else {
+                        ModelResult raw; String rawStats;
+                        synchronized (engine) {
+                            raw = engine.probeDirectAudio(original, request, stopped);
+                            rawStats = raw.isSuccess() ? salve.core.GgufLlm.getLastStats() : "";
+                        }
+                        if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                        report.append("\n\n").append(syntheticTrial(record,"Original",audio.raw,1.0,raw,expected,rawStats));
+                        success = raw.isSuccess();
+                        if (raw.isSuccess() && !java.util.Arrays.equals(original,normalized) && !stopped.getAsBoolean()) {
+                            ModelResult adjusted; String adjustedStats;
+                            synchronized (engine) {
+                                adjusted = engine.probeDirectAudio(normalized, request, stopped);
+                                adjustedStats = adjusted.isSuccess() ? salve.core.GgufLlm.getLastStats() : "";
+                            }
+                            if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                            report.append("\n\n").append(syntheticTrial(record,"Normalizado",audio.processed,audio.gain,adjusted,expected,adjustedStats));
+                            success &= adjusted.isSuccess();
+                        } else {
+                            report.append(raw.isSuccess() ? "\n\nNormalización: sin cambios de PCM; no se repite la inferencia." : "\n\nNormalización omitida por fallo de la primera inferencia.");
+                        }
+                    }
+                    report.append("\n\nLa comparación mide esta voz sintética; no demuestra precisión con voces humanas.");
+                    if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+                    record.finishSynthetic(success);
+                } catch (java.util.concurrent.CancellationException stoppedTest) {
+                    record.cancel();
+                    report.append("\nPrueba detenida por cancelación, tiempo o recursos.");
+                } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+                    record.fail("No se pudo completar la síntesis o prueba local.");
+                    report.append("\nNo se pudo completar la síntesis o prueba local.");
+                } finally {
+                    if (original != null) java.util.Arrays.fill(original,(byte)0);
+                    if (normalized != null) java.util.Arrays.fill(normalized,(byte)0);
+                }
+                final String message=report.toString();
+                activity.runOnUiThread(() -> {
+                    preparation=null;
+                    if (closed.get() || activity.isFinishing() || activity.isDestroyed() || currentJournal!=record) return;
+                    currentJournal=null;
+                    dialog.dismiss();
+                    new AlertDialog.Builder(activity).setTitle("Resultado de audio sintético")
+                            .setMessage(message).setPositiveButton("Cerrar",null).show();
+                });
+            });
+        } catch (RejectedExecutionException stoppedTest) {
+            record.cancel(); currentJournal=null; dialog.setTitle("No se pudo iniciar la prueba local.");
+        }
+    }
+
+    private static String syntheticTrial(DirectAudioProbeJournal record, String label,
+            DirectAudioProbe.Signal signal, double gain, ModelResult result, String expected, String nativeStats) {
+        record.syntheticTrial(label,signal,gain,result,expected,nativeStats);
+        return String.format(Locale.ROOT,"%s: %d ms, RMS %.0f, pico %d, ganancia %.2fx\n%s, %s, %d ms\n",
+                label, signal.durationMs,signal.rms,signal.peak,gain,result.getStatus(),
+                result.getProvider()==null?"motor no confirmado":result.getProvider(),result.getLatencyMillis())
+                + (result.isSuccess() ? result.getText() + "\n"
+                + salve.core.voice.SyntheticAudioFixture.score(expected,result.getText()) : result.getError())
+                + (nativeStats.isEmpty() ? "" : "\n" + nativeStats);
+    }
     private boolean cool() {
         if (DeviceModelMemory.severeHeat(activity)) return false;
         if (Build.VERSION.SDK_INT < 29) return true;
