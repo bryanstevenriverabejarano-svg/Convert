@@ -2231,8 +2231,13 @@ final class DrawingStudio {
         motor.turnSketchTag.set(salve.sketch.SketchProtocol.tag(scene));
         lastDrawnScene = scene;
         motor.lastDrawnAt = System.currentTimeMillis();
-        if (Boolean.TRUE.equals(motor.literalDrawingTurn.get()))
-            motor.literalDrawingReply.set(salve.sketch.SketchExecutionNote.describe(scene, salve.sketch.Sketches.journal(motor.context)));
+        if (Boolean.TRUE.equals(motor.literalDrawingTurn.get())) {
+            salve.sketch.SketchExecutionNote.Report report = salve.sketch.SketchExecutionNote.report(
+                    scene, salve.sketch.Sketches.journal(motor.context));
+            motor.literalDrawingReply.set(report.full);
+            if (report.narration != null) motor.literalDrawingNarration.set(report);
+            else motor.literalDrawingNarration.remove();
+        }
         salve.core.mind.AttentionSchema.get().attend(scene.title, salve.core.mind.AttentionSchema.Source.DRAWING,
                 System.currentTimeMillis());
         motor.registrarAccion(salve.core.mind.SelfActionLog.Kind.DRAW, scene.title, comoDibujo(scene));

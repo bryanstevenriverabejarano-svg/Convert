@@ -692,6 +692,7 @@ public class MotorConversacional {
                     deliveryEvidence.remove();
                     turnParticipant.remove();
                     literalDrawingReply.remove(); literalDrawingTurn.remove();
+                    literalDrawingNarration.remove(); activeDrawingNarration.remove();
                     dibujo.clearTurnDrawingPolicy();
                     goalAutonomy.endUserTurn();
                     liveVoiceTurn.remove();
@@ -1310,9 +1311,15 @@ public class MotorConversacional {
         String factualDrawing = literalDrawingReply.get();
         if (factualDrawing != null && !storyTurn) {
             literalDrawingReply.remove();
+            salve.sketch.SketchExecutionNote.Report report = literalDrawingNarration.get();
+            literalDrawingNarration.remove();
+            String narration = report != null && factualDrawing.equals(report.full) ? report.narration : null;
             turnSketchStatus = null; turnSketchSubject = null;
             salve.core.trace.ExecutionTrace.note("RESPUESTA BASADA EN EL REGISTRO", factualDrawing);
-            deliverResponse(salve.sketch.SketchProtocol.literalText(factualDrawing), AvatarMotionProtocol.parse(""), true);
+            if (narration != null) activeDrawingNarration.set(narration);
+            try {
+                deliverResponse(salve.sketch.SketchProtocol.literalText(factualDrawing), AvatarMotionProtocol.parse(""), true);
+            } finally { activeDrawingNarration.remove(); }
             return;
         }
         String sketchContext = drawingContext + mesaNube.nubeContexto() + entenderHilo(entrada)
@@ -2216,6 +2223,8 @@ public class MotorConversacional {
 
     /** Detecta una petición de dibujo; si procede, empieza a trazar y devuelve contexto para la respuesta. */
     final ThreadLocal<String> literalDrawingReply = new ThreadLocal<>();
+    final ThreadLocal<salve.sketch.SketchExecutionNote.Report> literalDrawingNarration = new ThreadLocal<>();
+    private final ThreadLocal<String> activeDrawingNarration = new ThreadLocal<>();
     final ThreadLocal<Boolean> literalDrawingTurn = new ThreadLocal<>();
 
 
@@ -3274,7 +3283,8 @@ public class MotorConversacional {
                 try { chatAvailable = !salve.core.driving.DrivingModeManager.get(context).isActive(); }
                 catch (RuntimeException unavailable) { chatAvailable = false; }
             }
-            String speechText = salve.core.voice.ChatSpeechProjection.forChat(texto, auditInput, chatAvailable);
+            String speechText = salve.core.voice.ChatSpeechProjection.forRecordedDrawing(
+                    texto, auditInput, chatAvailable, activeDrawingNarration.get());
             String utteranceId = "salve_tts_" + (++utteranceSequence);
             activeUtterance = utteranceId;
             activeUtteranceOwner = owner;
