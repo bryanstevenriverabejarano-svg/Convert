@@ -123,6 +123,63 @@ public final class CompositionGeometryEvidence {
      * Move/scale the model's real strokes uniformly into separate boxes, keeping relative sizes.
      * No invented shape, no change to drawings with connections or unclassified detail.
      */
+    /** Narrow, closed list only; a colon introducing the complete list prevents
+     * treating an arbitrary narrative containing shape names as an exhaustive recipe. */
+    private static final Pattern CLOSED_LIST=Pattern.compile(
+            "^(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
+            +"(?: (?:arriba|abajo|grandes?|pequen[oa]s?|separad[oa]s?)){1,3}"
+            +"(?: y (?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
+            +"(?: (?:arriba|abajo|grandes?|pequen[oa]s?|separad[oa]s?)){1,3})+$");
+    static String closedList(String brief) {
+        if(brief==null)return "";
+        String[] parts=brief.split(":",2);
+        if(parts.length!=2)return "";
+        String heading=SketchLibrary.normalize(parts[0]);
+        if(!heading.matches("^(?:dibuja|dibujame|crea|haz|ilustra) una composicion original(?: de prueba)?(?: usando tu (?:propia )?imaginacion)?(?: y sin buscar en internet)?$"))
+            return "";
+        String[] clauses=parts[1].trim().split("[.!?;]");
+        if(clauses.length>2)return "";
+        if(clauses.length==2&&!SketchLibrary.normalize(clauses[1]).matches("^(?:llamala|llamalo|titula) [a-z0-9 ]+$"))return "";
+        String list=SketchLibrary.normalize(clauses[0]);
+        if(!CLOSED_LIST.matcher(list).matches())return "";
+        Map<Form,Constraint> wanted=requested(list);
+        int n=0;boolean up=false,down=false;
+        for(Constraint c:wanted.values()){
+            if(!c.exact||c.vertical==0)return "";
+            n+=c.count;up|=c.vertical==-1;down|=c.vertical==1;
+        }
+        return up&&down&&n<=8?list:"";
+    }
+
+    /** Retain only uniquely identifiable requested forms for an exhaustive list.
+     * Other recognized primitives may be discarded, never unclassified details
+     * or duplicate candidates for a requested type. No original array is mutated. */
+    public static ShapeProgram.Result fitClosedList(String brief, ShapeProgram.Result raw){
+        String list=closedList(brief);
+        if(list.isEmpty()||raw==null||raw.strokes.size()>8||raw.rejected>raw.shapes)return null;
+        Map<Form,Constraint> wanted=requested(list);
+        Map<Form,Integer> seen=new EnumMap<>(Form.class);
+        List<float[]> selected=new ArrayList<>();
+        for(float[] stroke:raw.strokes){
+            Form form=classify(stroke);
+            if(form==null)return null;
+            Constraint c=wanted.get(form);
+            if(c==null)continue;
+            int n=seen.getOrDefault(form,0)+1;
+            if(n>c.count)return null;
+            seen.put(form,n);selected.add(stroke.clone());
+        }
+        for(Map.Entry<Form,Constraint> e:wanted.entrySet())
+            if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
+        ShapeProgram.Result candidate=ShapeProgram.normalize(selected,selected.size(),raw.rejected);
+        candidate.closedGeometry=true; // scoped to this candidate; no global minimum change
+        ShapeProgram.Result corrected=repairRows(list,candidate);
+        if(corrected!=null)candidate=corrected;
+        if(check(list,candidate.strokes).failures()!=0)return null;
+        candidate.closedGeometry=true;
+        return candidate;
+    }
+
     public static ShapeProgram.Result repairRows(String brief, ShapeProgram.Result raw) {
         if(raw==null||!raw.isUsable()||raw.strokes.size()>8||check(brief,raw.strokes).failures()==0) return null;
         String t=SketchLibrary.normalize(brief);
@@ -179,6 +236,7 @@ public final class CompositionGeometryEvidence {
             }
         }
         ShapeProgram.Result corrected=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
+        corrected.closedGeometry=raw.closedGeometry;
         corrected.parts.addAll(raw.parts);
         corrected.summary=raw.summary;
         // Never select the layout just because the renderer could place it.

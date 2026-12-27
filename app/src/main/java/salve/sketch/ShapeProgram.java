@@ -64,6 +64,7 @@ public final class ShapeProgram {
     public static final class Result {
         public final List<float[]> strokes;
         public final int shapes, rejected;
+        boolean closedGeometry; // set only by exhaustive geometry validation
         public final float aspect;
         /** Partes con nombre en orden de trazado (vacío si no las escribió). */
         public List<SketchLibrary.Part> parts = new ArrayList<>();
@@ -73,7 +74,7 @@ public final class ShapeProgram {
             this.strokes = strokes; this.shapes = shapes; this.rejected = rejected; this.aspect = aspect;
         }
         /** Al menos tres formas válidas (con menos sale un garabato abstracto) y casi todo lo escrito entendido. */
-        public boolean isUsable() { return shapes >= 3 && rejected <= shapes; }
+        public boolean isUsable() { return closedGeometry || (shapes >= 3 && rejected <= shapes); }
     }
 
     /** «# cabeza: redonda sobre el cuerpo» abre una parte; lo que sigue le pertenece. */
