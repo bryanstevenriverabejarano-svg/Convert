@@ -1,6 +1,6 @@
 {
-  "version": 11,
-  "identity": "Salve ÔÇö giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); ocho vistas HD de Bryan, frontal, 02 y 08 definitivos con ojos sincronizados y sin plataforma (26-12-2026); base hist├│rica y otras animaciones intactas; frontal revisado por Bryan (27-12-2026), ojos originales de su nueva imagen; base histórica preservada",
+  "version": 12,
+  "identity": "Salve ÔÇö giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); ocho vistas HD de Bryan, frontal, 02 y 08 definitivos con ojos sincronizados y sin plataforma (26-12-2026); base hist├│rica y otras animaciones intactas; frontal revisado por Bryan (27-12-2026), ojos originales de su nueva imagen; base histórica preservada; seis vistas con ojos sincronizados y originales intactos",
   "rendering": "Native Canvas 2D; generated RGBA sprites, no 3D mesh. base.png es adem├ís el cuerpo vivo (capa astral).",
   "sheets": {
     "base": {
@@ -592,7 +592,15 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.5462
+      "anchorX": 0.5462,
+      "eyeOverlay": {
+        "file": "view_hd_02_eyes.png",
+        "x": 631,
+        "y": 190,
+        "width": 154,
+        "height": 72,
+        "sha256": "fe3560f79b10b69b77b8c90e72dd184a8af91fcca4b72998fb01ac5d8988ba00"
+      }
     },
     "view_hd_03": {
       "width": 1365,
@@ -609,7 +617,15 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.5469
+      "anchorX": 0.5469,
+      "eyeOverlay": {
+        "file": "view_hd_03_eyes.png",
+        "x": 743,
+        "y": 206,
+        "width": 53,
+        "height": 50,
+        "sha256": "92c27c1839974205656ce621122eb486efc7f6e1b2e287046673bd52e66adb29"
+      }
     },
     "view_hd_06": {
       "width": 1365,
@@ -626,7 +642,15 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.4769
+      "anchorX": 0.4769,
+      "eyeOverlay": {
+        "file": "view_hd_06_eyes.png",
+        "x": 548,
+        "y": 208,
+        "width": 63,
+        "height": 47,
+        "sha256": "336bd61e03d75f44095f418d4c4a6ebf6a90bb05c660073f4fd0f91c9968d511"
+      }
     },
     "view_hd_04": {
       "width": 1365,
@@ -643,7 +667,15 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.4751
+      "anchorX": 0.4751,
+      "eyeOverlay": {
+        "file": "view_hd_04_eyes.png",
+        "x": 554,
+        "y": 201,
+        "width": 60,
+        "height": 49,
+        "sha256": "ba599cdf81ab638073015a65f9de2a1df8e58c86417c6ce6f3f42a1c8f775533"
+      }
     },
     "view_hd_05": {
       "width": 1365,
@@ -677,7 +709,15 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.4336
+      "anchorX": 0.4336,
+      "eyeOverlay": {
+        "file": "view_hd_07_eyes.png",
+        "x": 597,
+        "y": 250,
+        "width": 58,
+        "height": 49,
+        "sha256": "83e69da7baab45562ae594d86677bfc650f205316915aaa43dd356ab65906e16"
+      }
     },
     "view_hd_08": {
       "width": 1365,
@@ -694,7 +734,15 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.5462
+      "anchorX": 0.5462,
+      "eyeOverlay": {
+        "file": "view_hd_08_eyes.png",
+        "x": 631,
+        "y": 190,
+        "width": 154,
+        "height": 72,
+        "sha256": "a48a0039f42edfc1768df233308468e41ef03a44b6385bb107a4ced1ecd18324"
+      }
     },
     "base_hd": {
       "width": 1024,

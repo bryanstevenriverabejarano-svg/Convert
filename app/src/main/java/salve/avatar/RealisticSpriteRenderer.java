@@ -120,6 +120,7 @@ final class RealisticSpriteRenderer {
                 BitmapFactory.Options options = new BitmapFactory.Options();
                 options.inScaled = false;
                 options.inSampleSize = sample;
+                options.inMutable = sample == 1 && spec.has("eyeOverlay") && "realistic".equals(folder) && name.matches("view_hd_0[234678]");
                 bitmap = BitmapFactory.decodeStream(file, null, options);
             }
             if (bitmap == null) throw new java.io.IOException("Missing sprite " + name);
@@ -150,6 +151,7 @@ final class RealisticSpriteRenderer {
                     ||frames[0].width()!=bitmap.getWidth()||frames[0].height()!=bitmap.getHeight()
                     ||Math.abs(referenceHeights[0]-bitmap.getHeight())>.01f)
                     throw new java.io.IOException("Invalid individual HD view "+name);
+                applyEyeOverlay(context, folder, name, spec, bitmap, sample);
                 int height=AvatarTurn.hdDisplayHeight(bitmap.getHeight());
                 if(height<bitmap.getHeight()){
                     int width=Math.max(1,Math.round(bitmap.getWidth()*(height/(float)bitmap.getHeight())));
@@ -163,6 +165,44 @@ final class RealisticSpriteRenderer {
         }
     }
 
+    /** Local authored eye correction; replace only the validated small rectangle before HD scaling. */
+    private static void applyEyeOverlay(Context context, String folder, String name,
+            JSONObject spec, Bitmap bitmap, int sample) {
+        JSONObject overlay = spec.optJSONObject("eyeOverlay");
+        if (overlay == null || !"realistic".equals(folder) || !name.matches("view_hd_0[234678]")
+                || sample != 1 || !bitmap.isMutable()) return;
+        Bitmap patch = null;
+        try {
+            String filename = overlay.getString("file");
+            int x = overlay.getInt("x"), y = overlay.getInt("y");
+            int w = overlay.getInt("width"), h = overlay.getInt("height");
+            if (!filename.equals(name + "_eyes.png") || x < 0 || y < 0
+                    || w <= 0 || h <= 0 || w > 256 || h > 160
+                    || (long)x + w > bitmap.getWidth() || (long)y + h > bitmap.getHeight())
+                throw new java.io.IOException("Invalid eye overlay geometry");
+            try (InputStream input = context.getAssets().open("avatar/" + folder + "/" + filename)) {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inScaled = false;
+                options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                patch = BitmapFactory.decodeStream(input, null, options);
+            }
+            if (patch == null || patch.getWidth() != w || patch.getHeight() != h || !patch.hasAlpha())
+                throw new java.io.IOException("Invalid eye overlay pixels");
+            int[] pixels = new int[w * h], original = new int[w * h];
+            patch.getPixels(pixels, 0, w, 0, 0, w, h);
+            bitmap.getPixels(original, 0, w, x, y, w, h);
+            for (int i = 0; i < pixels.length; i++) {
+                if ((pixels[i] >>> 24) != (original[i] >>> 24))
+                    throw new java.io.IOException("Eye overlay would alter the silhouette");
+            }
+            bitmap.setPixels(pixels, 0, w, x, y, w, h);
+        } catch (Exception | OutOfMemoryError error) {
+            // A missing or malformed optional correction never invalidates the original sprite.
+            Log.w("SalveSprites", "Se conserva la vista original: " + name, error);
+        } finally {
+            if (patch != null) patch.recycle();
+        }
+    }
     private static final class Astral {
         final AstralBodyRig rig;
         final Bitmap eyes, glow;
