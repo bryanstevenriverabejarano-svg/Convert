@@ -49,7 +49,17 @@ public final class TurnChecks {
      * La corrección para el modelo, o null si el borrador está bien.
      * @param creator si quien habla es Bryan (solo entonces se le pide decir «Bryan»)
      */
+    /** Legacy synthetic exam API; real turns use the controller address snapshot below. */
     public static String problem(String input, String draft, boolean creator) {
+        return problem(input, draft, creator, null);
+    }
+
+    public static String problem(String input, String draft, salve.core.identity.TurnDispatchContext participant) {
+        return problem(input, draft, false, participant);
+    }
+
+    private static String problem(String input, String draft, boolean creator,
+                                  salve.core.identity.TurnDispatchContext participant) {
         if (draft == null || draft.trim().isEmpty() || input == null) return null;
         String in = normalize(input), d = normalize(draft);
         List<String> out = new ArrayList<>();
@@ -61,6 +71,11 @@ public final class TurnChecks {
             out.add("relee USER_INPUT y habla de ti en primera persona con evidencia propia, sin arrastrar diagnósticos anteriores");
         if (creator && WHO_AM_I.matcher(in).find() && !d.contains("bryan"))
             out.add("te pregunta si sabes quién es: es Bryan, quien te creó; dilo con su nombre y algo concreto que sepas de él");
+        if (participant != null && participant.misaddressesCreator(draft))
+            out.add("has llamado al interlocutor por el nombre del creador sin confirmación. "
+                    + participant.addressRule() + " No cambies menciones legítimas en tercera persona.");
+        String authorityProblem = AuthorityClaimGuard.problem(input, draft, participant);
+        if (authorityProblem != null) out.add(authorityProblem);
         boolean explainedHerCausally = CAUSAL_QUESTION.matcher(in).find()
                 && CAUSAL_ANSWER.matcher(d).find() && count(FIRST_PERSON, d) >= 1;
         if (!LanguageGuard.requestsEnglish(input) && ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
@@ -69,7 +84,7 @@ public final class TurnChecks {
         String focusProblem = TurnFocus.problem(input, draft);
         if (focusProblem != null) out.add(focusProblem);
         if (claimsSaving(draft))
-            out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si Bryan quiere guardar un cuento, "
+            out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si la persona quiere guardar un cuento, "
                     + "dile que te diga «guarda ese cuento»");
         if (announcesOnly(draft))
             out.add("solo anunciaste lo que ibas a hacer, sin hacerlo: hazlo ya en esta misma respuesta");
