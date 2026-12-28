@@ -69,26 +69,6 @@ public final class AutonomousReportWriter {
      * The Android renderer reopens the PDF before a hash receipt is issued. */
     public static IsolatedReportReceipt saveLiteralConfirmed(Context context,String body,
             java.util.function.BooleanSupplier current) {
-        if(context==null||body==null||body.trim().isEmpty()||!current.getAsBoolean())return null;
-        File directory=new File(context.getApplicationContext().getFilesDir(),IsolatedReportReceipt.DIRECTORY);
-        File file=null; boolean success=false;
-        try {
-            file=PrivateReportPdf.renderLiteral(directory,body,current);
-            IsolatedReportReceipt receipt=IsolatedReportReceipt.fromRendered(directory,file);
-            if(!current.getAsBoolean())return null;
-            // A separate local-only root avoids ordinary report library access paths.
-            // Persist only the size/hash receipt, never the source text outside the PDF.
-            receipt.persist();
-            if(!current.getAsBoolean())return null;
-            receipt=IsolatedReportReceipt.restore(directory,file);
-            if(!current.getAsBoolean())return null;
-            success=true;return receipt;
-        } catch(Exception failure) {return null;}
-        finally {
-            if(file!=null&&!success) {
-                try {java.nio.file.Files.deleteIfExists(file.toPath());} catch(java.io.IOException ignored){}
-                try {java.nio.file.Files.deleteIfExists(IsolatedReportReceipt.marker(file).toPath());} catch(java.io.IOException ignored){}
-            }
-        }
+        return IsolatedReportWriter.save(context,body,null,current);
     }
 }

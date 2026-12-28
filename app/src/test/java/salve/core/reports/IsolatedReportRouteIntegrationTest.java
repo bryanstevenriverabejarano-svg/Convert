@@ -59,11 +59,20 @@ public class IsolatedReportRouteIntegrationTest {
         assertFalse(desk.contains("ExecutionTrace"));
         String writer=source("java/salve/core/reports/AutonomousReportWriter.java");
         String literal=writer.substring(writer.indexOf("saveLiteralConfirmed("));
-        assertTrue(literal.contains("IsolatedReportReceipt.DIRECTORY"));
-        assertTrue(literal.contains("receipt.persist()"));
-        assertTrue(literal.contains("IsolatedReportReceipt.restore(directory,file)"));
+        // The literal route delegates without an illustration; inspect the actual shared writer
+        // rather than weakening the checks because the implementation moved to a new source file.
+        assertTrue(literal.contains("return IsolatedReportWriter.save(context,body,null,current)"));
         assertFalse(literal.contains("ReportLibrary.writeMeta"));
         assertFalse(literal.contains("generateResult"));
+        String shared=source("java/salve/core/reports/IsolatedReportWriter.java");
+        assertTrue(shared.contains("IsolatedReportReceipt.DIRECTORY"));
+        assertTrue(shared.contains("PrivateReportPdf.renderLiteral(directory,body,current)"));
+        assertTrue(shared.contains("receipt.persist()"));
+        assertTrue(shared.contains("IsolatedReportReceipt.restore(directory,file)"));
+        assertTrue(shared.contains("IsolatedReportReceipt.marker(file)"));
+        assertTrue(shared.contains("!current.getAsBoolean()"));
+        assertFalse(shared.contains("ReportLibrary.writeMeta"));
+        assertFalse(shared.contains("generateResult"));
         String pdf=source("java/salve/core/reports/PrivateReportPdf.java");
         assertTrue(pdf.contains("ReportTextLayout.literalLines"));
         assertTrue(pdf.contains("PdfRenderer"));
@@ -121,5 +130,41 @@ public class IsolatedReportRouteIntegrationTest {
         assertTrue(before>=0&&before<hash&&hash<recheck&&recheck<chooser);
         assertTrue(share.contains(".provider\",verified)"));
         assertTrue(stage.contains("share.setOnClickListener(v -> sharePdf(pdf))"));
+    }
+    @Test public void actualIllustratedRouteUsesSelectedDrawingAndSameOwnerTicket()throws Exception {
+        String stage=source("java/salve/presentation/ui/SalveStageController.java");
+        String selection=block(stage,"private void openDrawingViewer(","private int sketchVersion");
+        assertTrue(selection.contains("view.scene()"));
+        assertTrue(selection.contains("final long reportProof=isolatedPdfProof()"));
+        assertTrue(selection.contains("reportProof<=0?null"));
+        assertTrue(selection.contains("isolatedPdfProof()!=reportProof"));
+        assertTrue(selection.contains("illustratedReportUi.start(selected,reportProof)"));
+        String viewer=source("java/salve/sketch/SketchViewerDialog.java");
+        assertTrue(viewer.contains("if(reportAction!=null)"));
+        assertTrue(viewer.contains("reportAction.run()"));
+        String ui=source("java/salve/presentation/ui/IllustratedReportUi.java");
+        assertTrue(ui.contains("gate.begin(dispatched)"));
+        assertTrue(ui.contains("SketchReportImage.capture(selected,ticket)"));
+        assertTrue(ui.contains("IllustratedReportDraft.fromSelectedDrawing"));
+        assertTrue(ui.contains("draft.previewCopy(ticket)"));
+        assertTrue(ui.contains("Guardar archivo local"));
+        assertTrue(ui.contains("draft.saveConfirmed(activity.getApplicationContext(),ticket)"));
+        assertTrue(ui.contains("receipt.matches"));
+        assertTrue(ui.contains("ticket.getAsBoolean()"));
+        assertTrue(ui.contains("onPause(LifecycleOwner owner)"));
+        assertFalse(ui.contains("appendMessage("));
+        assertFalse(ui.contains("generateResult"));
+        assertFalse(ui.contains("VisualMemoryRepository"));
+        String capture=source("java/salve/sketch/SketchReportImage.java");
+        assertTrue(capture.contains("Sketches.animation(selected)"));
+        assertTrue(capture.contains("animation.scene.cacheKey.equals(selected.cacheKey)"));
+        assertTrue(capture.contains("ownerCurrent.getAsBoolean()"));
+        assertFalse(capture.contains("Sketches.library("));
+        assertFalse(capture.contains("BitmapFactory.decodeFile"));
+        String draft=source("java/salve/core/reports/IllustratedReportDraft.java");
+        assertTrue(draft.contains("consumed.compareAndSet(false,true)"));
+        assertTrue(draft.contains("IsolatedReportWriter.save(context,body,this,ownerCurrent)"));
+        String pdf=source("java/salve/core/reports/PrivateReportPdf.java");
+        assertTrue(pdf.contains("page.render(proof,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)"));
     }
 }

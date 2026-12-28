@@ -38,6 +38,11 @@ public final class SketchViewerDialog extends Dialog {
     };
 
     public SketchViewerDialog(Activity activity, SketchScene scene) {
+        this(activity,scene,null);
+    }
+
+    /** Optional explicit report action is supplied only by the verified-owner chat controller. */
+    public SketchViewerDialog(Activity activity, SketchScene scene,Runnable reportAction) {
         super(activity, android.R.style.Theme_Material_NoActionBar);
         this.scene = scene;
         setOwnerActivity(activity);
@@ -88,6 +93,11 @@ public final class SketchViewerDialog extends Dialog {
         plus.setOnClickListener(v -> surface.scaleCentered(1.5f));
         controls.addView(minus); controls.addView(reset); controls.addView(plus);
         root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        if(reportAction!=null) {
+            Button report=button(activity,"Informe PDF con este dibujo");
+            report.setOnClickListener(v->{dismiss();reportAction.run();});
+            root.addView(report,new LinearLayout.LayoutParams(-1,-2));
+        }
 
         setContentView(root);
         Window window = getWindow();
