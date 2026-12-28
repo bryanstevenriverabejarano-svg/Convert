@@ -193,7 +193,10 @@ public final class Milestones {
         if(!asksToSaveDrawing(input))return false;
         String t=normalize(input);
         if(t.matches(".*\\b(?:no (?:lo |la )?guardes|sin guardar|no (?:lo |la )?almacenes|no lo recuerdes)\\b.*"))return false;
-        return t.matches(REQUEST_PREFIX+"(?:guarda|guardame|conserva|guardalo|guardala|(?:puedes|podrias) (?:guardar|conservar))\\b.*");
+        String target="(?:(?:este|ese|el|mi|tu|ultimo) (?:ultimo )?)?dibujo(?: coloreado| pintado| de color| a color)?";
+        String suffix="(?: como hito| en (?:tus |los )?recuerdos| como hito en (?:tus |los )?recuerdos)?";
+        return t.matches(REQUEST_PREFIX+"(?:guarda|guardame|conserva|(?:puedes|podrias) (?:guardar|conservar)) "+target+suffix+"(?: por favor)?")
+                || t.matches(REQUEST_PREFIX+"(?:guardalo|guardala) como hito(?: por favor)?");
     }
 
     /** «Enséñame tu primer dibujo de escena», «muéstrame tus dibujos guardados», «tus hitos»… */
