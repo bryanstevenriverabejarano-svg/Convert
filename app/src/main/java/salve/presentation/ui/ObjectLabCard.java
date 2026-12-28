@@ -1,0 +1,156 @@
+package salve.presentation.ui;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import salve.core.scene.ObjectLab;
+
+/** Temporary object laboratory: native renderer consumes receipts from the pure engine. */
+final class ObjectLabCard extends LinearLayout {
+    private final ObjectLab.Engine engine;
+    private final Map<String,java.util.List<double[]>> assets=new LinkedHashMap<>();
+    private final BooleanSupplier current;
+    private final TextView status,objects;
+    private final Surface surface;
+    private final EditText command;
+    private boolean closed;
+    ObjectLabCard(Context context,ObjectLab.Spec spec,BooleanSupplier current,boolean imported,Runnable dismiss) {
+        super(context);this.current=current;
+        engine=new ObjectLab.Engine(spec,current);
+        for(ObjectLab.Asset asset:spec.assets())assets.put(asset.id,asset.paths());
+        setOrientation(VERTICAL);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(0xFF132D43);
+        setSaveEnabled(false);setSaveFromParentEnabled(false);
+        TextView title=new TextView(context);title.setText("Laboratorio de objetos · temporal");title.setTextColor(Color.WHITE);title.setTextSize(17);addView(title);
+        TextView description=new TextView(context);
+        description.setText(imported?"Copia de los trazos del dibujo seleccionado. La colocación inicial la hace el motor; no modifica el original."
+                :"Figuras y reglas propuestas por el modelo local; dibujo y movimientos comprobados por el motor. Arrastra o toca las figuras.");
+        description.setTextColor(0xFFDCEAFF);addView(description);
+        surface=new Surface(context);addView(surface,new LayoutParams(-1,dp(300)));
+        status=new TextView(context);status.setTextColor(Color.WHITE);status.setText("Toca o arrastra una figura; el motor verificará la acción.");addView(status);
+        objects=new TextView(context);objects.setTextColor(0xFFDCEAFF);objects.setTextSize(12);addView(objects);
+        command=new EditText(context);command.setSingleLine(true);command.setTextColor(Color.WHITE);command.setHintTextColor(0xFFBBCDDD);
+        command.setHint("MOVE ID 500 500");command.setSaveEnabled(false);command.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(180)});addView(command);
+        Button apply=new Button(context);apply.setText("Aplicar orden local");apply.setOnClickListener(v->{
+            if(!allowed())return;
+            ObjectLab.Action action=ObjectLab.parseAction(command.getText().toString().trim().toUpperCase(java.util.Locale.ROOT));command.setText("");
+            if(action==null){status.setText("Orden inválida. MOVE ID X Y, ROTATE ID grados, SCALE ID tamaño, HIDE ID, SHOW ID, REMOVE ID o CREATE ID TIPO - COLOR X Y ROT SCALE ON.");return;}
+            display(engine.apply(engine.revision(),java.util.Collections.singletonList(action)));
+        });addView(apply);
+        Button close=new Button(context);close.setText("Cerrar laboratorio");close.setOnClickListener(v->{close();dismiss.run();});addView(close);
+        refresh();
+    }
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private boolean allowed(){if(closed)return false;if(!current.getAsBoolean()){close();return false;}return true;}
+    private void refresh(){
+        if(!allowed())return;
+        StringBuilder text=new StringBuilder("Objetos (ID · posición · giro · escala):");
+        for(ObjectLab.Node node:engine.snapshot()){
+            text.append("\n").append(node.id).append(" · ").append(node.x).append(", ").append(node.y).append(" · ")
+                    .append(node.rotation).append("° · ").append(node.scale).append(node.visible?"":" · oculto");
+        }
+        objects.setText(text);surface.invalidate();
+    }
+    private void display(ObjectLab.Receipt receipt){
+        if(!allowed())return;
+        switch(receipt.outcome){
+            case APPLIED:
+                StringBuilder changes=new StringBuilder("Verificado #").append(receipt.revision);
+                if(receipt.target!=null)changes.append(" · ").append(receipt.target).append(" · ").append(receipt.gesture);
+                Map<String,ObjectLab.Node> before=new LinkedHashMap<>();for(ObjectLab.Node n:receipt.before)before.put(n.id,n);
+                boolean changed=false;
+                for(ObjectLab.Node n:receipt.after){
+                    ObjectLab.Node old=before.remove(n.id);
+                    if(old==null){changes.append("\nCreado: ").append(n.id);changed=true;continue;}
+                    if(!old.describe().equals(n.describe())){
+                        changes.append("\n").append(n.id).append(": ").append(old.x).append(",").append(old.y).append(" → ")
+                            .append(n.x).append(",").append(n.y).append(" · giro ").append(n.rotation).append("° · escala ").append(n.scale).append(n.visible?"":" · oculto");changed=true;
+                    }
+                }
+                for(String id:before.keySet()){changes.append("\nQuitado del escenario: ").append(id);changed=true;}
+                if(!changed)changes.append("\nSin cambio geométrico; gesto observado.");
+                status.setText(changes);break;
+            case MISS:status.setText("No hay figura visible en ese punto.");break;
+            case STALE:status.setText("Escena actualizada; repite el gesto.");break;
+            case INVALID:status.setText("Movimiento rechazado: coordenadas, figura o límites inválidos. Nada cambió.");break;
+            default:close();return;
+        }
+        refresh();
+    }
+    void close(){
+        if(closed)return;closed=true;engine.close();assets.clear();command.setText("");objects.setText("");status.setText("");removeAllViews();
+    }
+    private final class Surface extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int downX,downY;private long revision;private boolean touching;
+        Surface(Context ctx){super(ctx);setSaveEnabled(false);setContentDescription("Lienzo de objetos. Toca o arrastra. También puedes usar las órdenes locales del laboratorio.");}
+        private float side(){return Math.min(getWidth(),getHeight());}
+        private float offsetX(){return (getWidth()-side())/2f;}
+        private float offsetY(){return (getHeight()-side())/2f;}
+        private boolean inside(float x,float y){return side()>0&&x>=offsetX()&&y>=offsetY()&&x<=offsetX()+side()&&y<=offsetY()+side();}
+        private int wx(float x){return Math.round((x-offsetX())*ObjectLab.WORLD/side());}
+        private int wy(float y){return Math.round((y-offsetY())*ObjectLab.WORLD/side());}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);if(closed||!current.getAsBoolean())return;
+            canvas.save();canvas.translate(offsetX(),offsetY());canvas.scale(side()/ObjectLab.WORLD,side()/ObjectLab.WORLD);
+            paint.setColor(0xFF081C2C);canvas.drawRect(0,0,ObjectLab.WORLD,ObjectLab.WORLD,paint);canvas.clipRect(0,0,ObjectLab.WORLD,ObjectLab.WORLD);
+            paint.setColor(0xFF294055);paint.setStrokeWidth(1);
+            for(int i=100;i<1000;i+=100){canvas.drawLine(i,0,i,1000,paint);canvas.drawLine(0,i,1000,i,paint);}
+            for(ObjectLab.Node node:engine.snapshot()){
+                if(!node.visible)continue;
+                canvas.save();canvas.translate(node.x,node.y);canvas.rotate(node.rotation);canvas.scale(node.scale,node.scale);
+                paint.setColor(color(node.color));paint.setStyle(Paint.Style.FILL);
+                switch(node.shape){
+                    case CIRCLE:canvas.drawCircle(0,0,1,paint);break;
+                    case RECT:canvas.drawRect(-1,-1,1,1,paint);break;
+                    case TRIANGLE:Path triangle=new Path();triangle.moveTo(0,-1);triangle.lineTo(1,1);triangle.lineTo(-1,1);triangle.close();canvas.drawPath(triangle,paint);break;
+                    case PATH:
+                        java.util.List<double[]> paths=assets.get(node.assetId);if(paths==null)break;
+                        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(.02f,3f/node.scale));
+                        for(double[] coordinates:paths){Path p=new Path();p.moveTo((float)coordinates[0],(float)coordinates[1]);
+                            for(int i=2;i<coordinates.length;i+=2)p.lineTo((float)coordinates[i],(float)coordinates[i+1]);canvas.drawPath(p,paint);}
+                        paint.setStyle(Paint.Style.FILL);break;
+                }
+                canvas.restore();paint.setColor(Color.BLACK);paint.setTextSize(32);paint.setTextAlign(Paint.Align.CENTER);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(4);canvas.drawText(node.id,node.x,node.y,paint);
+                paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);canvas.drawText(node.id,node.x,node.y,paint);
+            }
+            canvas.restore();
+        }
+        private int color(ObjectLab.Color c){
+            switch(c){case BLUE:return 0xFF48BDF1;case WHITE:return 0xFFEAF2FA;case GREEN:return 0xFF75D99D;
+                case RED:return 0xFFFF775C;case YELLOW:return 0xFFFFD35F;default:return 0xFF95A6BA;}
+        }
+        @Override public boolean onTouchEvent(MotionEvent event){
+            if(!allowed())return false;
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    if(!inside(event.getX(),event.getY()))return false;
+                    touching=true;downX=wx(event.getX());downY=wy(event.getY());revision=engine.revision();
+                    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);return true;
+                case MotionEvent.ACTION_MOVE:return touching;
+                case MotionEvent.ACTION_CANCEL:touching=false;if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);return true;
+                case MotionEvent.ACTION_UP:
+                    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+                    if(!touching)return false;touching=false;
+                    if(!inside(event.getX(),event.getY())){status.setText("Gesto fuera del lienzo; nada cambió.");return true;}
+                    int x=wx(event.getX()),y=wy(event.getY());
+                    ObjectLab.Gesture gesture=Math.hypot(x-downX,y-downY)>25?ObjectLab.Gesture.DRAG:ObjectLab.Gesture.TAP;
+                    display(engine.touch(revision,gesture,downX,downY,x,y));performClick();return true;
+                default:return false;
+            }
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
+    }
+}
