@@ -42,10 +42,10 @@ final class DirectAudioProbeDialog {
     }
     void show() {
         dialog = new AlertDialog.Builder(activity).setTitle("Oido directo (prueba local)")
-                .setMessage("Elige Escuchar (reconocimiento) o Modo llamada (comunicación temporal, sin llamada telefónica). Primero se prepara el modelo local seleccionado (si hace falta). No hables hasta que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibe el clip completo directamente y devuelve lo que oye literalmente, sin guardar la grabacion ni ejecutar herramientas. Su interpretacion textual no verificada y las metricas se guardan en el Registro de ejecucion local, que puedes borrar.")
-                .setPositiveButton("Escuchar", null).setNeutralButton("Modo llamada", null).setNegativeButton("Cerrar", null).create();
+                .setMessage("Pulsa Modo llamada para la comunicación temporal con altavoz solo si no hay auriculares, Bluetooth o USB. En Otras rutas puedes elegir Reconocimiento o conservar la salida. No hay llamada telefónica. Primero se prepara el modelo local seleccionado (si hace falta). No hables hasta que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibe el clip completo directamente y devuelve lo que oye literalmente, sin guardar la grabacion ni ejecutar herramientas. Su interpretacion textual no verificada y las metricas se guardan en el Registro de ejecucion local, que puedes borrar.")
+                .setPositiveButton("Modo llamada", null).setNeutralButton("Otras rutas", null).setNegativeButton("Cerrar", null).create();
         dialog.setOnShowListener(d -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.RECOGNITION,false); else stopAndAnalyze(); });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.COMMUNICATION,true); else stopAndAnalyze(); });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (capture == null) chooseCallRoute(); });
         });
         dialog.setOnDismissListener(d -> close());
@@ -304,10 +304,10 @@ final class DirectAudioProbeDialog {
     }
     private void chooseCallRoute() {
         if(closed.get() || capture!=null || preparation!=null)return;
-        new AlertDialog.Builder(activity).setTitle("Modo llamada local")
-                .setMessage("Prueba la comunicación Android, sin llamada telefónica. Puedes conservar la salida o pedir el altavoz solo si no hay auriculares/Bluetooth/USB. Samsung: durante la captura, abre Ajustes rápidos con dos dedos y elige Enfoque de voz si aparece Mic mode. Salve no puede confirmar ni cambiar esa opción; el máximo de captura sigue siendo 17 segundos.")
+        new AlertDialog.Builder(activity).setTitle("Otras rutas de escucha local")
+                .setMessage("Conservar ruta pide comunicación Android sin cambiar la salida. Reconocimiento usa la fuente de micrófono anterior, sin pedir modo llamada. Ninguna opción hace una llamada telefónica. Samsung: durante la captura, abre Ajustes rápidos con dos dedos y elige Enfoque de voz si aparece Mic mode. Salve no puede confirmar ni cambiar esa opción; el máximo de captura sigue siendo 17 segundos.")
                 .setPositiveButton("Conservar ruta",(d,w)->start(EarCapture.Source.COMMUNICATION,false))
-                .setNeutralButton("Altavoz temporal",(d,w)->start(EarCapture.Source.COMMUNICATION,true))
+                .setNeutralButton("Reconocimiento",(d,w)->start(EarCapture.Source.RECOGNITION,false))
                 .setNegativeButton("Cancelar",null).show();
     }
     private void start(EarCapture.Source source,boolean explicitSpeaker) {
@@ -412,7 +412,7 @@ final class DirectAudioProbeDialog {
                 } catch (RuntimeException failure) { record.fail("No se pudo validar el audio capturado."); finish(own,"No se pudo validar el audio capturado."); return; }
                 finish(own,message);
             }
-            @Override public void onNoSpeech() { record.fail("No se capturo suficiente audio."); finish(own,"No se capturo suficiente audio. Pulsa Escuchar otra vez si quieres repetir."); }
+            @Override public void onNoSpeech() { record.fail("No se capturo suficiente audio."); finish(own,"No se capturo suficiente audio. Pulsa Modo llamada u Otras rutas si quieres repetir."); }
             @Override public void onError(String reason) { record.fail("Fallo de captura: "+reason); finish(own,"No pude capturar una frase: "+reason); }
         }, source,activity,explicitSpeaker);
     }
@@ -431,7 +431,7 @@ final class DirectAudioProbeDialog {
         if (closed.get()) return;
         dialog.setTitle("Oido directo (prueba local)");
         dialog.setMessage(message);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Escuchar");
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Modo llamada");
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
     }

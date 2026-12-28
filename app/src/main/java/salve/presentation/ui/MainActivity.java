@@ -193,6 +193,7 @@ public class MainActivity extends AppCompatActivity {
     private String pendingWakeRequest;
     private boolean pendingLiveVoicePermission;
     private boolean pendingLiveVoiceStart;
+    private boolean pendingLiveVoiceExplicit;
     private boolean activityResumed;
     private final java.util.concurrent.atomic.AtomicLong guestHtmlSerial = new java.util.concurrent.atomic.AtomicLong();
     private android.app.AlertDialog guestHtmlDialog;
@@ -580,7 +581,9 @@ public class MainActivity extends AppCompatActivity {
         if (inputChat != null) inputChat.setHint(R.string.salve_chat_hint);
     }
 
-    private void abrirModoVoz() {
+    private void abrirModoVoz() { abrirModoVoz(true); }
+    private void abrirModoVoz(boolean explicitCall) {
+        pendingLiveVoiceExplicit=explicitCall;
         if (!hasAudioPermission()) {
             pendingLiveVoicePermission = true;
             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
@@ -593,6 +596,7 @@ public class MainActivity extends AppCompatActivity {
         motorConversacional.cancelarTurnoVoz();
         liveVoiceSession = new LiveVoiceSession(this, motorConversacional, stageController);
         liveVoiceSession.setInitialRequest(pendingWakeRequest);
+        liveVoiceSession.setExplicitCall(explicitCall);
         pendingWakeRequest = null;
         liveVoiceSession.show();
     }
@@ -795,7 +799,7 @@ public class MainActivity extends AppCompatActivity {
                     boolean startLive = pendingLiveVoicePermission;
                     pendingLiveVoicePermission = false;
                     if (granted) {
-                        if (startLive) abrirModoVoz(); else iniciarEscucha();
+                        if (startLive) abrirModoVoz(pendingLiveVoiceExplicit); else iniciarEscucha();
                     } else Toast.makeText(this, "Activa el micrófono para usar reconocimiento de voz.", Toast.LENGTH_LONG).show();
                 }
         );
@@ -1084,7 +1088,8 @@ public class MainActivity extends AppCompatActivity {
         pendingWakeRequest = request == null || request.trim().isEmpty() ? null : request.trim();
         intent.removeExtra(salve.core.voice.AssistantLaunch.EXTRA_REQUEST);
         intent.setAction(Intent.ACTION_MAIN);
-        if (activityResumed) abrirModoVoz(); else pendingLiveVoiceStart = true;
+        if (activityResumed) abrirModoVoz(false);
+        else { pendingLiveVoiceExplicit=false; pendingLiveVoiceStart=true; }
     }
 
     @Override
@@ -1113,7 +1118,7 @@ public class MainActivity extends AppCompatActivity {
         if (motorConversacional != null) motorConversacional.setConversationForeground(true);
         if (pendingLiveVoiceStart) {
             pendingLiveVoiceStart = false;
-            abrirModoVoz();
+            abrirModoVoz(pendingLiveVoiceExplicit);
         }
         // Si Bryan activó la palabra «Salve», vuelve a escuchar (solo se puede iniciar con la app delante).
         salve.services.WakeWordService.ensureRunning(getApplicationContext());

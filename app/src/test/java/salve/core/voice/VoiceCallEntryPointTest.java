@@ -1,0 +1,54 @@
+package salve.core.voice;
+
+import org.junit.Test;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
+import static org.junit.Assert.*;
+
+/** Source-level route regression alongside the pure lease and PCM delivery tests.
+ * No recognizer, audio service or microphone is opened on the test host. */
+public class VoiceCallEntryPointTest {
+    private static String source(String name)throws Exception{
+        Path p=Paths.get("src/main/java",name);
+        if(!Files.exists(p))p=Paths.get("app/src/main/java",name);
+        return new String(Files.readAllBytes(p),StandardCharsets.UTF_8);
+    }
+    @Test public void actualAvatarAndSpeakButtonAreExplicitButWakeLaunchIsNot()throws Exception{
+        String activity=source("salve/presentation/ui/MainActivity.java");
+        String stage=source("salve/presentation/ui/SalveStageController.java");
+        assertTrue(stage.contains("activity.findViewById(R.id.btnHablar).performClick()"));
+        assertTrue(activity.contains("btnHablar.setOnClickListener(v -> { stageController.closePanels(); abrirModoVoz(); })"));
+        assertTrue(activity.contains("private void abrirModoVoz() { abrirModoVoz(true); }"));
+        assertTrue(activity.contains("liveVoiceSession.setExplicitCall(explicitCall)"));
+        assertTrue(activity.contains("if (activityResumed) abrirModoVoz(false)"));
+        assertTrue(activity.contains("pendingLiveVoiceExplicit=false; pendingLiveVoiceStart=true"));
+        assertTrue(activity.contains("abrirModoVoz(pendingLiveVoiceExplicit)"));
+        // Dictation is a different explicitly named user entry and is not the Gemma call route.
+        assertTrue(activity.contains("private void iniciarEscucha()"));
+    }
+    @Test public void actualConversationUsesBorrowedLeaseAndPinnedAudioModelNotAutomaticDictation()throws Exception{
+        String voice=source("salve/presentation/ui/LiveVoiceSession.java");
+        String ear=source("salve/devices/EarCapture.java");
+        assertTrue(voice.contains("if(!explicitCall || communication!=null)return true"));
+        assertTrue(voice.contains("capture.startConversation(listener,activity,communication)"));
+        assertTrue(voice.contains("motor.hearPrepared(wav,request"));
+        assertTrue(voice.contains("motor.procesarEntradaVoz(step.text"));
+        assertTrue(voice.contains("No activo el dictado automáticamente"));
+        assertTrue(voice.contains("handler.removeCallbacks(routeWatchdog)"));
+        assertTrue(voice.contains("old.close()"));
+        assertTrue(ear.contains("start(listener,false,Source.COMMUNICATION"));
+        assertTrue(ear.contains("captureVisual.ready()"));
+        assertTrue(ear.contains("borrowedCommunicationCapture(borrowed"));
+    }
+    @Test public void diagnosticDefaultRequiresPositiveClickAndRetainsOtherRoutes()throws Exception{
+        String diagnostic=source("salve/presentation/ui/DirectAudioProbeDialog.java");
+        assertTrue(diagnostic.contains(".setPositiveButton(\"Modo llamada\", null)"));
+        assertTrue(diagnostic.contains("setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.COMMUNICATION,true)"));
+        assertTrue(diagnostic.contains(".setPositiveButton(\"Conservar ruta\",(d,w)->start(EarCapture.Source.COMMUNICATION,false))"));
+        assertTrue(diagnostic.contains(".setNeutralButton(\"Reconocimiento\",(d,w)->start(EarCapture.Source.RECOGNITION,false))"));
+        assertTrue(diagnostic.contains("if (!result.isSuccess())"));
+        assertTrue(diagnostic.contains("No se activo el microfono"));
+    }
+}
