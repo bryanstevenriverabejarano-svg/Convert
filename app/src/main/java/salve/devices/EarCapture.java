@@ -47,11 +47,16 @@ public final class EarCapture {
         public final Source source;
         public final EffectState echo, noise;
         private final String routing;
+        /** Device type only, never its ID, address or name. */
+        public final int inputType;
         CaptureInfo(Source source, EffectState echo, EffectState noise) {
-            this(source,echo,noise,"");
+            this(source,echo,noise,"",-1);
         }
         CaptureInfo(Source source,EffectState echo,EffectState noise,String routing) {
-            this.source = source; this.echo = echo; this.noise = noise; this.routing=routing;
+            this(source,echo,noise,routing,-1);
+        }
+        CaptureInfo(Source source,EffectState echo,EffectState noise,String routing,int inputType) {
+            this.source = source; this.echo = echo; this.noise = noise; this.routing=routing; this.inputType=inputType;
         }
         public String summary() {
             return "Fuente: " + source.label + "; eco: " + echo.label + "; ruido: " + noise.label + "."
@@ -266,7 +271,7 @@ public final class EarCapture {
                         },
                         () -> cancelled, () -> finishRequested, () -> {
                             captureVisual.ready();
-                            listener.onCaptureInfo(new CaptureInfo(source, effectState(sessionEcho), effectState(sessionNoise),routing(recorder,port,session)));
+                            listener.onCaptureInfo(new CaptureInfo(source, effectState(sessionEcho), effectState(sessionNoise),routing(recorder,port,session),routedInput(recorder)));
                             listener.onCaptureReady();
                         });
             }
@@ -287,7 +292,7 @@ public final class EarCapture {
                 if (!ready && !cancelled) {
                     ready=true;
                     captureVisual.ready();
-                    if(port!=null)listener.onCaptureInfo(new CaptureInfo(source,effectState(echo),effectState(noise),routing(recorder,port,session)));
+                    if(port!=null)listener.onCaptureInfo(new CaptureInfo(source,effectState(echo),effectState(noise),routing(recorder,port,session),routedInput(recorder)));
                     listener.onCaptureReady();
                 }
                 if (startAt < 0 && filled > RATE) { // sin hablar todavía: solo se guarda el último medio segundo

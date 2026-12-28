@@ -623,6 +623,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 handler.post(() -> {
                     if(current.getAsBoolean()){
                         earCaptureReceipt=info.summary();
+                        if(communication!=null)diagnostics.event(token,VoiceDiagnosticLog.Event.COMMUNICATION_INPUT_CAPTURED,info.inputType);
                         voiceLab.event(token,"oidos",earCaptureReceipt);
                     }
                 });
@@ -725,7 +726,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             boolean driving = salve.core.driving.DrivingModeManager.get(activity).isActive();
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .setUsage(salve.core.voice.SpeechAudioPolicy.focusUsage(driving)).build();
+                    .setUsage(salve.core.voice.SpeechAudioPolicy.focusUsage(driving,explicitCall)).build();
             audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
                     .setAcceptsDelayedFocusGain(false)
@@ -805,16 +806,34 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         }
         // A preferred speaker request may be denied; communication still uses the existing route.
         communication=session;
+        session.observeRoutes(() -> handler.post(() -> {
+            if(!dismissed && communication==session && loop.isActive()) {
+                refreshHandsFree();
+                renderState();
+            }
+        }));
         refreshHandsFree();
         handler.postDelayed(routeWatchdog,1000L);
         return true;
     }
 
+    private int lastCommunicationOutput=Integer.MIN_VALUE,lastCommunicationMode=Integer.MIN_VALUE;
     private void refreshHandsFree() {
         if(communication==null){handsFree=false;return;}
         communication.recheckOutput();
         handsFree=communication.effective();
-        salve.core.voice.SpeechAudioPolicy.setHandsFree(handsFree);
+        // A safe owned communication request remains appropriate for TTS and focus even if
+        // Android temporarily reports NORMAL while inference has no active streams.
+        salve.core.voice.SpeechAudioPolicy.setHandsFree(communication.callAudioRequested());
+        int output=communication.outputType(),mode=communication.currentMode();
+        if(output!=lastCommunicationOutput) {
+            diagnostics.event(loop.token(),VoiceDiagnosticLog.Event.COMMUNICATION_OUTPUT_CHANGED,output);
+            lastCommunicationOutput=output;
+        }
+        if(mode!=lastCommunicationMode) {
+            diagnostics.event(loop.token(),VoiceDiagnosticLog.Event.COMMUNICATION_MODE_CHANGED,mode);
+            lastCommunicationMode=mode;
+        }
     }
 
     private void leaveHandsFree() {
@@ -955,6 +974,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         if (!dismissed && loop.owns(token) && metrics.speechStarted(token, timestamp)) {
             voiceLab.event(token, "tts", "started");
             apply(loop.speechStarted(token, timestamp));
+            refreshHandsFree();
             if (!dismissed && loop.owns(token) && loop.state() == VoiceConversationLoop.State.SPEAKING
                     && !handsFree && !VoiceBargeInMonitor.echoFreeRoute(activity)) {
                 // Por el altavoz se oiría a sí misma y se cortaría sola: se interrumpe con el botón o el de los auriculares.

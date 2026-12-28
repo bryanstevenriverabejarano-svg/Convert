@@ -29,12 +29,15 @@ public final class SpeechAudioPolicy {
     }
 
     private static volatile boolean handsFree;
-    /** Lo enciende la conversación por voz solo si el teléfono aceptó el modo comunicación y su ruta. */
+    /** Lo enciende la conversación por voz solo durante una solicitud propia de comunicación segura. */
     public static void setHandsFree(boolean on) { handsFree = on; }
     public static boolean handsFree() { return handsFree; }
 
     /** Uso con el que la conversación por voz pide el foco de audio. */
-    public static int focusUsage(boolean driving) { return driving ? USAGE_GUIDANCE : USAGE_ASSISTANT; }
+    public static int focusUsage(boolean driving) { return focusUsage(driving,false); }
+    public static int focusUsage(boolean driving,boolean explicitCall) {
+        return driving ? USAGE_GUIDANCE : explicitCall ? USAGE_VOICE_COMMUNICATION : USAGE_ASSISTANT;
+    }
 
     /**
      * Sin conversación por voz abierta (respuesta a un mensaje escrito), en el coche hay que pedir un

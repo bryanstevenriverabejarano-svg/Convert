@@ -64,4 +64,21 @@ public class VoiceCallEntryPointTest {
         assertTrue(voice.contains("case COOLDOWN:"));
         assertFalse(voice.contains("private final Runnable watchdog = () -> apply(loop.tick(now()))"));
     }
+    @Test public void actualCallUsesPublicExternalRouteAndTicketScopedTtsAttributes()throws Exception{
+        String voice=source("salve/presentation/ui/LiveVoiceSession.java");
+        String port=source("salve/devices/AndroidCommunicationAudio.java");
+        String motor=source("salve/core/MotorConversacional.java");
+        assertTrue(port.contains("audio.getAvailableCommunicationDevices()"));
+        assertTrue(port.contains("audio.setCommunicationDevice(d)"));
+        assertTrue(port.contains("audio.addOnCommunicationDeviceChangedListener"));
+        assertTrue(port.contains("audio.removeOnCommunicationDeviceChangedListener"));
+        assertTrue(voice.contains("session.observeRoutes("));
+        assertTrue(voice.contains("SpeechAudioPolicy.setHandsFree(communication.callAudioRequested())"));
+        assertTrue(voice.contains("SpeechAudioPolicy.focusUsage(driving,explicitCall)"));
+        assertTrue(motor.contains("boolean routed=routeSpeech(owner)"));
+        assertTrue(motor.contains("owner != null && liveVoiceChannel.owns(owner)"));
+        assertTrue(motor.contains("private void routeSpeech() { routeSpeech(null); }"));
+        assertTrue(motor.contains(".setUsage(usage).build())==TextToSpeech.SUCCESS"));
+        assertTrue(motor.contains("TTS_AUDIO_USAGE_REJECTED"));
+    }
 }
