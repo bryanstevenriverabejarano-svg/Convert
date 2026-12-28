@@ -80,5 +80,7 @@ public class VoiceCallEntryPointTest {
         assertTrue(motor.contains("private void routeSpeech() { routeSpeech(null); }"));
         assertTrue(motor.contains(".setUsage(usage).build())==TextToSpeech.SUCCESS"));
         assertTrue(motor.contains("TTS_AUDIO_USAGE_REJECTED"));
+        assertTrue(motor.contains("speechRouteUsage = null;"));
+        assertTrue(motor.indexOf("speechRouteUsage = null;") < motor.indexOf("this.tts = created[0];"));
     }
 }

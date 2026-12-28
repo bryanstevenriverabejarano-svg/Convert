@@ -162,6 +162,8 @@ public class MotorConversacional {
         // Con la voz neuronal lista, Salve habla con su propio motor; si no, con el de Android.
         boolean neural = !neuralVoiceBroken && salve.core.voice.NeuralVoice.active(context);
         created[0] = neural ? new TextToSpeech(context, ready, context.getPackageName()) : new TextToSpeech(context, ready);
+        // AudioAttributes belong to this TextToSpeech instance, not the previous engine.
+        speechRouteUsage = null;
         this.tts = created[0];
         usingNeuralVoice = neural;
     }
