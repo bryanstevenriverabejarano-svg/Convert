@@ -8,6 +8,48 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.Assert.*;
 
 public class EarCaptureDeliveryTest {
+    @Test public void actualPcmReadyTurnsOnAndStopsBeforeTerminalCallbacks() {
+        salve.core.voice.VoiceCaptureIndicator indicator = new salve.core.voice.VoiceCaptureIndicator();
+        salve.core.voice.VoiceCaptureIndicator.Lease visual = indicator.open();
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        EarCapture.Listener listener = new EarCapture.Listener() {
+            @Override public void onSpeechStarted() { }
+            @Override public void onPhrase(byte[] wav) {
+                assertFalse(indicator.isActive()); // no glowing while the caller infers on WAV
+                assertNotNull(wav);
+            }
+            @Override public void onNoSpeech() { fail("unexpected silence"); }
+            @Override public void onError(String error) { fail(error); }
+        };
+        assertFalse(indicator.isActive());
+        EarCapture.captureAndDeliver(() -> EarCapture.manualCapture(frame -> {
+            int index = reads.getAndIncrement();
+            assertEquals(index > 0, indicator.isActive());
+            return frame.length;
+        }, () -> false, () -> reads.get() >= 10, visual::ready), () -> false, listener, visual);
+        assertEquals(10, reads.get());
+        assertFalse(indicator.isActive());
+    }
+
+    @Test public void terminalFailureAndExceptionClearTheIndicator() {
+        salve.core.voice.VoiceCaptureIndicator indicator = new salve.core.voice.VoiceCaptureIndicator();
+        salve.core.voice.VoiceCaptureIndicator.Lease visual = indicator.open();
+        EarCapture.captureAndDeliver(() -> {
+            visual.ready(); return EarCapture.Outcome.error("failure");
+        }, () -> false, new EarCapture.Listener() {
+            @Override public void onSpeechStarted() { }
+            @Override public void onPhrase(byte[] wav) { fail("unexpected phrase"); }
+            @Override public void onNoSpeech() { fail("unexpected silence"); }
+            @Override public void onError(String error) { assertFalse(indicator.isActive()); }
+        }, visual);
+        salve.core.voice.VoiceCaptureIndicator.Lease next = indicator.open();
+        try {
+            EarCapture.captureAndDeliver(() -> {
+                next.ready(); throw new IllegalStateException("capture ended");
+            }, () -> false, listener(new ArrayList<>()), next);
+            fail("exception expected");
+        } catch (IllegalStateException expected) { assertFalse(indicator.isActive()); }
+    }
     private static EarCapture.Listener listener(List<String> events) {
         return new EarCapture.Listener() {
             @Override public void onSpeechStarted() { events.add("speech"); }

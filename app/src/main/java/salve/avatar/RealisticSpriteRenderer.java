@@ -249,11 +249,12 @@ final class RealisticSpriteRenderer {
     }
     private static final class Astral {
         final AstralBodyRig rig;
-        final Bitmap eyes, glow;
+        final Bitmap eyes, glow, headphonesGlow;
         /** Bocas dibujadas para hablar (null si esta versión no tiene). */
         final Bitmap mouth;
-        Astral(AstralBodyRig rig, Bitmap eyes, Bitmap glow, Bitmap mouth) {
+        Astral(AstralBodyRig rig, Bitmap eyes, Bitmap glow, Bitmap mouth, Bitmap headphonesGlow) {
             this.rig = rig; this.eyes = eyes; this.glow = glow; this.mouth = mouth;
+            this.headphonesGlow = headphonesGlow;
         }
     }
 
@@ -314,7 +315,7 @@ final class RealisticSpriteRenderer {
                 if (mouth != null && (mouth.getWidth() != rig.mouthRight - rig.mouthLeft
                         || mouth.getHeight() != frameHeight * rig.mouthFrames)) mouth = null;
             }
-            return new Astral(rig, eyes, glow, mouth);
+            return new Astral(rig, eyes, glow, mouth, loadHeadphonesGlow(folder, rig, glow));
         } catch (Exception | OutOfMemoryError error) {
             Log.w("SalveSprites", "Cuerpo astral sin capa viva; se dibuja la ilustración fija", error);
             return null;
@@ -325,6 +326,22 @@ final class RealisticSpriteRenderer {
         try (InputStream file = context.getAssets().open(path)) {
             BitmapFactory.Options options = new BitmapFactory.Options(); options.inScaled = false;
             return BitmapFactory.decodeStream(file, null, options);
+        }
+    }
+
+    /** Only the validated frontal current body has known earpiece positions. No guessed overlay on other sprites. */
+    private static Bitmap loadHeadphonesGlow(String folder, AstralBodyRig rig, Bitmap glow) {
+        if (!AvatarBodyVersions.CURRENT.equals(folder) || rig.width != 1024 || rig.height != 1536
+                || glow.getWidth() != 512 || glow.getHeight() != 768) return null;
+        try {
+            int width = glow.getWidth(), height = glow.getHeight();
+            int[] pixels = new int[width * height];
+            glow.getPixels(pixels, 0, width, 0, 0, width, height);
+            if (!ListeningHeadphonesMask.restrict(pixels, width, height)) return null;
+            return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            // Preserve the approved body and ordinary energy animation on low memory.
+            return null;
         }
     }
 
@@ -446,7 +463,8 @@ final class RealisticSpriteRenderer {
             AvatarState.Pose pose = state.getPose();
             boolean upright = pose == AvatarState.Pose.IDLE || pose == AvatarState.Pose.WALKING;
             boolean idle = pose == AvatarState.Pose.IDLE && motion.gesture == AvatarMotion.Gesture.NONE
-                    && !motion.speaking && !motion.listening && !motion.thinking;
+                    && !motion.speaking && !motion.listening && !motion.thinking
+                    && !salve.core.voice.VoiceCaptureIndicator.current().isActive();
             float spin = motion.gesture == AvatarMotion.Gesture.SPIN ? motion.gestureProgress : -1;
             int view = upright ? turn.view(state.isFacingRight(), pose == AvatarState.Pose.WALKING, idle, spin, time) : -1;
             String turnName = view >= 8 && view <= 11 ? "turn_g" + (view - 7) : null;
@@ -680,6 +698,14 @@ final class RealisticSpriteRenderer {
                 canvas.drawBitmapMesh(living.glow, rig.cols, rig.rows, vertices, 0, null, 0, glowPaint);
                 canvas.restore();
             }
+        }
+        if (!eyesClosed && !talking && living.headphonesGlow != null
+                && salve.core.voice.VoiceCaptureIndicator.current().isActive()) {
+            // Same mesh as the real circuit mask: fixed light follows the headphones
+            // through the living head/hair motion. No body energy timing is modified.
+            glowPaint.setColorFilter(FLOW);
+            glowPaint.setAlpha(255);
+            canvas.drawBitmapMesh(living.headphonesGlow, rig.cols, rig.rows, vertices, 0, null, 0, glowPaint);
         }
         canvas.restore();
     }

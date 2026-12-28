@@ -35,6 +35,10 @@ class IllustratedAvatarView extends View {
     private Runnable frameListener;
     private float phase;
     private final Runnable changed = () -> { normalizePoseForWardrobe(); updateDescription(); invalidate(); };
+    // PCM capture may start/end on a worker; always read the live state on the UI thread.
+    private final Runnable captureChanged = () -> post(() -> {
+        if (attached) { updateDescription(); invalidate(); }
+    });
     private final Runnable frame = new Runnable() {
         @Override public void run() {
             if (!attached || !animationEnabled || !isShown() || getWindowVisibility() != VISIBLE) return;
@@ -120,10 +124,13 @@ class IllustratedAvatarView extends View {
     }
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow(); attached = true; store.addListener(changed); motion.addListener(changed);
+        salve.core.voice.VoiceCaptureIndicator.current().addListener(captureChanged);
+        updateDescription();
         wardrobe.addListener(changed);portrait.addListener(changed);poses.attach();realistic.addListener(changed);restartFrames();
     }
     @Override protected void onDetachedFromWindow() {
         cancelManifestation(); attached = false; removeCallbacks(frame); store.removeListener(changed);
+        salve.core.voice.VoiceCaptureIndicator.current().removeListener(captureChanged);
         if (tilting) { tilting = false; AvatarTiltSensor.release(); } motion.removeListener(changed);
         wardrobe.removeListener(changed);portrait.removeListener(changed);poses.detach();realistic.removeListener(changed);store.save();
         super.onDetachedFromWindow();
@@ -142,7 +149,9 @@ class IllustratedAvatarView extends View {
         AvatarState s = store.state();
         setContentDescription("Salve, " + AvatarBodyCue.label(s.getPose())
                 + (immersive ? ". Doble toque para conversar; mantén pulsado para hablar por voz; opciones en el botón de arriba. " : ", avatar ilustrado. ")
-                + (motion.snapshot().speaking ? "Hablando." : motion.snapshot().listening ? "Escuchando." : ""));
+                + (motion.snapshot().speaking ? "Hablando." :
+                salve.core.voice.VoiceCaptureIndicator.current().isActive() ? "Microfono listo; escuchando." :
+                motion.snapshot().listening ? "Preparando o procesando la voz." : ""));
     }
     private void normalizePoseForWardrobe() {
         if (wardrobe != null && store != null && AvatarBodyCue.referenceFor(store.state().getPose()) != null
@@ -230,6 +239,7 @@ class IllustratedAvatarView extends View {
             boolean idle = attached && isShown() && getWindowVisibility() == VISIBLE && motionAllowed
                     && realisticBody && state.getPose() == AvatarState.Pose.IDLE && !state.hasBed()
                     && !expression.listening && !expression.thinking && !expression.speaking
+                    && !salve.core.voice.VoiceCaptureIndicator.current().isActive()
                     && expression.gesture == AvatarMotion.Gesture.NONE && !rotating;
             if (idle) {
                 AvatarManifestationRenderer.prepare(getContext());

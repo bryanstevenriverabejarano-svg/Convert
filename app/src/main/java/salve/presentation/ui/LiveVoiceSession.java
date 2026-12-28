@@ -76,6 +76,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     };
 
     private SpeechRecognizer recognizer;
+    private salve.core.voice.VoiceCaptureIndicator.Lease recognitionVisual;
     /** Modo oídos: micrófono propio + oído del modelo, en lugar del dictado de Android. */
     private salve.devices.EarCapture ear;
     /** Los oídos fallaron en esta sesión: se sigue con el dictado hasta abrir otra. */
@@ -401,6 +402,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                     ? SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
                     : SpeechRecognizer.createSpeechRecognizer(activity);
             recognizer = capture;
+            final salve.core.voice.VoiceCaptureIndicator.Lease captureVisual =
+                    salve.core.voice.VoiceCaptureIndicator.current().open();
+            recognitionVisual = captureVisual;
             backend = (onDevice ? "Reconocimiento: servicio local de Android (" + language + "). "
                     : "Reconocimiento: servicio de Android (" + language + "); puede enviar audio por Internet. ")
                     + "\n" + motor.getVoiceStatus();
@@ -412,7 +416,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 }
 
                 @Override public void onReadyForSpeech(Bundle params) {
-                    if (current() && metrics.ready(token, now())) { refreshHandsFree(); renderState(); }
+                    if (!current()) return;
+                    captureVisual.ready();
+                    if (metrics.ready(token, now())) { refreshHandsFree(); renderState(); }
                 }
                 @Override public void onBeginningOfSpeech() {
                     if (current() && metrics.speechBegan(token, now())) renderState();
@@ -420,10 +426,13 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 @Override public void onRmsChanged(float rmsdB) { }
                 @Override public void onBufferReceived(byte[] buffer) { }
                 @Override public void onEndOfSpeech() {
-                    if (current() && metrics.speechEnded(token, now())) renderState();
+                    if (!current()) return;
+                    captureVisual.close();
+                    if (metrics.speechEnded(token, now())) renderState();
                 }
                 @Override public void onError(int error) {
                     if (!current()) return;
+                    captureVisual.close();
                     long timestamp = now();
                     voiceLab.event(token, "asr", "error=" + error);
                     diagnostics.event(token, VoiceDiagnosticLog.Event.RECOGNITION_ERROR, error);
@@ -456,6 +465,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 }
                 @Override public void onResults(Bundle results) {
                     if (!current()) return;
+                    captureVisual.close();
                     long timestamp = now();
                     if (!metrics.recognized(token, timestamp)) return;
                     ArrayList<String> matches = results == null ? null
@@ -615,7 +625,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 handler.post(() -> {
                     if (!current.getAsBoolean()) return;
                     if (metrics.speechEnded(token, now())) renderState();
-                    caption.setText("Te estoy oyendo…");
+                    caption.setText("Interpretando el audio.");
                 });
                 salve.core.voice.EarMode.Heard heard;
                 try { heard = request==null?motor.oirFrase(wav, () -> !current.getAsBoolean()):motor.hearPrepared(wav,request,() -> !current.getAsBoolean()); }
@@ -667,6 +677,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     }
 
     private void destroyRecognizer() {
+        salve.core.voice.VoiceCaptureIndicator.Lease visual = recognitionVisual;
+        recognitionVisual = null;
+        if (visual != null) visual.close();
         Thread preparing=earPreparation; earPreparation=null;
         if(preparing!=null)preparing.interrupt();
         salve.devices.EarCapture oldEar = ear;
