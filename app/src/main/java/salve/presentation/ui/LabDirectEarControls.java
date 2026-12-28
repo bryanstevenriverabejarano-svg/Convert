@@ -51,10 +51,8 @@ final class LabDirectEarControls implements AutoCloseable {
         this.host = host; this.ownerStamp = ownerStamp; this.foreground = foreground; this.view = view;
     }
     boolean busy() { return current != null; }
-    private boolean visible() {
-        return !closed && !host.isFinishing() && !host.isDestroyed() && host.hasWindowFocus()
-                && foreground.getAsBoolean();
-    }
+    private boolean inScene(){return !closed&&!host.isFinishing()&&!host.isDestroyed()&&foreground.getAsBoolean();}
+    private boolean visible() {return inScene()&&host.hasWindowFocus();}
 
     /** Reject existing audio instead of pausing somebody else's call, wake word or conversation. */
     private boolean audioQuiet(boolean beforeCapture) {
@@ -202,7 +200,12 @@ final class LabDirectEarControls implements AutoCloseable {
             if (current != run) return;
             current = null;
             main.removeCallbacks(watchdog);
-            if (!visible()) return;
+            if(!inScene()){if(proposal!=null)proposal.discard();return;}
+            if(!visible()){
+                if(proposal!=null)proposal.discard();
+                // Reset the button even when a temporary loss of window focus leaves the card visible later.
+                view.status("Oídos de Salve", "Escucha cancelada al perder el primer plano; no he aplicado ninguna orden.");return;
+            }
             view.status("Oídos de Salve", cancelled || run.discarded ? "Escucha cancelada; no he aplicado ninguna orden." : run.detail);
             if (proposal != null && !run.discarded) view.propose(proposal); // explicit UI confirmation, never dispatch here
         });
