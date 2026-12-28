@@ -15,7 +15,22 @@ class InteractiveSceneRouteTest(unittest.TestCase):
         marker=motor.index("Invalid scene requests also fail closed")
         self.assertLess(marker,motor.index("LocalMemoryInspection.parse",marker))
         isolated=motor.split("public void previewInteractiveScene(",1)[1].split("final IsolatedReportDesk",1)[0]
-        self.assertIn("generateResidentPublicHtmlPreview",isolated)
+        self.assertIn("generateResidentSceneText",isolated)
+        self.assertNotIn("generateResidentPublicHtmlPreview",isolated)
+        gguf=source("core/GgufLlm.java")
+        scene=gguf.split("static synchronized String generateIsolatedSceneText(",1)[1].split("public static synchronized boolean isInitialized()",1)[0]
+        html=gguf.split("static synchronized String generateIsolatedPublicText(",1)[1].split("static synchronized String generateIsolatedSceneText(",1)[0]
+        self.assertIn("HTML estático válido",html)
+        self.assertNotIn("HTML estático",scene)
+        self.assertIn("especificación tipada",scene)
+        self.assertIn("grammar.getBytes",scene)
+        self.assertIn("releaseCache()",scene)
+        llm=source("core/SalveLLM.java")
+        admission=llm.split("synchronized CoverScene.ModelOutput generateResidentSceneText(",1)[1].split("private boolean publicPreviewCool()",1)[0]
+        for status in ("MODEL_NOT_RESIDENT", "MODEL_UNVERIFIED", "HOT", "LOW_MEMORY", "PERSONAL_ADAPTER", "TIMED_OUT"):
+            self.assertIn(status,admission)
+        for forbidden in ("generateResult(", "initEngineIfNeeded(", "enqueueFallback(", "activateDownloadedModel("):
+            self.assertNotIn(forbidden,admission)
         for forbidden in ("generateResult(", "deliverResponse(", "procesarEntrada(", "appendMessage(", "CloudSync"):
             self.assertNotIn(forbidden,isolated)
 
