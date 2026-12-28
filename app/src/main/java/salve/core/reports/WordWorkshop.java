@@ -3,11 +3,9 @@ package salve.core.reports;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.security.*;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.regex.*;
-import java.util.zip.*;
 
 /** Private, bounded Word workshop. Model text never grants authority or supplies paths. */
 public final class WordWorkshop {
@@ -16,7 +14,6 @@ public final class WordWorkshop {
     private static final Pattern FILE=Pattern.compile("informe-[a-f0-9]{12}\\.docx");
     private static final String DOC="word/document.xml";
     private static final Set<String> PARTS=new HashSet<>(Arrays.asList("[Content_Types].xml","_rels/.rels",DOC));
-    private static final int MAX_BYTES=1024*1024;
     public static final String MIME=WordReportDraft.MIME;
     private WordWorkshop() {}
 
@@ -71,53 +68,17 @@ public final class WordWorkshop {
         if(!m.matches()||m.group(1).length()>120||m.group(2).length()>12000) throw new IllegalArgumentException("structure");
         return new Draft("# "+m.group(1).trim()+"\n\nBorrador redactado por el modelo a partir del encargo. No constituye verificación externa de los hechos.\n\n"+m.group(2));
     }
+    private static final PrivateOfficeStore<String> STORE=new PrivateOfficeStore<>(DIRECTORY,FILE,WordWorkshop::verifiedText);
     public static final class Receipt {
         public final String filename,sha256;
         public final int bytes;
-        private Receipt(String name,String hash,int size){filename=name;sha256=hash;bytes=size;}
-    }
-    private static Path directory(File files,boolean create)throws IOException {
-        Path root=files.toPath().toRealPath(), dir=root.resolve(DIRECTORY);
-        if(create&&!Files.exists(dir,LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(dir);
-        if(Files.isSymbolicLink(dir)||!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS)) throw new IOException("invalid directory");
-        Path real=dir.toRealPath();
-        if(!real.getParent().equals(root)) throw new IOException("outside root");
-        return real;
-    }
-    private static String hash(Path path)throws IOException {
-        MessageDigest d;
-        try {d=MessageDigest.getInstance("SHA-256");} catch(NoSuchAlgorithmException e){throw new AssertionError(e);}
-        try(InputStream in=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS)) {
-            byte[] buf=new byte[4096];int n,total=0;
-            while((n=in.read(buf))!=-1) {total+=n;if(total>MAX_BYTES)throw new IOException("size"); d.update(buf,0,n);}
-        }
-        StringBuilder s=new StringBuilder();for(byte b:d.digest())s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();
-    }
-    private static Map<String,String> parts(Path path)throws IOException {
-        Map<String,String> parts=new HashMap<>();
-        try(ZipFile zip=new ZipFile(path.toFile(), StandardCharsets.UTF_8)) {
-            Enumeration<? extends ZipEntry> it=zip.entries();
-            while(it.hasMoreElements()) {
-                ZipEntry e=it.nextElement();String name=e.getName();
-                if(!PARTS.contains(name)||parts.containsKey(name)||e.isDirectory()||e.getSize()<0||e.getSize()>MAX_BYTES) throw new IOException("invalid package");
-                ByteArrayOutputStream data=new ByteArrayOutputStream();
-                try(InputStream in=zip.getInputStream(e)) {
-                    byte[] b=new byte[4096];int n;
-                    while((n=in.read(b))!=-1){if(data.size()+n>MAX_BYTES)throw new IOException("entry limit");data.write(b,0,n);}
-                }
-                if(data.size()!=e.getSize())throw new IOException("entry size");
-                java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(data.toByteArray());
-                if(crc.getValue()!=e.getCrc())throw new IOException("CRC");
-                parts.put(name,StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data.toByteArray())).toString());
-            }
-        }
-        if(!parts.keySet().equals(PARTS))throw new IOException("missing package parts");
-        return parts;
+        private final PrivateOfficeStore.Receipt raw;
+        private Receipt(PrivateOfficeStore.Receipt raw){this.raw=raw;filename=raw.filename;sha256=raw.sha256;bytes=raw.bytes;}
     }
     // Only the renderer's exact inert XML grammar is accepted, without invoking an XML parser,
     // resolving entities, accessing networks or interpreting arbitrary OOXML.
     private static String verifiedText(Path path)throws IOException {
-        Map<String,String> p=parts(path);
+        Map<String,String> p=PrivateOfficeStore.parts(path,PARTS);
         String doc=p.get(DOC);
         String prefix=WordReportDraft.XML+"<w:document xmlns:w=\""+WordReportDraft.W+"\"><w:body>";
         String suffix=WordReportDraft.SECTION+"</w:body></w:document>";
@@ -158,59 +119,16 @@ public final class WordWorkshop {
         try {WordReportDraft.draft(preview.toString());}catch(IllegalArgumentException e){throw new IOException("invalid text",e);}
         return preview.toString();
     }
-    private static Path path(File files,Receipt r)throws IOException{
-        if(r==null||!FILE.matcher(r.filename).matches()||r.bytes<=0||r.bytes>MAX_BYTES||!r.sha256.matches("[a-f0-9]{64}"))throw new IOException("receipt");
-        Path p=directory(files,false).resolve(r.filename);
-        if(!Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS)||Files.isSymbolicLink(p)||Files.size(p)!=r.bytes||!hash(p).equals(r.sha256))throw new IOException("file changed");
-        return p;
-    }
     public static Receipt write(File files,Draft draft,BooleanSupplier authorized)throws IOException {
         if(!authorized.getAsBoolean())throw new IOException("authorization");
         byte[] bytes=draft.renderer.renderConfirmed(true);
-        if(!authorized.getAsBoolean())throw new IOException("authorization");
-        Path p=directory(files,true).resolve(draft.filename), marker=p.resolveSibling(draft.filename+".receipt");boolean created=false, marked=false;
-        try {
-            try(OutputStream out=Files.newOutputStream(p,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){created=true;out.write(bytes);}
-            Receipt receipt=new Receipt(draft.filename,hash(p),bytes.length);
-            String preview=verifiedText(path(files,receipt));
-            if(!preview.equals(draft.preview.replace("\r\n","\n").replaceAll("(?m)^## ","# ")))throw new IOException("preview changed");
-            if(!authorized.getAsBoolean())throw new IOException("authorization revoked");
-            try(OutputStream out=Files.newOutputStream(marker,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
-                marked=true;out.write((receipt.sha256+"|"+receipt.bytes).getBytes(StandardCharsets.UTF_8));
-            }
-            if(!authorized.getAsBoolean())throw new IOException("authorization revoked");
-            return receipt;
-        }catch(IOException|RuntimeException e){if(marked)Files.deleteIfExists(marker);if(created)Files.deleteIfExists(p);throw e;}
+        return new Receipt(STORE.write(files,draft.filename,bytes,draft.preview.replace("\r\n","\n").replaceAll("(?m)^## ","# "),authorized));
     }
-    public static File verifiedFile(File files,Receipt r)throws IOException{Path p=path(files,r);verifiedText(p);return p.toFile();}
-    public static String read(File files,Receipt r)throws IOException{return verifiedText(path(files,r));}
-    private static Receipt recorded(File files,String name)throws IOException {
-        if(name==null||!FILE.matcher(name).matches())throw new IOException("name");
-        Path marker=directory(files,false).resolve(name+".receipt");
-        if(Files.isSymbolicLink(marker)||!Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS)||Files.size(marker)>80)throw new IOException("receipt missing");
-        String raw;
-        try(InputStream in=Files.newInputStream(marker,LinkOption.NOFOLLOW_LINKS)){
-            byte[] data=new byte[81];int n=0,c;while((c=in.read())!=-1){if(n==80)throw new IOException("receipt size");data[n++]=(byte)c;}
-            raw=new String(data,0,n,StandardCharsets.UTF_8);
-        }
-        if(!raw.matches("[a-f0-9]{64}\\|[0-9]{1,7}"))throw new IOException("receipt syntax");
-        String[] parts=raw.split("\\|",-1);
-        return new Receipt(name,parts[0],Integer.parseInt(parts[1]));
-    }
-    public static Receipt restore(File files,String name,String sha,int bytes)throws IOException{
-        Receipt r=recorded(files,name);
-        if(!r.sha256.equals(sha)||r.bytes!=bytes)throw new IOException("receipt mismatch");
-        verifiedFile(files,r);return r;
-    }
+    public static File verifiedFile(File files,Receipt r)throws IOException{return STORE.verifiedFile(files,r==null?null:r.raw);}
+    public static String read(File files,Receipt r)throws IOException{return STORE.read(files,r==null?null:r.raw);}
+    public static Receipt restore(File files,String name,String sha,int bytes)throws IOException{return new Receipt(STORE.restore(files,name,sha,bytes));}
     public static List<Receipt> list(File files)throws IOException{
-        if(!Files.exists(files.toPath().resolve(DIRECTORY),LinkOption.NOFOLLOW_LINKS))return Collections.emptyList();
-        List<Path> paths=new ArrayList<>();
-        try(DirectoryStream<Path> entries=Files.newDirectoryStream(directory(files,false))){
-            for(Path p:entries)if(FILE.matcher(p.getFileName().toString()).matches()&&Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS))paths.add(p);
-        }
-        paths.sort(Comparator.comparingLong((Path p)->p.toFile().lastModified()).reversed());
-        List<Receipt> result=new ArrayList<>();
-        for(Path p:paths){if(result.size()>=8)break;try{Receipt r=recorded(files,p.getFileName().toString());verifiedFile(files,r);result.add(r);}catch(IOException ignored){}}
+        List<Receipt> result=new ArrayList<>();for(PrivateOfficeStore.Receipt r:STORE.list(files))result.add(new Receipt(r));
         return Collections.unmodifiableList(result);
     }
 }
