@@ -34,6 +34,7 @@ import java.util.Locale;
 
 import salve.core.MotorConversacional;
 import salve.core.voice.VoiceConversationLoop;
+import salve.core.voice.VoiceDeadlineWatchdog;
 import salve.core.voice.VoiceBargeInMonitor;
 import salve.core.voice.VoiceTurnMetrics;
 import salve.core.voice.VoiceDiagnosticLog;
@@ -64,7 +65,12 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     /** AEC-only one-shot detector; the existing SpeechRecognizer still owns transcribed input. */
     private final VoiceBargeInMonitor bargeIn = new VoiceBargeInMonitor();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable watchdog = () -> apply(loop.tick(now()));
+    private final VoiceDeadlineWatchdog watchdog = new VoiceDeadlineWatchdog(loop,
+            new VoiceDeadlineWatchdog.Queue() {
+                @Override public void remove(Runnable task) { handler.removeCallbacks(task); }
+                @Override public void postDelayed(Runnable task, long delay) { handler.postDelayed(task,delay); }
+            }, LiveVoiceSession::now, this::apply,
+            () -> diagnostics.event(loop.token(),VoiceDiagnosticLog.Event.WATCHDOG_EARLY_REARM,0));
     private final AudioManager audioManager;
     private final AudioManager.OnAudioFocusChangeListener audioFocusListener = change -> {
         diagnostics.event(metrics.token(), VoiceDiagnosticLog.Event.AUDIO_FOCUS_CHANGE, change);
@@ -372,7 +378,11 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         bargeIn.stop();
         destroyRecognizer();
         if (!loop.owns(token)) return;
-        if (!metrics.begin(token, now())) return;
+        if (!metrics.begin(token, now())) {
+            recognitionErrorText = "No pude iniciar el siguiente turno de voz.";
+            apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_ERROR));
+            return;
+        }
         voiceLab.event(token, "asr", "capture_started");
         recognitionErrorText = null;
         earCaptureReceipt="";
@@ -420,7 +430,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 @Override public void onReadyForSpeech(Bundle params) {
                     if (!current()) return;
                     captureVisual.ready();
-                    if (metrics.ready(token, now())) { refreshHandsFree(); renderState(); }
+                    if (metrics.ready(token, now())) { diagnostics.event(token,VoiceDiagnosticLog.Event.CAPTURE_READY,0); refreshHandsFree(); renderState(); }
                 }
                 @Override public void onBeginningOfSpeech() {
                     if (current() && metrics.speechBegan(token, now())) renderState();
@@ -618,7 +628,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 });
             }
             @Override public void onCaptureReady() {
-                handler.post(() -> { if (current.getAsBoolean() && metrics.ready(token, now())) { refreshHandsFree(); renderState(); } });
+                handler.post(() -> { if (current.getAsBoolean() && metrics.ready(token, now())) { diagnostics.event(token,VoiceDiagnosticLog.Event.CAPTURE_READY,0); refreshHandsFree(); renderState(); } });
             }
             @Override public void onSpeechStarted() {
                 handler.post(() -> { if (current.getAsBoolean() && metrics.speechBegan(token, now())) renderState(); });
@@ -820,7 +830,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     }
     private void releaseResources() {
         bargeIn.stop();
-        handler.removeCallbacks(watchdog);
+        watchdog.cancel();
         if (headsetButton != null) {
             try { headsetButton.setActive(false); headsetButton.release(); } catch (RuntimeException ignored) { }
             headsetButton = null;
@@ -841,9 +851,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     }
 
     private void scheduleWatchdog() {
-        handler.removeCallbacks(watchdog);
+        watchdog.cancel();
         if (loop.isActive() && !dismissed) {
-            handler.postDelayed(watchdog, Math.max(1L, loop.nextDeadlineMillis() - now()));
+            watchdog.arm();
         }
     }
 
@@ -854,7 +864,10 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         interrupt.setEnabled(loop.state() != VoiceConversationLoop.State.LISTENING);
         switch (loop.state()) {
             case LISTENING:
-                stage.setVoicePresence(SalveStageController.PresenceMode.LISTENING);
+                VoiceTurnMetrics.CaptureStage captureStage=metrics.captureStage();
+                stage.setVoicePresence(captureStage==VoiceTurnMetrics.CaptureStage.READY
+                        || captureStage==VoiceTurnMetrics.CaptureStage.SPEAKING
+                        ? SalveStageController.PresenceMode.LISTENING : null);
                 switch (metrics.captureStage()) {
                     case STARTING: status.setText("Preparando el micrófono…"); break;
                     case FINALIZING:
@@ -871,10 +884,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                         ? "Salve está hablando… Puedes interrumpirla hablando."
                         : "Salve está hablando… Usa Interrumpir para tomar tu turno."); break;
             case COOLDOWN:
-                stage.setVoicePresence(loop.hasHeldSpeech()
-                        ? SalveStageController.PresenceMode.LISTENING : null);
-                status.setText(loop.hasHeldSpeech() ? "Te sigo escuchando…"
-                        : recognitionErrorText == null ? "Enseguida te escucho…"
+                stage.setVoicePresence(null);
+                status.setText(loop.hasHeldSpeech() ? "Preparando la continuación; espera a Habla ahora."
+                        : recognitionErrorText == null ? "Preparando el siguiente turno; espera a Habla ahora."
                         : recognitionErrorText + " Volveré a intentarlo…");
                 break;
             case STOPPED:
@@ -983,6 +995,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         if (step.action == VoiceConversationLoop.Action.WAIT && completed) {
             metrics.complete(token, timestamp);
             reportMetrics();
+            diagnostics.event(token,VoiceDiagnosticLog.Event.TTS_REARM_PENDING,VoiceConversationLoop.ECHO_GUARD_MS);
         }
         apply(step);
     }

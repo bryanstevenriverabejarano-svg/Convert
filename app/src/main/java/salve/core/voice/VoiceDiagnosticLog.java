@@ -27,7 +27,8 @@ public final class VoiceDiagnosticLog {
         MIC_CAPTURE_FAILED, MIC_CAPTURE_ACTIVE, MIC_READ_FAILED,
         MIC_DETECTOR_TRIGGERED, MIC_CAPTURE_EXCEPTION,
         /** Sale por el altavoz del teléfono: el micrófono oiría su propia voz, así que no se escucha encima. */
-        MIC_BARGE_IN_SKIPPED_SPEAKER
+        MIC_BARGE_IN_SKIPPED_SPEAKER,
+        TTS_REARM_PENDING, WATCHDOG_EARLY_REARM, CAPTURE_READY
     }
 
     private final ExecutionJournal journal;
