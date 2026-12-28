@@ -116,6 +116,8 @@ public final class MathGrounding {
 
     /** Bloque de contexto para el modelo; vacío si no hay cuenta. */
     public static String promptBlock(String input) {
+        GroupedInventoryGrounding.MissingProof missing=GroupedInventoryGrounding.missing(input);
+        if(missing!=null)return " | CALCULO_INDETERMINADO: "+missing.answer();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null)return " | CALCULO_EXACTO, grupos y retirada total: "+inventory.answer();
         WeightedUnitGrounding.Proof weighted = WeightedUnitGrounding.parse(input);
@@ -130,6 +132,8 @@ public final class MathGrounding {
     /** Corrección para la reescritura, o null si las cuentas del borrador están bien. */
     public static String problem(String input, String draft) {
         if (draft == null || draft.trim().isEmpty()) return null;
+        GroupedInventoryGrounding.MissingProof missing=GroupedInventoryGrounding.missing(input);
+        if(missing!=null && missing.claimsExactFinal(draft))return "No hay una cantidad retirada explícita; "+missing.answer();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null && (!mentions(draft,BigDecimal.valueOf(inventory.total))||inventory.contradicts(draft)||falseEquation(draft)!=null))
             return "usa el cálculo local de grupos y retirada total: "+inventory.answer();
@@ -148,6 +152,11 @@ public final class MathGrounding {
     /** Local laboratory receipt: anonymous numerical evidence, no user text or personal labels.
      * A match in a draft is not proof of its full semantic correctness. */
     public static String weightedReceipt(String input, String modelDraft) {
+        GroupedInventoryGrounding.MissingProof missing=GroupedInventoryGrounding.missing(input);
+        if(missing!=null)return "Cantidad inicial comprobada: "+missing.expression()+" = "+missing.initial
+                +"\nRetirada: desconocida\nTotal final: indeterminado"
+                +(missing.claimsExactFinal(modelDraft)?"\nBorrador: afirmó un total exacto no derivable.":"")
+                +"\nEntrega: comprobación local con ExactCalculator; no certifica el borrador.";
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null)return "Grupos y retirada total: "+inventory.expression()
                 +"\nTotal comprobado: "+inventory.total
@@ -168,6 +177,8 @@ public final class MathGrounding {
 
     /** Último recurso tras la reescritura: garantiza que el número correcto llega a Bryan. */
     public static String ensureResult(String input, String reply) {
+        GroupedInventoryGrounding.MissingProof missing=GroupedInventoryGrounding.missing(input);
+        if(missing!=null)return missing.answer();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null)return inventory.answer();
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);

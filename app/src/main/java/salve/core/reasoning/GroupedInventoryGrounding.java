@@ -4,7 +4,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import salve.core.text.FastText;
 
-/** Complete grouped-count relation only: all quantities and unit labels come from this turn. */
+/** Bounded grouped-count relations: explicit quantities and unit labels only; unknown removal stays unknown. */
 final class GroupedInventoryGrounding {
     private static final String COUNT="([0-9]{1,4}|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte)";
     private static final String LABEL="([\\p{L}]{2,24})";
@@ -34,7 +34,79 @@ final class GroupedInventoryGrounding {
     private static final Pattern FINAL_CLAIM=Pattern.compile("(?:^|[.!?;] )"
             +"(?:(?:por tanto|al final|en total),? )?(?:quedan|nos quedan|quedarian|restan|sobran|(?:el )?resultado(?: final)? (?:es|seria)) "
             +COUNT+"(?: "+LABEL+")?(?=[.!?;,:]|$)");
+    // Keep the original #660 grammar, plus the same bounded exercise frame
+    // and separated conditional used by the exact-count route.
+    private static final String UNKNOWN_REMOVAL="(?:algun[oa]s|vari[oa]s|unos cuantos|unas cuantas)";
+    private static final Pattern MISSING_TASK=Pattern.compile("^(?:salve[,:]? )?(?:ahora )?(?:tengo|hay) "+COUNT+" "+LABEL
+            +" con "+COUNT+" "+LABEL+" cada (?:una|uno) y (?:retiro|quito|saco|se retiran|se quitan|se sacan) "
+            +UNKNOWN_REMOVAL+" "+LABEL+"(?: en total)?[.;] ¿?cuant[oa]s(?: "+LABEL+")? quedan[?]"
+            +"(?: (?:si falta un dato,? dime cual(?: en una frase)?|respuesta breve)[.]?)?$");
+    private static final Pattern MISSING_EXTENDED=Pattern.compile("^(?:salve[,:]? )?"
+            +"(?<frame>(?:otro ejercicio ficticio|ejercicio ficticio independiente|otro ejemplo ficticio independiente"
+            +"|ejercicio (?:de )?(?:calculo|aritmetica)|problema (?:de )?(?:calculo|aritmetica))[:.,] "
+            +"(?:para (?:explicar|entender|comprobar|demostrar|practicar|aplicar) (?:una?|el|la) "
+            +"(?:regla|operacion|formula|calculo|metodo)(?: general| basica| sencilla)?[,;:] )?)?"
+            +"(?:si )?(?:tengo|hay) (?<groups>"+COUNT_TOKEN+") (?<groupLabel>"+LABEL_TOKEN+")"
+            +" con (?<per>"+COUNT_TOKEN+") (?<unit>"+LABEL_TOKEN+") cada (?:una|uno)"
+            +"(?<join> y |[.;] si )"
+            +"(?:retiro|quito|saco|retiramos|quitamos|sacamos|pierdo|perdemos|se retiran|se quitan|se sacan|se pierden) "
+            +UNKNOWN_REMOVAL+" (?<removedUnit>"+LABEL_TOKEN+")(?: en total| del total)?[,.;]"
+            +" ¿?cuant[oa]s(?: (?<asked>"+LABEL_TOKEN+"))? quedan(?: exactamente)?[?]"
+            +"(?: (?:si falta un dato,? dime cual(?: en una frase)?|respuesta breve"
+            +"|no supongas cantidades que no aparecen|no inventes cantidades|no supongas datos|"+EXPLANATION+")[.]?)?$");
+    // We only detect a claimed exact amount here; we do not need to convert
+    // the number into a value, so common verbal tens can be recognized too.
+    private static final String CLAIM_NUMBER="(?:[0-9]{1,9}|"+COUNT_TOKEN
+            +"|veinti(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)"
+            +"|(?:treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)"
+            +"(?: y (?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))?|cien|mil)";
+    private static final Pattern UNKNOWN_FINAL_CLAIM=Pattern.compile("(?:^|[.!?;] )"
+            +"(?:(?:por tanto|al final|en total),? )?(?:quedan|nos quedan|quedarian|restan|sobran|(?:el )?resultado(?: final)? (?:es|seria)) "
+            +"(?:exactamente )?("+CLAIM_NUMBER+")(?: "+LABEL+")?(?: exactamente)?(?=[.!?;,:]|$)");
     private GroupedInventoryGrounding(){}
+    static final class MissingProof {
+        final long groups,perGroup,initial;
+        final String item;
+        MissingProof(long groups,long perGroup,long initial,String item){
+            this.groups=groups;this.perGroup=perGroup;this.initial=initial;this.item=item;
+        }
+        String expression(){return groups+" × "+perGroup;}
+        String answer(){return "Comprobación local: inicialmente había "+initial+" "+item+", pero falta saber cuántos se retiraron para calcular cuántos quedan.";}
+        boolean claimsExactFinal(String draft){
+            if(draft==null)return false;
+            Matcher claims=UNKNOWN_FINAL_CLAIM.matcher(FastText.foldWords(draft));
+            while(claims.find()){
+                String named=claims.group(2);
+                if(named==null||named.equals(item)||named.equals("exactamente"))return true;
+            }
+            return false;
+        }
+    }
+    static MissingProof missing(String input){
+        if(input==null||input.length()>350)return null;
+        String q=FastText.foldWords(input);
+        Matcher m=MISSING_TASK.matcher(q);
+        if(m.matches())return missingProof(m.group(1),m.group(2),m.group(3),m.group(4),m.group(5),m.group(6),false);
+        m=MISSING_EXTENDED.matcher(q);
+        if(!m.matches() || (m.group("frame")==null && m.group("join").equals(" y ")))return null;
+        return missingProof(m.group("groups"),m.group("groupLabel"),m.group("per"),m.group("unit"),
+                m.group("removedUnit"),m.group("asked"),true);
+    }
+    private static MissingProof missingProof(String groupCount,String groupLabel,String perCount,String unit,
+                                             String removedUnit,String asked,boolean extended){
+        if(groupLabel.equals(unit)||!unit.equals(removedUnit)||(asked!=null&&!unit.equals(asked)))return null;
+        long groups=count(groupCount),perGroup=count(perCount);
+        if(groups<=0||perGroup<=0)return null;
+        ExactCalculator.Result check=ExactCalculator.evaluate(groups+"*"+perGroup);
+        if(check==null)return null;
+        try{
+            long initial=check.value.longValueExact();
+            // The new route requires room for multiple feasible positive
+            // removals even if "some" is understood as fewer than all.
+            if(initial<=0||initial!=groups*perGroup||(extended&&initial<4))return null;
+            return new MissingProof(groups,perGroup,initial,unit);
+        }catch(ArithmeticException invalid){return null;}
+    }
     static final class Proof {
         final long groups,perGroup,removed,total;
         final String item;
