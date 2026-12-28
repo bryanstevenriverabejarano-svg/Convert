@@ -794,17 +794,34 @@ public class MotorConversacional {
                                     AvatarMotionProtocol.parse(""), false, true, true);
                         return;
                     }
-                    final boolean fictional = salve.core.conversation.StoryMode.fictionalTurn(
-                            storyState(), entrada, System.currentTimeMillis())
-                            || MemoryWritePolicy.nonFactualNarrative(entrada);
+                    // A remembered fictional topic or quoted title is data, not a fictional speaker.
+                    // Keep the active interactive story veto and the original dispatch proof.
+                    final boolean fictionalStory = salve.core.conversation.StoryMode.fictionalTurn(
+                            storyState(), "", System.currentTimeMillis());
+                    final java.util.concurrent.atomic.AtomicReference<String> gateReason =
+                            new java.util.concurrent.atomic.AtomicReference<>("NOT_CHECKED");
                     salve.core.memory.LocalMemoryInspection.Outcome outcome =
-                            salve.core.memory.LocalMemoryInspection.read(request,
-                                () -> !closed && isVoiceContextCurrent()
-                                        && !cortexSeguridad.estaEnBloqueo()
-                                        && identity.memoryAuthor(stamp, fictional, System.currentTimeMillis())
-                                            == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
-                                        && salve.core.identity.IdentityManager.get(context).privateAccess(),
-                                memoria::recuperarContextoLocal);
+                            salve.core.memory.LocalMemoryInspection.read(request, () -> {
+                                if (closed || !isVoiceContextCurrent()) {
+                                    gateReason.set("TURN_INACTIVE"); return false;
+                                }
+                                if (cortexSeguridad.estaEnBloqueo()) {
+                                    gateReason.set("SECURITY_LOCK"); return false;
+                                }
+                                salve.core.memory.LocalMemoryInspection.OwnerReadStatus status =
+                                        salve.core.memory.LocalMemoryInspection.ownerReadStatus(identity,
+                                            salve.core.identity.IdentityManager.get(context).session(),
+                                            stamp, fictionalStory, System.currentTimeMillis());
+                                gateReason.set(status.name());
+                                if (status != salve.core.memory.LocalMemoryInspection.OwnerReadStatus.ALLOWED)
+                                    return false;
+                                if (!salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                                    gateReason.set("PRIVATE_ACCESS_CLOSED"); return false;
+                                }
+                                return true;
+                            }, memoria::recuperarContextoLocal);
+                    if (outcome.status == salve.core.memory.LocalMemoryInspection.Status.DENIED)
+                        salve.core.trace.ExecutionTrace.note("MEMORIA_LOCAL_AUTORIZACION", gateReason.get());
                     if (outcome.evidence != null)
                         attachDeliveryEvidence(salve.core.conversation.ConversationOutcomeEvidence.memory(outcome.evidence));
                     // Receipt contains only route, status and source count; never the query or the private values.
@@ -812,7 +829,10 @@ public class MotorConversacional {
                             outcome.status.name() + " · fuentes mostradas: " + outcome.displayedSources
                                     + " · sin red ni escritura de recuerdos");
                     if (!closed && isVoiceContextCurrent())
-                        deliverResponse(salve.sketch.SketchProtocol.literalText(outcome.answer),
+                        deliverResponse(salve.sketch.SketchProtocol.literalText(
+                                  "ACTIVE_STORY".equals(gateReason.get())
+                                          ? "Para consultar recuerdos privados fuera del juego, di «Volvamos a hablar normal» y repite la consulta. No he recuperado ni guardado recuerdos."
+                                          : outcome.answer),
                                 AvatarMotionProtocol.parse(""), false, true, true);
                 } finally {
                     salve.core.trace.ExecutionTrace.finish(closed || !isVoiceContextCurrent() ? "CANCELADA" : "TURNO_TERMINADO");
