@@ -67,5 +67,7 @@ public class VerifiedPaintedMilestoneTest {
         assertFalse(salve.core.mind.Milestones.explicitPaintedSave("Este dibujo es importante."));
         assertFalse(salve.core.mind.Milestones.explicitPaintedSave("Guarda este dibujo como hito. No lo guardes."));
         assertFalse(salve.core.mind.Milestones.explicitPaintedSave("¿Es importante este dibujo?"));
+        assertFalse(salve.core.mind.Milestones.explicitPaintedSave("Guarda este dibujo como hito si resulta importante."));
+        assertFalse(salve.core.mind.Milestones.explicitPaintedSave("Guarda este dibujo como hito, pero no quiero que lo almacenes."));
     }
 }
