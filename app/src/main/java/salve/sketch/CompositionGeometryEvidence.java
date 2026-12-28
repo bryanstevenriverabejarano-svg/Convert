@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /** Objective, deliberately limited checks of the actual drawn coordinates, not model labels. */
 public final class CompositionGeometryEvidence {
-    private enum Form {
+    enum Form {
         CIRCLE("círculo(s)"), SQUARE("cuadrado(s)"), RECTANGLE("rectángulo(s) no cuadrados"),
         TRIANGLE("triángulo(s)"), DIAGONAL("línea(s) diagonal(es)");
         final String label;
@@ -213,6 +213,8 @@ public final class CompositionGeometryEvidence {
     public static boolean explicitPrimitiveExercise(String raw){return !plainExercise(raw).isEmpty();}
     public static boolean isClosedList(String brief) { return !closedList(brief).isEmpty(); }
     static String closedList(String brief) {
+        FilledPrimitiveComposition filled=FilledPrimitiveComposition.parse(brief);
+        if(filled!=null)return filled.geometryList();
         if(brief==null)return "";
         String plain=plainExercise(brief);
         if(!plain.isEmpty())brief=plain;
@@ -295,6 +297,8 @@ public final class CompositionGeometryEvidence {
             String zone=thirds?(c.horizontal==-1?"tercio izquierdo (x < 33)":c.horizontal==2?"tercio central (33 < x < 67)":"tercio derecho (x > 67)")
                     :c.horizontal==-1?"mitad izquierda (x < 50)":c.horizontal==1?"mitad derecha (x > 50)"
                     :c.vertical==-1?"mitad superior (y < 50)":"mitad inferior (y > 50)";
+            if(FilledPrimitiveComposition.parse(brief)!=null && c.horizontal!=0 && c.vertical!=0)
+                zone += c.vertical==-1?"; mitad superior (y < 50)":"; mitad inferior (y > 50)";
             if(corners)zone += c.vertical==-1?"; tercio superior (y < 33)":c.vertical==1?"; tercio inferior (y > 67)":"; tercio central vertical (33 < y < 67)";
             String format;
             switch(e.getKey()){
@@ -342,6 +346,8 @@ public final class CompositionGeometryEvidence {
         return "lista: faltantes="+missing+"; duplicados="+duplicate+"; extras reconocidos="+extras+"; no clasificables="+unclassified;
     }
     public static ShapeProgram.Result fitClosedList(String brief, ShapeProgram.Result raw){
+        FilledPrimitiveComposition filled=FilledPrimitiveComposition.parse(brief);
+        if(filled!=null)return filled.fit(raw);
         String list=closedList(brief);
         if(list.isEmpty()||raw==null||raw.strokes.size()>8||raw.rejected>raw.shapes)return null;
         Map<Form,Constraint> wanted=requested(list);
@@ -591,7 +597,7 @@ public final class CompositionGeometryEvidence {
         return expected;
     }
 
-    private static Form form(String word) {
+    static Form form(String word) {
         if (word.startsWith("circulo")) return Form.CIRCLE;
         if (word.startsWith("cuadrado")) return Form.SQUARE;
         if (word.startsWith("rectangulo")) return Form.RECTANGLE;
@@ -611,7 +617,7 @@ public final class CompositionGeometryEvidence {
     }
 
     /** Stroke classification after uniform normalization; never infer from the part name. */
-    private static Form classify(float[] p) {
+    static Form classify(float[] p) {
         if (p == null || p.length < 4 || p.length % 2 != 0) return null;
         for (float value : p) if (!Float.isFinite(value)) return null;
         if (p.length == 4) {
