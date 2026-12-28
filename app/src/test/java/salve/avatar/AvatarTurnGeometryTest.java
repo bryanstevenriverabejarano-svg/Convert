@@ -80,6 +80,31 @@ public class AvatarTurnGeometryTest {
         AvatarTurnGeometry[] c=collection();AvatarTurnGeometry.Placement p=c[0].stage(1536,0,envelope(c));
         assertEquals(-512,p.left,0);assertEquals(-1536,p.top,0);assertEquals(512,p.right,0);assertEquals(0,p.bottom,0);
     }
+    @Test public void actualTimedAutomaticSpinNeverSelectsOldFramesForCompleteV20(){
+        java.util.Set<String> available=new java.util.HashSet<>();
+        available.add("base");available.add("views");
+        for(int i=2;i<=8;i++)available.add("view_hd_0"+i);
+        for(int i=1;i<=4;i++)available.add("turn_g"+i);
+        AvatarTurn spin=new AvatarTurn();java.util.Set<String> used=new java.util.HashSet<>();
+        java.util.Set<String> legacy=new java.util.HashSet<>();
+        for(int i=0;i<120;i++){
+            int view=spin.view(true,false,false,i/120f,i/100f);
+            String current=AvatarTurn.intermediateSheet(view,true);
+            assertNull(current);
+            String sheet=AvatarTurn.viewSheet(AvatarTurn.fallback(view),available);
+            used.add(sheet);
+            String old=AvatarTurn.intermediateSheet(view,false);
+            if(old!=null)legacy.add(old);
+        }
+        assertEquals(8,used.size());
+        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList("turn_g1","turn_g2","turn_g3","turn_g4")),legacy);
+        for(int i=0;i<8;i++){
+            spin.grab(i/8f);
+            assertEquals(i,spin.view(true,false,true,-1,2+i*.1f));
+            assertNull(AvatarTurn.intermediateSheet(i,true));
+            assertNull(AvatarTurn.intermediateSheet(i,false));
+        }
+    }
     @Test(expected=IllegalArgumentException.class) public void rejectsWrongAnchor(){
         new AvatarTurnGeometry(1024,1536,5,1525,0,1024,512,.4f);
     }

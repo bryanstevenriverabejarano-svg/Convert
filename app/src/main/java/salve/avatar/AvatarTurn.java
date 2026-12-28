@@ -113,6 +113,11 @@ public final class AvatarTurn {
             default: return view;
         }
     }
+    /** Old intermediate frames (G1-G4) are kept for legacy bodies. The complete V20 collection
+     * resolves the same timed slots through fallback(), using only the eight approved views. */
+    static String intermediateSheet(int view, boolean synchronizedCollection) {
+        return !synchronizedCollection && view >= 8 && view <= 11 ? "turn_g" + (view - 7) : null;
+    }
     /** Prefer separately authored views, but never reflect another angle or replace the living front. */
     static String viewSheet(int index, java.util.Set<String> available) {
         if(index==0)return "base";

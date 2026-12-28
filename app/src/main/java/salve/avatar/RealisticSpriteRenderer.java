@@ -502,7 +502,7 @@ final class RealisticSpriteRenderer {
                     && !salve.core.voice.VoiceCaptureIndicator.current().isActive();
             float spin = motion.gesture == AvatarMotion.Gesture.SPIN ? motion.gestureProgress : -1;
             int view = upright ? turn.view(state.isFacingRight(), pose == AvatarState.Pose.WALKING, idle, spin, time) : -1;
-            String turnName = view >= 8 && view <= 11 ? "turn_g" + (view - 7) : null;
+            String turnName = AvatarTurn.intermediateSheet(view, assets.uprightEnvelope > 0f);
             if (turnName != null && sheets.containsKey(turnName))
                 selected = new RealisticSpriteAnimation.Frame(turnName, 0, false, 1);
             else if (view >= 0) {
