@@ -253,11 +253,18 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             apply(loop.stop(VoiceConversationLoop.StopReason.MICROPHONE_PERMISSION));
         } else if (!motor.isVoiceReady()) {
             apply(loop.stop(VoiceConversationLoop.StopReason.AUDIO_UNAVAILABLE));
+        } else if (externalAudioModeActive()) {
+            recognitionErrorText="Otra comunicación está activa; Salve no solicita foco ni micrófono.";
+            apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
         } else if (!requestAudioFocus()) {
             apply(loop.stop(VoiceConversationLoop.StopReason.AUDIO_FOCUS));
         } else {
             controls.setKeepScreenOn(true);
-            enterHandsFree();
+            if(!enterHandsFree()) {
+                recognitionErrorText="Otra comunicación está activa; no se abre el micrófono de Salve.";
+                apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
+                return;
+            }
             listenToHeadsetButton();
             // Sigue contigo si sales de la app o apagas la pantalla, con notificación y «Terminar».
             salve.services.VoiceForegroundService.start(activity, "Te escucho…", this::endFromNotification);
@@ -365,6 +372,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         if (!metrics.begin(token, now())) return;
         voiceLab.event(token, "asr", "capture_started");
         recognitionErrorText = null;
+        earCaptureReceipt="";
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             apply(loop.stop(VoiceConversationLoop.StopReason.MICROPHONE_PERMISSION));
             return;
@@ -404,7 +412,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 }
 
                 @Override public void onReadyForSpeech(Bundle params) {
-                    if (current() && metrics.ready(token, now())) renderState();
+                    if (current() && metrics.ready(token, now())) { refreshHandsFree(); renderState(); }
                 }
                 @Override public void onBeginningOfSpeech() {
                     if (current() && metrics.speechBegan(token, now())) renderState();
@@ -589,8 +597,16 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         java.util.function.BooleanSupplier current = () -> !dismissed && ear == capture && loop.owns(token)
                 && loop.state() == VoiceConversationLoop.State.LISTENING;
         capture.start(new salve.devices.EarCapture.Listener() {
+            @Override public void onCaptureInfo(salve.devices.EarCapture.CaptureInfo info) {
+                handler.post(() -> {
+                    if(current.getAsBoolean()){
+                        earCaptureReceipt=info.summary();
+                        voiceLab.event(token,"oidos",earCaptureReceipt);
+                    }
+                });
+            }
             @Override public void onCaptureReady() {
-                handler.post(() -> { if (current.getAsBoolean() && metrics.ready(token, now())) renderState(); });
+                handler.post(() -> { if (current.getAsBoolean() && metrics.ready(token, now())) { refreshHandsFree(); renderState(); } });
             }
             @Override public void onSpeechStarted() {
                 handler.post(() -> { if (current.getAsBoolean() && metrics.speechBegan(token, now())) renderState(); });
@@ -630,7 +646,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 });
             }
             @Override public void onError(String reason) { handler.post(() -> earFallback(token, capture, reason,request!=null)); }
-        });
+        },activity);
     }
 
     /** Los oídos no pudieron: el resto de la sesión se usa el dictado de Android. */
@@ -663,6 +679,11 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             try { old.destroy(); } catch (RuntimeException ignored) { }
         }
         motor.setListening(false);
+    }
+
+    private boolean externalAudioModeActive() {
+        int mode=salve.core.voice.CommunicationAudioSession.readMode(salve.devices.AndroidCommunicationAudio.port(activity));
+        return mode!=salve.core.voice.CommunicationAudioSession.NORMAL && mode!=salve.core.voice.CommunicationAudioSession.UNKNOWN;
     }
 
     private boolean requestAudioFocus() {
@@ -718,6 +739,8 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
 
     /** ¿El teléfono está en manos libres (modo comunicación) para esta conversación? */
     private boolean handsFree;
+    private salve.core.voice.CommunicationAudioSession communication;
+    private String earCaptureReceipt="";
 
     /**
      * Como una llamada en manos libres: modo comunicación y, sin auriculares, el altavoz como salida. Su voz va
@@ -725,44 +748,40 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
      * eco la tiene como referencia y la quita del micrófono: puede escuchar a Bryan mientras habla. En el coche
      * no se toca (Android Auto lleva su ruta). Si el teléfono no lo acepta, todo sigue como antes.
      */
-    private void enterHandsFree() {
-        if (audioManager == null || handsFree) return;
-        try { if (salve.core.driving.DrivingModeManager.get(activity).isActive()) return; }
-        catch (RuntimeException unknown) { return; }
-        try {
-            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            boolean routed = true;
-            if (!VoiceBargeInMonitor.echoFreeRoute(activity)) {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    routed = false;
-                    for (android.media.AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices())
-                        if (device.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
-                            routed = audioManager.setCommunicationDevice(device);
-                            break;
-                        }
-                } else {
-                    audioManager.setSpeakerphoneOn(true);
-                }
-            }
-            if (!routed) { leaveHandsFree(); return; }   // nunca hablar por el auricular de llamada
-            handsFree = true;
-            salve.core.voice.SpeechAudioPolicy.setHandsFree(true);
-        } catch (RuntimeException refused) { leaveHandsFree(); }
+    private boolean enterHandsFree() {
+        if(audioManager==null || communication!=null)return true;
+        try { if(salve.core.driving.DrivingModeManager.get(activity).isActive())return true; }
+        catch(RuntimeException unknown){return true;}
+        salve.core.voice.CommunicationAudioSession session=salve.core.voice.CommunicationAudioSession.enter(
+                salve.devices.AndroidCommunicationAudio.port(activity),true);
+        if(!session.requested() || session.speakerRejected()) {
+            boolean occupied=session.occupied();
+            session.close();
+            return !occupied;
+        }
+        communication=session;
+        refreshHandsFree();
+        return true;
+    }
+
+    private void refreshHandsFree() {
+        if(communication==null){handsFree=false;return;}
+        communication.recheckOutput();
+        handsFree=communication.effective();
+        salve.core.voice.SpeechAudioPolicy.setHandsFree(handsFree);
     }
 
     private void leaveHandsFree() {
-        handsFree = false;
-        salve.core.voice.SpeechAudioPolicy.setHandsFree(false);
-        if (audioManager == null) return;
-        try {
-            if (Build.VERSION.SDK_INT >= 31) audioManager.clearCommunicationDevice();
-            else audioManager.setSpeakerphoneOn(false);
-        } catch (RuntimeException ignored) { }
-        try { audioManager.setMode(AudioManager.MODE_NORMAL); } catch (RuntimeException ignored) { }
+        handsFree=false;
+        salve.core.voice.CommunicationAudioSession old=communication;
+        communication=null;
+        if(old!=null) {
+            salve.core.voice.SpeechAudioPolicy.setHandsFree(false);
+            old.close();
+            Log.i("Salve/Voz",old.cleanupSummary());
+        }
     }
-
     private void releaseResources() {
-        leaveHandsFree();
         bargeIn.stop();
         handler.removeCallbacks(watchdog);
         if (headsetButton != null) {
@@ -777,6 +796,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             resourcesReleased = true;
             motor.cancelarTurnoVoz();
         }
+        leaveHandsFree();
         if (focusHeld && audioManager != null && audioFocusRequest != null) {
             focusHeld = false;
             try { audioManager.abandonAudioFocusRequest(audioFocusRequest); } catch (RuntimeException ignored) { }
@@ -835,6 +855,8 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             salve.services.VoiceForegroundService.update(activity, state);
         }
         stage.setVoiceDetails(status.getText() + "\n\n" + backend
+                + (communication==null?"":"\n"+communication.summary(-1)+" Samsung Enfoque de voz no confirmado.")
+                + (earCaptureReceipt.isEmpty()?"":"\n"+earCaptureReceipt)
                 + "\n\nLos fragmentos de una frase incompleta se mantienen temporalmente en memoria"
                 + " y se reúnen antes de enviarlos al motor."
                 + " Durante el TTS puede funcionar la detección experimental de interrupción:"
