@@ -19,6 +19,16 @@ public class GestorAjedrez {
         historialMovimientos.clear();
     }
 
+    /** Read actual recent proposals, without inventing a verified position or making a move. */
+    public String resumenPartida() {
+        StringBuilder text = new StringBuilder("La partida sigue abierta. Este modo conserva jugadas propuestas, no un tablero verificado.");
+        if (historialMovimientos.isEmpty()) return text.append(" Todavía no hay jugadas registradas.").toString();
+        text.append("\nÚltimas jugadas registradas:");
+        for (int i = Math.max(0, historialMovimientos.size() - 6); i < historialMovimientos.size(); i++)
+            text.append("\n").append(historialMovimientos.get(i));
+        return text.toString();
+    }
+
     public String jugarTurno(String movimientoUsuario) {
         historialMovimientos.add("Usuario (Blancas): " + movimientoUsuario);
 

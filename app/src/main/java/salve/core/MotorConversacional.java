@@ -1655,7 +1655,12 @@ public class MotorConversacional {
             return;
         }
 
-        if (jugandoAjedrez) {
+        // Keep the game open without treating unrelated conversation as a move.
+        if (jugandoAjedrez && salve.core.conversation.ChessTurnRouting.status(entrada)) {
+            hablar(gestorAjedrez.resumenPartida());
+            return;
+        }
+        if (jugandoAjedrez && salve.core.conversation.ChessTurnRouting.move(entrada)) {
             String respuestaAjedrez = gestorAjedrez.jugarTurno(entrada);
             hablar(respuestaAjedrez);
             return;
