@@ -678,10 +678,14 @@ final class SalveStageController {
         renderMessages();scrollToEnd();
     }
 
-    void showTemporaryObjectLab(salve.core.scene.ObjectLab.Spec spec,java.util.function.BooleanSupplier current,boolean imported) {
+    void showTemporaryObjectLab(salve.core.scene.ObjectLab.Spec spec,java.util.function.BooleanSupplier current,boolean imported,ObjectLabCard.Planner planner) {
         closeTemporaryScene();if(!sceneChatOpen()||!current.getAsBoolean())return;
-        temporaryScene=new ObjectLabCard(activity,spec,current,imported,this::closeTemporaryScene);
+        temporaryScene=new ObjectLabCard(activity,spec,current,imported,planner,this::closeTemporaryScene);
         renderMessages();scrollToEnd();
+    }
+
+    boolean handleLiveObjectLab(String text) {
+        return sceneChatOpen()&&temporaryScene instanceof ObjectLabCard&&((ObjectLabCard)temporaryScene).requestNatural(text);
     }
 
     private void renderMessages() {
