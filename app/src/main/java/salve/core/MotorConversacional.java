@@ -1303,18 +1303,24 @@ public class MotorConversacional {
                     AvatarMotionProtocol.parse(""));
             return;
         }
-        if (!storyTurn && !fictionalAtDispatch) mind().notePeople(entrada, creatorSide());
+        // A typed fictional syllogism is not a personal fact, identity claim
+        // or command. Classify it without tools or memories. Delivery remains
+        // within the existing verified-owner native-check policy below.
+        final salve.core.mind.ExplicitDeductionGrounding.Result explicitDeduction =
+                !storyTurn && !entradaPorVoz && activePhoto == null
+                        ? salve.core.mind.ExplicitDeductionGrounding.evaluate(entrada) : null;
+        if (!storyTurn && !fictionalAtDispatch && explicitDeduction == null) mind().notePeople(entrada, creatorSide());
         // «¿Sabes quién soy?» se responde con la memoria del perfil, no con el modelo: los modelos
         // pequeños confunden la pregunta con «¿quién eres?» y hablan de sí mismos.
-        String userIdentity = storyTurn || fictionalAtDispatch ? null : mind().userIdentityAnswer(entrada);
-        if (userIdentity == null && !storyTurn && !fictionalAtDispatch) userIdentity = mind().familyAnswer(entrada);
-        if (userIdentity == null && !storyTurn && !fictionalAtDispatch && creatorSide()) userIdentity = mind().curiosityAnswer(entrada);
-        if (userIdentity == null && !storyTurn) userIdentity = mind().playAnswer(entrada);
+        String userIdentity = storyTurn || fictionalAtDispatch || explicitDeduction != null ? null : mind().userIdentityAnswer(entrada);
+        if (userIdentity == null && !storyTurn && !fictionalAtDispatch && explicitDeduction == null) userIdentity = mind().familyAnswer(entrada);
+        if (userIdentity == null && !storyTurn && !fictionalAtDispatch && explicitDeduction == null && creatorSide()) userIdentity = mind().curiosityAnswer(entrada);
+        if (userIdentity == null && !storyTurn && explicitDeduction == null) userIdentity = mind().playAnswer(entrada);
         if (userIdentity != null) {
             deliverResponse(userIdentity, AvatarMotionProtocol.parse(""), true, true, false);
             return;
         }
-        String selfConfirmed = storyTurn || fictionalAtDispatch ? null : mesaIdentidad.confirmarQueEsElCreador(entrada);
+        String selfConfirmed = storyTurn || fictionalAtDispatch || explicitDeduction != null ? null : mesaIdentidad.confirmarQueEsElCreador(entrada);
         if (selfConfirmed != null) {
             deliverResponse(selfConfirmed, AvatarMotionProtocol.parse(""), true, true, false);
             return;
@@ -1384,14 +1390,17 @@ public class MotorConversacional {
         if (!storyTurn && !entradaPorVoz && activePhoto == null && creatorSide()
                 && salve.core.identity.IdentityManager.get(context).privateAccess()
                 && !mind().journal().isPaused()) {
-            String checked = salve.core.reasoning.MathGrounding.verifiedPair(entrada);
+            String checked = explicitDeduction == null ? salve.core.reasoning.MathGrounding.verifiedPair(entrada) : explicitDeduction.answer();
             if (checked == null) checked = salve.core.reasoning.MathGrounding.verifiedWeekday(entrada);
             if (checked == null) checked = checkedHistoryAnswer(entrada);
             if (checked != null) {
                 if (!closed && isVoiceContextCurrent() && creatorSide()
-                        && salve.core.identity.IdentityManager.get(context).privateAccess())
+                        && salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                    if (explicitDeduction != null && salve.core.trace.ExecutionTrace.active())
+                        salve.core.trace.ExecutionTrace.note("DEDUCCION LOCAL", explicitDeduction.receipt());
                     deliverResponse(ResponseLimiter.limit(checked, VoiceResponsePolicy.maxResponseChars(false)),
                             AvatarMotionProtocol.parse(""), true, true, false);
+                }
                 return;
             }
         }
