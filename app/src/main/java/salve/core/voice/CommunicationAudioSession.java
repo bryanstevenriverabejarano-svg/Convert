@@ -66,12 +66,15 @@ public final class CommunicationAudioSession implements AutoCloseable {
     public void recheckOutput() {
         synchronized(CommunicationAudioSession.class) {
             if(owner!=this || !requested() || !speakerOwned)return;
-            try {
-                if(!canSelectBuiltInSpeaker(port.outputTypes())) {
+            boolean keepSpeaker=false;
+            try { keepSpeaker=canSelectBuiltInSpeaker(port.outputTypes()); }
+            catch(RuntimeException unknown) { /* cannot confirm an internal-only route */ }
+            if(!keepSpeaker) {
+                try {
                     port.releaseSpeaker();speakerOwned=false;
                     routeRequest="altavoz liberado al aparecer ruta externa o no comprobada";
-                }
-            } catch(RuntimeException denied){routeRequest="liberación de altavoz pendiente";}
+                } catch(RuntimeException denied){routeRequest="liberación de altavoz pendiente";}
+            }
         }
     }
     public int currentMode(){return readMode(port);}

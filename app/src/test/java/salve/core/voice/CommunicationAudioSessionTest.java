@@ -10,7 +10,7 @@ public class CommunicationAudioSessionTest {
     private static class Fake implements CommunicationAudioSession.Port {
         int mode=0,type=1,speakerResult=1;
         int[] outputs={1,2};
-        boolean denyMode,denyRelease,modeDelayed,denySpeaker;
+        boolean denyMode,denyRelease,modeDelayed,denySpeaker,denyOutputs;
         final List<String> events=new ArrayList<>();
         public int mode(){return mode;}
         public void requestMode(int m){
@@ -18,7 +18,7 @@ public class CommunicationAudioSessionTest {
             if(denyMode || (m==0&&denyRelease))throw new SecurityException();
             if(!modeDelayed || m==0)mode=m;
         }
-        public int[] outputTypes(){return outputs;}
+        public int[] outputTypes(){if(denyOutputs)throw new SecurityException();return outputs;}
         public int communicationType(){return type;}
         public int requestSpeaker(){
             events.add("speaker");
@@ -106,6 +106,14 @@ public class CommunicationAudioSessionTest {
             f.outputs=new int[]{1,2,8};
             scope.recheckOutput();scope.recheckOutput();
             assertTrue(scope.summary(15).contains("altavoz liberado"));
+        }
+        assertEquals(Arrays.asList("mode:3","speaker","clear-speaker","mode:0"),f.events);
+    }
+    @Test public void lostRouteVisibilityWithdrawsOwnedSpeaker() {
+        Fake f=new Fake();
+        try(CommunicationAudioSession scope=CommunicationAudioSession.enter(f,true)){
+            f.denyOutputs=true;scope.recheckOutput();
+            assertTrue(scope.summary(-1).contains("altavoz liberado"));
         }
         assertEquals(Arrays.asList("mode:3","speaker","clear-speaker","mode:0"),f.events);
     }

@@ -253,6 +253,9 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             apply(loop.stop(VoiceConversationLoop.StopReason.MICROPHONE_PERMISSION));
         } else if (!motor.isVoiceReady()) {
             apply(loop.stop(VoiceConversationLoop.StopReason.AUDIO_UNAVAILABLE));
+        } else if (externalAudioModeActive()) {
+            recognitionErrorText="Otra comunicación está activa; Salve no solicita foco ni micrófono.";
+            apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
         } else if (!requestAudioFocus()) {
             apply(loop.stop(VoiceConversationLoop.StopReason.AUDIO_FOCUS));
         } else {
@@ -676,6 +679,11 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
             try { old.destroy(); } catch (RuntimeException ignored) { }
         }
         motor.setListening(false);
+    }
+
+    private boolean externalAudioModeActive() {
+        int mode=salve.core.voice.CommunicationAudioSession.readMode(salve.devices.AndroidCommunicationAudio.port(activity));
+        return mode!=salve.core.voice.CommunicationAudioSession.NORMAL && mode!=salve.core.voice.CommunicationAudioSession.UNKNOWN;
     }
 
     private boolean requestAudioFocus() {
