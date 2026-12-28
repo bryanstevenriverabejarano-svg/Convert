@@ -25,6 +25,41 @@ public final class ParallelScheduleGrounding {
     private static final Pattern END = Pattern.compile("^(?:calcula|encuentra|determina|cual es)\\s+(?:el |la )?(?:tiempo minimo|minimo tiempo|menor tiempo|tiempo total|duracion total)"
             + "(?:\\s*(?:y|,)\\s*(?:verifica|comprueba|valida)(?:\\s+(?:el resultado|tu resultado|la solucion))?\\s+con\\s+(?:(?:una|la|tu|un)\\s+)?(?:herramienta|solver|laboratorio))?"
             + "[.!?]?(?:\\s*(?:da|muestra|indica|explica)\\s+(?:los |el |la )?(?:horarios|plan|resultado|solucion)(?:\\s+y\\s+explica)?[.!?]?)?$");
+    // Only an explicit, fully labelled independent list can be canonicalized.
+    // Do not discard free-form sentences, unknown constraints, or precedence.
+    private static final Pattern INDEPENDENCE = Pattern.compile(
+            "^(?:(?:todas )?las tareas son independientes|tareas independientes|sin dependencias)\\s*[.:;]\\s*");
+    private static final String PLAIN_TASK = "(?:tarea\\s+)?[a-z]\\s+(?:dura|tarda)\\s+[1-9][0-9]{0,4}(?:\\s+(?:minutos?|horas?|segundos?))?";
+    private static final Pattern INDEPENDENT_LIST = Pattern.compile(
+            "^(" + PLAIN_TASK + "(?:\\s*[,;]\\s*" + PLAIN_TASK + "){0,8})"
+                    + "(?:\\s*[,;]\\s*|\\s+y\\s+)(" + PLAIN_TASK + ")$");
+
+    /**
+     * Shared by routing and grounding. A supported explicit independence declaration and
+     * final 'y' are syntax, not extra problem constraints. Contradictory or unrecognized
+     * text following a declaration is never silently removed.
+     */
+    static String canonicalIndependentSyntax(String normalized) {
+        if (normalized == null || normalized.length() > 1000) return normalized;
+        Matcher h = HEAD.matcher(normalized);
+        if (!h.find()) return normalized;
+        String suffix = normalized.substring(h.end());
+        Matcher declaration = INDEPENDENCE.matcher(suffix);
+        boolean declaredIndependent = declaration.find();
+        if (declaredIndependent) suffix = suffix.substring(declaration.end());
+        int dot = suffix.indexOf('.');
+        if (dot < 0) return declaredIndependent ? "" : normalized;
+        String list = suffix.substring(0, dot).trim();
+        String tail = suffix.substring(dot + 1).trim().replaceFirst("^[¿¡]+", "");
+        Matcher plainList = INDEPENDENT_LIST.matcher(list);
+        if (!plainList.matches() || !END.matcher(tail).matches())
+            return declaredIndependent ? "" : normalized;
+        // The entire list matched the narrow grammar, so the final conjunction
+        // cannot belong to a dependency or describe an unparsed constraint.
+        return normalized.substring(0, h.end()) + plainList.group(1) + ", " + plainList.group(2)
+                + ". " + tail;
+    }
+
     private ParallelScheduleGrounding() {}
 
     public static JsonObject parse(String input) {
@@ -56,6 +91,7 @@ public final class ParallelScheduleGrounding {
                 || !"parallel_schedule".equals(AutonomousToolCommand.offeredFamilyFor(input))) return null;
         String t=Normalizer.normalize(input,Normalizer.Form.NFD).replaceAll("\\p{M}+","")
                 .toLowerCase(Locale.ROOT).replaceAll("\\s+"," ").trim();
+        t=canonicalIndependentSyntax(t);
         Matcher header=HEAD.matcher(t);
         if (!header.find()) return null;
         int workers=Integer.parseInt(header.group(1)), begin=header.end();

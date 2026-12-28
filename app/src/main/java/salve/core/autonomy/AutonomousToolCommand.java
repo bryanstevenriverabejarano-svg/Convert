@@ -82,6 +82,8 @@ public final class AutonomousToolCommand {
         if (input == null || input.length() > MAX_INPUT_BYTES) return "";
         String text = normalized(input);
         if (!REGEX_3.matcher(text).matches() || forbidsSolver(text)) return "";
+        text = ParallelScheduleGrounding.canonicalIndependentSyntax(text);
+        if (text.isEmpty()) return "";
         boolean route = text.contains("ruta mas corta") || text.contains("ruta minima")
                 || text.contains("camino mas corto") || text.contains("camino minimo")
                 || text.contains("shortest path");
