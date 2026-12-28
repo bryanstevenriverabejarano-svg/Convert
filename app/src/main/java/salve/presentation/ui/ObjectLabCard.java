@@ -1,6 +1,7 @@
 package salve.presentation.ui;
 
 import android.content.Context;
+import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import salve.core.scene.ObjectLab;
 import salve.core.scene.ObjectLabActionModel;
+import salve.core.scene.LabEarCommandAdmission;
 
 /** Temporary object laboratory: native renderer consumes receipts from the pure engine. */
 final class ObjectLabCard extends LinearLayout {
@@ -25,13 +27,17 @@ final class ObjectLabCard extends LinearLayout {
     interface Planner {
         void propose(ObjectLabActionModel.Prepared prepared,BooleanSupplier active,java.util.function.Consumer<ObjectLabActionModel.Proposal> completed);
     }
-    private final TextView status,objects,modelStatus;
+    private final TextView status,objects,modelStatus,earStatus;
+    private final Button earsButton,confirmEarButton,discardEarButton;
+    private final LabDirectEarControls directEars;
+    private LabEarCommandAdmission.Proposal heardProposal;
+    private final java.util.concurrent.atomic.AtomicInteger modelFlights=new java.util.concurrent.atomic.AtomicInteger();
     private final Surface surface;
     private final Planner planner;
     private volatile boolean closed;
     private volatile long requestGeneration;
     private String lastTouchedId;
-    ObjectLabCard(Context context,ObjectLab.Spec spec,BooleanSupplier current,boolean imported,Planner planner,Runnable dismiss) {
+    ObjectLabCard(Activity context,ObjectLab.Spec spec,BooleanSupplier current,boolean imported,long ownerStamp,Planner planner,Runnable dismiss) {
         super(context);this.current=current;this.planner=planner;
         engine=new ObjectLab.Engine(spec,current);
         for(ObjectLab.Asset asset:spec.assets())assets.put(asset.id,asset.paths());
@@ -47,13 +53,64 @@ final class ObjectLabCard extends LinearLayout {
         objects=new TextView(context);objects.setTextColor(0xFFDCEAFF);objects.setTextSize(12);addView(objects);
         modelStatus=new TextView(context);modelStatus.setTextColor(0xFFB7E5FF);
         modelStatus.setText("Arrastra con el dedo o pide en el chat: «gira», «mueve el círculo a la derecha», «agranda el dibujo».");addView(modelStatus);
+        earStatus=new TextView(context);earStatus.setTextColor(0xFFDCEAFF);earStatus.setText("Oídos directos: una frase, revisa lo oído y confirma.");
+        addView(earStatus);
+        earsButton=new Button(context);earsButton.setText("Oídos de Salve · laboratorio");earsButton.setOnClickListener(v->openDirectEars());addView(earsButton);
+        confirmEarButton=new Button(context);confirmEarButton.setText("Usar frase escuchada");confirmEarButton.setVisibility(GONE);
+        confirmEarButton.setOnClickListener(v->confirmEar());addView(confirmEarButton);
+        discardEarButton=new Button(context);discardEarButton.setText("Descartar frase");discardEarButton.setVisibility(GONE);
+        discardEarButton.setOnClickListener(v->{clearEarProposal();earStatus.setText("Frase descartada; no se aplicó nada.");});addView(discardEarButton);
+        directEars=new LabDirectEarControls(context,ownerStamp,
+                ()->!closed&&current.getAsBoolean()&&isAttachedToWindow(),
+                new LabDirectEarControls.View(){
+                    @Override public void status(String button,String message){
+                        if(closed||!current.getAsBoolean())return;earsButton.setText(button);earStatus.setText(message);
+                    }
+                    @Override public void propose(LabEarCommandAdmission.Proposal proposal){
+                        if(!allowed()||proposal==null)return;
+                        clearEarProposal();heardProposal=proposal;
+                        earStatus.setText("Oí: «"+proposal.heard+"». "+proposal.backend+". "+proposal.message()
+                            +(proposal.confirmable()?" Objeto: "+proposal.targetId()+".":""));
+                        if(proposal.confirmable())confirmEarButton.setVisibility(VISIBLE);
+                        discardEarButton.setVisibility(VISIBLE);
+                    }
+                });
         Button close=new Button(context);close.setText("Cerrar laboratorio");close.setOnClickListener(v->{close();dismiss.run();});addView(close);
         refresh();
+    }
+    /** Explicit single-frase direct ears, also used by the chat's existing Hablar button. */
+    void openDirectEars(){
+        if(!allowed())return;
+        if(!directEars.busy()){
+            if(modelFlights.get()>0){earStatus.setText("Espera a que termine la propuesta actual. No abrí el micrófono.");return;}
+            clearEarProposal();
+        }
+        directEars.click(engine.state(),lastTouchedId);
+    }
+    private void clearEarProposal(){
+        if(heardProposal!=null){heardProposal.discard();heardProposal=null;}
+        confirmEarButton.setVisibility(GONE);discardEarButton.setVisibility(GONE);
+    }
+    private void confirmEar(){
+        if(!allowed()||directEars.busy()||modelFlights.get()>0||heardProposal==null)return;
+        LabEarCommandAdmission.Proposal proposal=heardProposal;
+        heardProposal=null;confirmEarButton.setVisibility(GONE);discardEarButton.setVisibility(GONE);
+        ObjectLabActionModel.Preparation ready=proposal.confirm(engine.state(),()->!closed&&current.getAsBoolean());
+        if(ready==null||ready.prepared==null){
+            earStatus.setText(ready==null?"La frase ya no está disponible; no se aplicó nada.":ready.message());return;
+        }
+        if(planner==null){earStatus.setText("No hay adaptador local para proponer el movimiento.");return;}
+        earStatus.setText("Frase confirmada: «"+proposal.heard+"». No se guarda.");
+        submit(++requestGeneration,ready.prepared,false);
     }
     /** A recognized natural turn stays in this card; the ordinary conversation never receives its input. */
     boolean requestNatural(String text){
         if(!ObjectLabActionModel.requested(text))return false;
         if(!allowed())return true;
+        if(directEars.busy()){
+            directEars.cancel();clearEarProposal();modelStatus.setText("Cancelé la escucha; espera la limpieza y vuelve a pedir el movimiento.");return true;
+        }
+        clearEarProposal();
         long token=++requestGeneration;
         ObjectLabActionModel.Preparation ready=ObjectLabActionModel.prepare(text,engine.state(),lastTouchedId);
         if(ready.prepared==null){modelStatus.setText(ready.message());return true;}
@@ -65,24 +122,36 @@ final class ObjectLabCard extends LinearLayout {
         modelStatus.setText(replanned?"La escena cambió. Salve está replanteando una vez…":"Salve está proponiendo el movimiento. Puedes seguir arrastrando.");
         BooleanSupplier active=()->!closed&&requestGeneration==token&&current.getAsBoolean();
         java.util.concurrent.atomic.AtomicBoolean received=new java.util.concurrent.atomic.AtomicBoolean();
-        try{planner.propose(prepared,active,result->{if(!received.compareAndSet(false,true))return;post(()->{
-            if(!allowed()||requestGeneration!=token)return;
-            if(result==null||result.action==null){modelStatus.setText(result==null?"Salve no devolvió una propuesta.":result.message());return;}
-            ObjectLab.Receipt receipt=engine.applyModel(prepared.revision,java.util.Collections.singletonList(result.action));
-            if(receipt.outcome==ObjectLab.Outcome.STALE&&!replanned){
-                ObjectLabActionModel.Preparation retry=ObjectLabActionModel.reprepare(prepared,engine.state());
-                if(retry.prepared==null){modelStatus.setText("La escena cambió y no se aplicó la propuesta anterior. "+retry.message());return;}
-                submit(token,retry.prepared,true);return;
+        modelFlights.incrementAndGet();
+        try{planner.propose(prepared,active,result->{
+            if(!received.compareAndSet(false,true))return;
+            boolean posted=post(()->{
+                try{
+                    if(!allowed()||requestGeneration!=token)return;
+                    if(result==null||result.action==null){modelStatus.setText(result==null?"Salve no devolvió una propuesta.":result.message());return;}
+                    ObjectLab.Receipt receipt=engine.applyModel(prepared.revision,java.util.Collections.singletonList(result.action));
+                    if(receipt.outcome==ObjectLab.Outcome.STALE&&!replanned){
+                        ObjectLabActionModel.Preparation retry=ObjectLabActionModel.reprepare(prepared,engine.state());
+                        if(retry.prepared==null){modelStatus.setText("La escena cambió y no se aplicó la propuesta anterior. "+retry.message());return;}
+                        submit(token,retry.prepared,true);return;
+                    }
+                    if(receipt.outcome==ObjectLab.Outcome.STALE){
+                        modelStatus.setText("La escena volvió a cambiar. No se sobrescribió tu movimiento; vuelve a pedírmelo.");return;
+                    }
+                    display(receipt);
+                    if(receipt.outcome==ObjectLab.Outcome.APPLIED)
+                        modelStatus.setText("Salve propuso "+result.action.op+" sobre "+result.action.id+". El motor confirmó la revisión #"+receipt.revision+".");
+                    else if(receipt.outcome==ObjectLab.Outcome.INVALID)
+                        modelStatus.setText("El motor rechazó la propuesta geométrica de Salve. Nada cambió.");
+                }finally{modelFlights.decrementAndGet();}
+            });
+            if(!posted)modelFlights.decrementAndGet();
+        });}catch(RuntimeException failure){
+            if(received.compareAndSet(false,true)){
+                modelFlights.decrementAndGet();
+                if(allowed()&&requestGeneration==token)modelStatus.setText("No pude pedir una propuesta local.");
             }
-            if(receipt.outcome==ObjectLab.Outcome.STALE){
-                modelStatus.setText("La escena volvió a cambiar. No se sobrescribió tu movimiento; vuelve a pedírmelo.");return;
-            }
-            display(receipt);
-            if(receipt.outcome==ObjectLab.Outcome.APPLIED)
-                modelStatus.setText("Salve propuso "+result.action.op+" sobre "+result.action.id+". El motor confirmó la revisión #"+receipt.revision+".");
-            else if(receipt.outcome==ObjectLab.Outcome.INVALID)
-                modelStatus.setText("El motor rechazó la propuesta geométrica de Salve. Nada cambió.");
-        });});}catch(RuntimeException failure){if(!received.get()&&allowed()&&requestGeneration==token)modelStatus.setText("No pude pedir una propuesta local.");}
+        }
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private boolean allowed(){if(closed)return false;if(!current.getAsBoolean()){close();return false;}return true;}
@@ -103,7 +172,7 @@ final class ObjectLabCard extends LinearLayout {
                 if(receipt.origin==ObjectLab.Origin.USER_GESTURE){changes.append(" · Tu gesto");if(receipt.target!=null)lastTouchedId=receipt.target;}
                 else if(receipt.origin==ObjectLab.Origin.MODEL_COMMAND)changes.append(" · Propuesta de Salve");
                 else changes.append(" · Orden local");
-                for(ObjectLab.Effect effect:receipt.effects)if(effect.origin==ObjectLab.Origin.RULE)changes.append("\\nRegla de la escena: ").append(effect.op).append(' ').append(effect.id);
+                for(ObjectLab.Effect effect:receipt.effects)if(effect.origin==ObjectLab.Origin.RULE)changes.append("\nRegla de la escena: ").append(effect.op).append(' ').append(effect.id);
                 if(receipt.target!=null)changes.append(" · ").append(receipt.target).append(" · ").append(receipt.gesture);
                 Map<String,ObjectLab.Node> before=new LinkedHashMap<>();for(ObjectLab.Node n:receipt.before)before.put(n.id,n);
                 boolean changed=false;
@@ -126,7 +195,7 @@ final class ObjectLabCard extends LinearLayout {
         refresh();
     }
     void close(){
-        if(closed)return;closed=true;requestGeneration++;engine.close();assets.clear();lastTouchedId=null;objects.setText("");status.setText("");modelStatus.setText("");removeAllViews();
+        if(closed)return;closed=true;requestGeneration++;directEars.close();clearEarProposal();engine.close();assets.clear();lastTouchedId=null;objects.setText("");status.setText("");modelStatus.setText("");earStatus.setText("");removeAllViews();
     }
     private final class Surface extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
