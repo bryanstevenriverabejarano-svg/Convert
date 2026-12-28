@@ -65,6 +65,8 @@ public final class ShapeProgram {
         public final List<float[]> strokes;
         public final int shapes, rejected;
         boolean closedGeometry; // set only by exhaustive geometry validation
+        double centerRescale=1.0; // measured change to an explicitly smaller center; 1 means unchanged
+        public double centerRescale(){return centerRescale;}
         int syntaxRejected, geometryRejected;
         private final java.util.Map<String,Integer> primitiveKinds = new java.util.TreeMap<>();
         /** Structural receipt only: no prompt, text, part names or pixels. */
