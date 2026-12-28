@@ -100,6 +100,28 @@ public final class LocalMemoryInspection {
         }
     }
 
+    /**
+     * Authority belongs to the actual dispatch session, not the contents of the
+     * requested topic. A fictional title or quotation is not a fictional speaker.
+     * An actual active interactive story remains ineligible.
+     */
+    public static boolean verifiedOwnerForRead(salve.core.identity.SessionIdentity dispatched,
+            salve.core.identity.SessionIdentity current, long stamp, boolean activeStory, long now) {
+        return ownerReadStatus(dispatched, current, stamp, activeStory, now) == OwnerReadStatus.ALLOWED;
+    }
+
+    /** Coarse denial reason for the execution trace; no identity labels, query or private data. */
+    public enum OwnerReadStatus { ALLOWED, SESSION_CHANGED, NO_DISPATCH_PROOF, PROOF_EXPIRED_OR_REVOKED, ACTIVE_STORY }
+    public static OwnerReadStatus ownerReadStatus(salve.core.identity.SessionIdentity dispatched,
+            salve.core.identity.SessionIdentity current, long stamp, boolean activeStory, long now) {
+        if (dispatched == null || dispatched != current) return OwnerReadStatus.SESSION_CHANGED;
+        if (stamp <= 0) return OwnerReadStatus.NO_DISPATCH_PROOF;
+        if (dispatched.memoryAuthor(stamp, false, now)
+                != salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER)
+            return OwnerReadStatus.PROOF_EXPIRED_OR_REVOKED;
+        return activeStory ? OwnerReadStatus.ACTIVE_STORY : OwnerReadStatus.ALLOWED;
+    }
+
     /** Verification is checked both before and after the single local read. */
     public static Outcome read(Request request, BooleanSupplier verifiedOwner,
                                Function<String, ConversationMemoryGrounding.Result> localRead) {
