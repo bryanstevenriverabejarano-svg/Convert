@@ -307,6 +307,27 @@ final class DrawingStudio {
             String discussion = hablarDeMiDibujo(entrada);
             return discussion.isEmpty() ? " | DIBUJO: pide interpretar un dibujo, no crear ni modificar otro. Si no tienes el dibujo o sus notas, dilo con honestidad." : discussion;
         }
+        salve.sketch.SingleContourPaintRequest paintObject = salve.sketch.SingleContourPaintRequest.parse(entrada);
+        if (paintObject != null) {
+            drawingNoSearch.set(true);
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Pintura de contorno", "Color solicitado; dibujo anterior exacto; sin red ni escritura.");
+            if (!motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+                return originalSketchReply("Necesito una sesión autorizada para colorear ese dibujo.");
+            if (motor.closed || !motor.isVoiceContextCurrent())
+                return originalSketchReply("La pintura se canceló.");
+            salve.sketch.SketchScene original = lastDrawnScene;
+            if (!paintObject.matches(original))
+                return originalSketchReply("No encuentro ese objeto exacto en el último dibujo mostrado. No voy a buscar ni redibujar otro.");
+            salve.sketch.SketchScene painted = paintObject.preview(original);
+            if (painted == null)
+                return originalSketchReply("No pude identificar un contorno principal cerrado e inequívoco para colorear. Dejo el dibujo original intacto.");
+            if (motor.closed || !motor.isVoiceContextCurrent() || !motor.creatorSide()
+                    || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+                return originalSketchReply("He detenido la pintura sin cambiar el dibujo.");
+            empezarDibujo(painted);
+            salve.core.trace.ExecutionTrace.note("PINTURA DE CONTORNO", "1 región cerrada; color literal; trazos originales conservados; vista temporal.");
+            return originalSketchReply("Coloreé el interior del contorno principal del último dibujo con el color pedido. Los demás trazos quedan intactos; es una copia temporal que no he guardado en recuerdos.");
+        }
         String paintSubject = salve.sketch.SketchPaintProgram.requestedSubject(entrada);
         if (paintSubject != null) {
             drawingNoSearch.set(true);
