@@ -35,7 +35,7 @@ final class ObjectLabCard extends LinearLayout {
         TextView title=new TextView(context);title.setText("Laboratorio de objetos · temporal");title.setTextColor(Color.WHITE);title.setTextSize(17);addView(title);
         TextView description=new TextView(context);
         description.setText(imported?"Copia de los trazos del dibujo seleccionado. La colocación inicial la hace el motor; no modifica el original."
-                :"Figuras y reglas propuestas por el modelo local; dibujo y movimientos comprobados por el motor. Arrastra o toca las figuras.");
+                :"Figuras propuestas por el modelo local; reglas opcionales si se validan. Dibujo y movimientos comprobados por el motor. Arrastra o toca las figuras.");
         description.setTextColor(0xFFDCEAFF);addView(description);
         surface=new Surface(context);addView(surface,new LayoutParams(-1,dp(300)));
         status=new TextView(context);status.setTextColor(Color.WHITE);status.setText("Toca o arrastra una figura; el motor verificará la acción.");addView(status);
