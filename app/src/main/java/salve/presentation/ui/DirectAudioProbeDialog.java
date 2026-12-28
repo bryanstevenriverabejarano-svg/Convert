@@ -42,11 +42,11 @@ final class DirectAudioProbeDialog {
     }
     void show() {
         dialog = new AlertDialog.Builder(activity).setTitle("Oido directo (prueba local)")
-                .setMessage("Elige Escuchar (reconocimiento) o Modo llamada (ruta VOICE_COMMUNICATION). Primero se prepara el modelo local seleccionado (si hace falta). No hables hasta que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibe el clip completo directamente y devuelve lo que oye literalmente, sin guardar la grabacion ni ejecutar herramientas. Su interpretacion textual no verificada y las metricas se guardan en el Registro de ejecucion local, que puedes borrar.")
+                .setMessage("Elige Escuchar (reconocimiento) o Modo llamada (comunicación temporal, sin llamada telefónica). Primero se prepara el modelo local seleccionado (si hace falta). No hables hasta que el titulo diga HABLA AHORA. Habla con calma y pulsa Terminar y analizar cuando termines. Maximo 17 segundos. Gemma recibe el clip completo directamente y devuelve lo que oye literalmente, sin guardar la grabacion ni ejecutar herramientas. Su interpretacion textual no verificada y las metricas se guardan en el Registro de ejecucion local, que puedes borrar.")
                 .setPositiveButton("Escuchar", null).setNeutralButton("Modo llamada", null).setNegativeButton("Cerrar", null).create();
         dialog.setOnShowListener(d -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.RECOGNITION); else stopAndAnalyze(); });
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.COMMUNICATION); });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> { if (capture == null) start(EarCapture.Source.RECOGNITION,false); else stopAndAnalyze(); });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> { if (capture == null) chooseCallRoute(); });
         });
         dialog.setOnDismissListener(d -> close());
         dialog.show();
@@ -302,7 +302,15 @@ final class DirectAudioProbeDialog {
         PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
         return pm != null && pm.getCurrentThermalStatus() < PowerManager.THERMAL_STATUS_MODERATE;
     }
-    private void start(EarCapture.Source source) {
+    private void chooseCallRoute() {
+        if(closed.get() || capture!=null || preparation!=null)return;
+        new AlertDialog.Builder(activity).setTitle("Modo llamada local")
+                .setMessage("Prueba la comunicación Android, sin llamada telefónica. Puedes conservar la salida o pedir el altavoz solo si no hay auriculares/Bluetooth/USB. Samsung: durante la captura, abre Ajustes rápidos con dos dedos y elige Enfoque de voz si aparece Mic mode. Salve no puede confirmar ni cambiar esa opción; el máximo de captura sigue siendo 17 segundos.")
+                .setPositiveButton("Conservar ruta",(d,w)->start(EarCapture.Source.COMMUNICATION,false))
+                .setNeutralButton("Altavoz temporal",(d,w)->start(EarCapture.Source.COMMUNICATION,true))
+                .setNegativeButton("Cancelar",null).show();
+    }
+    private void start(EarCapture.Source source,boolean explicitSpeaker) {
         if (closed.get() || capture != null || preparation != null) return;
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             dialog.setMessage("Permite el microfono desde los ajustes de Android para hacer esta prueba."); return;
@@ -326,7 +334,7 @@ final class DirectAudioProbeDialog {
         try {
             preparation = inferenceChecks.submit(() -> {
                 ModelResult result = engine.prepareDirectAudio(request, closed::get);
-                activity.runOnUiThread(() -> prepared(engine, request, source, record, result));
+                activity.runOnUiThread(() -> prepared(engine, request, source, explicitSpeaker, record, result));
             });
         } catch (RejectedExecutionException stopped) {
             clearPreparationTimeout();
@@ -341,7 +349,7 @@ final class DirectAudioProbeDialog {
         preparationTimeout = null;
     }
 
-    private void prepared(SalveLLM engine, DirectAudioReadiness.Request request, EarCapture.Source source,
+    private void prepared(SalveLLM engine, DirectAudioReadiness.Request request, EarCapture.Source source,boolean explicitSpeaker,
                           DirectAudioProbeJournal record, ModelResult result) {
         preparation = null;
         clearPreparationTimeout();
@@ -362,21 +370,23 @@ final class DirectAudioProbeDialog {
             resetUi(result.getError() + " No se activo el microfono.");
             return;
         }
-        startCapture(engine, request, source, record);
+        startCapture(engine, request, source, explicitSpeaker, record);
     }
 
     private void startCapture(SalveLLM engine, DirectAudioReadiness.Request request,
-                              EarCapture.Source source, DirectAudioProbeJournal record) {
+                              EarCapture.Source source,boolean explicitSpeaker, DirectAudioProbeJournal record) {
         dialog.setTitle("Preparando el microfono");
         dialog.setMessage("Modelo local cargado; archivo de oidos presente. Espera al aviso HABLA AHORA.");
         final EarCapture own = new EarCapture();
         capture = own;
         own.startManual(new EarCapture.Listener() {
             private String captureInfo = "Fuente y efectos no confirmados.";
+            private String cleanupInfo="";
             @Override public void onCaptureInfo(EarCapture.CaptureInfo info) { captureInfo = info.summary(); record.captureReady(captureInfo); }
+            @Override public void onCaptureCleanup(String info) { cleanupInfo=info;record.captureCleanup(info); }
             @Override public void onSpeechStarted() { }
             @Override public void onCaptureReady() { activity.runOnUiThread(() -> {
-                if (!closed.get() && capture == own) { dialog.setTitle("HABLA AHORA"); dialog.setMessage("Grabando: el microfono ya recibe audio. Habla con calma y pulsa Terminar y analizar al acabar (maximo 17 segundos).\n" + captureInfo); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Terminar y analizar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); }
+                if (!closed.get() && capture == own) { dialog.setTitle("HABLA AHORA"); dialog.setMessage("Grabando: el microfono ya recibe audio. Habla con calma y pulsa Terminar y analizar al acabar (maximo 17 segundos).\n" + captureInfo + (source==EarCapture.Source.COMMUNICATION?"\nPanel rápido Samsung: elige Enfoque de voz solo si aparece.":"")); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Terminar y analizar"); dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); }
             }); }
             @Override public void onPhrase(byte[] wav) {
                 if (closed.get()) return;
@@ -396,15 +406,15 @@ final class DirectAudioProbeDialog {
                     }
                     if (closed.get()) { record.cancel(); return; }
                     record.complete(result,nativeStats);
-                    message = captureInfo + "\n" + stats + "\n\n" + (result.isSuccess()
+                    message = captureInfo + "\n" + cleanupInfo + "\n" + stats + "\n\n" + (result.isSuccess()
                             ? "Interpretacion literal no verificada (" + result.getProvider() + ", " + result.getLatencyMillis() + " ms):\n" + result.getText() + "\n" + nativeStats
                             : "No se verifico la comprension: " + result.getError());
                 } catch (RuntimeException failure) { record.fail("No se pudo validar el audio capturado."); finish(own,"No se pudo validar el audio capturado."); return; }
                 finish(own,message);
             }
             @Override public void onNoSpeech() { record.fail("No se capturo suficiente audio."); finish(own,"No se capturo suficiente audio. Pulsa Escuchar otra vez si quieres repetir."); }
-            @Override public void onError(String reason) { record.fail("Fallo de captura."); finish(own,"No pude capturar una frase."); }
-        }, source);
+            @Override public void onError(String reason) { record.fail("Fallo de captura: "+reason); finish(own,"No pude capturar una frase: "+reason); }
+        }, source,activity,explicitSpeaker);
     }
     private void stopAndAnalyze() {
         EarCapture own = capture;

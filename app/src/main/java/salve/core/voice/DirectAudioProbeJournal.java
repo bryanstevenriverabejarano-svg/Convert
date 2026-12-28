@@ -33,6 +33,10 @@ public final class DirectAudioProbeJournal {
         note("MICRÓFONO LISTO", info);
     }
 
+    public synchronized void captureCleanup(String info) {
+        note("CIERRE DE COMUNICACIÓN",info);
+    }
+
     public synchronized void signal(String metrics) {
         note("MÉTRICAS DE AUDIO", metrics);
     }

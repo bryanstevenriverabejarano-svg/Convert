@@ -120,6 +120,62 @@ public class EarCaptureDeliveryTest {
         assertEquals("Fuente: Reconocimiento; eco: inactivo; ruido: activo.", baseline.summary());
     }
 
+    private static final class AudioPort implements salve.core.voice.CommunicationAudioSession.Port {
+        final List<String> events;
+        int mode;
+        AudioPort(List<String> events){this.events=events;}
+        public int mode(){return mode;}
+        public void requestMode(int m){mode=m;events.add("mode:"+m);}
+        public int[] outputTypes(){return new int[]{1,2};}
+        public int communicationType(){return 2;}
+        public int requestSpeaker(){events.add("speaker");return 1;}
+        public void releaseSpeaker(){events.add("release-speaker");}
+    }
+    private static EarCapture.Listener scopedListener(List<String> events) {
+        return new EarCapture.Listener() {
+            @Override public void onSpeechStarted(){}
+            @Override public void onPhrase(byte[] wav){events.add("infer");}
+            @Override public void onNoSpeech(){events.add("silence");}
+            @Override public void onError(String reason){events.add("error");}
+            @Override public void onCaptureCleanup(String info){events.add("cleanup");}
+        };
+    }
+    @Test public void communicationLeaseReleasesBeforeActualDelivery() {
+        List<String> events=new ArrayList<>();
+        AudioPort port=new AudioPort(events);
+        EarCapture.Listener l=scopedListener(events);
+        EarCapture.captureAndDeliver(()->EarCapture.communicationCapture(port,true,()->false,session->{
+            events.add("capture");
+            assertTrue(session.effective());
+            return EarCapture.Outcome.phrase(new byte[]{1,2});
+        },l),()->false,l);
+        assertEquals(Arrays.asList("mode:3","speaker","capture","release-speaker","mode:0","cleanup","infer"),events);
+    }
+    @Test public void communicationLeaseCancellationAndExternalCallSuppressAudio() {
+        List<String> events=new ArrayList<>();
+        AudioPort port=new AudioPort(events);
+        EarCapture.Listener l=scopedListener(events);
+        AtomicBoolean cancelled=new AtomicBoolean(true);
+        assertNull(EarCapture.communicationCapture(port,true,cancelled::get,s->{fail("opened microphone");return null;},l));
+        assertTrue(events.isEmpty());
+        cancelled.set(false);port.mode=2;
+        EarCapture.captureAndDeliver(()->EarCapture.communicationCapture(port,true,cancelled::get,s->{fail("joined call");return null;},l),cancelled::get,l);
+        assertEquals(Arrays.asList("cleanup","error"),events);
+        events.clear();port.mode=0;
+        EarCapture.captureAndDeliver(()->EarCapture.communicationCapture(port,false,cancelled::get,s->{
+            events.add("capture");cancelled.set(true);return EarCapture.Outcome.phrase(new byte[]{1,2});
+        },l),cancelled::get,l);
+        assertEquals(Arrays.asList("mode:3","capture","mode:0","cleanup"),events);
+    }
+    @Test public void communicationModeChangeDiscardsCapturedAudioBeforeInference() {
+        List<String> events=new ArrayList<>();
+        AudioPort port=new AudioPort(events);
+        EarCapture.Listener l=scopedListener(events);
+        EarCapture.captureAndDeliver(()->EarCapture.communicationCapture(port,false,()->false,s->{
+            events.add("capture");port.mode=2;return EarCapture.Outcome.phrase(new byte[]{1,2});
+        },l),()->false,l);
+        assertEquals(Arrays.asList("mode:3","capture","mode:0","cleanup","error"),events);
+    }
     @Test public void cancelledCaptureWithoutOutcomeDoesNotDispatch() {
         List<String> events = new ArrayList<>();
         EarCapture.captureAndDeliver(() -> null, () -> true, listener(events));
