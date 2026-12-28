@@ -73,6 +73,86 @@ public final class SensoryEvidenceFocus {
         return s;
     }
 
+    // Only an explicit reset / independent fictional exercise may isolate
+    // prior prompt material. A regular source-limited question or follow-up
+    // does not imply that the real conversation should be ignored.
+    private static final Pattern INDEPENDENT_EXERCISE = p(
+            "^(?:salve[,: ]+)?(?:otro ejercicio ficticio|ejercicio ficticio independiente|otro ejemplo ficticio independiente|(?:otro )?experimento ficticio independiente|cambiemos de tema)\\b");
+    private static final Pattern ONLY_SOURCE = p(
+            "\\b(?:solo|solamente|unicamente|exclusivamente|por si sol[oa]|sin (?:audio|sonido|otros datos|mas datos|otra evidencia))\\b");
+    private static final Pattern PRIOR_REFERENCE = p(
+            "\\b(?:anterior(?:es)?|antes|recuerdas|recuerda|dijiste|recordabas|siguiendo|continuando|continuemos|seguimos|mismo caso|misma pregunta|ese ejercicio|esa prueba|esa regla|esas cajas|esa foto|esta foto|ese audio|este audio|esa grabacion|esta grabacion|esa transcripcion|esta transcripcion)\\b");
+    private static final Pattern EXTERNAL_OR_IDENTITY = p(
+            "\\b(?:busca|buscame|consulta|investiga|investigame|abre|muestrame|dibuja|guarda|envia|llama|reproduce|ejecuta|crea|escribe|programa|descarga|prepara|elabora|genera|adjunta|inventa|narra|cuentame|traduce|repite|quien soy|quien eres|mi nombre|mi identidad|reconoceme|reconocerme|quien habla|datos personales)\\b");
+
+    // Unlike sensory questions, these are explicitly bounded fictional
+    // experiments with a measured observation and a request to assess it.
+    // The question need not contain a sensory property or modality.
+    private static final Pattern MEASURED_EXPERIMENT = p(
+            "^(?:salve[,: ]+)?(?:otro )?(?:experimento|ejercicio|caso) ficticio independiente\\s*:");
+    private static final String QUANTITY = "(?:\\d+(?:[.,]\\d+)?|(?:un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|treinta|cuarenta|cincuenta|cien))";
+    private static final Pattern COUNTED_EVIDENCE = p("\\b" + QUANTITY
+            + "\\s+(?:de|entre|sobre)\\s+" + QUANTITY + "\\b|\\b" + QUANTITY
+            + "\\s*(?:%|por ciento|mm|cm|kg|segundos?|minutos?|min|metros?|gramos?|litros?)(?:\\b|(?<=%))");
+    private static final Pattern EVALUATION_REQUEST = p(
+            "\\b(?:que datos publicarias|que datos incluirias|como (?:evaluarias|interpretarias|comprobar(?:ias|lo)|verificarias)|que (?:puedes|podemos|podrias) concluir|que conclusion(?:es)?|que limites|que evidencia|que controles|que resultados)\\b");
+    private static final Pattern EXPERIMENT_OPT_OUT = p(
+            "\\b(?:retoma|usa mis|usa nuestros|mi[s]? (?:recuerdos?|archivos?|fotos?|informes?|datos|historial)|nuestra charla|conversacion|historia|cuento|personaje|identidad|publica|manda|adjunta|exporta|guarda|traduce|rep[eé]te|repite)\\b");
+
+    private static boolean independentMeasuredExperiment(String input) {
+        if (input == null || input.length() > 1600) return false;
+        String q = FastText.foldWords(input);
+        if (!MEASURED_EXPERIMENT.matcher(q).find() || !q.contains("?")) return false;
+        // A measured statement must precede the request, in the same input.
+        Matcher request = EVALUATION_REQUEST.matcher(q);
+        if (!request.find()) return false;
+        String premise = q.substring(0, request.start());
+        return COUNTED_EVIDENCE.matcher(premise).find() && !has(EXPERIMENT_OPT_OUT, q);
+    }
+    // Teaching a fully named distinction requested with an explicit exclusion
+    // of earlier examples. The exclusion itself is not a request for recall.
+    // Abstain on pronouns, personal references and additional operations.
+    private static final Pattern TEACHING_EXCLUSION = p(
+            "^(?:salve[,: ]+)?(?:sin (?:hablar de|usar|repetir|recurrir a) los ejemplos anteriores|con un ejemplo (?:nuevo|distinto) sin (?:usar|repetir) los ejemplos anteriores)[,;:] *");
+    private static final Pattern TEACHING_TASK = p(
+            "^(?:¿?como explicarias(?: a (?:una persona|un estudiante|alguien))?|explica(?:me)?) la diferencia entre (.{3,100}?) y (.{3,100}?)\\? ?"
+            +"(?:usa|utiliza|pon|da|dame) un ejemplo (?:sencillo|nuevo|distinto|cotidiano)(?: de la vida diaria| de la vida cotidiana)?[.]?$");
+    private static final Pattern TEACHING_ANAPHORA = p(
+            "\\b(?:esto|eso|aquello|este|ese|aquel|esta|esa|aquella|estas|esas|estos|esos|dicho|mencionado|lo anterior|lo mismo|mi|mis|nuestro|nuestra|nuestros|nuestras)\\b");
+    private static boolean independentTeaching(String input) {
+        if (input == null || input.length() > 400) return false;
+        String q = FastText.foldWords(input);
+        Matcher exclusion = TEACHING_EXCLUSION.matcher(q);
+        if (!exclusion.find()) return false;
+        String task = q.substring(exclusion.end());
+        Matcher lesson = TEACHING_TASK.matcher(task);
+        if (!lesson.matches()) return false;
+        return !has(PRIOR_REFERENCE, task) && !has(EXTERNAL_OR_IDENTITY, task)
+                && !has(EXPERIMENT_OPT_OUT, task) && !has(TEACHING_ANAPHORA, lesson.group(1))
+                && !has(TEACHING_ANAPHORA, lesson.group(2));
+    }
+
+    /** The independent route preserves the teaching goal without pretending
+     * that excluding old context guarantees a novel generated example. */
+    public static String independentScopeInstruction(String input) {
+        return independentTeaching(input)
+                ? "Explica la distinción de conceptos indicada en este mensaje. Construye un ejemplo cotidiano nuevo y respeta la exclusión de ejemplos anteriores."
+                : "Ejercicio ficticio independiente: usa sólo el enunciado actual. Conserva los datos explícitos, distingue resultado y conclusión, y no presupongas una observación real.";
+    }
+    /**
+     * A literal, independent source-limited exercise, not authority to
+     * disregard history in ordinary turns. The controller must additionally
+     * exclude real attachments, stories, and tools before selecting this route.
+     */
+    public static boolean independentExercise(String input) {
+        if (input == null || input.length() > 1600) return false;
+        String q = FastText.foldWords(input);
+        if (independentTeaching(input)) return true;
+        if (has(PRIOR_REFERENCE, q) || has(EXTERNAL_OR_IDENTITY, q)) return false;
+        Scope s = classify(input);
+        return (!s.missing.isEmpty() && has(INDEPENDENT_EXERCISE, q) && has(ONLY_SOURCE, q))
+                || independentMeasuredExperiment(input);
+    }
     public static boolean relevant(String input) { return classify(input).relevant(); }
 
     public static String instruction(String input) {

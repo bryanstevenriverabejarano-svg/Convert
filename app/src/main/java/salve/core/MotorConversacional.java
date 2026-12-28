@@ -1796,10 +1796,13 @@ public class MotorConversacional {
         final boolean evidenceRequested = !storyTurn
                 && salve.core.cognition.ConversationEvidenceIntent.classify(entrada, hilo)
                 != salve.core.cognition.ConversationEvidenceIntent.Scope.NONE;
-        final boolean recallTurn = !storyTurn && !evidenceRequested
+        final boolean independentEvidenceExercise = !storyTurn && !entradaPorVoz && activePhoto == null
+                && resumenAccion == null && !evidenceRequested
+                && salve.core.cognition.SensoryEvidenceFocus.independentExercise(entrada);
+        final boolean recallTurn = !storyTurn && !evidenceRequested && !independentEvidenceExercise
                 && salve.core.conversation.MemoryRecall.isRecallTurn(entrada, hilo);
         final boolean memoryOpen = salve.core.identity.IdentityManager.get(context).privateAccess();
-        boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested && !TurnFocus.independent(entrada)
+        boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested && !independentEvidenceExercise && !TurnFocus.independent(entrada)
                 && (reasoningPlan.shouldRetrieveLongTermMemory() || recallTurn) && memoryOpen;
         final boolean alcancePersonal = recallTurn || ConversationMemoryGrounding.isPersonalHistoryQuery(entrada);
         String consultaMemoria = recallTurn ? salve.core.conversation.MemoryRecall.query(entrada, hilo) : entrada;
@@ -2776,13 +2779,17 @@ public class MotorConversacional {
         final boolean literalExercise = requiredAction == null && !photoAnalysis && activePhoto == null
                 && historyOverride == null && toolOverride == null && TurnFocus.currentTextExercise(input)
                 && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"));
+        final boolean literalSensoryExercise = !voice && requiredAction == null && !literalExercise && evidence == null && action == null
+                && !photoAnalysis && activePhoto == null && historyOverride == null && toolOverride == null
+                && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"))
+                && salve.core.cognition.SensoryEvidenceFocus.independentExercise(input);
         // Reading the supplied text requires no web, memory or device action.
-        final Map<String, CognitiveTurn.Tool> tools = literalExercise
+        final Map<String, CognitiveTurn.Tool> tools = literalExercise || literalSensoryExercise
                 ? java.util.Collections.emptyMap() : candidateTools;
         final List<salve.core.conversation.ChatMessage> turnHistory;
         if (historyOverride != null || photoAnalysis || toolOverride != null || activePhoto != null)
             turnHistory = historyOverride;
-        else if (objective != null && evidence == null && TurnFocus.independent(input))
+        else if (literalSensoryExercise || (objective != null && evidence == null && TurnFocus.independent(input)))
             turnHistory = java.util.Collections.emptyList();
         else turnHistory = TurnFocus.historyForPrompt(input, evidenceHistory);
         // Sin la herramienta (Bryan aún no verificado) no se le puede decir «usa memory.lookup»: acababa
@@ -2795,8 +2802,8 @@ public class MotorConversacional {
         boolean aboutHerself = salve.avatar.AstralBodySense.relevant(input);
         // Lo propio de este turno (lo que entendió, lo que hizo, sus actualizaciones, lecciones) va
         // PRIMERO: el bloque se recorta por el final si no cabe, y antes se perdía justo esto.
-        String focus = historyOverride == null && !photoAnalysis && toolOverride == null ? TurnFocus.guide(input, evidenceHistory) : "";
-        String details = focus + contextInfo
+        String focus = !literalSensoryExercise && historyOverride == null && !photoAnalysis && toolOverride == null ? TurnFocus.guide(input, evidenceHistory) : "";
+        String details = literalSensoryExercise ? "" : focus + contextInfo
                 + (salve.core.synergy.SynergyRequests.isStatus(input) && llm != null && llm.getConversationPromptBudgetChars() >= 6000
                     ? "\n" + salve.core.synergy.SynergyRuntime.get(context).summary() : "")
                 + "\n" + VoiceResponsePolicy.promptInstruction(voice,
@@ -2830,13 +2837,17 @@ public class MotorConversacional {
             if (turnPromptBudget > 0 && input != null && input.equals(turnPromptBudgetInput)) budget = Math.min(budget, turnPromptBudget);
             // Con foto, la imagen ocupa contexto (Gemma 4: 4.096 tokens con entrada, imagen y salida).
             if (activePhoto != null && mesaFotos.canAnalyzePhoto(activePhoto)) budget = Math.min(budget, 6000);
-            String hint = !literalExercise && !photoAnalysis && activePhoto == null && toolOverride == null
+            String hint = !literalExercise && !literalSensoryExercise && !photoAnalysis && activePhoto == null && toolOverride == null
                     && historyOverride == null && requiredAction == null && !repair && results.size() == 0
                     ? mind().reasoningHint(llm, input) : "";
             com.google.gson.JsonObject controllerState = mesaMente.cognitiveState();
             controllerState.add("TURN_PARTICIPANT", participant.toJson());
-            String prompt = CognitivePrompt.build(mesaMente.cognitiveCore(), input, controllerState, mind().selfModelForPrompt(input, 1700, participant),
-                    memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget);
+            String prompt = CognitivePrompt.build(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
+                    memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget, literalSensoryExercise,
+                    literalSensoryExercise && contextInfo != null && contextInfo.startsWith(" | REVISION ("));
+            if (literalSensoryExercise && CognitivePrompt.includesIndependentSensoryScope(prompt))
+                salve.core.trace.ExecutionTrace.note("ALCANCE DE EVIDENCIA",
+                    "Petición independiente de evidencia o enseñanza; copia del contexto anterior omitida en esta inferencia.");
             String engineBefore = GgufLlm.getLastStats();
             long started = System.nanoTime();
             try {
