@@ -20,6 +20,165 @@ import salve.data.db.RecuerdoDao;
 import salve.data.db.RecuerdoEntity;
 
 public class ConversationMemoryGroundingTest {
+    private static com.google.gson.JsonObject citationRow(ConversationMemoryGrounding.Result result, String id) {
+        for (String line : result.getDataContext().split("\\n")) {
+            if (!line.startsWith("{")) continue;
+            com.google.gson.JsonObject row = com.google.gson.JsonParser.parseString(line).getAsJsonObject();
+            if (row.has("fuente") && id.equals(row.get("fuente").getAsString())) {
+                assertTrue("Citation scope absent for " + id, row.has("cita"));
+                assertTrue("Original verification absent for " + id, row.has("original_verificado"));
+                assertTrue("Temporal validity absent for " + id, row.has("vigencia_verificada"));
+                assertTrue("Registration timestamp absent for " + id, row.has("fecha_registro"));
+                return row;
+            }
+        }
+        throw new AssertionError("Missing source " + id);
+    }
+
+    @Test public void verifiedOwnerRecordIsNotAutomaticallyOriginalOrCurrent() {
+        Store store = new Store();
+        EpisodeOrigin origin = EpisodeOrigin.dispatch(false);
+        store.record(1, 1000, "Telescopio guardado en un registro sintetico",
+                new com.google.gson.Gson().toJson(origin.tags(java.util.Arrays.asList(
+                        "hecho_usuario", "autor_propietario_verificado"))));
+        ConversationMemoryGrounding.Result result=store.service().retrieve("telescopio", true);
+        assertTrue(result.hasVerifiedPersonalSource());
+        com.google.gson.JsonObject row=citationRow(result,"recuerdos:1");
+        assertEquals("texto_registro",row.get("cita").getAsString());
+        assertFalse(row.get("original_verificado").getAsBoolean());
+        assertFalse(row.get("vigencia_verificada").getAsBoolean());
+        assertTrue(row.get("autor_propietario_verificado").getAsBoolean());
+        assertEquals(java.time.Instant.ofEpochMilli(1000).toString(),row.get("fecha_registro").getAsString());
+    }
+
+    @Test public void graphSummaryAndRelationAreNotOriginalQuotations() {
+        Store store = new Store();
+        store.node(1,"telescopio","Resumen de un telescopio ficticio");
+        store.node(2,"lente","Resumen de lente");
+        store.edge(11,1,2,"relacion");
+        store.edges.get(0).creadoEn=3000;
+        ConversationMemoryGrounding.Result result=store.service().retrieve("telescopio");
+        com.google.gson.JsonObject node=citationRow(result,"knowledge_nodes:1");
+        com.google.gson.JsonObject edge=citationRow(result,"knowledge_relations:11");
+        assertEquals("resumen_nodo",node.get("cita").getAsString());
+        assertEquals("asociacion",edge.get("cita").getAsString());
+        assertFalse(node.get("original_verificado").getAsBoolean());
+        assertFalse(edge.get("original_verificado").getAsBoolean());
+        assertEquals(java.time.Instant.ofEpochMilli(3000).toString(), edge.get("fecha_registro").getAsString());
+        assertFalse(result.hasVerifiedPersonalSource());
+    }
+
+    @Test public void agentSummaryAndLongPrimaryFragmentKeepDifferentCitationScopes() {
+        Store store = new Store();
+        store.record(1,1000,"Telescopio "+String.join("", Collections.nCopies(140,"palabra ")),
+                "[\"hecho_usuario\",\"autor_propietario_verificado\"]");
+        store.record(2,2000,"Telescopio: sintesis agente de ensayo", "[\"sintesis_agente\"]");
+        ConversationMemoryGrounding.Result result=store.service().retrieve("telescopio",false);
+        com.google.gson.JsonObject fragment=citationRow(result,"recuerdos:1");
+        com.google.gson.JsonObject summary=citationRow(result,"recuerdos:2");
+        assertEquals("fragmento_registro",fragment.get("cita").getAsString());
+        assertTrue(fragment.get("texto").getAsString().length()<=620);
+        assertEquals("resumen_derivado",summary.get("cita").getAsString());
+        assertFalse(summary.get("autor_propietario_verificado").getAsBoolean());
+        assertFalse(fragment.get("original_verificado").getAsBoolean());
+    }
+
+    @Test public void citationAtExact620BoundaryAndSurrogateSafeClipping() {
+        Store store = new Store();
+        String full = "Telescopio " + String.join("", Collections.nCopies(609,"x"));
+        assertEquals(620, full.length());
+        store.record(1,1000,full,"[]");
+        store.record(2,2000,full.substring(0,617)+"\uD83D\uDD2Dxx","[]");
+        ConversationMemoryGrounding.Result result=store.service().retrieve("telescopio",false);
+        com.google.gson.JsonObject atLimit=citationRow(result,"recuerdos:1");
+        com.google.gson.JsonObject overLimit=citationRow(result,"recuerdos:2");
+        assertEquals("texto_registro",atLimit.get("cita").getAsString());
+        assertEquals(full,atLimit.get("texto").getAsString());
+        assertEquals("fragmento_registro",overLimit.get("cita").getAsString());
+        String clipped=overLimit.get("texto").getAsString();
+        assertTrue(clipped.length()<=620);
+        for (int i=0; i<clipped.length(); i++) {
+            if (Character.isHighSurrogate(clipped.charAt(i))) {
+                assertTrue(i+1<clipped.length());
+                assertTrue(Character.isLowSurrogate(clipped.charAt(++i)));
+            } else assertFalse(Character.isLowSurrogate(clipped.charAt(i)));
+        }
+    }
+
+    @Test public void chronologicalDirectAnswerMarksLongRecordAsFragment() {
+        Store store = new Store();
+        String full="Telescopio "+String.join("", Collections.nCopies(130,"palabra "))+"FINAL";
+        store.record(1,1000,full,"[]");
+        ConversationMemoryGrounding.Result result=store.service().retrieve("Cual fue tu primer recuerdo");
+        String direct=result.getDirectAnswer();
+        assertNotNull(direct);
+        assertTrue(direct.contains("fragmento del registro conservado"));
+        assertTrue(direct.contains("no he verificado el original"));
+        assertFalse(direct.contains("FINAL"));
+        assertEquals("fragmento_registro", citationRow(result,"recuerdos:1").get("cita").getAsString());
+    }
+
+    @Test public void opposingRecordsKeepTheirOwnDatesAndNoCurrentValidityClaim() {
+        Store store = new Store();
+        store.record(1,1000,"Telescopio rojo", "[\"hecho_usuario\",\"autor_propietario_verificado\"]");
+        store.record(2,9000,"Telescopio no rojo", "[\"hecho_usuario\",\"autor_propietario_verificado\"]");
+        ConversationMemoryGrounding.Result result=store.service().retrieve("telescopio",true);
+        com.google.gson.JsonObject earlier=citationRow(result,"recuerdos:1");
+        com.google.gson.JsonObject later=citationRow(result,"recuerdos:2");
+        assertEquals("Telescopio rojo",earlier.get("texto").getAsString());
+        assertEquals("Telescopio no rojo",later.get("texto").getAsString());
+        assertNotEquals(earlier.get("fecha_registro"),later.get("fecha_registro"));
+        assertFalse(earlier.get("vigencia_verificada").getAsBoolean());
+        assertFalse(later.get("vigencia_verificada").getAsBoolean());
+    }
+
+    @Test public void cloudIncompleteAndSemanticCandidateCannotBecomeExactCitation() {
+        Store store = new Store();
+        store.record(1,1000,"Cubo rojo", "[\"hecho_usuario\",\"autor_propietario_verificado\"]");
+        ConversationMemoryGrounding service=store.service();
+        service.setSemanticRecall((q, limit)->Collections.singletonList(1));
+        ConversationMemoryGrounding.Result result=service.retrieve("telescopio",true)
+                .withCloudStatus("restauracion pendiente",false);
+        com.google.gson.JsonObject row=citationRow(result,"recuerdos:1");
+        assertEquals("recuerdo_por_significado",row.get("tipo").getAsString());
+        assertFalse(row.get("original_verificado").getAsBoolean());
+        assertFalse(result.hasVerifiedPersonalSource());
+        assertEquals(ConversationMemoryGrounding.Status.PARTIAL,result.getStatus());
+        assertFalse(result.getDataContext().contains("texto original"));
+    }
+
+    @Test public void suppliedSyntheticOriginalIsDistinctFromIndexedRecordAndStructuralLink() {
+        // A raw event is created solely as a synthetic fixture. Inventory
+        // verifies a link, not content. Retrieval never reads that raw fixture.
+        EpisodeOrigin origin=EpisodeOrigin.dispatch(false);
+        String literal="El telescopio era rojo en aquella prueba.";
+        String record="Telescopio: resumen de la prueba.";
+        com.google.gson.JsonObject raw=new com.google.gson.JsonObject();
+        raw.addProperty("type","user_message"); raw.addProperty("episode_id",origin.id());
+        raw.addProperty("origin_modality",origin.modality()); raw.addProperty("content",literal);
+        com.google.gson.JsonObject canonical=new com.google.gson.JsonObject();
+        canonical.addProperty("type","memory");
+        String tags=new com.google.gson.Gson().toJson(origin.tags(java.util.Arrays.asList(
+                "hecho_usuario", "autor_propietario_verificado")));
+        canonical.addProperty("tags",tags); canonical.addProperty("content",record);
+        com.google.gson.JsonObject manifest=EpisodeInventory.project(java.util.Arrays.asList(
+                new EpisodeInventory.Entry(10,1000,raw.toString()),
+                new EpisodeInventory.Entry(11,2000,canonical.toString())));
+        assertEquals(1,manifest.getAsJsonArray("episode_links").size());
+        assertFalse(manifest.toString().contains(literal));
+        Store store=new Store();
+        store.record(1,2000,record,tags);
+        ConversationMemoryGrounding.Result result=store.service().retrieve("telescopio",true);
+        com.google.gson.JsonObject row=citationRow(result,"recuerdos:1");
+        assertEquals(record,row.get("texto").getAsString());
+        assertFalse(row.get("original_verificado").getAsBoolean());
+        assertFalse(result.getDataContext().contains(literal));
+        // The authorized test oracle has the original raw event in hand.
+        // This is a separate positive control, not a runtime resolver.
+        assertEquals(literal,raw.get("content").getAsString());
+        assertNotEquals(raw.get("content").getAsString(),row.get("texto").getAsString());
+    }
+
     @Test public void personalScopeSurvivesRewrittenTopicAndDoesNotCertifyLegacyOrGraph() {
         Store store = new Store();
         store.record(1, 1000, "Conversación sobre telescopio", "[\"user_message\"]");
