@@ -737,61 +737,98 @@ public class MainActivity extends AppCompatActivity {
         if (previous != null) previous.dismiss();
     }
 
-    private void guestHtmlNotice(String message) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+    /** Dialog state exists only in this activity. It is not a chat event or saved state. */
+    private void replaceGuestHtmlDialog(android.app.AlertDialog dialog) {
+        android.app.AlertDialog previous=guestHtmlDialog;
+        guestHtmlDialog=null;
+        if(previous!=null)previous.dismiss();
+        guestHtmlHandler.removeCallbacksAndMessages(null);
+        guestHtmlDialog=dialog;
+        dialog.show();
+    }
+
+    private android.app.AlertDialog guestHtmlNotice(String message,boolean running) {
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("Vista previa HTML temporal").setMessage(message)
+                .setPositiveButton(running?"Cancelar":"Cerrar",(d,w)->closeGuestHtmlPractice()).create();
+        dialog.setOnCancelListener(d->closeGuestHtmlPractice());
+        replaceGuestHtmlDialog(dialog);
+        return dialog;
+    }
+
+    private void monitorGuestHtmlScope(android.app.AlertDialog dialog,
+             salve.core.conversation.HtmlGuestPreview.Scope scope,
+             salve.core.identity.SessionIdentity session,long token) {
+        guestHtmlHandler.post(new Runnable() {
+            @Override public void run() {
+                if(guestHtmlDialog!=dialog)return;
+                if(!activityResumed||guestHtmlSerial.get()!=token||!scope.current(session,System.currentTimeMillis())){
+                    closeGuestHtmlPractice();return;
+                }
+                guestHtmlHandler.postDelayed(this,200L);
+            }
+        });
     }
 
     private void startGuestHtmlPractice(String input, boolean voice) {
         inputChat.setText("");
-        salve.core.identity.SessionIdentity session = salve.core.identity.IdentityManager.get(this).session();
-        long stamp = session.guestPreviewStamp();
-        if (voice || stamp <= 0 || !activityResumed) {
-            guestHtmlNotice("Para practicar sin guardar, escribe desde una sesión de invitado declarada.");
+        salve.core.identity.SessionIdentity session=salve.core.identity.IdentityManager.get(this).session();
+        salve.core.conversation.HtmlGuestPreview.Scope scope=salve.core.conversation.HtmlGuestPreview.Scope.capture(session,System.currentTimeMillis());
+        if (!activityResumed || isFinishing() || isDestroyed()) return;
+        if (voice) {
+            guestHtmlNotice("Escribe tu encargo en el chat para revisar una vista previa temporal. No se ha creado ni guardado nada.",false);
             return;
         }
-        if (salve.core.conversation.HtmlGuestPreview.brief(input).isEmpty()) {
-            guestHtmlNotice("Usa: Ensaya HTML sin guardar: tema público: [ejemplo no personal].");
+        if(scope==null) {
+            guestHtmlNotice("La vista previa temporal está disponible desde una sesión de propietario verificada o de invitado declarado. Esta sesión no tiene esa comprobación; no he guardado nada ni consultado recuerdos o Internet.",false);
             return;
         }
-        long token = guestHtmlSerial.get();
-        guestHtmlNotice("Ejercicio local temporal. No se creará ningún archivo.");
-        motorConversacional.previewGuestHtml(input, stamp,
-                () -> guestHtmlSerial.get() == token,
+        if(salve.core.conversation.HtmlGuestPreview.brief(input).isEmpty()) {
+            guestHtmlNotice("Indica un tema público o de ejemplo, sin solicitar archivos, recuerdos ni acciones externas. Ejemplo: Crea una vista previa HTML temporal de una página educativa sobre semillas, sin guardar.",false);
+            return;
+        }
+        long token=guestHtmlSerial.get();
+        android.app.AlertDialog pending=guestHtmlNotice("Preparando en el modelo local residente. No se guardará ningún archivo ni se ejecutará código.",true);
+        monitorGuestHtmlScope(pending,scope,session,token);
+        motorConversacional.previewPublicHtml(input,scope,
+                () -> guestHtmlSerial.get()==token,
                 preview -> runOnUiThread(() -> {
-                    if (guestHtmlSerial.get() != token || !activityResumed || isFinishing() || isDestroyed()
-                            || !session.matchesGuestPreview(stamp)) return;
-                    if (preview == null) {
-                        guestHtmlNotice("No pude validar un borrador local ahora. No se guardó ni descargó nada en este ejercicio.");
+                    if(guestHtmlSerial.get()!=token||!activityResumed||isFinishing()||isDestroyed()
+                            ||!scope.current(session,System.currentTimeMillis()))return;
+                    if(preview==null) {
+                        guestHtmlNotice("No pude obtener HTML estático válido del modelo local residente. Puede no estar cargado, no cumplir las condiciones de memoria/temperatura o haber devuelto una estructura inválida. No se guardó ni descargó nada.",false);
                         return;
                     }
-                    android.widget.TextView source = new android.widget.TextView(this);
-                    source.setTypeface(android.graphics.Typeface.MONOSPACE);
-                    source.setTextSize(13); source.setSaveEnabled(false); source.setTextIsSelectable(false);
-                    source.setText(preview.source);
-                    int inset = (int)(14 * getResources().getDisplayMetrics().density);
-                    source.setPadding(inset,inset,inset,inset);
-                    android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-                    scroll.setSaveEnabled(false); scroll.addView(source);
-                    android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                            .setTitle("Ejercicio HTML · temporal, sin archivo")
-                            .setView(scroll).setPositiveButton("Cerrar",null).create();
-                    guestHtmlDialog = dialog;
-                    dialog.setOnDismissListener(d -> {
-                        source.setText("");
-                        guestHtmlHandler.removeCallbacksAndMessages(null);
-                        if (guestHtmlDialog == dialog) guestHtmlDialog = null;
+                    android.widget.TextView surface=new android.widget.TextView(this);
+                    surface.setTextSize(15);surface.setSaveEnabled(false);surface.setTextIsSelectable(false);
+                    // Native spans only; no WebView, browser, script engine, URL or image loader.
+                    CharSequence visual=android.text.Html.fromHtml(preview.bodyMarkup(),android.text.Html.FROM_HTML_MODE_LEGACY,null,null);
+                    surface.setMovementMethod(null); surface.setText(visual);
+                    int inset=(int)(14*getResources().getDisplayMetrics().density);
+                    surface.setPadding(inset,inset,inset,inset);
+                    android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+                    scroll.setSaveEnabled(false);scroll.addView(surface);
+                    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                            .setTitle("Vista de texto HTML estático · temporal")
+                            .setView(scroll).setNeutralButton("Ver código",null)
+                            .setPositiveButton("Cerrar",(d,w)->closeGuestHtmlPractice()).create();
+                    dialog.setOnCancelListener(d->closeGuestHtmlPractice());
+                    dialog.setOnDismissListener(d->{
+                        surface.setText("");
+                        if(guestHtmlDialog==dialog){guestHtmlDialog=null;guestHtmlHandler.removeCallbacksAndMessages(null);}
                     });
-                    dialog.show();
-                    // Identity changes invalidate both future results and an already-visible preview.
-                    guestHtmlHandler.post(new Runnable() {
-                        @Override public void run() {
-                            if (guestHtmlDialog != dialog) return;
-                            if (!activityResumed || guestHtmlSerial.get() != token || !session.matchesGuestPreview(stamp)) {
-                                closeGuestHtmlPractice(); return;
-                            }
-                            guestHtmlHandler.postDelayed(this, 200L);
+                    replaceGuestHtmlDialog(dialog);
+                    final boolean[] code={false};
+                    dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{
+                        if(!scope.current(session,System.currentTimeMillis())||guestHtmlSerial.get()!=token){
+                            closeGuestHtmlPractice();return;
                         }
+                        code[0]=!code[0];
+                        surface.setTypeface(code[0]?android.graphics.Typeface.MONOSPACE:android.graphics.Typeface.DEFAULT);
+                        surface.setText(code[0]?preview.source:visual);
+                        dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setText(code[0]?"Ver vista":"Ver código");
                     });
+                    monitorGuestHtmlScope(dialog,scope,session,token);
                 }));
     }
 

@@ -3516,12 +3516,12 @@ public class MotorConversacional {
     volatile java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Receipt> htmlReceiptListener;
 
     /** Typed public exercises bypass the normal chat, memory, tools, audit and export pipeline. */
-    public void previewGuestHtml(String input, long guestStamp,
+    public void previewPublicHtml(String input, salve.core.conversation.HtmlGuestPreview.Scope scope,
                                  java.util.function.BooleanSupplier uiCurrent,
                                  java.util.function.Consumer<salve.core.conversation.HtmlGuestPreview.Preview> completed) {
         salve.core.identity.SessionIdentity identity = salve.core.identity.IdentityManager.get(context).session();
         java.util.function.BooleanSupplier current = () -> !closed
-                && uiCurrent.getAsBoolean() && identity.matchesGuestPreview(guestStamp);
+                && uiCurrent.getAsBoolean() && scope != null && scope.current(identity,System.currentTimeMillis());
         if (!current.getAsBoolean() || llm == null) { completed.accept(null); return; }
         try {
             conversationExecutor.execute(() -> {
