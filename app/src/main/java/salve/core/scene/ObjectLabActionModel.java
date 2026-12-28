@@ -17,12 +17,13 @@ public final class ObjectLabActionModel {
     public enum Direction { ANY, LEFT, RIGHT, UP, DOWN }
     public enum Sense { GROW, SHRINK }
     public enum Admission { READY, BAD_REQUEST, AMBIGUOUS, NOT_FOUND, NO_ROOM, CLOSED }
-    private static final Pattern VERB=Pattern.compile("^(mueve|mover|desplaza|traslada|gira|girar|rota|rotar|agranda|aumenta|amplia|reduce|encoge|haz(?:lo)? mas grande|haz(?:lo)? mas pequeno)(?:\\s+|$)");
+    private static final Pattern VERB=Pattern.compile("^(mueve(?:lo|la|s)?|mover(?:lo|la)?|muevas|desplaza(?:lo|la|r|s)?|desplaces|traslada(?:lo|la|r|s)?|traslades|gira(?:lo|la|r|s)?|girarlo|girarla|gires|rota(?:lo|la|r|s)?|rotes|agranda(?:lo|la|r|s)?|agrandes|aumenta(?:lo|la|r|s)?|aumentes|amplia(?:lo|la|r|s)?|amplies|reduce(?:lo|la|s)?|reducir|reduzcas|encoge(?:lo|la|s)?|encoger|encojas|haz(?:lo|la)? mas grande|haz(?:lo|la)? mas pequeno)(?:\\s+|$)");
     private static final Pattern ANGLE=Pattern.compile("(?:^|\\s)(-?[0-9]{1,3})\\s*(?:grados|°)$");
     private static final Pattern DIRECTION=Pattern.compile("(?:^|\\s)(?:(?:a|hacia)\\s+(?:la\\s+)?)?(izquierda|derecha|arriba|abajo)$");
     private static String normalize(String s){
         String n=Normalizer.normalize(s.trim(),Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
-        n=n.replaceFirst("^[¡¿]+","").replaceFirst("^salve[,:]?\\s+","").replaceFirst("^por favor[,:]?\\s+","");
+        n=n.replaceFirst("^[¡¿]+","").replaceFirst("^(?:oye\\s+)?salve[,:]?\\s+","").replaceFirst("^por favor[,:]?\\s+","")
+                .replaceFirst("^(?:puedes|podrias|quiero que|intenta|me ayudas a)\\s+","");
         return n.replaceFirst("[.!?…]+$","").replaceFirst("(?:,?\\s+)por favor$","").replaceFirst("[.!?…]+$","").trim();
     }
     public static boolean requested(String input){
@@ -44,9 +45,9 @@ public final class ObjectLabActionModel {
         String text=normalize(input);Matcher verb=VERB.matcher(text);if(!verb.find())return null;
         String word=verb.group(1),rest=text.substring(verb.end()).trim();
         ObjectLab.Op op;Sense sense=null;
-        if(word.equals("mueve")||word.equals("mover")||word.equals("desplaza")||word.equals("traslada"))op=ObjectLab.Op.MOVE;
-        else if(word.equals("gira")||word.equals("girar")||word.equals("rota")||word.equals("rotar"))op=ObjectLab.Op.ROTATE;
-        else {op=ObjectLab.Op.SCALE;sense=word.equals("reduce")||word.equals("encoge")||word.endsWith("pequeno")?Sense.SHRINK:Sense.GROW;}
+        if(word.startsWith("muev")||word.startsWith("mover")||word.startsWith("desplaz")||word.equals("desplaces")||word.startsWith("traslad"))op=ObjectLab.Op.MOVE;
+        else if(word.startsWith("gir")||word.startsWith("rot"))op=ObjectLab.Op.ROTATE;
+        else {op=ObjectLab.Op.SCALE;sense=word.startsWith("reduc")||word.equals("reduzcas")||word.startsWith("encog")||word.equals("encojas")||word.endsWith("pequeno")?Sense.SHRINK:Sense.GROW;}
         Integer degrees=null;Direction direction=Direction.ANY;
         // Handle either common order: "45 grados a la derecha" or "a la derecha 45 grados".
         for(int pass=0;pass<2;pass++){
