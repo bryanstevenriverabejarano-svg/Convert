@@ -10,4 +10,5 @@
     <files-path name="html" path="html-workshop/" />
     <files-path name="word" path="word-workshop/" />
     <files-path name="excel" path="excel-workshop/" />
+    <files-path name="pdf_datos" path="salve-isolated-reports/" />
 </paths>

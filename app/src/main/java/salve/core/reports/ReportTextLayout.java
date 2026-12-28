@@ -58,6 +58,33 @@ public final class ReportTextLayout {
         return result;
     }
 
+    /** Literal source report: no Markdown syntax, trimming, collapsed whitespace or dropped rows.
+     * Only line breaks and width wrapping affect placement. Unsupported control characters
+     * cause the report to fail instead of silently changing the source. */
+    public static List<Line> literalLines(String body,double width,ToDoubleFunction<String> measure) {
+        if(body==null||body.trim().isEmpty()||body.length()>MAX_CHARS||width<=0||measure==null)
+            throw new IllegalArgumentException("Informe vacío o fuera de límites");
+        for(int i=0;i<body.length();) {
+            int cp=body.codePointAt(i); i+=Character.charCount(cp);
+            if((cp>=0xd800&&cp<=0xdfff)||(Character.isISOControl(cp)&&cp!='\n'&&cp!='\r'))
+                throw new IllegalArgumentException("Control no permitido en el informe literal");
+        }
+        List<Line> result=new ArrayList<>();
+        for(String raw:body.split("\\r\\n|\\r|\\n",-1)) {
+            StringBuilder line=new StringBuilder();
+            for(int i=0;i<raw.length();) {
+                int next=raw.offsetByCodePoints(i,1);String cp=raw.substring(i,next);i=next;
+                if(measure.applyAsDouble(cp)>width)throw new IllegalArgumentException("Carácter demasiado ancho");
+                if(line.length()>0&&measure.applyAsDouble(line+cp)>width) {
+                    add(result,new Line(line.toString(),false,false));line.setLength(0);
+                }
+                line.append(cp);
+            }
+            add(result,new Line(line.toString(),false,false));
+        }
+        return result;
+    }
+
     private static void add(List<Line> lines,Line line) {
         if(lines.size()>=MAX_LINES) throw new IllegalArgumentException("Demasiadas líneas");
         lines.add(line);

@@ -601,6 +601,13 @@ public class MotorConversacional {
                                 salve.core.memory.EpisodeOrigin origin) {
         if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
+        // A source-only PDF is recognized before any parser can turn supplied data
+        // into commands. This dedicated typed route never creates a canonical episode.
+        if (salve.core.reports.IsolatedReportDraft.handles(entrada)) {
+            requestIsolatedPdf(entrada,entradaPorVoz);
+            if(batch!=null)batch.complete();
+            return;
+        }
         // Only MainActivity's ephemeral typed preview can admit this command; never route it
         // through voice, memory retrieval or any generic agent/cloud processing.
         if (salve.core.conversation.HtmlGuestPreview.requested(entrada)) {
@@ -3548,6 +3555,43 @@ public class MotorConversacional {
                 completed.accept(current.getAsBoolean() ? preview : null);
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) { completed.accept(null); }
+    }
+
+    final IsolatedReportDesk mesaInformeAislado=new IsolatedReportDesk(this);
+    volatile java.util.function.BiConsumer<salve.core.reports.IsolatedReportDraft.Draft,Long> isolatedPdfDraftListener;
+    volatile java.util.function.BiConsumer<salve.core.reports.IsolatedReportReceipt,Long> isolatedPdfReceiptListener;
+    public void setIsolatedPdfDraftListener(java.util.function.BiConsumer<salve.core.reports.IsolatedReportDraft.Draft,Long> listener) {
+        isolatedPdfDraftListener=listener;
+    }
+    public void setIsolatedPdfReceiptListener(java.util.function.BiConsumer<salve.core.reports.IsolatedReportReceipt,Long> listener) {
+        isolatedPdfReceiptListener=listener;
+    }
+    /** Dedicated source-only request. No normal conversation, trace input, agent dispatch,
+     * cloud event, model call or memory lookup is needed. Authority comes from the session. */
+    public void requestIsolatedPdf(String input,boolean voice) {
+        if(closed||!salve.core.reports.IsolatedReportDraft.handles(input))return;
+        final long proof=salve.core.identity.IdentityManager.get(context).session()
+                .memoryVerificationStamp(System.currentTimeMillis());
+        try { conversationExecutor.execute(()->{
+            if(closed)return;
+            String header=salve.core.reports.IsolatedReportDraft.intentHeader(input);
+            long now=System.currentTimeMillis();
+            // The supplied body cannot create a fictional role, declare an identity or authorize an action.
+            boolean verified=salve.core.identity.IdentityManager.get(context).privateAccess()
+                    &&salve.core.reports.SelfReport.authorized(
+                            salve.core.identity.IdentityManager.get(context).session(),proof,false,now);
+            boolean fictional=verified&&(salve.core.conversation.StoryMode.fictionalTurn(storyState(),header,now)
+                    ||TurnFocus.freshScenario(header)||MemoryWritePolicy.nonFactualNarrative(header));
+            mesaInformeAislado.propose(input,voice,proof,fictional);
+        }); } catch(java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+    public void confirmIsolatedPdf(String id) {
+        if(!closed)try{conversationExecutor.execute(()->mesaInformeAislado.confirm(id));}
+        catch(java.util.concurrent.RejectedExecutionException ignored){}
+    }
+    public void discardIsolatedPdf(String id) {
+        if(!closed)try{conversationExecutor.execute(()->mesaInformeAislado.discard(id));}
+        catch(java.util.concurrent.RejectedExecutionException ignored){}
     }
 
     final WordDraftDesk mesaWord = new WordDraftDesk(this);

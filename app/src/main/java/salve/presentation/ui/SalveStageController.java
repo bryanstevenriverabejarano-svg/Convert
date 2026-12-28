@@ -731,9 +731,14 @@ final class SalveStageController {
             }
             flushText(text, desired, textIndex, fromSalve);
             if (!isDraft && pdfAttachments.containsKey(serial)) {
-                java.io.File pdf = privateReportPdf(pdfAttachments.get(serial).getAbsolutePath());
+                java.io.File remembered=pdfAttachments.get(serial);
+                View existingPdfCard=pdfCards.get(serial);
+                // The card itself contains only a filename/buttons. Every actual
+                // preview/download/share revalidates the persistent receipt.
+                java.io.File pdf=isolatedPdf(remembered)&&existingPdfCard!=null&&isolatedPdfProof()>0
+                        ?remembered:privateReportPdf(remembered.getAbsolutePath());
                 if (pdf != null) {
-                    View card = pdfCards.get(serial);
+                    View card = existingPdfCard;
                     if (card == null) {
                         card = buildPdfCard(pdf);
                         pdfCards.put(serial, card);
@@ -1032,7 +1037,9 @@ final class SalveStageController {
     private java.io.File privateReportPdf(String path) {
         boolean ownerVerified = salve.core.reports.SelfReport.verifiedSession(
                 salve.core.identity.IdentityManager.get(activity).session(), System.currentTimeMillis());
-        return salve.core.reports.ReportAttachmentPolicy.resolve(activity.getFilesDir(), path, ownerVerified);
+        java.io.File regular=salve.core.reports.ReportAttachmentPolicy.resolve(activity.getFilesDir(), path, ownerVerified);
+        return regular!=null?regular:salve.core.reports.ReportAttachmentPolicy.resolveIsolated(
+                activity.getFilesDir(),path,this::isolatedPdfProof);
     }
 
     /** Private PDF attachment, shown in chat without writing to Downloads. */
@@ -1082,8 +1089,29 @@ final class SalveStageController {
         return card;
     }
 
+    private android.app.AlertDialog isolatedPdfPreview;
+    private final android.os.Handler isolatedPdfPreviewHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean isolatedPdf(java.io.File pdf) {
+        return pdf!=null&&pdf.getParentFile()!=null
+                &&salve.core.reports.IsolatedReportReceipt.DIRECTORY.equals(pdf.getParentFile().getName());
+    }
+    private long isolatedPdfProof() {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        return identity.privateAccess()?identity.session().memoryVerificationStamp(System.currentTimeMillis()):0L;
+    }
+    void closeIsolatedPdfPreview() {
+        isolatedPdfPreviewHandler.removeCallbacksAndMessages(null);
+        android.app.AlertDialog previous=isolatedPdfPreview;
+        isolatedPdfPreview=null;
+        if(previous!=null)previous.dismiss();
+    }
+
     private void previewPdf(java.io.File pdf) {
         if (privateReportPdf(pdf.getAbsolutePath()) == null) return;
+        final boolean isolated=isolatedPdf(pdf);
+        final long proof=isolated?isolatedPdfProof():0L;
+        if(isolated&&proof<=0)return;
+        if(isolated)closeIsolatedPdfPreview();
         try {
             android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(
                     pdf, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
@@ -1102,34 +1130,61 @@ final class SalveStageController {
                 }
             };
             render.run();
+            if(isolated&&isolatedPdfProof()!=proof) {
+                image.setImageDrawable(null);renderer.close();fd.close();return;
+            }
             android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity)
-                    .setTitle("Informe VoiceLab")
+                    .setTitle(isolated?"PDF · datos aportados":"Informe VoiceLab")
                     .setView(image)
                     .setNegativeButton("Cerrar", (d, w) -> {})
-                    .setNeutralButton("Guardar", (d, w) -> savePdf(pdf))
+                    .setNeutralButton("Guardar", (d, w) -> {if(!isolated||isolatedPdfProof()==proof)savePdf(pdf);})
                     .setPositiveButton("Siguiente", null)
                     .create();
             dialog.setOnShowListener(d -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
                     .setOnClickListener(v -> {
+                        if(isolated&&(isolatedPdfProof()!=proof||privateReportPdf(pdf.getAbsolutePath())==null)){
+                            closeIsolatedPdfPreview();return;
+                        }
                         index[0] = (index[0] + 1) % renderer.getPageCount();
                         render.run();
                     }));
             dialog.setOnDismissListener(d -> {
+                if(isolated) {
+                    image.setImageDrawable(null);
+                    if(isolatedPdfPreview==dialog) {
+                        isolatedPdfPreview=null;isolatedPdfPreviewHandler.removeCallbacksAndMessages(null);
+                    }
+                }
                 try { renderer.close(); } catch (Exception ignored) {}
                 try { fd.close(); } catch (Exception ignored) {}
             });
+            if(isolated)isolatedPdfPreview=dialog;
             dialog.show();
+            if(isolated)isolatedPdfPreviewHandler.post(new Runnable() {
+                @Override public void run() {
+                    if(isolatedPdfPreview!=dialog)return;
+                    if(activity.isFinishing()||activity.isDestroyed()||isolatedPdfProof()!=proof) {
+                        closeIsolatedPdfPreview();return;
+                    }
+                    isolatedPdfPreviewHandler.postDelayed(this,200L);
+                }
+            });
         } catch (Exception e) {
             android.widget.Toast.makeText(activity, "No se pudo abrir la vista previa", android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
     private void sharePdf(java.io.File pdf) {
-        if (privateReportPdf(pdf.getAbsolutePath()) == null) return;
+        final boolean isolated=isolatedPdf(pdf);
+        final long proof=isolated?isolatedPdfProof():0L;
+        if(isolated&&proof<=0)return;
+        java.io.File verified=privateReportPdf(pdf.getAbsolutePath());
+        if(verified==null||(isolated&&isolatedPdfProof()!=proof))return;
         try {
-            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(activity, activity.getPackageName()+".provider",pdf);
+            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(activity, activity.getPackageName()+".provider",verified);
             android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/pdf")
                     .putExtra(android.content.Intent.EXTRA_STREAM,uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if(isolated&&isolatedPdfProof()!=proof)return;
             activity.startActivity(android.content.Intent.createChooser(send,"Compartir PDF"));
         } catch(RuntimeException failure) {
             android.widget.Toast.makeText(activity,"No se pudo compartir el PDF",android.widget.Toast.LENGTH_SHORT).show();
@@ -1138,6 +1193,9 @@ final class SalveStageController {
 
     private void savePdf(java.io.File pdf) {
         if (privateReportPdf(pdf.getAbsolutePath()) == null || android.os.Build.VERSION.SDK_INT < 29) return;
+        final boolean isolated=isolatedPdf(pdf);
+        final long proof=isolated?isolatedPdfProof():0L;
+        if(isolated&&proof<=0)return;
         android.net.Uri uri = null;
         try {
             android.content.ContentValues values = new android.content.ContentValues();
@@ -1146,6 +1204,7 @@ final class SalveStageController {
             values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
             values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
                     android.os.Environment.DIRECTORY_DOWNLOADS + "/Salve");
+            if(isolated)values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
             uri = activity.getContentResolver().insert(
                     android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (uri == null) throw new java.io.IOException("No destination");
@@ -1153,7 +1212,17 @@ final class SalveStageController {
                  java.io.OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
                 if (out == null) throw new java.io.IOException("No output");
                 byte[] buffer = new byte[8192]; int n;
-                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                while ((n = in.read(buffer)) != -1) {
+                    if(isolated&&isolatedPdfProof()!=proof)throw new java.io.IOException("Owner changed");
+                    out.write(buffer,0,n);
+                }
+            }
+            if(isolated) {
+                if(isolatedPdfProof()!=proof||privateReportPdf(pdf.getAbsolutePath())==null)
+                    throw new java.io.IOException("Owner or PDF changed");
+                android.content.ContentValues ready=new android.content.ContentValues();
+                ready.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+                if(activity.getContentResolver().update(uri,ready,null,null)<=0)throw new java.io.IOException("No published export");
             }
             android.widget.Toast.makeText(activity, "Guardado en Descargas/Salve", android.widget.Toast.LENGTH_LONG).show();
         } catch (Exception e) {

@@ -13,6 +13,7 @@
         <exclude domain="database" path="salventes.db-wal" />
         <exclude domain="database" path="salventes.db-shm" />
         <exclude domain="file" path="html-workshop/" />
+        <exclude domain="file" path="salve-isolated-reports/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="salve_tool_bridge.xml" />
@@ -27,5 +28,6 @@
         <exclude domain="database" path="salventes.db-wal" />
         <exclude domain="database" path="salventes.db-shm" />
         <exclude domain="file" path="html-workshop/" />
+        <exclude domain="file" path="salve-isolated-reports/" />
     </device-transfer>
 </data-extraction-rules>
