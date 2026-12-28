@@ -23,6 +23,15 @@ final class GuidedPublicResearch {
     private final List<WikipediaResearchClient.Page> deferred = new ArrayList<>();
     private boolean partial, analysisFailed, repairedAnalysis;
     private int analyzed;
+    private static final java.util.regex.Pattern SOURCE_COMPARISON = java.util.regex.Pattern.compile(
+            "\\b(?:contrasta|contrastar|contraste|fuentes independientes|(?:dos|2|varias|distintas|diferentes) fuentes|compar(?:a|ar) (?:las )?fuentes)\\b");
+    private static final java.util.regex.Pattern NO_SOURCE_COMPARISON = java.util.regex.Pattern.compile(
+            "\\b(?:sin contrastar|no contrastes|no contrastar|no comparar fuentes|una sola fuente)\\b");
+
+    private boolean requestsComparison() {
+        String normalized = ResearchIntent.normalized(question);
+        return SOURCE_COMPARISON.matcher(normalized).find() && !NO_SOURCE_COMPARISON.matcher(normalized).find();
+    }
     private ResearchIntent intent;
     private String question;
     private BooleanSupplier stopped;
@@ -76,7 +85,14 @@ final class GuidedPublicResearch {
             }
             if (!answer.isSuccess()) return result(Status.MODEL_FAILED, "");
             if (!validAnswer(answer.getText())) return result(Status.INVALID_MODEL_REPLY, "");
-            return result(partial ? Status.PARTIAL : Status.ANSWERED, answer.getText().trim());
+            String delivered = answer.getText().trim();
+            if (requestsComparison() && !hasComparisonCoverage(delivered, state)) {
+                partial = true;
+                delivered += "\nNo pude completar el contraste pedido: las citas utilizadas no aportan extractos diferentes de al menos dos dominios principales distintos. Esto no es una corroboración independiente.";
+                state.decisions.add("Contraste parcial: no se alcanzó la cobertura mínima de citas de dominios distintos y extractos diferentes.");
+                observer.onNote("COBERTURA DE CITAS", "Insuficiente para el contraste solicitado.");
+            }
+            return result(partial ? Status.PARTIAL : Status.ANSWERED, delivered);
         } catch (CancellationException cancelled) { return result(Status.CANCELLED, ""); }
         catch (RuntimeException unavailable) {
             state.diagnostic = "La investigación se interrumpió; no se han completado todas las comprobaciones.";
@@ -239,6 +255,8 @@ final class GuidedPublicResearch {
                 + "identity=unclear sólo permite señalar una posible coincidencia, no atribuirle datos. No deduzcas personalidad ni rasgos "
                 + "sensibles por fotos. No inventes edades, gustos, estudios ni imágenes que no leíste. Incluye [id] por afirmación; sólo ids recibidos, "
                 + "sin URLs. No pidas permiso ni prometas buscar: entrega el resultado y reconoce límites. Máximo 3500 caracteres.\n";
+        if (requestsComparison())
+            instructions += "Para el contraste solicitado usa, si los extractos lo permiten, citas de dominios distintos con contenido diferente. No declares independencia ni verificación sólo por esas citas.\n";
         if (repair) instructions = "Respuesta anterior inválida. Entrega el resultado con citas [id] existentes; no ofrezcas buscar después.\n" + instructions;
         JsonObject data = new JsonObject(); data.addProperty("question", clip(question, 350)); data.add("intent", compactIntent());
         JsonArray evidence = new JsonArray(); data.add("sources", evidence); state.visibleSourceIds.clear();

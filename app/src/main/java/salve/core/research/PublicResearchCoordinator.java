@@ -85,7 +85,7 @@ public final class PublicResearchCoordinator {
             String text;
             switch (status) {
                 case ANSWERED: text = answer; break;
-                case PARTIAL: text = answer + "\nLa consulta fue parcial; no agoté todas las fuentes."; break;
+                case PARTIAL: text = answer + "\nEl resultado es parcial: hubo limitaciones durante la investigación."; break;
                 case SOURCES_ONLY: text = "He obtenido fuentes públicas; no se ejecutó una síntesis del modelo."; break;
                 case NO_SOURCES: text = "La búsqueda no devolvió fuentes utilizables."; break;
                 case FETCH_FAILED: text = "No pude consultar las fuentes web. " + (diagnostic.isEmpty()
@@ -98,6 +98,8 @@ public final class PublicResearchCoordinator {
                 case CANCELLED: text = "Investigación cancelada."; break;
                 default: text = "Se alcanzó el límite de lectura de esta investigación. " + diagnostic; break;
             }
+            if (status == Status.ANSWERED || status == Status.PARTIAL)
+                text += "\nLas citas indican la procedencia de los extractos; no demuestran por sí solas que los hechos estén verificados ni que las fuentes sean independientes.";
             if (!diagnostic.isEmpty() && (status == Status.ANSWERED || status == Status.PARTIAL || status == Status.SOURCES_ONLY))
                 text += "\n" + diagnostic;
             StringBuilder out = new StringBuilder(text);
@@ -336,6 +338,62 @@ public final class PublicResearchCoordinator {
             if (!run.sources.containsKey(url)) return false;
         }
         return any;
+    }
+    /**
+     * Conservative coverage check, not an independence or truth oracle. Only citations really used
+     * in the synthesis count; subdomains of one registrable domain and identical excerpts do not
+     * suffice. Distinct registrable domains still may share a publisher or copy a claim.
+     */
+    static boolean hasComparisonCoverage(String answer, Run run) {
+        return hasComparisonCoverage(answer, run, url -> okhttp3.HttpUrl.get(url).topPrivateDomain());
+    }
+
+    /** If the runtime cannot load the local public-suffix data, use the same conservative
+     * grouping for every cited source. Mixing the two classifications could count one origin twice. */
+    static boolean hasComparisonCoverage(String answer, Run run,
+            java.util.function.Function<String,String> registrableDomain) {
+        if (!citationsKnown(answer, run)) return false;
+        Set<Integer> cited = new HashSet<>();
+        Matcher matcher = CITATIONS_PATTERN.matcher(answer);
+        while (matcher.find()) cited.add(Integer.parseInt(matcher.group(1)));
+        if (cited.size() < 2) return false;
+        List<Source> candidates = new ArrayList<>();
+        for (Source source : run.sources.values())
+            if (cited.contains(source.id)) candidates.add(source);
+        List<String> domains = new ArrayList<>();
+        try {
+            for (Source source : candidates) domains.add(registrableDomain.apply(source.url));
+        } catch (RuntimeException unavailable) {
+            // OkHttp's Android public-suffix assets may not be initialized in some runtimes.
+            // Two final DNS labels deliberately undercount multi-label suffixes (e.g. co.uk),
+            // rather than inventing apparent independence. No network request is made.
+            domains.clear();
+            for (Source source : candidates) domains.add(conservativeDomain(source.url));
+        }
+        List<String> normalizedExcerpts = new ArrayList<>();
+        for (Source source : candidates)
+            normalizedExcerpts.add(FastText.collapseSpaces(source.excerpt).trim()
+                    .toLowerCase(java.util.Locale.ROOT));
+        for (int i = 0; i < domains.size(); i++) {
+            if (domains.get(i) == null || domains.get(i).isEmpty() || normalizedExcerpts.get(i).isEmpty()) continue;
+            for (int j = 0; j < i; j++)
+                if (domains.get(j) != null && !domains.get(j).isEmpty() && !normalizedExcerpts.get(j).isEmpty()
+                        && !domains.get(i).equals(domains.get(j))
+                        && !normalizedExcerpts.get(i).equals(normalizedExcerpts.get(j))) return true;
+        }
+        return false;
+    }
+
+    private static String conservativeDomain(String url) {
+        try {
+            String host = java.net.URI.create(url).getHost();
+            if (host == null || host.indexOf(':') >= 0) return null;
+            host = host.toLowerCase(java.util.Locale.ROOT).replaceFirst("\\.$", "");
+            if (host.matches("[0-9.]+")) return null; // IP literals are not publisher domains.
+            String[] labels = host.split("\\.");
+            if (labels.length < 2) return null;
+            return labels[labels.length - 2] + "." + labels[labels.length - 1];
+        } catch (IllegalArgumentException invalid) { return null; }
     }
     private static void check(BooleanSupplier stopped) {
         if (Thread.currentThread().isInterrupted() || stopped != null && stopped.getAsBoolean()) throw new CancellationException();
