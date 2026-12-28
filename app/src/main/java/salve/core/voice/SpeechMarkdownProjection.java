@@ -34,7 +34,17 @@ public final class SpeechMarkdownProjection implements LiveDraft.SpeechProjectio
         if(literal||finished||from>=end)return end;
         Scan scan=scan(full);
         int safe=end;
-        for(Open o:scan.unclosed)if(o.at>=from&&o.at<safe) safe=o.at;
+        for(Open o:scan.unclosed)if(o.at>=from&&o.at<safe){
+            int bullet=o.marker=='*'&&o.len>=2?inlineBulletBefore(full,o.at):-1;
+            safe=bullet>=from?bullet:o.at;
+        }
+        // Model tokens can end at exactly * or ** before the next character
+        // arrives. Do not speak a possible formatting opener prematurely.
+        int pending=trailingMarker(full);
+        if(pending>=from&&pending<safe){
+            int bullet=full.charAt(pending)=='*'&&full.length()-pending>=2?inlineBulletBefore(full,pending):-1;
+            safe=bullet>=from?bullet:pending;
+        }
         // Never split inside a formatting marker run; this is also safe for
         // raw offsets at the MAX_SPEECH_CHARS boundary.
         for(int p=safe;p>from&&p<full.length()&&scan.remove[p]&&scan.remove[p-1];p--)safe=p-1;
@@ -69,7 +79,26 @@ public final class SpeechMarkdownProjection implements LiveDraft.SpeechProjectio
         if(p>=s.length())return true;char c=s.charAt(p);
         return Character.isWhitespace(c)||".,;:!?)]}".indexOf(c)>=0||c==34||c==39||c==0x201d||c==0xbb||c==0x2026;
     }
-    private static boolean[] codeMask(String s){
+    /** A flattened Markdown list leader only when the next token is a bold
+     * heading. Requires punctuation before the single star and whitespace on
+     * both sides; x * y and code stay literal. */
+    private static int inlineBulletBefore(String s,int boldStart){
+        int p=boldStart;
+        while(p>0&&Character.isWhitespace(s.charAt(p-1)))p--;
+        if(p==boldStart||p==0||s.charAt(p-1)!='*')return -1;
+        int star=p-1;
+        if(star==0||!Character.isWhitespace(s.charAt(star-1))||escaped(s,star))return -1;
+        p=star;
+        while(p>0&&Character.isWhitespace(s.charAt(p-1)))p--;
+        return p>0&&".;:!?…".indexOf(s.charAt(p-1))>=0?star:-1;
+    }
+    private static int trailingMarker(String s){
+        int n=s.length();if(n==0)return -1;char c=s.charAt(n-1);
+        if(c!='*'&&c!='_')return -1;
+        int p=n-1;while(p>0&&s.charAt(p-1)==c)p--;
+        if(n-p>3||!leftBoundary(s,p)||escaped(s,p)||codeMask(s)[p])return -1;
+        return p;
+    }    private static boolean[] codeMask(String s){
         int n=s.length();boolean[] mask=new boolean[n];char fence=0;int fenceLen=0;boolean listContext=false;
         for(int start=0;start<n;){
             int end=s.indexOf('\n',start);if(end<0)end=n;int after=end<n?end+1:end;
@@ -161,6 +190,14 @@ public final class SpeechMarkdownProjection implements LiveDraft.SpeechProjectio
         // streaming hold. A later closer beyond the same span cannot retroactively
         // remove it because scan() uses the same bound.
         open.removeIf(o->n-o.at>MAX_EMPHASIS_SPAN);
+        // Some model/renderer paths flatten a list into one paragraph:
+        // "principios. * **Criterio:** ..." is still unmistakable Markdown.
+        // Match only after a real paired bold opener was recognized.
+        for(int p=0;p+1<n;p++)if(s.charAt(p)=='*'&&s.charAt(p+1)=='*'
+                &&remove[p]&&remove[p+1]&&!code[p]&&(p==0||s.charAt(p-1)!='*')){
+            int bullet=inlineBulletBefore(s,p);
+            if(bullet>=0&&!code[bullet])remove[bullet]=true;
+        }
         return new Scan(remove,open);
     }
 }

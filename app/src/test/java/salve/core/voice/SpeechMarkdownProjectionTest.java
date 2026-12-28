@@ -46,7 +46,30 @@ public class SpeechMarkdownProjectionTest {
         assertEquals("Usa `a*b` aquí.\n```python\n*args = a*b\n**literal**\n```\nFin",output);
         assertEquals("    * indented code\nFin",speech("    * indented code\n**Fin**"));
     }
-    @Test public void formattingOnlyDoesNotNeedSpeech(){
+    @Test public void flattenedBulletBeforeBoldHeadingIsNotMultiplication(){
+        String raw="Principios. * **Criterio:** uno. * **Segundo:** dos. x * y; `z * **code**`";
+        assertEquals("Principios.  Criterio: uno.  Segundo: dos. x * y; `z * **code**`",speech(raw));
+        assertEquals("x * y y a*b",speech("x * y y a*b"));
+    }
+    @Test public void pendingMarkerAtEndOfTokenDoesNotLeakInStreaming(){
+        SpeechMarkdownProjection p=SpeechMarkdownProjection.streaming("Cuenta algo");
+        String raw="Texto. *";
+        assertEquals(raw.length()-1,p.safeEnd(raw,0,raw.length(),false));
+        raw="Texto. **";assertEquals(raw.length()-2,p.safeEnd(raw,0,raw.length(),false));
+        raw="Texto. * **";assertEquals("Texto. ".length(),p.safeEnd(raw,0,raw.length(),false));
+        raw="Texto. * **Criterio. ";assertEquals("Texto. ".length(),p.safeEnd(raw,0,raw.length(),false));
+        raw="Texto. * **Criterio.** Fin";assertEquals(raw.length(),p.safeEnd(raw,0,raw.length(),false));
+        assertEquals("Texto.  Criterio. Fin",p.project(raw,0,raw.length()));
+        LiveDraft d=new LiveDraft(UnaryOperator.identity(),10000,p);
+        String q=prefix();d.append(q+"*");List<String> heard=new ArrayList<>();
+        String step=d.nextSpeech(false);if(step!=null)heard.add(step);
+        d.append(" **");step=d.nextSpeech(false);if(step!=null)heard.add(step);
+        d.append("Criterio. ");step=d.nextSpeech(false);if(step!=null)heard.add(step);
+        d.append("Final**. ");step=d.nextSpeech(false);if(step!=null)heard.add(step);
+        heard.addAll(d.drainSpeech());
+        assertFalse(String.join(" ",heard).contains("*"));assertEquals(normal(speech(q+"* **Criterio. Final**.")),normal(String.join(" ",heard)));
+        assertTrue(d.visible().contains("* **Criterio."));
+    }    @Test public void formattingOnlyDoesNotNeedSpeech(){
         assertTrue(speech("***").trim().isEmpty());assertEquals("*",speech("*"));
     }
     @Test public void incrementalOpenerDefersOnlyItsOwnTextAndClosingDoesNotDuplicate(){
