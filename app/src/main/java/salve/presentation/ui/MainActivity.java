@@ -915,6 +915,57 @@ public class MainActivity extends AppCompatActivity {
         }));
     }
 
+    private void monitorObjectLab(long token,java.util.function.BooleanSupplier current){
+        sceneHandler.post(new Runnable(){@Override public void run(){
+            if(sceneSerial.get()!=token)return;
+            if(!current.getAsBoolean()){closeScenePractice();return;}
+            if(stageController.hasTemporaryScene())sceneHandler.postDelayed(this,250L);
+        }});
+    }
+    private void startObjectLab(String input,boolean voice){
+        inputChat.setText("");
+        if(!activityResumed||!stageController.sceneChatOpen())return;
+        if(voice||salve.core.scene.ObjectLabModel.request(input)==null){
+            stageController.temporarySceneStatus("Escribe: Laboratorio de objetos: 1 círculo, 1 rectángulo, 1 triángulo. Puedes elegir hasta ocho figuras. Para usar un dibujo original, mantén pulsado el dibujo visible y confirma la copia.");return;
+        }
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        salve.core.identity.SessionIdentity session=identity.session();
+        salve.core.conversation.HtmlGuestPreview.Scope scope=salve.core.conversation.HtmlGuestPreview.Scope.capture(session,System.currentTimeMillis());
+        if(scope==null){stageController.temporarySceneStatus("Verifica tu sesión como propietario o declara invitado.");return;}
+        long token=sceneSerial.get();
+        java.util.function.BooleanSupplier current=()->activityResumed&&sceneSerial.get()==token
+            &&stageController.sceneChatOpen()&&scope.current(session,System.currentTimeMillis())
+            &&(scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER||identity.privateAccess());
+        if(!current.getAsBoolean())return;
+        stageController.temporarySceneStatus("El modelo local está proponiendo figuras y reglas de interacción…");monitorObjectLab(token,current);
+        motorConversacional.previewObjectLab(input,scope,current,attempt->runOnUiThread(()->{
+            if(!current.getAsBoolean()||isFinishing()||isDestroyed())return;
+            if(attempt==null||attempt.spec==null)stageController.temporarySceneStatus((attempt==null?"No se pudo preparar el laboratorio.":attempt.message())+" No se ha guardado nada.");
+            else stageController.showTemporaryObjectLab(attempt.spec,current,false);
+        }));
+    }
+    /** Only the explicit verified long-press/import path may copy a selected drawing. */
+    void startImportedObjectLab(salve.sketch.SketchScene selected,long proof){
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        if(selected==null||!activityResumed||!stageController.sceneChatOpen()||proof<=0||!identity.privateAccess()
+                ||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=proof||selected.isSelfPortrait())return;
+        boolean user=!selected.motifs.isEmpty(),model=user;
+        for(salve.sketch.SketchLibrary.Motif motif:selected.motifs){
+            user&="hand".equals(motif.source);model&="model".equals(motif.source);
+        }
+        if(!user&&!model){stageController.temporarySceneStatus("Solo se pueden copiar dibujos de origen confirmado hechos por ti o por el modelo; se excluye el repertorio, fotos y avatar.");return;}
+        closeScenePractice();long token=sceneSerial.get();
+        java.util.function.BooleanSupplier current=()->activityResumed&&sceneSerial.get()==token&&stageController.sceneChatOpen()
+            &&identity.privateAccess()&&identity.session().memoryVerificationStamp(System.currentTimeMillis())==proof;
+        salve.core.scene.ObjectLab.Asset asset=salve.core.scene.ObjectLab.Asset.importDrawing("TRAZOS",
+                user?salve.core.scene.ObjectLab.AssetSource.USER_DRAWING:salve.core.scene.ObjectLab.AssetSource.MODEL_DRAWING,
+                selected.strokes,selected.width,selected.height,current);
+        salve.core.scene.ObjectLab.Spec spec=salve.core.scene.ObjectLabModel.importedDrawing(asset);
+        if(!current.getAsBoolean())return;
+        if(spec==null)stageController.temporarySceneStatus("Este dibujo supera los límites del laboratorio o sus trazos no se pueden copiar de forma fiel. No se modificó el original.");
+        else{stageController.showTemporaryObjectLab(spec,current,true);monitorObjectLab(token,current);}
+    }
+
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
         if (mensaje == null || mensaje.trim().isEmpty()) return;
         String limpio = mensaje.trim();
@@ -923,6 +974,7 @@ public class MainActivity extends AppCompatActivity {
         closeGuestHtmlPractice();
         closeScenePractice();
         if(salve.core.scene.CoverScene.requested(limpio)){startScenePractice(limpio,porVoz);return;}
+        if(salve.core.scene.ObjectLabModel.requested(limpio)){startObjectLab(limpio,porVoz);return;}
         // A private memory lookup is not a new cloud journal or graph event.
         // Leave the input itself out of recreation state, and render the local result in chat.
         if (salve.core.memory.LocalMemoryInspection.handles(limpio)) {

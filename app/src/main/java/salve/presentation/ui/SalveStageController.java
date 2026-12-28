@@ -57,6 +57,7 @@ final class SalveStageController {
     private final ArrayList<Long> times = new ArrayList<>();
     private volatile String active = "";
     private View temporaryScene;
+    private android.app.AlertDialog labImportDialog;
     private boolean keyboardWanted;
     private boolean chatFullScreen;
     private final ImageButton expandChat;
@@ -656,8 +657,10 @@ final class SalveStageController {
     boolean hasTemporaryScene() { return temporaryScene!=null; }
 
     void closeTemporaryScene() {
+        if(labImportDialog!=null){android.app.AlertDialog d=labImportDialog;labImportDialog=null;d.dismiss();}
         if(temporaryScene==null)return;
         if(temporaryScene instanceof CoverSceneCard)((CoverSceneCard)temporaryScene).close();
+        if(temporaryScene instanceof ObjectLabCard)((ObjectLabCard)temporaryScene).close();
         temporaryScene=null;renderMessages();
     }
 
@@ -672,6 +675,12 @@ final class SalveStageController {
     void showTemporaryScene(salve.core.scene.CoverScene.Spec spec,java.util.function.BooleanSupplier current) {
         closeTemporaryScene();if(!sceneChatOpen()||!current.getAsBoolean())return;
         temporaryScene=new CoverSceneCard(activity,spec,current,this::closeTemporaryScene);
+        renderMessages();scrollToEnd();
+    }
+
+    void showTemporaryObjectLab(salve.core.scene.ObjectLab.Spec spec,java.util.function.BooleanSupplier current,boolean imported) {
+        closeTemporaryScene();if(!sceneChatOpen()||!current.getAsBoolean())return;
+        temporaryScene=new ObjectLabCard(activity,spec,current,imported,this::closeTemporaryScene);
         renderMessages();scrollToEnd();
     }
 
@@ -749,6 +758,7 @@ final class SalveStageController {
                     view = new SketchView(activity);
                     sketchViews.put(id, view);
                     view.setOnClickListener(v -> openDrawingViewer((SketchView) v));
+                    view.setOnLongClickListener(v -> confirmDrawingLab((SketchView)v));
                     view.setFocusable(true);
                     view.bind(scene, restoring, finished -> onSketchFinished(id));
                     if (!restoring && staged.add(id)) Sketches.show(scene);
@@ -1372,6 +1382,26 @@ final class SalveStageController {
         label.setSpan(new ForegroundColorSpan(0xFF6ED6FF), clock.length() + 2, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         label.setSpan(new StyleSpan(Typeface.BOLD), clock.length() + 2, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return label;
+    }
+
+    /** The user must deliberately select a visible drawing and approve this detached copy. */
+    private boolean confirmDrawingLab(SketchView view) {
+        if(!(activity instanceof MainActivity)||!sceneChatOpen())return false;
+        final long proof=isolatedPdfProof();
+        final SketchScene selected=view.scene();
+        if(proof<=0||selected==null||selected.isSelfPortrait()){
+            android.widget.Toast.makeText(activity,"Verifica tu sesión y selecciona un dibujo distinto del avatar.",android.widget.Toast.LENGTH_SHORT).show();return true;
+        }
+        if(labImportDialog!=null)labImportDialog.dismiss();
+        android.app.AlertDialog opened=new android.app.AlertDialog.Builder(activity).setTitle("Usar dibujo en el laboratorio")
+            .setMessage("Se copiarán temporalmente los trazos de este dibujo; no se modificarán ni se guardarán los originales.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Usar copia",(dialog,which)->{
+                if(isolatedPdfProof()!=proof||!sceneChatOpen()||!view.isAttachedToWindow()||view.scene()!=selected)return;
+                if(selected.isObservedPreview()&&salve.sketch.TransientSketchPreview.resolve(selected.key)!=selected)return;
+                ((MainActivity)activity).startImportedObjectLab(selected,proof);
+            }).create();
+        labImportDialog=opened;opened.setOnDismissListener(d->{if(labImportDialog==opened)labImportDialog=null;});opened.show();
+        return true;
     }
 
     private void openDrawingViewer(SketchView view) {
