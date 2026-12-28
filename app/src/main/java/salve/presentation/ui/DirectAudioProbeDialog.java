@@ -72,7 +72,7 @@ final class DirectAudioProbeDialog {
         dialog.show();
     }
 
-    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT, BF16_BACKEND, GROUNDING_SPEECH, GROUNDING_NOISE, GROUNDING_SILENCE, PRESENCE_SUITE }
+    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT, BF16_BACKEND, GROUNDING_SPEECH, GROUNDING_NOISE, GROUNDING_SILENCE, PRESENCE_SUITE, TONE_PILOT }
 
     private void showComparisons(String expected) {
         new AlertDialog.Builder(activity).setTitle("Comparaciones de audio sintético")
@@ -83,7 +83,8 @@ final class DirectAudioProbeDialog {
                           "Oído anterior / aislado actual / literal (misma frase)",
                           "Oído anterior / aislado actual / literal (ruido sintético)",
                           "Silencio PCM exacto: comprobar abstención",
-                          "Suite presencia de voz (9 frases, niveles, ruido y controles)"}, (d,which) -> {
+                          "Suite presencia de voz (9 frases, niveles, ruido y controles)",
+                          "Piloto tonos mecánicos: VAD actual / confirmación doble (45 casos sintéticos)"}, (d,which) -> {
                     if (closed.get() || preparation != null) return;
                     if (which==0) startSynthetic(expected,SyntheticMode.PROJECTOR_BACKEND);
                     else if (which==1) startSynthetic(expected,SyntheticMode.PROJECTOR_ARTIFACT);
@@ -93,6 +94,7 @@ final class DirectAudioProbeDialog {
                     else if(which==5) startSynthetic("",SyntheticMode.GROUNDING_NOISE);
                     else if(which==6) startSynthetic("",SyntheticMode.GROUNDING_SILENCE);
                     else if(which==7) startSynthetic("",SyntheticMode.PRESENCE_SUITE);
+                    else if(which==8) startSynthetic("",SyntheticMode.TONE_PILOT);
                 }).setNegativeButton("Cerrar",null).show();
     }
 
@@ -121,6 +123,7 @@ final class DirectAudioProbeDialog {
     }
 
     private static boolean grounding(SyntheticMode mode){return mode==SyntheticMode.GROUNDING_SPEECH || mode==SyntheticMode.GROUNDING_NOISE || mode==SyntheticMode.GROUNDING_SILENCE;}
+    private static boolean localDetectorOnly(SyntheticMode mode){return mode==SyntheticMode.PRESENCE_SUITE || mode==SyntheticMode.TONE_PILOT;}
     private void startSynthetic(String expected, SyntheticMode mode) {
         if (!syntheticAllowed() || (!(mode==SyntheticMode.GROUNDING_NOISE || mode==SyntheticMode.GROUNDING_SILENCE)
                 && !salve.core.voice.NeuralVoice.diagnosticReady(activity))) {
@@ -132,12 +135,12 @@ final class DirectAudioProbeDialog {
             dialog.setTitle("Primero descarga y verifica el BF16 desde Comparaciones; no se descarga automáticamente.");
             return;
         }
-        final SalveLLM engine = mode==SyntheticMode.PRESENCE_SUITE?null:SalveLLM.getInstance(activity.getApplicationContext());
+        final SalveLLM engine = localDetectorOnly(mode)?null:SalveLLM.getInstance(activity.getApplicationContext());
         final DirectAudioReadiness.Request request = engine==null?null:(mode==SyntheticMode.NORMAL || grounding(mode) ? engine.directAudioRequest() : engine.directAudioComparisonRequest());
         final DirectAudioProbeJournal record =
-                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode==SyntheticMode.PRESENCE_SUITE?"SYNTHETIC_SPEECH_PRESENCE_SUITE":grounding(mode) ? "SYNTHETIC_GROUNDING_"+mode.name() : mode == SyntheticMode.BF16_BACKEND ? "SYNTHETIC_TTS_BF16_BACKEND_AB" : mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
+                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode==SyntheticMode.TONE_PILOT?"SYNTHETIC_STATIONARY_TONE_PILOT":mode==SyntheticMode.PRESENCE_SUITE?"SYNTHETIC_SPEECH_PRESENCE_SUITE":grounding(mode) ? "SYNTHETIC_GROUNDING_"+mode.name() : mode == SyntheticMode.BF16_BACKEND ? "SYNTHETIC_TTS_BF16_BACKEND_AB" : mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
         currentJournal = record;
-        record.syntheticReference(mode==SyntheticMode.PRESENCE_SUITE?"Suite de frases conocidas y no habla":expected.isEmpty()?"Sin palabras: "+mode.name():expected);
+        record.syntheticReference(mode==SyntheticMode.TONE_PILOT?"Piloto de tonos, solo casos generados":mode==SyntheticMode.PRESENCE_SUITE?"Suite de frases conocidas y no habla":expected.isEmpty()?"Sin palabras: "+mode.name():expected);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         dialog.getListView().setEnabled(false);
@@ -148,13 +151,16 @@ final class DirectAudioProbeDialog {
         try {
             preparation = inferenceChecks.submit(() -> {
                 byte[] original = null, normalized = null;
-                StringBuilder report = new StringBuilder("Referencia conocida: ").append(mode==SyntheticMode.PRESENCE_SUITE?"suite voz y no habla":expected.isEmpty()?"sin habla ("+mode.name()+")":expected)
+                StringBuilder report = new StringBuilder("Referencia conocida: ").append(mode==SyntheticMode.TONE_PILOT?"piloto tonal experimental":mode==SyntheticMode.PRESENCE_SUITE?"suite voz y no habla":expected.isEmpty()?"sin habla ("+mode.name()+")":expected)
                         .append("\nAudio generado localmente (no grabación humana). No se activa micrófono ni altavoz.");
                 boolean success = false;
                 try {
                     if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                     if(mode==SyntheticMode.PRESENCE_SUITE){
                         success=runPresenceSuite(record,stopped,report);
+                        record.finishSynthetic(success);
+                    }else if(mode==SyntheticMode.TONE_PILOT){
+                        success=runTonePilot(record,stopped,report);
                         record.finishSynthetic(success);
                     }else{
                     // Synthesize first, release any newly loaded TTS engine before Gemma preflight.
@@ -398,6 +404,60 @@ final class DirectAudioProbeDialog {
             report.append("\n").append(receipt);
         if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
         return vad.verdict!=salve.core.voice.SpeechPresenceGate.Verdict.UNAVAILABLE && vad.verdict!=salve.core.voice.SpeechPresenceGate.Verdict.CANCELLED;
+    }
+    /** Opt-in synthetic diagnostic only. This candidate never reaches the actual voice gate or Gemma. */
+    private boolean runTonePilot(DirectAudioProbeJournal record,java.util.function.BooleanSupplier stopped,StringBuilder report){
+        salve.core.voice.StationaryToneFixtures.Counts counts=new salve.core.voice.StationaryToneFixtures.Counts();
+        String[] nonSpeech=salve.core.voice.SpeechPresenceFixtures.nonSpeechCases();
+        String[] phrases=salve.core.voice.StationaryToneFixtures.phrases();
+        String[] variants=salve.core.voice.StationaryToneFixtures.variants();
+        int checked=0;final int expected=salve.core.voice.StationaryToneFixtures.cases();
+        report.append("\n\nComparación experimental de detectores sobre los mismos clips generados: original y confirmación de tonos estacionarios. ")
+                .append("Solo se confirma si ambos admiten voz; nunca se crea una admisión nueva. No cambia la conversación, Gemma ni el WAV original. VP/FP/VN/FN son etiquetas sintéticas, no identidad ni precisión humana.");
+        try{
+            for(int i=0;i<nonSpeech.length;i++){
+                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                byte[] sample=salve.core.voice.SpeechPresenceFixtures.nonSpeech(i);
+                try{if(!toneCase(record,report,counts,sample,"Sin voz: "+nonSpeech[i],false,stopped))return false;checked++;}
+                finally{java.util.Arrays.fill(sample,(byte)0);}
+            }
+            for(int i=0;i<salve.core.voice.StationaryToneFixtures.BUZZ_CONTROLS;i++){
+                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                byte[] sample=salve.core.voice.StationaryToneFixtures.buzzControl(i);
+                try{if(!toneCase(record,report,counts,sample,"Zumbido sintético "+i,false,stopped))return false;checked++;}
+                finally{java.util.Arrays.fill(sample,(byte)0);}
+            }
+            for(int i=0;i<phrases.length;i++){
+                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                byte[] voice=salve.core.voice.NeuralVoice.diagnosticWav(activity.getApplicationContext(),phrases[i]);
+                try{
+                    for(int j=0;j<variants.length;j++){
+                        if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                        byte[] sample=salve.core.voice.StationaryToneFixtures.speechVariant(voice,i,j);
+                        try{if(!toneCase(record,report,counts,sample,"Voz sintética: "+phrases[i]+" / "+variants[j],true,stopped))return false;checked++;}
+                        finally{java.util.Arrays.fill(sample,(byte)0);}
+                    }
+                }finally{java.util.Arrays.fill(voice,(byte)0);}
+            }
+            return checked==expected;
+        }finally{
+            String summary="\n\nEvaluados "+checked+"/"+expected+". "+counts.summary()
+                    +" Solo voz y ruido generados; no modifica el detector habitual. Resultados no extrapolables a personas. Recibos en Registro de ejecución.";
+            report.append(summary);record.comparisonConclusion(summary);
+        }
+    }
+    private boolean toneCase(DirectAudioProbeJournal record,StringBuilder report,salve.core.voice.StationaryToneFixtures.Counts counts,
+            byte[] sample,String label,boolean expectedSpeech,java.util.function.BooleanSupplier stopped){
+        salve.core.voice.StationaryTonePilot.Comparison result=salve.core.voice.StationaryTonePilot.compareSynthetic(sample,
+                (clip,cancelled)->salve.core.voice.SileroSpeechPresence.assess(activity.getApplicationContext(),clip,cancelled),stopped);
+        counts.add(expectedSpeech,result);
+        String receipt=label+"; VAD original: "+result.baseline.summary()+"; copia: "+result.filterState
+                +" ("+result.tones+" tonos, "+result.filterMs+" ms); "+(result.filtered==null?"sin segundo VAD":result.filtered.summary())
+                +"; confirmación doble: "+(!result.evaluated?"no evaluada":result.candidate?"admite":"rechaza")+"; total "+result.totalMs+" ms.";
+        record.comparisonConclusion(receipt);
+        if(!result.evaluated || result.candidate!=expectedSpeech || result.baseline.allowsSpeech()!=result.candidate)report.append("\n").append(receipt);
+        if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+        return result.evaluated;
     }
     private static String syntheticTrial(DirectAudioProbeJournal record, String label,
             DirectAudioProbe.Signal signal, double gain, ModelResult result, String expected, String nativeStats) {

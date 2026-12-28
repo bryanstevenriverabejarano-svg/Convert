@@ -124,6 +124,24 @@ public class VoiceCallEntryPointTest {
         assertTrue(dialog.contains("startSynthetic(\"\",SyntheticMode.PRESENCE_SUITE)"));
         assertTrue(dialog.contains("runPresenceSuite(record,stopped,report)"));
         assertTrue(dialog.contains("A/B/C se ejecuta solo por diagnóstico, sin despacho"));
-        assertTrue(dialog.contains("mode==SyntheticMode.PRESENCE_SUITE?null:SalveLLM.getInstance"));
+        assertTrue(dialog.contains("localDetectorOnly(mode)?null:SalveLLM.getInstance"));
+    }
+    @Test public void tonePilotOnlyUsesKnownSyntheticComparisonsAndNoConversationDispatch()throws Exception{
+        String dialog=source("salve/presentation/ui/DirectAudioProbeDialog.java");
+        assertTrue(dialog.contains("else if(which==8) startSynthetic(\"\",SyntheticMode.TONE_PILOT)"));
+        assertTrue(dialog.contains("mode==SyntheticMode.PRESENCE_SUITE || mode==SyntheticMode.TONE_PILOT"));
+        assertTrue(dialog.contains("localDetectorOnly(mode)?null:SalveLLM.getInstance"));
+        assertTrue(dialog.contains("success=runTonePilot(record,stopped,report)"));
+        String pilot=dialog.substring(dialog.indexOf("private boolean runTonePilot"),dialog.indexOf("private static String syntheticTrial"));
+        assertTrue(pilot.contains("StationaryToneFixtures.buzzControl"));
+        assertTrue(pilot.contains("NeuralVoice.diagnosticWav"));
+        assertTrue(pilot.contains("StationaryTonePilot.compareSynthetic"));
+        assertTrue(pilot.contains("Arrays.fill(voice,(byte)0)"));
+        assertTrue(pilot.contains("Arrays.fill(sample,(byte)0)"));
+        assertFalse(pilot.contains("EarCapture"));assertFalse(pilot.contains("generateAudio"));
+        assertFalse(pilot.contains("MotorConversacional"));assertFalse(pilot.contains("enqueueOptional"));
+        assertFalse(pilot.contains("AudioRecord"));assertFalse(pilot.contains("AudioTrack"));
+        assertFalse(source("salve/core/SalveLLM.java").contains("StationaryTonePilot"));
+        assertFalse(source("salve/presentation/ui/LiveVoiceSession.java").contains("StationaryTonePilot"));
     }
 }
