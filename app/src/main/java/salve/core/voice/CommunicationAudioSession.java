@@ -15,15 +15,18 @@ public final class CommunicationAudioSession implements AutoCloseable {
     private static CommunicationAudioSession owner;
     private final Port port;
     private final int before;
-    private boolean requested,speakerOwned,closed,occupied;
-    private String modeRequest="no solicitado",routeRequest="ruta conservada";
+    private volatile boolean requested,speakerOwned,closed,occupied;
+    private final boolean speakerPreferred;
+    private Boolean lastSpeakerEligible;
+    private String modeRequest="no solicitado";
+    private volatile String routeRequest="ruta conservada";
     private String cleanup="no era propietaria de una solicitud";
 
-    private CommunicationAudioSession(Port port) {
-        this.port=port;before=readMode(port);
+    private CommunicationAudioSession(Port port,boolean explicitSpeaker) {
+        this.port=port;before=readMode(port);speakerPreferred=explicitSpeaker;
     }
     public static synchronized CommunicationAudioSession enter(Port port,boolean explicitSpeaker) {
-        CommunicationAudioSession session=new CommunicationAudioSession(port);
+        CommunicationAudioSession session=new CommunicationAudioSession(port,explicitSpeaker);
         if(port==null || session.before!=NORMAL || owner!=null) {
             session.occupied=owner!=null || (session.before!=NORMAL && session.before!=UNKNOWN);
             session.modeRequest="no solicitado: modo ocupado o no comprobado";
@@ -34,17 +37,7 @@ public final class CommunicationAudioSession implements AutoCloseable {
             session.requested=true;
             owner=session;
             session.modeRequest="solicitado";
-            if(explicitSpeaker) {
-                try {
-                    if(!canSelectBuiltInSpeaker(port.outputTypes()))
-                        session.routeRequest="ruta externa o no comprobada; altavoz no solicitado";
-                    else {
-                        int route=port.requestSpeaker();
-                        session.speakerOwned=route==1;
-                        session.routeRequest=route==1?"altavoz temporal solicitado":route==0?"altavoz ya activo":"altavoz rechazado";
-                    }
-                } catch(RuntimeException denied) { session.routeRequest="altavoz rechazado"; }
-            }
+            if(explicitSpeaker) session.updateSpeaker();
         } catch(RuntimeException refused) { session.modeRequest="solicitud rechazada"; }
         return session;
     }
@@ -62,20 +55,38 @@ public final class CommunicationAudioSession implements AutoCloseable {
     public boolean occupied(){return occupied;}
     public boolean effective(){return requested() && readMode(port)==COMMUNICATION;}
     public boolean speakerRejected(){return "altavoz rechazado".equals(routeRequest);}
-    /** If a new external route appears, withdraw our temporary speaker request instead of competing with it. */
+    /** Re-evaluate only our own temporary request. External or unknown outputs always win.
+     * A later return to internal-only output may re-select the user's chosen speaker default. */
     public void recheckOutput() {
         synchronized(CommunicationAudioSession.class) {
-            if(owner!=this || !requested() || !speakerOwned)return;
-            boolean keepSpeaker=false;
-            try { keepSpeaker=canSelectBuiltInSpeaker(port.outputTypes()); }
-            catch(RuntimeException unknown) { /* cannot confirm an internal-only route */ }
-            if(!keepSpeaker) {
+            if(owner!=this || !requested() || !speakerPreferred)return;
+            updateSpeaker();
+        }
+    }
+    private void updateSpeaker() {
+        boolean eligible=false;
+        try { eligible=captureModeSafe() && canSelectBuiltInSpeaker(port.outputTypes()); }
+        catch(RuntimeException unknown) { /* cannot confirm an internal-only route */ }
+        if(!eligible) {
+            boolean changed=!Boolean.FALSE.equals(lastSpeakerEligible);
+            lastSpeakerEligible=false;
+            if(speakerOwned) {
                 try {
                     port.releaseSpeaker();speakerOwned=false;
                     routeRequest="altavoz liberado al aparecer ruta externa o no comprobada";
                 } catch(RuntimeException denied){routeRequest="liberación de altavoz pendiente";}
-            }
+            } else if(changed) routeRequest="ruta externa o no comprobada; altavoz no solicitado";
+            return;
         }
+        // Avoid repeated Android route changes while the set of connected outputs is unchanged.
+        if(Boolean.TRUE.equals(lastSpeakerEligible))return;
+        lastSpeakerEligible=true;
+        if(speakerOwned){routeRequest="altavoz temporal conservado";return;}
+        try {
+            int route=port.requestSpeaker();
+            speakerOwned=route==1 || (speakerOwned && route==0);
+            routeRequest=route==1?"altavoz temporal solicitado":route==0?"altavoz ya activo":"altavoz rechazado";
+        } catch(RuntimeException denied){routeRequest="altavoz rechazado";}
     }
     public int currentMode(){return readMode(port);}
     public boolean captureModeSafe(){int mode=currentMode();return mode==NORMAL || mode==COMMUNICATION;}

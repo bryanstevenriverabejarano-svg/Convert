@@ -218,6 +218,33 @@ public class EarCaptureDeliveryTest {
         },l),()->false,l);
         assertEquals(Arrays.asList("mode:3","capture","mode:0","cleanup","error"),events);
     }
+    @Test public void conversationalCaptureBorrowsLeaseExactlyOnceAndKeepsItForReply() {
+        List<String> events=new ArrayList<>();AudioPort port=new AudioPort(events);
+        EarCapture.Listener l=scopedListener(events);
+        try(salve.core.voice.CommunicationAudioSession lease=salve.core.voice.CommunicationAudioSession.enter(port,true)){
+            EarCapture.captureAndDeliver(()->EarCapture.borrowedCommunicationCapture(lease,()->false,s->{
+                assertSame(lease,s);events.add("record wav");
+                return EarCapture.Outcome.phrase(new byte[]{1,2});
+            }),()->false,l);
+            assertTrue(lease.requested());
+            assertEquals(Arrays.asList("mode:3","speaker","record wav","infer"),events);
+        }
+        assertEquals(Arrays.asList("mode:3","speaker","record wav","infer","release-speaker","mode:0"),events);
+    }
+    @Test public void borrowedLeaseCannotStartAfterItsOwnerExitsOrAnotherCallTakesOver() {
+        List<String> events=new ArrayList<>();AudioPort port=new AudioPort(events);
+        salve.core.voice.CommunicationAudioSession lease=salve.core.voice.CommunicationAudioSession.enter(port,true);
+        lease.close();
+        EarCapture.Outcome denied=EarCapture.borrowedCommunicationCapture(lease,()->false,s->{fail("opened microphone");return null;});
+        assertNotNull(denied.error);
+        assertNull(EarCapture.borrowedCommunicationCapture(lease,()->true,s->{fail("opened microphone");return null;}));
+        try(salve.core.voice.CommunicationAudioSession newLease=salve.core.voice.CommunicationAudioSession.enter(port,false)){
+            EarCapture.Outcome discarded=EarCapture.borrowedCommunicationCapture(newLease,()->false,s->{
+                port.mode=2;return EarCapture.Outcome.phrase(new byte[]{1,2});
+            });
+            assertNull(discarded.wav);assertNotNull(discarded.error);
+        }
+    }
     @Test public void cancelledCaptureWithoutOutcomeDoesNotDispatch() {
         List<String> events = new ArrayList<>();
         EarCapture.captureAndDeliver(() -> null, () -> true, listener(events));

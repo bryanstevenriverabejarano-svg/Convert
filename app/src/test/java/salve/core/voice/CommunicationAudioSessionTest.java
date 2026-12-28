@@ -117,6 +117,34 @@ public class CommunicationAudioSessionTest {
         }
         assertEquals(Arrays.asList("mode:3","speaker","clear-speaker","mode:0"),f.events);
     }
+    @Test public void speakerDefaultRechecksHeadphoneConnectAndDisconnectWithoutRepeats() {
+        Fake f=new Fake(); f.outputs=new int[]{1,2,26};
+        try(CommunicationAudioSession scope=CommunicationAudioSession.enter(f,true)){
+            scope.recheckOutput();assertEquals(Arrays.asList("mode:3"),f.events);
+            f.outputs=new int[]{1,2};scope.recheckOutput();scope.recheckOutput();
+            assertEquals(Arrays.asList("mode:3","speaker"),f.events);
+            f.outputs=new int[]{1,2,22};scope.recheckOutput();scope.recheckOutput();
+            assertEquals(Arrays.asList("mode:3","speaker","clear-speaker"),f.events);
+            f.outputs=new int[]{1,2};scope.recheckOutput();
+            assertEquals(Arrays.asList("mode:3","speaker","clear-speaker","speaker"),f.events);
+        }
+        assertEquals(Arrays.asList("mode:3","speaker","clear-speaker","speaker","clear-speaker","mode:0"),f.events);
+    }
+    @Test public void preserveRouteNeverSelectsSpeakerEvenAfterDeviceChanges() {
+        Fake f=new Fake();f.outputs=new int[]{1,2,7};
+        try(CommunicationAudioSession scope=CommunicationAudioSession.enter(f,false)){
+            f.outputs=new int[]{1,2};scope.recheckOutput();scope.recheckOutput();
+        }
+        assertEquals(Arrays.asList("mode:3","mode:0"),f.events);
+    }
+    @Test public void speakerDenialDoesNotRetryWithoutOutputChange() {
+        Fake f=new Fake();f.denySpeaker=true;
+        try(CommunicationAudioSession scope=CommunicationAudioSession.enter(f,true)){
+            assertTrue(scope.requested());scope.recheckOutput();scope.recheckOutput();
+            assertTrue(scope.speakerRejected());
+        }
+        assertEquals(Arrays.asList("mode:3","speaker","mode:0"),f.events);
+    }
     @Test public void actualCallInterruptsCaptureAndCleanupDoesNotPromiseNormal() {
         Fake f=new Fake();
         CommunicationAudioSession scope=CommunicationAudioSession.enter(f,false);

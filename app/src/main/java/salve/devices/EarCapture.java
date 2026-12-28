@@ -27,7 +27,7 @@ public final class EarCapture {
         void onError(String reason);
     }
 
-    /** Explicit diagnostic choice; ordinary conversation keeps its original source. */
+    /** Capture source: conversation can borrow its explicit communication lease. */
     public enum Source {
         RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION, "Reconocimiento"),
         COMMUNICATION(MediaRecorder.AudioSource.VOICE_COMMUNICATION, "Comunicacion");
@@ -72,21 +72,28 @@ public final class EarCapture {
     private Thread thread;
     private volatile AudioRecord activeRecorder;
 
-    public void start(Listener listener) { start(listener, false, Source.RECOGNITION,null,false); }
+    public void start(Listener listener) { start(listener, false, Source.RECOGNITION,null,false,null); }
     public void start(Listener listener,android.content.Context context) {
-        start(listener,false,Source.RECOGNITION,context==null?null:context.getApplicationContext(),false);
+        start(listener,false,Source.RECOGNITION,context==null?null:context.getApplicationContext(),false,null);
     }
 
+    /** A foreground conversation owns the communication lease; capture borrows it without changing
+     * another app's mode or closing the conversation's route at the end of one phrase. */
+    public void startConversation(Listener listener,android.content.Context context,
+                                  salve.core.voice.CommunicationAudioSession session) {
+        start(listener,false,Source.COMMUNICATION,context==null?null:context.getApplicationContext(),false,
+                java.util.Objects.requireNonNull(session));
+    }
     /** Explicit foreground recording: no silence endpoint; the user finishes or the 17 s cap does. */
     public void startManual(Listener listener) { startManual(listener, Source.RECOGNITION); }
     public void startManual(Listener listener, Source source) { startManual(listener,source,null,false); }
     /** User-triggered test; speaker selection is separately explicit and temporary. */
     public void startManual(Listener listener,Source source,android.content.Context context,boolean explicitSpeaker) {
-        start(listener,true,java.util.Objects.requireNonNull(source),context==null?null:context.getApplicationContext(),explicitSpeaker);
+        start(listener,true,java.util.Objects.requireNonNull(source),context==null?null:context.getApplicationContext(),explicitSpeaker,null);
     }
 
-    private void start(Listener listener, boolean manual, Source source,android.content.Context context,boolean explicitSpeaker) {
-        thread = new Thread(() -> run(listener, manual, source,context,explicitSpeaker), "salve-oidos-frase");
+    private void start(Listener listener, boolean manual, Source source,android.content.Context context,boolean explicitSpeaker,salve.core.voice.CommunicationAudioSession borrowed) {
+        thread = new Thread(() -> run(listener, manual, source,context,explicitSpeaker,borrowed), "salve-oidos-frase");
         thread.start();
     }
 
@@ -101,8 +108,8 @@ public final class EarCapture {
         if (thread != null) thread.interrupt();
     }
 
-    private void run(Listener listener, boolean manual, Source source,android.content.Context context,boolean explicitSpeaker) {
-        captureAndDeliver(() -> captureScoped(listener,manual,source,context,explicitSpeaker), () -> cancelled, listener, captureVisual);
+    private void run(Listener listener, boolean manual, Source source,android.content.Context context,boolean explicitSpeaker,salve.core.voice.CommunicationAudioSession borrowed) {
+        captureAndDeliver(() -> captureScoped(listener,manual,source,context,explicitSpeaker,borrowed), () -> cancelled, listener, captureVisual);
     }
 
     interface PcmReader { int read(short[] frame); }
@@ -154,16 +161,35 @@ public final class EarCapture {
         static Outcome noSpeech() { return new Outcome(null, null); }
     }
 
-    private Outcome captureScoped(Listener listener,boolean manual,Source source,android.content.Context context,boolean explicitSpeaker) {
+    private Outcome captureScoped(Listener listener,boolean manual,Source source,android.content.Context context,boolean explicitSpeaker,salve.core.voice.CommunicationAudioSession borrowed) {
         if(cancelled)return null;
         salve.core.voice.CommunicationAudioSession.Port port=null;
         if(context!=null)try { port=AndroidCommunicationAudio.port(context); } catch(RuntimeException ignored){}
+        if(borrowed!=null) {
+            final salve.core.voice.CommunicationAudioSession.Port selectedPort=port;
+            return borrowedCommunicationCapture(borrowed,()->cancelled,
+                    session->capture(listener,manual,source,selectedPort,session));
+        }
         if(!manual || source!=Source.COMMUNICATION)return capture(listener,manual,source,port,null);
         final salve.core.voice.CommunicationAudioSession.Port selectedPort=port;
         return communicationCapture(selectedPort,explicitSpeaker,()->cancelled,
                 session->capture(listener,manual,source,selectedPort,session),listener);
     }
 
+    /** Do not close a caller-owned lease. Cancel or discard a phrase if that owner exits or loses
+     * its mode while recording. A rejected/expired lease never becomes recognition silently. */
+    static Outcome borrowedCommunicationCapture(salve.core.voice.CommunicationAudioSession session,
+            BooleanSupplier cancelled,java.util.function.Function<salve.core.voice.CommunicationAudioSession,Outcome> capture) {
+        if(cancelled.getAsBoolean())return null;
+        if(!session.requested() || !session.captureModeSafe())
+            return Outcome.error("El modo llamada ya no está disponible; micrófono no iniciado.");
+        session.recheckOutput();
+        Outcome result=capture.apply(session);
+        if(cancelled.getAsBoolean())return null;
+        if(!session.requested() || !session.captureModeSafe())
+            return Outcome.error("Cambió el modo de comunicación; audio descartado.");
+        return result;
+    }
     /** Testable foreground session boundary: release before the outer delivery callback/inference. */
     static Outcome communicationCapture(salve.core.voice.CommunicationAudioSession.Port port,boolean explicitSpeaker,
             BooleanSupplier cancelled,java.util.function.Function<salve.core.voice.CommunicationAudioSession,Outcome> capture,Listener listener) {
@@ -223,7 +249,7 @@ public final class EarCapture {
             try { if (NoiseSuppressor.isAvailable()) { noise = NoiseSuppressor.create(audioSessionId); if (noise != null) noise.setEnabled(true); } }
             catch (RuntimeException ignored) { }
             if(cancelled)return null;
-            if(session!=null && !session.captureModeSafe())return Outcome.error("Otra comunicación activa; micrófono no iniciado.");
+            if(session!=null && (!session.requested()||!session.captureModeSafe()))return Outcome.error("Otra comunicación activa; micrófono no iniciado.");
             recorder.startRecording();
             if(cancelled)return null;
             if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) { return Outcome.error("micrófono ocupado"); }
@@ -234,7 +260,7 @@ public final class EarCapture {
                 return manualCapture(frame -> {
                             if(session!=null && frames[0]++%50==0) {
                                 session.recheckOutput();
-                                if(!session.captureModeSafe())return -1;
+                                if(!session.requested()||!session.captureModeSafe())return -1;
                             }
                             return recorder.read(frame, 0, frame.length);
                         },
@@ -250,13 +276,18 @@ public final class EarCapture {
             int filled = 0, startAt = -1;
             short[] frame = new short[FRAME];
             boolean ready = false;
+            int routeFrames=0;
             while (!cancelled) {
+                if(session!=null && routeFrames++%50==0){
+                    session.recheckOutput();
+                    if(!session.requested()||!session.captureModeSafe())return Outcome.error("Cambió el modo de comunicación; audio descartado.");
+                }
                 int read = recorder.read(frame, 0, FRAME);
                 if (read <= 0) { return Outcome.error("el micrófono dejó de enviar audio"); }
                 if (!ready && !cancelled) {
                     ready=true;
                     captureVisual.ready();
-                    if(port!=null)listener.onCaptureInfo(new CaptureInfo(source,effectState(echo),effectState(noise),routing(recorder,port,null)));
+                    if(port!=null)listener.onCaptureInfo(new CaptureInfo(source,effectState(echo),effectState(noise),routing(recorder,port,session)));
                     listener.onCaptureReady();
                 }
                 if (startAt < 0 && filled > RATE) { // sin hablar todavía: solo se guarda el último medio segundo

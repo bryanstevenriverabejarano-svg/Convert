@@ -101,6 +101,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     private long displayedReplyToken = -1L;
     /** Primera petición dicha junto al nombre («Salve, ¿qué hora es?»): se envía sin volver a escuchar. */
     private String initialRequest;
+    private boolean explicitCall;
     private static volatile int showing;
     /** Último estado enviado a la notificación (para no repetirlo en cada refresco). */
     private String notified;
@@ -109,6 +110,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     public static boolean isAnyShowing() { return showing > 0; }
 
     public void setInitialRequest(String request) { initialRequest = request; }
+    public void setExplicitCall(boolean explicit) { explicitCall=explicit; }
 
     public LiveVoiceSession(AppCompatActivity activity, MotorConversacional motor, SalveStageController stage) {
         this.activity = activity;
@@ -262,7 +264,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         } else {
             controls.setKeepScreenOn(true);
             if(!enterHandsFree()) {
-                recognitionErrorText="Otra comunicación está activa; no se abre el micrófono de Salve.";
+                recognitionErrorText="No pude iniciar el modo llamada temporal; no se abre el micrófono de Salve. Repite desde Hablar.";
                 apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
                 return;
             }
@@ -606,7 +608,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
         motor.setListening(true);
         java.util.function.BooleanSupplier current = () -> !dismissed && ear == capture && loop.owns(token)
                 && loop.state() == VoiceConversationLoop.State.LISTENING;
-        capture.start(new salve.devices.EarCapture.Listener() {
+        salve.devices.EarCapture.Listener listener=new salve.devices.EarCapture.Listener() {
             @Override public void onCaptureInfo(salve.devices.EarCapture.CaptureInfo info) {
                 handler.post(() -> {
                     if(current.getAsBoolean()){
@@ -656,12 +658,19 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 });
             }
             @Override public void onError(String reason) { handler.post(() -> earFallback(token, capture, reason,request!=null)); }
-        },activity);
+        };
+        if(communication!=null)capture.startConversation(listener,activity,communication);
+        else capture.start(listener,activity);
     }
 
     /** Los oídos no pudieron: el resto de la sesión se usa el dictado de Android. */
     private void earFallback(long token, salve.devices.EarCapture capture, String reason,boolean pinnedBf16) {
         if (dismissed || ear != capture) return;
+        if(communication!=null && !pinnedBf16 && !motor.bf16EarRequired()) {
+            recognitionErrorText="No pude usar los oídos en modo llamada ("+(reason==null?"error":reason)+"). No activo el dictado automáticamente.";
+            apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
+            return;
+        }
         if(pinnedBf16 || motor.bf16EarRequired()) {
             recognitionErrorText="No pude usar los oídos BF16 ("+(reason==null?"error":reason)+"). No activo el dictado automáticamente.";
             apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
@@ -754,26 +763,40 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     private boolean handsFree;
     private salve.core.voice.CommunicationAudioSession communication;
     private String earCaptureReceipt="";
+    private final Runnable routeWatchdog = new Runnable() {
+        @Override public void run() {
+            if(dismissed || communication==null || !loop.isActive())return;
+            if(!communication.captureModeSafe() || !communication.requested()) {
+                recognitionErrorText="Otra comunicación está activa; Salve libera su ruta.";
+                apply(loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE));
+                return;
+            }
+            refreshHandsFree();
+            handler.postDelayed(this,1000L);
+        }
+    };
 
     /**
      * Como una llamada en manos libres: modo comunicación y, sin auriculares, el altavoz como salida. Su voz va
      * por ese canal ({@link salve.core.voice.SpeechAudioPolicy#speechUsage(boolean, boolean)}), la cancelación de
      * eco la tiene como referencia y la quita del micrófono: puede escuchar a Bryan mientras habla. En el coche
-     * no se toca (Android Auto lleva su ruta). Si el teléfono no lo acepta, todo sigue como antes.
+     * no se toca (Android Auto lleva su ruta). Si no se puede adquirir el modo, no se abre el micrófono por otra ruta sin aviso.
      */
     private boolean enterHandsFree() {
-        if(audioManager==null || communication!=null)return true;
+        if(!explicitCall || communication!=null)return true;
+        if(audioManager==null)return false;
         try { if(salve.core.driving.DrivingModeManager.get(activity).isActive())return true; }
         catch(RuntimeException unknown){return true;}
         salve.core.voice.CommunicationAudioSession session=salve.core.voice.CommunicationAudioSession.enter(
                 salve.devices.AndroidCommunicationAudio.port(activity),true);
-        if(!session.requested() || session.speakerRejected()) {
-            boolean occupied=session.occupied();
+        if(!session.requested()) {
             session.close();
-            return !occupied;
+            return false;
         }
+        // A preferred speaker request may be denied; communication still uses the existing route.
         communication=session;
         refreshHandsFree();
+        handler.postDelayed(routeWatchdog,1000L);
         return true;
     }
 
@@ -785,6 +808,7 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
     }
 
     private void leaveHandsFree() {
+        handler.removeCallbacks(routeWatchdog);
         handsFree=false;
         salve.core.voice.CommunicationAudioSession old=communication;
         communication=null;
