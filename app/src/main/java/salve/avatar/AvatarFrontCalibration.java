@@ -1,20 +1,25 @@
 package salve.avatar;
 
-/** Rendering-only calibration of the exact approved V20 texture; no changes to supplied artwork. */
+/** Rendering-only calibration of Bryan's restored original gaze; no changes to supplied artwork. */
 public final class AvatarFrontCalibration {
     private AvatarFrontCalibration() {}
-    public static final String SHA256="bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c";
-    public static final int EYE_DX=-3,EYE_DY=8,MOUTH_DX=-1,MOUTH_DY=8;
-    public static final int NECK_DX=0,NECK_DY=8,HEART_DX=2,HEART_DY=13,FEET_DX=-6,FEET_DY=8;
+    public static final String SHA256="5426a0baf8e2f6364e0fd789fc245bd096f4c1b8acd09116ed6a9215ad8e5773";
+    public static final String MARKER="front_original_gaze";
+    // Measured on the exact PNG: original iris centers (478,167)/(546,168), lips (512,211).
+    public static final int EYE_DX=0,EYE_DY=1,MOUTH_DX=-1,MOUTH_DY=2;
+    public static final int NECK_DX=0,NECK_DY=0,HEART_DX=2,HEART_DY=5,FEET_DX=-6,FEET_DY=-2;
 
     public static boolean applies(String folder,String marker,String sha256,boolean frontSelected) {
-        return frontSelected && "realistic".equals(folder) && "front_v20".equals(marker) && SHA256.equals(sha256);
+        return frontSelected && "realistic".equals(folder) && MARKER.equals(marker) && SHA256.equals(sha256);
     }
-    /** Feather only the existing eye atlas boundary; each frame is treated independently. */
+    /** Feather the two eyelid regions; preserve the restored eyebrows and center fringe. */
     public static int eyeAlpha(int alpha,int x,int y,int width,int frameHeight) {
         if(width<2 || frameHeight<2 || x<0 || x>=width || y<0 || y>=frameHeight)
             throw new IllegalArgumentException("Invalid eye frame");
         float t=Math.min(1f,Math.min(Math.min(x,width-1-x)/7f,Math.min(y,frameHeight-1-y)/5f));
+        float top=(y*42f/frameHeight-7f)/6f;
+        float sides=(Math.abs((x+.5f)*150f/width-75f)-6f)/6f;
+        t=Math.max(0f,Math.min(t,Math.min(top,sides)));
         return Math.round(alpha*t*t*(3f-2f*t));
     }
     /** Blue/cyan circuit selection mirrors the legacy HSV effect, excluding transparent pixels and eyes. */
