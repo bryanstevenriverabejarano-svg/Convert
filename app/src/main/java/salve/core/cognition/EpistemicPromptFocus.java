@@ -98,9 +98,49 @@ public final class EpistemicPromptFocus {
                 && QUOTE_ASSESS.matcher(q).find();
     }
 
+    // Source monitoring: temporal proximity and chain of custody are evidence
+    // properties. Sensory vividness is not a provenance or accuracy test.
+    private static final Pattern PROVENANCE_RECORD = Pattern.compile(
+            "\\b(?:fotos?|fotografias?|imagenes?|capturas?|audios?|videos?|grabacion(?:es)?|registros?|"
+            + "notas?|diarios?|documentos?|informes?|etiquetas?|actas?|testimonios?|fuentes?|archivos?|original(?:es)?)\\b");
+    private static final Pattern PROVENANCE_TIME = Pattern.compile(
+            "\\b(?:fecha(?:d[oa]s?|s)?|original(?:es)?|contemporane[oa]s?|previas?|posterior(?:es)?"
+            + "|despues|mas tarde|dias despues|en el momento|reconstruid[oa]s?|reconstruccion(?:es)?)\\b");
+    private static final Pattern DERIVED = Pattern.compile(
+            "\\b(?:interpretacion(?:es)?|reconstruccion(?:es)?|resumen(?:es)?|recuerdo(?:s)?"
+            + "|hipotesis|inferencias?|explicacion(?:es)?|comentarios?|relato(?:s)?|informes?|analisis)\\b");
+    private static final Pattern PROVENANCE_ASSESS = Pattern.compile(
+            "\\b(?:fuentes?|procedencia|origen|primari[oa]s?|secundari[oa]s?|"
+            + "disting\\p{L}*|separ\\p{L}*|marc\\p{L}*|etiquet\\p{L}*|clasific\\p{L}*|"
+            + "demuestr\\p{L}*|demostr\\p{L}*|verific\\p{L}*|contrast\\p{L}*|fiabl\\p{L}*|certeza|credibilidad|exactitud|prueba(?:s)?)\\b");
+    private static final Pattern VIVIDNESS = Pattern.compile(
+            "\\b(?:vividez|vivid[oa]s?|intensidad|emocion(?:es)?|emocional(?:es)?|sensacion(?:es)?"
+            + "|nitidez|sensori(?:al|ales)|conviccion|confianza)\\b");
+    private static final Pattern REMEMBERED = Pattern.compile("\\b(?:recuerdos?|memoria|record\\p{L}*)\\b");
+    private static final Pattern DIRECT_OPERATION = Pattern.compile(
+            "^(?:por favor )?(?:salve[,: ]+)?(?:busca|consulta|recupera|guarda|archiva|borra|"
+            + "abre|descarga|adjunta|envia|muestra|muestrame|inventa|escribe|escribeme|crea|narra|traduce|repite)\\b");
+
+    static boolean memorySourceProvenance(String input) {
+        String q = FastText.foldWords(input);
+        if (q.length() > 1200 || !REQUEST.matcher(q).find() || DIRECT_OPERATION.matcher(q).find()) return false;
+        if (!PROVENANCE_ASSESS.matcher(q).find() && !ASSESS.matcher(q).find()) return false;
+        return (PROVENANCE_RECORD.matcher(q).find() && PROVENANCE_TIME.matcher(q).find()
+                && DERIVED.matcher(q).find())
+                || (REMEMBERED.matcher(q).find() && VIVIDNESS.matcher(q).find());
+    }
+
+    private static String provenanceInstruction() {
+        return "Contrasta el registro original contemporáneo y la interpretación posterior: distingue procedencia, "
+                + "fecha, contenido observado, inferencia e hipótesis; marca cada uno por su naturaleza y enlázalos sin confundirlos. "
+                + "La vividez, emoción o confianza no prueban exactitud. Una fecha tampoco garantiza autenticidad: "
+                + "evalúa integridad, atribución, límites y corroboración. Diferencias entre registros no prueban cambios del fenómeno: "
+                + "comprueba si describen el mismo objeto, momento y medición. Aplica al caso; no inventes fuentes ni verificaciones.";
+    }
+
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (SensoryEvidenceFocus.relevant(input) || citationFidelity(input) || causalSufficiency(input) || uncontrolledComparison(input)) return true;
+        if (memorySourceProvenance(input) || SensoryEvidenceFocus.relevant(input) || citationFidelity(input) || causalSufficiency(input) || uncontrolledComparison(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -114,6 +154,7 @@ public final class EpistemicPromptFocus {
     }
     /** Evaluate the evidence, not the strength of an earlier model statement about it. */
     public static String instruction(String input) {
+        if (memorySourceProvenance(input)) return provenanceInstruction();
         String sensory = SensoryEvidenceFocus.instruction(input);
         if (sensory != null) return sensory;
         if (uncontrolledComparison(input)) return "Separa la comparación observada de cualquier atribución causal. "
