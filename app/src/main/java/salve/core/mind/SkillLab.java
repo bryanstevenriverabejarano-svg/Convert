@@ -451,13 +451,58 @@ public final class SkillLab {
             + "me sirve|me sirvio|esta bien|bien hecho|chul[oa]|guay|increible|buenisimo|gracias)"
             + "(?: gracias| asi si| me sirvio| muy bien| perfecto| salve)*$");
 
-    /** Only explicit feedback on a still-pending experiment can count. */
+    // A named artefact scopes a reaction; a label alone is never evidence.
+    private static final Pattern DRAWING_TARGET = Pattern.compile("\\b(?:el|tu|ese|este|un) dibujo\\b|\\b(?:la|tu|esa|esta|una) ilustracion\\b");
+    private static final Pattern RESPONSE_TARGET = Pattern.compile("\\b(?:la|tu|esa|esta|una) (?:respuesta|explicacion)\\b");
+    private static final Pattern REFERENCE_TARGET = Pattern.compile("\\b(?:la|tu|esa|esta|una) referencia\\b|\\b(?:las|tus|esas|estas|unas) referencias\\b");
+    private static final Pattern NON_ASSERTED = Pattern.compile("^(?:en (?:el|un|mi|este) (?:cuento|relato|ejemplo)|imagina|supongamos|si (?:yo )?dijera|hipoteticamente)\\b");
+    // Keep the legacy public feedback classifier unchanged: LessonBook also
+    // consumes it. These additional forms belong only to skill attribution.
+    private static final Pattern SKILL_PRAISE = Pattern.compile(
+            "^(?:salve )?(?:me gusta|me encanta)(?: (?:tu|la|esa) (?:respuesta|explicacion|ilustracion|referencia)| (?:tu|el|ese) dibujo)"
+            + "(?: gracias| asi si| me sirvio| muy bien| perfecto| salve)*$");
+
+    private static Feedback skillFeedback(String input) {
+        Feedback value = feedback(input);
+        if (value != Feedback.NONE) return value;
+        return input != null && !input.contains("?") && !input.contains("¿")
+                && SKILL_PRAISE.matcher(normalize(input)).matches() ? Feedback.PRAISE : Feedback.NONE;
+    }
+
+    private static boolean fresh(Pending p, long now) {
+        return now >= p.at && now - p.at <= PENDING_MS;
+    }
+
+    /** At most one experiment can use this reaction as human evidence. */
+    private Pending feedbackRecipient(String input, Feedback value, long now) {
+        if (value == Feedback.NONE) return null;
+        String t = normalize(input);
+        String raw = input == null ? "" : input.trim();
+        if (raw.startsWith("\"") || raw.startsWith("«") || raw.startsWith("“")
+                || NON_ASSERTED.matcher(t).find()) return null;
+        boolean drawing = DRAWING_TARGET.matcher(t).find();
+        boolean response = RESPONSE_TARGET.matcher(t).find();
+        boolean reference = REFERENCE_TARGET.matcher(t).find();
+        int named = (drawing ? 1 : 0) + (response ? 1 : 0) + (reference ? 1 : 0);
+        if (named > 1) return null;
+        String target = drawing ? DIBUJAR : response ? RESPONDER : reference ? REFERENCIAS : null;
+        Pending selected = null;
+        for (Pending p : pending) {
+            if (!fresh(p, now) || (target != null && !target.equals(p.plan.skill))) continue;
+            if (selected != null) return null; // generic reaction to multiple outcomes: unknown attribution
+            selected = p;
+        }
+        return selected;
+    }
+
+    /** Same attribution rule used by observe; ambiguous feedback is not confirmed. */
     public synchronized boolean hasPendingFeedback(String input) {
-        if (feedback(input)==Feedback.NONE) return false;
-        long now=clock.getAsLong();
-        for (Pending p:pending)
-            if (now>=p.at && now-p.at<=PENDING_MS) return true;
-        return false;
+        return confirmedPendingFeedback(input) != Feedback.NONE;
+    }
+
+    public synchronized Feedback confirmedPendingFeedback(String input) {
+        Feedback value = skillFeedback(input);
+        return feedbackRecipient(input, value, clock.getAsLong()) != null ? value : Feedback.NONE;
     }
 
     /** Lo que dice Bryan sobre lo último que ella hizo. */
@@ -477,14 +522,16 @@ public final class SkillLab {
      */
     public synchronized List<Decision> observe(String input) {
         long now = clock.getAsLong();
-        Feedback f = feedback(input);
+        Feedback f = skillFeedback(input);
+        Pending recipient = feedbackRecipient(input, f, now);
         List<Decision> out = new ArrayList<>();
         for (Pending p : new ArrayList<>(pending)) {
             if (now < p.at || now - p.at > PENDING_MS) continue; // demasiado tarde: ya no se sabe a qué reacciona
-            Boolean ok = f == Feedback.CORRECTION ? Boolean.FALSE : f == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
+            Feedback attributed = p == recipient ? f : Feedback.NONE;
+            Boolean ok = attributed == Feedback.CORRECTION ? Boolean.FALSE : attributed == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
             if (ok == null) continue; // sin evidencia, no aprende
-            String verifier = f == Feedback.NONE ? p.verifier : "bryan";
-            Decision d = record(p.plan, ok, null, verifier, f == Feedback.NONE ? p.evidence : "valoración explícita: " + f.name());
+            String verifier = attributed == Feedback.NONE ? p.verifier : "bryan";
+            Decision d = record(p.plan, ok, null, verifier, attributed == Feedback.NONE ? p.evidence : "valoración explícita: " + attributed.name());
             if (d != null) out.add(d);
         }
         pending.clear();

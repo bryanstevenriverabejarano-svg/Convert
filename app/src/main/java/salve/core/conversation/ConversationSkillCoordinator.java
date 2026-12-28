@@ -31,8 +31,7 @@ public final class ConversationSkillCoordinator {
         turnNotes.setLength(0);
         try {
             SkillLab lab=laboratory.get();
-            SkillLab.Feedback confirmed=lab.hasPendingFeedback(input)
-                    ? SkillLab.feedback(input) : SkillLab.Feedback.NONE;
+            SkillLab.Feedback confirmed=lab.confirmedPendingFeedback(input);
             for (SkillLab.Decision decision : lab.observe(input))
                 recordDecision(decision);
             return confirmed;
