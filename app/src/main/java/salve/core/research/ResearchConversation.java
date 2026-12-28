@@ -71,6 +71,10 @@ public final class ResearchConversation {
 
     /** Input is already in history. Only an explicit request can start a network read. */
     public synchronized Route route(String input, List<ChatMessage> history) {
+        if (salve.core.memory.LocalMemoryInspection.handles(input)) {
+            adjacent = false;
+            return new Route(Kind.NONE, "", "");
+        }
         String normalized = normalize(input);
         ResearchSaveIntent.Mode save = ResearchSaveIntent.followUp(input);
         if (save != ResearchSaveIntent.Mode.NONE && adjacent && !lastQuestion.isEmpty())
@@ -119,6 +123,7 @@ public final class ResearchConversation {
     }
 
     public static String requestTopic(String input) {
+        if (salve.core.memory.LocalMemoryInspection.handles(input)) return null;
         String text = normalize(input);
         // Negation and discussion of someone else's request never authorize a read.
         Matcher request = REQUEST.matcher(text);
