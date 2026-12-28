@@ -96,6 +96,9 @@ class ObjectLabRouteTest(unittest.TestCase):
         self.assertLess(finish.index("run.lease.close()"),finish.index("view.propose(proposal)"))
         self.assertIn("MapEarFlight.Terminal.RESULT",finish)
         self.assertIn("run.discarded",finish)
+        self.assertIn("if(!visible())",finish)
+        self.assertIn("proposal.discard()",finish)
+        self.assertIn("Escucha cancelada al perder el primer plano",finish)
         for forbidden in ("SpeechRecognizer.create", "procesarEntrada(", "procesarEntradaVoz(", "appendMessage(", "CloudSync"):
             self.assertNotIn(forbidden,ears)
         card=source("presentation/ui/ObjectLabCard.java")
