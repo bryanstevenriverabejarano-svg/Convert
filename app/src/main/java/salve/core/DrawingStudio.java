@@ -543,6 +543,7 @@ final class DrawingStudio {
             return originalSketchReply("El dispositivo está demasiado caliente para iniciar la composición. Inténtalo cuando se enfríe.");
         try {
             motor.estado("Imaginando toda la composición…");
+            salve.sketch.FilledPrimitiveComposition filled = salve.sketch.FilledPrimitiveComposition.parse(brief);
             boolean closedPrimitiveList = salve.sketch.CompositionGeometryEvidence.isClosedList(brief);
             ModelResult first = closedPrimitiveList ? motor.llm.generateClosedPrimitiveProgram(brief, "")
                     : motor.llm.generateResult(salve.sketch.OriginalSketchRequest.prompt(brief, ""), SalveLLM.Role.CREADOR);
@@ -699,8 +700,11 @@ final class DrawingStudio {
             if (originalSketchCancelled(null)) return originalSketchReply("El dibujo se canceló.");
             if (heatDeferred) salve.core.trace.ExecutionTrace.note("COMPOSICIÓN ORIGINAL",
                     "Omití inferencias adicionales por estado térmico severo; el boceto no se da por completo.");
-            salve.sketch.SketchScene scene = salve.sketch.SketchScene.originalPreview(shapes);
+            salve.sketch.SketchScene scene = filled == null ? salve.sketch.SketchScene.originalPreview(shapes)
+                    : salve.sketch.SketchScene.filledOriginalPreview(shapes, filled);
             if (scene == null) return originalSketchReply("No pude preparar el boceto de la composición.");
+            if (filled != null) salve.core.trace.ExecutionTrace.note("RELLENO GEOMÉTRICO",
+                    scene.paintRegions.size() + " interiores delimitados por los propios contornos; colores pedidos literalmente.");
             empezarDibujo(scene);
             int finalGrade = salve.sketch.OriginalSketchRequest.reviewRank(review);
             String assessment = verifiedList ? "Verifiqué las cantidades y posiciones de la lista geométrica cerrada; no hice revisión visual adicional." : geometry.failures() > 0
@@ -710,7 +714,7 @@ final class DrawingStudio {
                     : "Mi revisión visual indica que todavía faltan elementos o posiciones.";
             if (geometry.checks > 0 && geometry.failures() == 0) assessment = geometry.summary() + " " + assessment;
             String note = "Compuse este boceto con mi modelo local, sin copiar un icono ni buscar otra imagen. "
-                    + assessment + (geometry.failures() == 0 && review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
+                    + assessment + (filled == null ? "" : " Apliqué los colores solicitados al interior de cada contorno validado. ") + (geometry.failures() == 0 && review != null && !review.seen.isEmpty() ? " Veo: " + review.seen + "." : "")
                     + (retried ? " Elegí el segundo intento al comparar sus trazos." : "")
                     + (boxesAdjusted ? " Ajusté las cajas de mis propios trazos para respetar las filas." : "")
                     + (heatDeferred ? " Aplacé inferencias adicionales por el estado térmico del dispositivo." : "")
