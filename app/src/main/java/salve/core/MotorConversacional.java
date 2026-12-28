@@ -809,7 +809,9 @@ public class MotorConversacional {
         turnParticipant.set(salve.core.identity.TurnDispatchContext.capture(identitySession, creatorLabel, identityStoryTime));
         // Explicit delimited translations are text-only tasks. Handle before command
         // recognizers or memory retrieval so quoted source cannot request an action.
-        if (activePhoto == null && salve.core.conversation.TranslationRequest.parse(entrada) != null) {
+        salve.core.conversation.TranslationRequest literalTranslation =
+                activePhoto == null ? salve.core.conversation.TranslationRequest.parse(entrada) : null;
+        if (literalTranslation != null) {
             estado("Traduciendo únicamente el texto dado…");
             CognitiveTurn.Outcome translation = runCognitiveTurn(entrada, "", null,
                     entradaPorVoz, null, false, java.util.Collections.emptyList(),
@@ -819,6 +821,23 @@ public class MotorConversacional {
                     && translation.receipts().isEmpty() && !salve.sketch.SketchProtocol.contains(translation.result.getText())
                     ? translation.result.getText() : "No he logrado traducir el texto solicitado.";
             if (answer.trim().isEmpty()) answer = "No he logrado traducir el texto solicitado.";
+            // One local recheck only when the entire long source was echoed
+            // and the requested language differs by the bounded guard. A
+            // different string is not a certificate of semantic correctness.
+            if (salve.core.conversation.LiteralTranslationEchoGuard.likelySourceEcho(literalTranslation, answer)) {
+                if (closed || !isVoiceContextCurrent()) return;
+                CognitiveTurn.Outcome retried = runCognitiveTurn(entrada,
+                        salve.core.conversation.LiteralTranslationEchoGuard.RETRY_CONTEXT, null,
+                        entradaPorVoz, null, false, java.util.Collections.emptyList(),
+                        ignored -> java.util.Collections.emptyMap());
+                if (closed || !isVoiceContextCurrent()) return;
+                String candidate = retried.result.isSuccess() && !retried.handedOff
+                        && retried.receipts().isEmpty() && !salve.sketch.SketchProtocol.contains(retried.result.getText())
+                        ? retried.result.getText() : "";
+                answer = candidate.trim().isEmpty()
+                        || salve.core.conversation.LiteralTranslationEchoGuard.likelySourceEcho(literalTranslation, candidate)
+                        ? "No he logrado traducir el texto solicitado." : candidate;
+            }
             conversationSession.addUser(entrada);
             deliverResponse(answer, AvatarMotionProtocol.parse(""), true);
             return;

@@ -14,6 +14,14 @@ public final class TranslationRequest {
     private static final String VERB = "trad[uú]ce(?:me)?";
     private static final String DEST = "(?:al|a(?:l idioma)?|en)\\s+(" + LANG + ")";
     private static final Pattern ONLY = Pattern.compile("(?iu)\\s+(?:solo|s[oó]lo|[uú]nicamente)\\s+la traducci[oó]n[.!?]?\\s*$");
+    // Explicit phrase markers delimit the source despite natural wording
+    // between target language and colon. Only a terminal metainstruction
+    // with an independent sentence boundary is removed; quoted material
+    // remains literal, including the same words inside the quotation.
+    private static final Pattern PREFIX_LITERAL = Pattern.compile("(?isu)^" + VERB
+            + "\\s+" + DEST + "\\s+(?:(?:exactamente|literalmente)\\s+)?(?:esta|la)\\s+(?:frase|oraci[oó]n)\\s*:\\s*(.+)$");
+    private static final Pattern NO_EXPLANATIONS = Pattern.compile(
+            "(?iu)(?<=[.!?\u201D\u00BB\"])\\s+no\\s+(?:a[nñ]adas|agregues|incluyas)\\s+explicaciones[.!?]?\\s*$");
     private static final Pattern PREFIX = Pattern.compile("(?isu)^" + VERB
             + "\\s+" + DEST + "\\s*:\\s*(.+)$");
     private static final Pattern PREFIX_QUOTED = Pattern.compile("(?isu)^" + VERB
@@ -39,6 +47,20 @@ public final class TranslationRequest {
         Matcher only = ONLY.matcher(request);
         boolean onlyTranslation = only.find();
         if (onlyTranslation) request = request.substring(0, only.start()).trim();
+        Matcher literal = PREFIX_LITERAL.matcher(request);
+        if (literal.matches()) {
+            String body = literal.group(2).trim();
+            Matcher noExplanations = NO_EXPLANATIONS.matcher(body);
+            if (noExplanations.find()) {
+                String candidate = body.substring(0, noExplanations.start()).trim();
+                // A quoted body with an outer terminal instruction can be
+                // unquoted safely only if the resulting pair is complete.
+                TranslationRequest parsed = create(candidate, literal.group(1), true, false);
+                if (parsed != null) return parsed;
+                return null;
+            }
+            return create(body, literal.group(1), onlyTranslation, false);
+        }
         Matcher m = PREFIX.matcher(request);
         if (m.matches()) return create(m.group(2), m.group(1), onlyTranslation, false);
         m = PREFIX_QUOTED.matcher(request);
