@@ -16,6 +16,7 @@ public final class TransientSketchPreview {
     private final LongSupplier clock;
     private static final class Entry {
         final SketchScene scene; final long at;
+        String verifiedPaintFingerprint;
         Entry(SketchScene scene, long at) { this.scene = scene; this.at = at; }
     }
     TransientSketchPreview(LongSupplier clock) { this.clock = clock; }
@@ -23,6 +24,19 @@ public final class TransientSketchPreview {
     static String newKey() { return "observedpreview" + UUID.randomUUID().toString().replace("-", ""); }
     static void remember(SketchScene scene) { INSTANCE.put(scene); }
     public static SketchScene resolve(String key) { return INSTANCE.get(key); }
+    /** Only the exact local contour-paint controller may register this evidence. */
+    static void verifiedColor(SketchScene scene) { INSTANCE.markColor(scene); }
+    static boolean hasVerifiedColor(SketchScene scene) { return INSTANCE.colorMatches(scene); }
+    synchronized void markColor(SketchScene scene) {
+        prune(); Entry entry=scene==null?null:entries.get(scene.key);
+        if(entry!=null&&entry.scene==scene&&!scene.paintRegions.isEmpty())
+            entry.verifiedPaintFingerprint=SavedSketchScenes.paintedFingerprint(scene);
+    }
+    synchronized boolean colorMatches(SketchScene scene) {
+        prune(); Entry entry=scene==null?null:entries.get(scene.key);
+        return entry!=null&&entry.scene==scene&&entry.verifiedPaintFingerprint!=null
+                &&entry.verifiedPaintFingerprint.equals(SavedSketchScenes.paintedFingerprint(scene));
+    }
     public static void expire(String key) { INSTANCE.remove(key); }
     public static void clearAll() { INSTANCE.clear(); }
     synchronized void put(SketchScene scene) {
