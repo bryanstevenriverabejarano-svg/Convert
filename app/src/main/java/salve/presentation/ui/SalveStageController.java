@@ -55,7 +55,8 @@ final class SalveStageController {
     private final java.util.Map<Long, View> excelCards = new java.util.HashMap<>();
     /** Hora de cada mensaje (0 = desconocida, p. ej. restaurado de una versión anterior). */
     private final ArrayList<Long> times = new ArrayList<>();
-    private String active = "";
+    private volatile String active = "";
+    private View temporaryScene;
     private boolean keyboardWanted;
     private boolean chatFullScreen;
     private final ImageButton expandChat;
@@ -388,6 +389,7 @@ final class SalveStageController {
 
     void closePanels() {
         active = "";
+        closeTemporaryScene();
         chatBehavior.setState(BottomSheetBehavior.STATE_HIDDEN);
         optionsBehavior.setState(BottomSheetBehavior.STATE_HIDDEN);
         reflections.setVisibility(View.GONE);
@@ -650,10 +652,33 @@ final class SalveStageController {
     private final ArrayList<TextView> textBlocks = new ArrayList<>();
     private boolean restoring;
 
+    boolean sceneChatOpen() { return "chat".equals(active); }
+    boolean hasTemporaryScene() { return temporaryScene!=null; }
+
+    void closeTemporaryScene() {
+        if(temporaryScene==null)return;
+        if(temporaryScene instanceof CoverSceneCard)((CoverSceneCard)temporaryScene).close();
+        temporaryScene=null;renderMessages();
+    }
+
+    void temporarySceneStatus(String message) {
+        closeTemporaryScene();
+        if(!sceneChatOpen())return;
+        TextView status=new TextView(activity);status.setPadding(dp(16),dp(10),dp(16),dp(10));
+        status.setTextColor(android.graphics.Color.WHITE);status.setText(message);status.setSaveEnabled(false);
+        temporaryScene=status;renderMessages();scrollToEnd();
+    }
+
+    void showTemporaryScene(salve.core.scene.CoverScene.Spec spec,java.util.function.BooleanSupplier current) {
+        closeTemporaryScene();if(!sceneChatOpen()||!current.getAsBoolean())return;
+        temporaryScene=new CoverSceneCard(activity,spec,current,this::closeTemporaryScene);
+        renderMessages();scrollToEnd();
+    }
+
     private void renderMessages() {
         ViewGroup thread = activity.findViewById(R.id.chatThread);
         if (textBlocks.isEmpty()) textBlocks.add(transcript);
-        if (messages.isEmpty() && draft == null) {
+        if (messages.isEmpty() && draft == null && temporaryScene == null) {
             prunePublicImageCards(java.util.Collections.emptySet());schedulePublicImageRefresh();
             styleBubble(transcript, true);
             transcript.setText(R.string.salve_chat_empty);
@@ -779,6 +804,7 @@ final class SalveStageController {
                 lastRowOfMessage.show(lastRowOfMessage.avatarShown, when > 0 ? timeLabel(when, fromSalve) : null);
             }
         }
+        if(temporaryScene!=null)desired.add(temporaryScene);
         prunePublicImageCards(seenPublicImages);schedulePublicImageRefresh();
         // Reutiliza vistas y dibujos existentes para no reiniciar animaciones.
         int same = 0;
