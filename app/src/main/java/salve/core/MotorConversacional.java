@@ -1968,7 +1968,7 @@ public class MotorConversacional {
                 && salve.core.conversation.MemoryRecall.isRecallTurn(entrada, hilo);
         final boolean memoryOpen = salve.core.identity.IdentityManager.get(context).privateAccess();
         boolean recordar = directAnswer == null && !storyTurn && !evidenceRequested && !independentEvidenceExercise && !TurnFocus.independent(entrada)
-                && (reasoningPlan.shouldRetrieveLongTermMemory() || recallTurn) && memoryOpen;
+                && (recallTurn || (!salve.core.conversation.SocialConversationScope.social(entrada) && reasoningPlan.shouldRetrieveLongTermMemory())) && memoryOpen;
         final boolean alcancePersonal = recallTurn || ConversationMemoryGrounding.isPersonalHistoryQuery(entrada);
         String consultaMemoria = recallTurn ? salve.core.conversation.MemoryRecall.query(entrada, hilo) : entrada;
         if (recordar) estado(recallTurn && !consultaMemoria.equals(entrada)
@@ -2078,7 +2078,7 @@ public class MotorConversacional {
         LiteRTLlm.setThinking(pensar);
         // Comprender → reunir → abstraer, antes de que el modelo escriba: si la pregunta se repite o
         // pide pensar, Salve parte de lo que ya dijo y de su idea central en vez de reescribir lo mismo.
-        final salve.core.conversation.TurnThought thought = creativeOk ? null
+        final salve.core.conversation.TurnThought thought = creativeOk || salve.core.conversation.SocialConversationScope.social(entrada) ? null
                 : salve.core.conversation.TurnThought.observe(entrada, conversationSession.snapshot());
         final String thinkingContext = thought == null || !thought.active() ? responseContext : thought.brief() + responseContext;
         if (thought != null && thought.active()) {
@@ -2973,7 +2973,9 @@ public class MotorConversacional {
         else turnHistory = TurnFocus.historyForPrompt(input, evidenceHistory);
         // Sin la herramienta (Bryan aún no verificado) no se le puede decir «usa memory.lookup»: acababa
         // diciendo «no puedo acceder a mis recuerdos de forma automática».
-        String memory = evidence == null ? (tools.containsKey("memory.lookup")
+        final boolean socialTurn = !photoAnalysis && toolOverride == null && historyOverride == null && activePhoto == null
+                && requiredAction == null && salve.core.conversation.SocialConversationScope.social(input);
+        String memory = socialTurn && evidence == null ? "" : evidence == null ? (tools.containsKey("memory.lookup")
                 ? "No consultada aún; si te pregunta por algo de antes, usa memory.lookup: tus recuerdos los buscas tú."
                 : "Cerrada: recuerdos privados del creador no disponibles sin autorización de la sesión.")
                 : evidence.getStatus().name() + "\n" + evidence.getDataContext();
@@ -2982,7 +2984,7 @@ public class MotorConversacional {
         // Lo propio de este turno (lo que entendió, lo que hizo, sus actualizaciones, lecciones) va
         // PRIMERO: el bloque se recorta por el final si no cabe, y antes se perdía justo esto.
         String focus = !literalSensoryExercise && historyOverride == null && !photoAnalysis && toolOverride == null ? TurnFocus.guide(input, evidenceHistory) : "";
-        String details = literalSensoryExercise ? "" : focus + contextInfo
+        String details = literalSensoryExercise ? "" : (socialTurn ? salve.core.conversation.SocialConversationScope.guide(input) : "") + focus + contextInfo
                 + (salve.core.synergy.SynergyRequests.isStatus(input) && llm != null && llm.getConversationPromptBudgetChars() >= 6000
                     ? "\n" + salve.core.synergy.SynergyRuntime.get(context).summary() : "")
                 + "\n" + VoiceResponsePolicy.promptInstruction(voice,
@@ -2994,10 +2996,10 @@ public class MotorConversacional {
                         && salve.core.identity.IdentityManager.get(context).privateAccess()
                         ? "\n" + mind().actions().render(5, 1400) : "")
                 + "\n" + conversationSession.relevantLocationContext(input)
-                + "\n" + (action == null ? researchConversation.context() : action)
+                + "\n" + (action == null ? (socialTurn ? "" : researchConversation.context()) : action)
                 + (voice ? "\n" + voiceProfile.styleInstruction() : "")
                 + "\n" + salve.core.finance.FinanceConversationPolicy.contextFor(input)
-                + (asksHowSheIs(input) ? "\n" + mesaMente.estadoReal() : "")
+                + (salve.core.conversation.SocialConversationScope.diagnosticsRequested(input) && asksHowSheIs(input) ? "\n" + mesaMente.estadoReal() : "")
                 + "\n" + (activePhoto == null ? "" : activePhoto.promptContext(mesaFotos.canAnalyzePhoto(activePhoto))
                         + "\n" + mesaFotos.sceneContext(activePhoto));
         // Medición por inferencia (va al registro de ejecución): cuánto lee el motor, cuánto saca
@@ -3016,7 +3018,7 @@ public class MotorConversacional {
             if (turnPromptBudget > 0 && input != null && input.equals(turnPromptBudgetInput)) budget = Math.min(budget, turnPromptBudget);
             // Con foto, la imagen ocupa contexto (Gemma 4: 4.096 tokens con entrada, imagen y salida).
             if (activePhoto != null && mesaFotos.canAnalyzePhoto(activePhoto)) budget = Math.min(budget, 6000);
-            String hint = !literalExercise && !literalSensoryExercise && !photoAnalysis && activePhoto == null && toolOverride == null
+            String hint = !socialTurn && !literalExercise && !literalSensoryExercise && !photoAnalysis && activePhoto == null && toolOverride == null
                     && historyOverride == null && requiredAction == null && !repair && results.size() == 0
                     ? mind().reasoningHint(llm, input) : "";
             com.google.gson.JsonObject controllerState = mesaMente.cognitiveState();
