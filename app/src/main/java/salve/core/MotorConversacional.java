@@ -601,6 +601,14 @@ public class MotorConversacional {
                                 salve.core.memory.EpisodeOrigin origin) {
         if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
+        // Explicit local memory inspection must never reach public research, a
+        // learned action, a task parser, or the ordinary memory-writing turn.
+        salve.core.memory.LocalMemoryInspection.Request localMemory =
+                salve.core.memory.LocalMemoryInspection.parse(entrada);
+        if (localMemory != null) {
+            encolarConsultaLocal(localMemory, entrada, entradaPorVoz, ticket, batch);
+            return;
+        }
         // A source-only PDF is recognized before any parser can turn supplied data
         // into commands. This dedicated typed route never creates a canonical episode.
         if (salve.core.reports.IsolatedReportDraft.handles(entrada)) {
@@ -732,6 +740,82 @@ public class MotorConversacional {
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
             if (batch != null) batch.complete();
             // The activity may close between checking closed and submitting the turn.
+        }
+    }
+
+    /**
+     * A verified, bounded local read in the existing conversation executor.
+     * No generic intent/tool handler, model, conversational checkpoint, cloud
+     * scheduling, durable memory write or graph update is called from this route.
+     */
+    private void encolarConsultaLocal(salve.core.memory.LocalMemoryInspection.Request request,
+            String entrada, boolean entradaPorVoz, salve.core.voice.LiveVoiceChannel.Ticket ticket,
+            salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch) {
+        final salve.core.identity.SessionIdentity identity =
+                salve.core.identity.IdentityManager.get(context).session();
+        final long stamp = identity.memoryVerificationStamp(System.currentTimeMillis());
+        if (batch != null) batch.retain();
+        try {
+            conversationExecutor.execute(() -> chatReadAloud.withInput(entradaPorVoz, () -> {
+                final AvatarMotionController.Session session;
+                final long turn;
+                synchronized (MotorConversacional.this) {
+                    if (closed || (ticket != null && !liveVoiceChannel.owns(ticket))) {
+                        if (batch != null) batch.complete();
+                        return;
+                    }
+                    if (ticket != null) liveVoiceTurn.set(ticket);
+                    if (batch != null) liveVoiceBatch.set(batch);
+                    session = avatarSession;
+                    turn = beginConversationTurn("Consulta local de recuerdos");
+                    avatarTurn.set(turn);
+                }
+                // Forget only transient public-search continuation, not history or saved memories.
+                researchConversation.clear();
+                turnSources.clear();
+                turnSketchTag.set(null);
+                pendingPublicImageKey.remove();
+                turnSketchStatus = null;
+                turnSketchSubject = null;
+                lastDisplayedModelOrigin = null;
+                deliveryEvidence.remove();
+                auditTurnInput.set(entrada);
+                try {
+                    salve.core.trace.ExecutionTrace.begin(context, "Memoria · consulta local",
+                            "Lectura acotada; sin texto de la consulta ni recuerdos privados en el registro.");
+                    final boolean fictional = salve.core.conversation.StoryMode.fictionalTurn(
+                            storyState(), entrada, System.currentTimeMillis())
+                            || MemoryWritePolicy.nonFactualNarrative(entrada);
+                    salve.core.memory.LocalMemoryInspection.Outcome outcome =
+                            salve.core.memory.LocalMemoryInspection.read(request,
+                                () -> !closed && isVoiceContextCurrent()
+                                        && identity.memoryAuthor(stamp, fictional, System.currentTimeMillis())
+                                            == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+                                        && salve.core.identity.IdentityManager.get(context).privateAccess(),
+                                memoria::recuperarContextoLocal);
+                    if (outcome.evidence != null)
+                        attachDeliveryEvidence(salve.core.conversation.ConversationOutcomeEvidence.memory(outcome.evidence));
+                    // Receipt contains only route, status and source count; never the query or the private values.
+                    salve.core.trace.ExecutionTrace.note("MEMORIA_LOCAL",
+                            outcome.status.name() + " · fuentes mostradas: " + outcome.displayedSources
+                                    + " · sin red ni escritura de recuerdos");
+                    if (!closed && isVoiceContextCurrent())
+                        deliverResponse(salve.sketch.SketchProtocol.literalText(outcome.answer),
+                                AvatarMotionProtocol.parse(""), false, true, true);
+                } finally {
+                    salve.core.trace.ExecutionTrace.finish(closed || !isVoiceContextCurrent() ? "CANCELADA" : "TURNO_TERMINADO");
+                    auditTurnInput.remove();
+                    deliveryEvidence.remove();
+                    liveVoiceTurn.remove();
+                    liveVoiceBatch.remove();
+                    if (batch != null) batch.complete();
+                    if (session != null) AvatarMotionController.get().endTurn(session, turn);
+                    avatarTurn.remove();
+                    voiceTurn.remove();
+                }
+            }));
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            if (batch != null) batch.complete();
         }
     }
 
