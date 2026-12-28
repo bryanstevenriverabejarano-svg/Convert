@@ -93,9 +93,9 @@ final class RealisticSpriteRenderer {
                         }
                     }
                     JSONObject front=manifest.optJSONObject("base_hd");
-                    boolean v20=front!=null && AvatarFrontCalibration.applies(folder,front.optString("calibration"),
+                    boolean calibratedFront=front!=null && AvatarFrontCalibration.applies(folder,front.optString("calibration"),
                             front.optString("sha256"),selectedFront);
-                    Astral living = loadAstral(context, folder, ready.get("base"),v20);
+                    Astral living = loadAstral(context, folder, ready.get("base"),calibratedFront);
                     float envelope=turnEnvelope(ready);
                     main.post(() -> { uprightEnvelope=envelope; sheets = ready; astral = living; notifyChanged(); });
                 } catch (Exception | OutOfMemoryError error) {
@@ -296,30 +296,30 @@ final class RealisticSpriteRenderer {
             return Bitmap.createBitmap(glow,w,h,Bitmap.Config.ARGB_8888);
         } finally { if(sampled!=source)sampled.recycle(); }
     }
-    private static Astral loadAstral(Context context, String folder, Sheet base,boolean frontV20) {
+    private static Astral loadAstral(Context context, String folder, Sheet base,boolean calibratedFront) {
         if (base == null) return null;
         try (InputStream input = context.getAssets().open("avatar/" + folder + "/astral.json")) {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
             byte[] buffer = new byte[8192]; int count;
             while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            AstralBodyRig rig = AstralBodyRig.parse(bytes.toString("UTF-8"),frontV20);
+            AstralBodyRig rig = AstralBodyRig.parse(bytes.toString("UTF-8"),calibratedFront);
             if (rig.width != base.bitmap.getWidth() || rig.height != base.bitmap.getHeight()) return null;
             Bitmap eyes = decode(context, "avatar/" + folder + "/astral_eyes.png");
-            Bitmap glow = frontV20 ? null : decode(context, "avatar/" + folder + "/astral_glow.png");
-            if (eyes == null || (!frontV20 && glow == null)) {
+            Bitmap glow = calibratedFront ? null : decode(context, "avatar/" + folder + "/astral_glow.png");
+            if (eyes == null || (!calibratedFront && glow == null)) {
                 if (eyes != null) eyes.recycle();
                 if (glow != null) glow.recycle();
                 return null;
             }
             // Keep the approved PNG and both old atlas files untouched. Only the current
             // frontal's animation layers are aligned and calculated at load time.
-            if(frontV20) {
+            if(calibratedFront) {
                 try {
                     Bitmap adjusted=featherEyes(eyes,rig);
                     if(adjusted!=eyes){eyes.recycle();eyes=adjusted;}
                     glow=frontGlow(base.bitmap,rig);
                 } catch(RuntimeException | OutOfMemoryError unavailable) {
-                    Log.w("SalveSprites","No se pudieron calibrar todas las capas de V20; se omite la luz no alineada.",unavailable);
+                    Log.w("SalveSprites","No se pudieron calibrar todas las capas de la frontal; se omite la luz no alineada.",unavailable);
                 }
             }
             Bitmap mouth = null;
@@ -347,7 +347,7 @@ final class RealisticSpriteRenderer {
 
     /** Only the validated frontal current body has known earpiece positions. No guessed overlay on other sprites. */
     private static Bitmap loadHeadphonesGlow(String folder, AstralBodyRig rig, Bitmap glow) {
-        if (!AvatarBodyVersions.CURRENT.equals(folder) || rig.width != 1024 || rig.height != 1536
+        if (glow == null || !AvatarBodyVersions.CURRENT.equals(folder) || rig.width != 1024 || rig.height != 1536
                 || glow.getWidth() != 512 || glow.getHeight() != 768) return null;
         try {
             int width = glow.getWidth(), height = glow.getHeight();

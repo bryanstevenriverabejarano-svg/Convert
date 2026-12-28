@@ -1,14 +1,15 @@
 package salve.avatar;
 
-/** Common upright display coordinates for the V20 authored 360-degree collection.
+/** Common upright display coordinates for the restored original-gaze 360-degree collection.
  * The original pixels, including older larger sources, are never warped or cropped.
  * Only one uniform scale and one translation align the opaque top and plantar line.
  */
 final class AvatarTurnGeometry {
-    static final String COLLECTION = "v20_360";
+    static final String COLLECTION = "original_gaze_360";
     static final float BASE_HEIGHT = 1536f;
-    static final float BASE_OPAQUE_HEIGHT = 1520f;
-    static final float BASE_BOTTOM_MARGIN = 11f;
+    // Measured from the restored frontal PNG, alpha >= 240: [15, 1523).
+    static final float BASE_OPAQUE_HEIGHT = 1508f;
+    static final float BASE_BOTTOM_MARGIN = 13f;
     final int width, height, opaqueTop, opaqueBottom, visibleLeft, visibleRight;
     final float footCenterX, sourceScale, normalizedEnvelope;
 

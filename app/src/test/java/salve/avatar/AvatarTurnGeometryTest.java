@@ -40,8 +40,8 @@ public class AvatarTurnGeometryTest {
             float u=h/1536f;
             for(AvatarTurnGeometry g:c){
                 AvatarTurnGeometry.Placement p=g.stage(h,0,e);
-                assertEquals(-11*u,p.top+g.opaqueBottom*p.scale,.001f);
-                assertEquals(-1531*u,p.top+g.opaqueTop*p.scale,.001f);
+                assertEquals(-13*u,p.top+g.opaqueBottom*p.scale,.001f);
+                assertEquals(-1521*u,p.top+g.opaqueTop*p.scale,.001f);
                 assertEquals(0,p.left+g.footCenterX*p.scale,.001f);
                 assertEquals(g.width/(float)g.height,(p.right-p.left)/(p.bottom-p.top),.0001f);
                 assertTrue(p.left+g.visibleLeft*p.scale>=-h*.38f);
@@ -56,8 +56,8 @@ public class AvatarTurnGeometryTest {
             for(AvatarTurnGeometry g:c){
                 AvatarTurnGeometry.Placement p=g.gallery(w,h,e);
                 float bottom=p.top+g.opaqueBottom*p.scale;
-                assertEquals(h/2f+(768-11)*u,bottom,.001f);
-                assertEquals(1520*u,(g.opaqueBottom-g.opaqueTop)*p.scale,.001f);
+                assertEquals(h/2f+(768-13)*u,bottom,.001f);
+                assertEquals(1508*u,(g.opaqueBottom-g.opaqueTop)*p.scale,.001f);
                 assertEquals(w/2f,p.left+g.footCenterX*p.scale,.001f);
                 assertTrue(p.left+g.visibleLeft*p.scale>=0);
                 assertTrue(p.left+g.visibleRight*p.scale<=w);
@@ -76,11 +76,29 @@ public class AvatarTurnGeometryTest {
         assertEquals(a.width,a.visibleLeft+b.visibleRight);
         assertEquals(a.width,a.visibleRight+b.visibleLeft);
     }
+    @Test public void exactMirrorTwoAndEightHaveComplementaryPivotsAndIdenticalScale()throws Exception{
+        AvatarTurnGeometry[] c=collection();AvatarTurnGeometry a=c[1],b=c[7];
+        assertEquals(1024,a.width);assertEquals(1536,b.height);
+        assertEquals(a.width,a.footCenterX+b.footCenterX,.0001f);
+        assertEquals(a.opaqueTop,b.opaqueTop);assertEquals(a.opaqueBottom,b.opaqueBottom);
+        assertEquals(a.sourceScale,b.sourceScale,0);
+        assertEquals(a.normalizedEnvelope,b.normalizedEnvelope,.0001f);
+        assertEquals(a.width,a.visibleLeft+b.visibleRight);
+        assertEquals(a.width,a.visibleRight+b.visibleLeft);
+    }
+    @Test public void shorterHistoricalLeftProfileIsUniformlyNormalized()throws Exception{
+        AvatarTurnGeometry[] c=collection();AvatarTurnGeometry right=c[2],left=c[6];
+        assertEquals(2005,right.opaqueBottom-right.opaqueTop);
+        assertEquals(1928,left.opaqueBottom-left.opaqueTop);
+        assertEquals(2005f/1928f,left.sourceScale/right.sourceScale,.0001f);
+        assertEquals(1508f,(left.opaqueBottom-left.opaqueTop)*left.sourceScale,.001f);
+        assertEquals(1508f,(right.opaqueBottom-right.opaqueTop)*right.sourceScale,.001f);
+    }
     @Test public void approvedFrontKeepsExactExistingLivingCoordinateSpace()throws Exception{
         AvatarTurnGeometry[] c=collection();AvatarTurnGeometry.Placement p=c[0].stage(1536,0,envelope(c));
         assertEquals(-512,p.left,0);assertEquals(-1536,p.top,0);assertEquals(512,p.right,0);assertEquals(0,p.bottom,0);
     }
-    @Test public void actualTimedAutomaticSpinNeverSelectsOldFramesForCompleteV20(){
+    @Test public void actualTimedAutomaticSpinNeverSelectsOldFramesForCompleteCollection(){
         java.util.Set<String> available=new java.util.HashSet<>();
         available.add("base");available.add("views");
         for(int i=2;i<=8;i++)available.add("view_hd_0"+i);

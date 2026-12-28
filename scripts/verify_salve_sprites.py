@@ -79,17 +79,17 @@ for body in BODIES:
           assert image.size == (spec['width'], spec['height']), name
           geometry = spec.get('turnGeometry')
           if geometry:
-              assert body == 'realistic' and geometry['collection'] == 'v20_360'
+              assert body == 'realistic' and geometry['collection'] == 'original_gaze_360'
               assert 'eyeOverlay' not in spec and 'alternate' not in spec
               selected = {
-                  'base_hd': 'bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c',
-                  'view_hd_02': 'b4978a519102426ccbed6dc4f15713246d3b51b795da14fca2f9409a8fcdf252',
-                  'view_hd_03': '58d679b7ccdb65592924e01c89998939bbd84a0e32365fa67d2cfc8093ad0459',
-                  'view_hd_04': '8ea56472f9fbc62cec196085d796d939237ec0d38264a71b2a15031cf37cba07',
+                  'base_hd': '5426a0baf8e2f6364e0fd789fc245bd096f4c1b8acd09116ed6a9215ad8e5773',
+                  'view_hd_02': '67c71c128880c91667b9a68b30b4d7d497afb48ec4c6d3d991ccfca18bfc977c',
+                  'view_hd_03': '4aa65e821ea032a0eafe448c28f6cdf947d9de5e44968f83a2607e90feef6c92',
+                  'view_hd_04': '9a0e09d0fb68f8f1251031f0e4ac68cd92c7c52ef754328d0cb7faef0a0e2912',
                   'view_hd_05': '90247bc72959d8c490cb7aac8f64e0003f82a8cff9d4d4226c1e391d9c3335f5',
                   'view_hd_06': 'dc1cf137a5358a76627209ca8a2ae6d6766105b5dd19451ca515e73ceb0ebed1',
-                  'view_hd_07': 'cda52c686e1dfc220445194804264a6c1e117c6b44e3fd3c8ce21a47eedbc8c1',
-                  'view_hd_08': 'bd7d0af0967b9684ee4a5c13f9e2cbe5d3c4eae75afb96e69fe9924faf6b7fb8',
+                  'view_hd_07': '7eac9a2555a0e4d61d7689a455b57c935e9059a86c2676cd1784cfb4684862fe',
+                  'view_hd_08': '4273261b5d14457b34e93e341beb5f54445b9461f158ed6f28c735930d16dbc2',
               }
               assert spec['sha256'] == selected[name], (name, 'approved exact PNG')
               alpha = image.getchannel('A')
@@ -103,18 +103,39 @@ for body in BODIES:
                       rows.append((min(xs)+max(xs))/2+.5)
               foot = image.width/2 if name == 'base_hd' else statistics.median(rows)
               assert foot == geometry['footCenterX'] and abs(foot/image.width-spec['anchorX']) < 1e-6
-              assert 2*max(foot-vl,vr-foot)*1520/(bottom-top) < 1536*.76, 'stage silhouette envelope'
-              if name == 'view_hd_04':
-                  with Image.open(ASSETS/'view_hd_06.png') as other:
+              assert 2*max(foot-vl,vr-foot)*1508/(bottom-top) < 1536*.76, 'stage silhouette envelope'
+              if name in ('view_hd_04', 'view_hd_08'):
+                  opposite = 'view_hd_06' if name == 'view_hd_04' else 'view_hd_02'
+                  assert spec['mirrorOf'] == opposite
+                  with Image.open(ASSETS/(opposite+'.png')) as other:
                       assert image.tobytes() == ImageOps.mirror(other).tobytes(), 'exact authorized opposite'
-          if body == 'realistic' and name == 'base_hd' and spec.get('calibration') == 'front_v20':
-              assert spec['sha256'] == 'bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c'
-              assert spec['previousSha256'] == '121e24f59ec974b5cf03fb980632de78cc1f00ef378a056e969b628f10948c29'
-              assert path.stat().st_size == 2299438, 'approved V20 source bytes'
+          if body == 'realistic' and name == 'base_hd' and spec.get('calibration') == 'front_original_gaze':
+              assert spec['sha256'] == '5426a0baf8e2f6364e0fd789fc245bd096f4c1b8acd09116ed6a9215ad8e5773'
+              assert spec['previousSha256'] == 'bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c'
+              assert path.stat().st_size == 2488793, 'approved original source bytes'
               alpha = image.getchannel('A')
               hist = alpha.histogram()
-              assert hist[0] == 707312 and sum(hist[240:]) == 766456, 'V20 actual source alpha'
-              assert alpha.getpixel((0,0)) == 0 and alpha.getpixel((512,1535)) < 10
+              assert hist[0] == 704304 and sum(hist[240:]) == 703608, 'restored original actual alpha'
+              assert alpha.getpixel((0,0)) == 0
+              # The source artwork remains byte-for-byte; verify the transient closed
+              # eyelid placement (440,141) covers the actual blue iris of both eyes.
+              with Image.open(ASSETS/'astral_eyes.png') as eye_atlas:
+                  eyes = eye_atlas.convert('RGBA')
+                  for box, cx, cy in [((450,145,505,184),478,167),((520,145,580,184),546,168)]:
+                      iris = []
+                      for y in range(box[1],box[3]):
+                          for x in range(box[0],box[2]):
+                              red,green,blue,a = image.getpixel((x,y))
+                              if a>200 and blue>110 and blue>red+40 and blue>green*1.1 and green>red+14:
+                                  iris.append((x,y))
+                      assert len(iris)>100
+                      assert abs(statistics.mean(x for x,y in iris)-cx)<1
+                      assert abs(statistics.mean(y for x,y in iris)-cy)<1
+                      for x,y in iris:
+                          xx,yy=x-440,y-141
+                          assert 0<=xx<150 and 0<=yy<42
+                          t=max(0,min(1,xx/7,(149-xx)/7,yy/5,(41-yy)/5,(yy-7)/6,(abs(xx+.5-75)-6)/6))
+                          assert round(eyes.getpixel((xx,yy+42))[3]*t*t*(3-2*t))>=230, 'blink leaves iris visible'
           if 'eyeOverlay' in spec:
               patch = spec['eyeOverlay']
               assert body == 'realistic' and name in {'view_hd_02','view_hd_03','view_hd_04','view_hd_06','view_hd_07','view_hd_08'}
