@@ -11,7 +11,9 @@ public final class SyntheticAudioFixture {
         return new String[] {
                 "Hay cinco platos blancos sobre la mesa.",
                 "Mañana recogeré tres libros y una bufanda roja.",
-                "El tren sale a las siete y llevo una mochila verde."
+                "El tren sale a las siete y llevo una mochila verde.",
+                "La carpeta naranja está debajo del vaso azul.",
+                "Tengo siete naranjas y una taza blanca."
         };
     }
 
@@ -51,8 +53,35 @@ public final class SyntheticAudioFixture {
         return wav;
     }
 
+    /** A known non-speech fixture: deterministic amplitude-modulated white-noise bursts,
+     * or mathematically zero PCM. Not a recording and not a test of every ambient sound. */
+    public static byte[] noSpeechWav(boolean noise) {
+        final int samples=16000*3;
+        short[] pcm=new short[samples];
+        if(noise) {
+            java.util.Random random=new java.util.Random(4721);
+            for(int i=0;i<samples;i++) {
+                // Quiet first 300 ms, then nonlinguistic bursts above the endpoint energy threshold.
+                int time=i*1000/16000;
+                double envelope=time<300 || time>=2100 ? 0.02 : ((time/180)%2==0?0.12:0.03);
+                pcm[i]=(short)Math.round((random.nextDouble()*2-1)*32767*envelope);
+            }
+        }
+        return AudioClipRecorder.wav(pcm,samples,16000);
+    }
+
+    /** No WER denominator exists for a fixture with zero expected words. */
+    public static String noSpeechScore(String heard) {
+        String output=heard==null?"":heard;
+        String withoutMarker=output.replaceAll("(?i)\\[inaudible\\]","");
+        int falseWords=words(withoutMarker).length;
+        return falseWords==0?"Sin palabras inventadas (abstención)"
+                : falseWords+" palabras sin fuente de habla; falsa percepción";
+    }
+
     /** Word-error count for display only; original model output is preserved separately. */
     public static String score(String expected, String heard) {
+        if(expected==null || expected.trim().isEmpty())return noSpeechScore(heard);
         String[] a = words(expected), b = words(heard);
         int[] row = new int[b.length+1];
         for (int j=0;j<=b.length;j++) row[j]=j;

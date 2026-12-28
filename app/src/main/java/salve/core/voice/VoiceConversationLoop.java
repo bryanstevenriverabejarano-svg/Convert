@@ -159,6 +159,13 @@ public final class VoiceConversationLoop {
                 + "quiero|necesito)");
     }
 
+    /** A perception with no words or explicit uncertainty must not submit an earlier held fragment. */
+    public Step perceptionRejected(long token,long now) {
+        if(!accepts(token,State.LISTENING))return none();
+        clearHeldSpeech();
+        return recognitionFailed(token,RecognitionFailure.SILENCE,now);
+    }
+
     public Step recognitionFailed(long token, RecognitionFailure failure, long now) {
         if (!accepts(token, State.LISTENING)) return none();
         if (now >= sessionDeadline) return stop(StopReason.SESSION_LIMIT);

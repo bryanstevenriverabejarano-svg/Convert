@@ -61,4 +61,22 @@ public class EarModeTest {
         assertEquals("Don’t translate this", EarMode.parseHeard("TEXTO: Don’t translate this\nTONO: neutral").text);
         assertEquals("No abras WhatsApp", EarMode.parseHeard("TEXTO: No abras WhatsApp\nTONO: normal").text);
     }
+    @Test public void dispatchRequiresClearWordsNotAnyStructuredOutputOrGreetingBlacklist(){
+        for(String invalid:new String[]{"TEXTO: [inaudible]", "TEXTO: abre [INAUDIBLE] la app", "TEXTO: ?????", "TEXTO:  ", "hola sin formato", "TEXTO: Hola\nTEXTO: otro"})
+            assertFalse(invalid,EarMode.parseHeard(invalid).dispatchable());
+        assertTrue(EarMode.parseHeard("TEXTO: Hola, ¿cómo estás?\nTONO: amable").dispatchable());
+        assertTrue(EarMode.parseHeard("TEXTO: 7\nTONO: normal").dispatchable());
+        assertTrue(EarMode.parseHeard("TEXTO: こんにちは").dispatchable());
+        assertFalse(EarMode.parseHeard("TEXTO: "+"x".repeat(601)).dispatchable());
+        assertFalse(EarMode.insufficientSignal().dispatchable());
+    }
+    @Test public void updatedPromptAsksForAbstentionAndIsolatedSystemNotConversationalPersona(){
+        assertTrue(EarMode.PROMPT.contains("[inaudible]"));
+        assertTrue(EarMode.PROMPT.contains("No completes ni adivines"));
+        assertFalse(EarMode.ORIGINAL_PROMPT.contains("[inaudible]"));
+        assertTrue(EarMode.SYSTEM.contains("única evidencia"));
+        assertFalse(EarMode.SYSTEM.contains("Bryan"));
+        assertFalse(EarMode.SYSTEM.contains("WhatsApp"));
+        assertFalse(EarMode.SYSTEM.contains("por defecto español"));
+    }
 }

@@ -594,4 +594,15 @@ public class VoiceConversationLoopTest {
             assertFalse(talk, VoiceConversationLoop.isStopCommand(talk));
         }
     }
+    @Test public void uncertainPerceptionClearsHeldFragmentWithoutSubmittingItOrCurrentWords(){
+        VoiceConversationLoop loop=new VoiceConversationLoop(true); long first=loop.start(0).token;
+        assertEquals(Action.CONTINUE,loop.recognized(first,"Quiero que me digas el",100).action);
+        assertTrue(loop.hasHeldSpeech()); long second=loop.tick(loop.nextDeadlineMillis()).token;
+        assertEquals(Action.NONE,loop.perceptionRejected(first,600).action); // stale token cannot discard current fragment
+        assertTrue(loop.hasHeldSpeech());
+        assertEquals(Action.WAIT,loop.perceptionRejected(second,700).action);
+        assertFalse(loop.hasHeldSpeech());
+        long third=loop.tick(loop.nextDeadlineMillis()).token;
+        assertEquals("Hola",loop.recognized(third,"Hola",1300).text); // legitimate greeting still works
+    }
 }
