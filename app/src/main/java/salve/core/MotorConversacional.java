@@ -2122,12 +2122,28 @@ public class MotorConversacional {
                     "El borrador sólo anunciaba una explicación; no se acredita como una lección entregada.");
         }
 
+        // A successful inference can still replay the previous turn verbatim.
+        // The bounded reviewer has already had its chance; report the
+        // non-delivery instead of publishing the old answer as new progress.
+        boolean replayedFollowup = !terminalLogic && !currentTextTask && inference.isSuccess()
+                && !creativeOk && !storyTurn && !fallbackUsed && activePhoto == null
+                && cognitive != null && cognitive.receipts().size() == 0
+                && salve.core.conversation.FollowupReplayGuard.replayed(
+                        entrada, respuesta, conversationSession.snapshot());
+        if (replayedFollowup) {
+            fallbackUsed = true;
+            repetitionDetected = true;
+            respuesta = salve.core.conversation.FollowupReplayGuard.failureMessage();
+            visualResponse = AvatarMotionProtocol.parse("");
+            salve.core.trace.ExecutionTrace.note("RESPUESTA REPETIDA",
+                    "El resultado no avanzó al nuevo paso solicitado; no se acredita como respuesta al turno.");
+        }
         // The result of a model call or tool invocation is evidence of work,
         // not proof of having satisfied the user's request.
         salve.core.conversation.ConversationOutcomeAudit cognitiveAudit =
                 salve.core.conversation.ConversationOutcomeAudit.evaluate(
                         entrada, respuesta, cognitive == null ? null : cognitive.receipts(),
-                        inference.isSuccess(), creativeOk ? "creative" : "cognitive");
+                        inference.isSuccess() && !replayedFollowup, creativeOk ? "creative" : "cognitive");
         salve.core.trace.ExecutionTrace.note("EVALUACION_CICLO", cognitiveAudit.receipt().toString());
         long latencyMillis = (System.nanoTime() - turnStartedAtNanos) / 1_000_000L;
         TurnQualityAssessment assessment = ConversationQualityEvaluator.evaluate(
