@@ -132,11 +132,57 @@ public final class SensoryEvidenceFocus {
                 && !has(TEACHING_ANAPHORA, lesson.group(2));
     }
 
+    // A conservative review cue for a common incomplete contrast: a generic
+    // introduction names both concepts, then only defines one. Do not equate
+    // absence of an exact term with absence of meaning: explicit contrast,
+    // referential explanations and open-ended paraphrases must abstain.
+    private static final Pattern CONTRAST_FRAME = p(
+            "\\b(?:son|constituyen) (?:dos )?(?:conceptos|pasos|ideas|cosas|procesos|fenomenos|magnitudes|metodos) (?:distintos|distintas|diferentes)\\b");
+    private static final Pattern ALTERNATE_EXPLANATION = p(
+            "\\b(?:mientras|en cambio|por otro lado|por el contrario|a diferencia|la segunda|el segundo|la primera|el primero|la otra|el otro|frente a|pero|sin embargo|en contraste|podria|podrian|quizas|tal vez|es posible|suponemos|supongamos)\\b");
+    private static java.util.Set<String> conceptStems(String concept) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (String word : concept.split("[^a-z]+")) {
+            if (word.length() >= 4 && !word.matches("algo|cosa|cosas|como|para|sobre|hacer|tener|esta|este|unos|unas|entre|cada"))
+                out.add(word.substring(0, Math.min(6, word.length())));
+        }
+        return out;
+    }
+    private static boolean containsConcept(String text, java.util.Set<String> stems) {
+        for (String word : text.split("[^a-z]+"))
+            for (String stem : stems) if (word.startsWith(stem)) return true;
+        return false;
+    }
+    /** Optional existing reviewer signal, not a proof of semantic completeness. */
+    public static String incompleteTeachingContrast(String input, String draft) {
+        if (!independentTeaching(input) || draft == null || draft.length() > 2000) return null;
+        String q = FastText.foldWords(input);
+        Matcher exclusion = TEACHING_EXCLUSION.matcher(q);
+        if (!exclusion.find()) return null;
+        Matcher lesson = TEACHING_TASK.matcher(q.substring(exclusion.end()));
+        if (!lesson.matches()) return null;
+        java.util.Set<String> a = conceptStems(lesson.group(1)), b = conceptStems(lesson.group(2));
+        if (a.isEmpty() || b.isEmpty() || !java.util.Collections.disjoint(a, b)) return null;
+        String reply = FastText.foldWords(draft);
+        int period = reply.indexOf('.');
+        if (period < 0 || period + 1 >= reply.length()) return null;
+        String intro = reply.substring(0, period);
+        String body = reply.substring(period + 1).trim();
+        if (!has(CONTRAST_FRAME, intro) || !containsConcept(intro, a) || !containsConcept(intro, b)
+                || has(ALTERNATE_EXPLANATION, body) || body.contains(":")) return null;
+        // Only a clearly one-sided definitional body following the generic frame.
+        // If both terms are present, this surface check cannot judge the explanation.
+        String firstBody = body.split("[.!?\n]", 2)[0];
+        if (!firstBody.matches("^(?:(?:el|la|los|las) )?[^.!?]{1,100} (?:es|son|consiste en) [^.!?]+$")) return null;
+        boolean oneSide = containsConcept(firstBody, a) && !containsConcept(body, b)
+                || containsConcept(firstBody, b) && !containsConcept(body, a);
+        return oneSide ? "parece que has definido un solo concepto tras anunciar la comparacion; explica ambos y aplica los dos al mismo ejemplo cotidiano" : null;
+    }
     /** The independent route preserves the teaching goal without pretending
      * that excluding old context guarantees a novel generated example. */
     public static String independentScopeInstruction(String input) {
         return independentTeaching(input)
-                ? "Explica la distinción de conceptos indicada en este mensaje. Construye un ejemplo cotidiano nuevo y respeta la exclusión de ejemplos anteriores."
+                ? "Explica la distinción de conceptos indicada en este mensaje. Explica cada concepto y aplica los dos al mismo ejemplo cotidiano nuevo. Respeta la exclusión de ejemplos anteriores."
                 : "Ejercicio ficticio independiente: usa sólo el enunciado actual. Conserva los datos explícitos, distingue resultado y conclusión, y no presupongas una observación real.";
     }
     /**
@@ -172,6 +218,8 @@ public final class SensoryEvidenceFocus {
      * guarantee. Deliberately allows many uncertain phrasings through.
      */
     public static String problem(String input, String draft) {
+        String incomplete = incompleteTeachingContrast(input, draft);
+        if (incomplete != null) return incomplete;
         Scope s = classify(input);
         if (!s.relevant() || draft == null || draft.length() > 4000) return null;
         String q = FastText.foldWords(draft);
