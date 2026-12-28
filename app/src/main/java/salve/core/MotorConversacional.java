@@ -603,7 +603,7 @@ public class MotorConversacional {
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
         final boolean literalMemoryEnvelope = salve.core.memory.ExplicitMemorySave.literalPayload(entrada) != null;
         // Invalid scene requests also fail closed before generic or private-memory dispatch.
-        if(!literalMemoryEnvelope&&salve.core.scene.CoverScene.requested(entrada)){
+        if(!literalMemoryEnvelope&&(salve.core.scene.CoverScene.requested(entrada)||salve.core.scene.ObjectLabModel.requested(entrada))){
             if(batch!=null)batch.complete();return;
         }
         // Explicit local memory inspection must never reach public research, a
@@ -3774,6 +3774,29 @@ public class MotorConversacional {
             finally{goalAutonomy.endUserTurn();}
             completed.accept(current.getAsBoolean()?attempt:salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));
         });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));}
+    }
+
+    public void previewObjectLab(String input,salve.core.conversation.HtmlGuestPreview.Scope scope,
+                   java.util.function.BooleanSupplier uiCurrent,
+                   java.util.function.Consumer<salve.core.scene.ObjectLabModel.Attempt> completed){
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(context);
+        java.util.function.BooleanSupplier current=()->!closed&&uiCurrent.getAsBoolean()&&scope!=null
+            &&scope.current(identity.session(),System.currentTimeMillis())
+            &&(scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER||identity.privateAccess());
+        if(!current.getAsBoolean()){
+            completed.accept(salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;
+        }
+        if(llm==null){completed.accept(salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.MODEL_NOT_RESIDENT));return;}
+        try{conversationExecutor.execute(()->{
+            if(!current.getAsBoolean()){completed.accept(salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;}
+            goalAutonomy.beginUserTurn();
+            salve.core.scene.ObjectLabModel.Attempt attempt;
+            try{attempt=salve.core.scene.ObjectLabModel.proposeDiagnostic(input,current,
+                (prompt,grammar)->llm.generateResidentSceneText(prompt,grammar,current));}
+            catch(RuntimeException ignored){attempt=salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.ERROR);}
+            finally{goalAutonomy.endUserTurn();}
+            completed.accept(current.getAsBoolean()?attempt:salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));}
     }
 
     final IsolatedReportDesk mesaInformeAislado=new IsolatedReportDesk(this);
