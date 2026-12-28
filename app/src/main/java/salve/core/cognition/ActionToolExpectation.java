@@ -67,8 +67,8 @@ public final class ActionToolExpectation {
             return "whatsapp.draft";
         // Solo las frases exactas EXIGEN una herramienta. Lo entendido por significado se ofrece y lo
         // decide su LLM: si prefiere conversar, no se le fuerza ni se ejecuta por detrás.
-        Set<SelfCommandIntent.Command> self = SelfCommandIntent.detected(input);
-        if (offered.containsKey(SelfCommandIntent.TOOL) && self.size() == 1)
+        if (offered.containsKey(SelfCommandIntent.TOOL)
+                && SelfCommandIntent.detected(input).size() == 1)
             return SelfCommandIntent.TOOL;
         if (offered.containsKey(SystemSetting.TOOL) && SystemSetting.offeredExact(input))
             return SystemSetting.TOOL;

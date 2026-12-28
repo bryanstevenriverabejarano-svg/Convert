@@ -50,6 +50,27 @@ public final class DeviceActionIntent {
             + "llama|llames|llamar|marques|marca|navegues|navega|llevame|"
             + "pongas|pon|ponme|reproduzcas|reproduce|busques|busca)\\b");
 
+    // A reported result about two routes is not permission to open Maps.
+    // Keep the exception narrow: two labelled route measurements with
+    // observed elapsed times, followed by a request to assess those results.
+    private static final Pattern REPORTED_ROUTE_TIME = Pattern.compile(
+            "\\b(?:la ruta|el trayecto|la alternativa|la opcion|la|el) [a-z] (?:tardo|tardaron|duro|duraron|empleo|emplearon) "
+            +"[0-9]{1,5}(?:[.,][0-9]{1,5})? ?(?:minuto(?:s)?|min|segundo(?:s)?|seg|hora(?:s)?|h|s)\\b");
+    private static final Pattern RESULT_ASSESSMENT = Pattern.compile(
+            "\\b(?:que conclusion(?:es)?|que (?:podemos|puedes|se puede) (?:concluir|deducir|afirmar)|que se deduce|cual fue mas rapida|compara los resultados|como interpretas)\\b");
+    private static final Pattern NAVIGATION_REQUEST = Pattern.compile(
+            "\\b(?:llevame|llevanos|guiame|navega|ponme|abre|abreme|dame|traza|calcula)\\b.{0,50}\\b(?:a|al|hasta|hacia|maps|gps|destino|ruta)\\b"
+            +"|\\b(?:como|por donde) (?:llego|llegamos|voy|ir|puedo llegar)\\b|\\b(?:ruta|indicaciones) (?:a|al|hasta|hacia) (?!tardo\\b|duro\\b|empleo\\b)\\p{L}+");
+
+    static boolean reportedRouteAssessment(String raw) {
+        if(raw==null||raw.length()>450)return false;
+        String s=FastText.foldWords(raw);
+        if(!RESULT_ASSESSMENT.matcher(s).find()||NAVIGATION_REQUEST.matcher(s).find())return false;
+        java.util.regex.Matcher m=REPORTED_ROUTE_TIME.matcher(s);
+        int measurements=0;
+        while(m.find()) measurements++;
+        return measurements>=2;
+    }
     /**
      * La clase de acción la pide la frase exacta o, si no, su modelo de significado la entendió en
      * este turno («quiero escuchar a Queen»). El destino lo sigue comprobando {@link #checkedTarget}
@@ -57,6 +78,7 @@ public final class DeviceActionIntent {
      * su frase exacta (llamar es delicado; buscar se confunde con poner).
      */
     public static boolean offered(Kind kind, String userInput) {
+        if(kind==Kind.NAVIGATE && reportedRouteAssessment(userInput)) return false;
         if (offeredExact(kind, userInput)) return true;
         String tool = tool(kind);
         return tool != null && ActionMeaning.canonicalFor(userInput, tool) != null;
@@ -81,7 +103,7 @@ public final class DeviceActionIntent {
                 return APP.matcher(s).find()
                         && !DANGEROUS.matcher(s).find()
                         && !WhatsAppDraftIntent.offered(userInput);
-            case NAVIGATE: return MAP.matcher(s).find();
+            case NAVIGATE: return !reportedRouteAssessment(userInput) && MAP.matcher(s).find();
             case PLAY_MUSIC: return MUSIC.matcher(s).find();
             case SEARCH_MUSIC: return SEARCH_MUSIC.matcher(s).find();
             case CALL: return CALL.matcher(s).find();
