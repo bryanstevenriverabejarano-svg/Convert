@@ -550,6 +550,24 @@ public class MemoriaEmocional {
     }
 
     /**
+     * Explicit local inspection, separate from background cloud recovery. Wait
+     * for already queued writes, then use the existing bounded Room retrieval
+     * without warming embeddings, graph lookup, cloud status or sync scheduling.
+     */
+    ConversationMemoryGrounding.Result recuperarContextoLocal(String consulta) {
+        try {
+            memoryWriteExecutor.awaitReady(3, TimeUnit.SECONDS);
+            return new ConversationMemoryGrounding(recuerdoDao, null, null).retrieve(consulta, false);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return ConversationMemoryGrounding.Result.unavailable(consulta);
+        } catch (Exception unavailable) {
+            Log.w(TAG, "Consulta local de recuerdos no disponible");
+            return ConversationMemoryGrounding.Result.unavailable(consulta);
+        }
+    }
+
+    /**
      * Explicit, local-only diagnostic entrypoint. Reuses exactly the normal
      * memory path (including write barriers and cloud PARTIAL/ERROR status);
      * it never stores observations or transmits memories. A test runner must
