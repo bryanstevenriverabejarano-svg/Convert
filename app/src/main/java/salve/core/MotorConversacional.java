@@ -833,6 +833,23 @@ public class MotorConversacional {
             }
             return;
         }
+        // An Excel command has its own local route, before memory and tool retrieval.
+        salve.core.reports.WordWorkshop.Route excelRoute = salve.core.reports.ExcelWorkshop.route(
+                entrada, fictionalAtDispatch, reportOwnerAuthorized(), entradaPorVoz);
+        if(excelRoute != salve.core.reports.WordWorkshop.Route.NONE) {
+            switch(excelRoute) {
+                case DENIED:
+                    deliverResponse("Para preparar o consultar archivos Excel privados necesito una sesión del propietario verificada. No he creado ningún archivo.", AvatarMotionProtocol.parse(""), false, true, true);
+                    break;
+                case VOICE:
+                    deliverResponse("Pídeme la tabla Excel por escrito en el chat para revisar el texto y confirmar el archivo.", AvatarMotionProtocol.parse(""), false, true, true);
+                    break;
+                case LIST: mesaExcel.list(false,memoryDispatchStamp); break;
+                case DRAFT: mesaExcel.propose(salve.core.reports.ExcelWorkshop.brief(entrada),false,memoryDispatchStamp); break;
+                default: break;
+            }
+            return;
+        }
         // The HTML workshop owns its explicit requests even if the brief contains "informe".
         String htmlBrief = salve.core.conversation.HtmlPageDraft.brief(entrada);
         boolean htmlListRequested = salve.core.conversation.HtmlPageDraft.listRequested(entrada);
@@ -3539,6 +3556,23 @@ public class MotorConversacional {
     }
     public void discardWordDraft(String id) {
         if (!closed) try { conversationExecutor.execute(() -> mesaWord.discard(id)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+    final ExcelDraftDesk mesaExcel = new ExcelDraftDesk(this);
+    volatile java.util.function.BiConsumer<salve.core.reports.ExcelWorkshop.Draft,Long> excelDraftListener;
+    volatile java.util.function.BiConsumer<salve.core.reports.ExcelWorkshop.Receipt,Long> excelReceiptListener;
+    public void setExcelDraftListener(java.util.function.BiConsumer<salve.core.reports.ExcelWorkshop.Draft,Long> listener) {
+        excelDraftListener=listener;
+    }
+    public void setExcelReceiptListener(java.util.function.BiConsumer<salve.core.reports.ExcelWorkshop.Receipt,Long> listener) {
+        excelReceiptListener=listener;
+    }
+    public void confirmExcelDraft(String id) {
+        if (!closed) try { conversationExecutor.execute(() -> mesaExcel.confirm(id)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+    public void discardExcelDraft(String id) {
+        if (!closed) try { conversationExecutor.execute(() -> mesaExcel.discard(id)); }
         catch (java.util.concurrent.RejectedExecutionException ignored) { }
     }
     public void setHtmlDraftListener(java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Draft> listener) {

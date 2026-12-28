@@ -9,4 +9,5 @@
     <!-- Archivos HTML locales, compartidos sólo por un gesto explícito del dueño. -->
     <files-path name="html" path="html-workshop/" />
     <files-path name="word" path="word-workshop/" />
+    <files-path name="excel" path="excel-workshop/" />
 </paths>

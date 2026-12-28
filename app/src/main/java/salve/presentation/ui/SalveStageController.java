@@ -51,6 +51,8 @@ final class SalveStageController {
     private final java.util.Map<Long, View> htmlCards = new java.util.HashMap<>();
     private final java.util.Map<Long, salve.core.reports.WordWorkshop.Receipt> wordAttachments = new java.util.HashMap<>();
     private final java.util.Map<Long, View> wordCards = new java.util.HashMap<>();
+    private final java.util.Map<Long, salve.core.reports.ExcelWorkshop.Receipt> excelAttachments = new java.util.HashMap<>();
+    private final java.util.Map<Long, View> excelCards = new java.util.HashMap<>();
     /** Hora de cada mensaje (0 = desconocida, p. ej. restaurado de una versión anterior). */
     private final ArrayList<Long> times = new ArrayList<>();
     private String active = "";
@@ -129,6 +131,7 @@ final class SalveStageController {
             ArrayList<String> restoredPdfs = saved.getStringArrayList("stage_pdf_paths");
             ArrayList<String> restoredHtml = saved.getStringArrayList("stage_html_receipts");
                 ArrayList<String> restoredWord = saved.getStringArrayList("stage_word_receipts");
+                ArrayList<String> restoredExcel = saved.getStringArrayList("stage_excel_receipts");
             long[] restoredTimes = saved.getLongArray("stage_times");
             if (restored != null) {
                 for (int i = 0; i < restored.size(); i++) {
@@ -144,6 +147,14 @@ final class SalveStageController {
                             salve.core.reports.WordWorkshop.Receipt receipt = salve.core.reports.WordWorkshop.restore(
                                     activity.getFilesDir(),fields[0],fields[1],Integer.parseInt(fields[2]));
                             wordAttachments.put(serialCounter,receipt);
+                        } catch (java.io.IOException | RuntimeException ignored) { }
+                    }
+                    if (htmlOwnerVerified() && restoredExcel != null && i < restoredExcel.size() && restoredExcel.get(i)!=null) {
+                        String[] fields = restoredExcel.get(i).split("\\|",-1);
+                        if (fields.length == 3) try {
+                            salve.core.reports.ExcelWorkshop.Receipt receipt = salve.core.reports.ExcelWorkshop.restore(
+                                    activity.getFilesDir(),fields[0],fields[1],Integer.parseInt(fields[2]));
+                            excelAttachments.put(serialCounter,receipt);
                         } catch (java.io.IOException | RuntimeException ignored) { }
                     }
                     if (htmlOwnerVerified() && restoredHtml != null && i < restoredHtml.size() && restoredHtml.get(i)!=null) {
@@ -565,6 +576,8 @@ final class SalveStageController {
             htmlCards.remove(gone);
             wordAttachments.remove(gone);
             wordCards.remove(gone);
+            excelAttachments.remove(gone);
+            excelCards.remove(gone);
             String prefix = gone + ":";
             sketchViews.keySet().removeIf(id -> id.startsWith(prefix));
         }
@@ -738,6 +751,14 @@ final class SalveStageController {
                 }
                 desired.add(card);
             }
+            if (!isDraft && excelAttachments.containsKey(serial) && htmlOwnerVerified()) {
+                View card = excelCards.get(serial);
+                if (card == null) {
+                    card = buildExcelCard(excelAttachments.get(serial));
+                    excelCards.put(serial, card);
+                }
+                desired.add(card);
+            }
             if (!isDraft && htmlAttachments.containsKey(serial) && htmlOwnerVerified()) {
                 View card = htmlCards.get(serial);
                 if (card == null) {
@@ -846,6 +867,88 @@ final class SalveStageController {
     private android.app.AlertDialog wordPreview;
     private final android.os.Handler wordPreviewHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     void closeWordPreview(){wordPreviewHandler.removeCallbacksAndMessages(null);if(wordPreview!=null)wordPreview.dismiss();wordPreview=null;}
+
+    /** Excel cards carry actual verified files, never a marker emitted by the model. */
+    void showExcelAttachment(salve.core.reports.ExcelWorkshop.Receipt receipt) {
+        if (!htmlOwnerVerified()) return;
+        try { salve.core.reports.ExcelWorkshop.verifiedFile(activity.getFilesDir(),receipt); }
+        catch (java.io.IOException invalid) { appendMessage(true,"No pude comprobar el archivo Excel."); return; }
+        appendMessage(true,"Archivo Excel local comprobado. Puedes abrirlo o compartirlo.");
+        excelAttachments.put(serialCounter,receipt);
+        renderMessages();
+        showChat(false);
+        scrollToEnd();
+    }
+
+    private View buildExcelCard(salve.core.reports.ExcelWorkshop.Receipt receipt) {
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16),dp(12),dp(16),dp(12));
+        card.setBackgroundResource(R.drawable.salve_chat_bubble_salve);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(12),dp(4),dp(24),dp(8)); card.setLayoutParams(lp);
+        TextView heading=new TextView(activity);
+        heading.setText("📄 "+receipt.filename+"\n"+receipt.bytes+" bytes · SHA-256 "+receipt.sha256);
+        heading.setTextColor(0xFFFFFFFF); heading.setTextSize(15); card.addView(heading);
+        htmlButton(card,"Ver celdas",() -> previewExcel(receipt));
+        htmlButton(card,"Abrir archivo",() -> excelExternal(receipt,false));
+        htmlButton(card,"Compartir archivo",() -> excelExternal(receipt,true));
+        return card;
+    }
+
+    private void previewExcel(salve.core.reports.ExcelWorkshop.Receipt receipt) {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if (!identity.privateAccess()||stamp<=0) { htmlNotice("Verifica tu identidad para abrir el archivo privado."); return; }
+        try {
+            TextView source=new TextView(activity);
+            
+            source.setTextSize(13); source.setTextIsSelectable(false); source.setSaveEnabled(false);
+            // Literal text only; never load generated Excel into a WebView.
+            source.setText(salve.core.reports.ExcelWorkshop.readPreview(activity.getFilesDir(),receipt));
+            source.setPadding(dp(14),dp(12),dp(14),dp(12));
+            android.widget.ScrollView scroll=new android.widget.ScrollView(activity); scroll.addView(source);
+            closeExcelPreview();
+            if(!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp) return;
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(activity).setTitle(receipt.filename).setView(scroll)
+                    .setPositiveButton("Cerrar",null).create();
+            excelPreview=dialog;
+            dialog.setOnDismissListener(d->{source.setText("");if(excelPreview==dialog)excelPreview=null;});
+            dialog.show();
+            excelPreviewHandler.post(new Runnable(){
+                @Override public void run(){
+                    if(excelPreview!=dialog)return;
+                    if(!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp){closeExcelPreview();return;}
+                    excelPreviewHandler.postDelayed(this,200L);
+                }
+            });
+        } catch(java.io.IOException invalid) { htmlNotice("El archivo Excel no está disponible o cambió."); }
+    }
+
+    private void excelExternal(salve.core.reports.ExcelWorkshop.Receipt receipt,boolean share) {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if (!identity.privateAccess()||stamp<=0) { htmlNotice("Verifica tu identidad para acceder al archivo privado."); return; }
+        try {
+            java.io.File file=salve.core.reports.ExcelWorkshop.verifiedFile(activity.getFilesDir(),receipt);
+            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(
+                    activity,activity.getPackageName()+".provider",file);
+            android.content.Intent intent;
+            if(share) intent=new android.content.Intent(android.content.Intent.ACTION_SEND).setType(salve.core.reports.ExcelWorkshop.MIME)
+                    .putExtra(android.content.Intent.EXTRA_STREAM,uri);
+            else intent=new android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri,salve.core.reports.ExcelWorkshop.MIME);
+            intent.setClipData(android.content.ClipData.newRawUri(receipt.filename,uri));
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // Only a human tap opens Android's chooser; no automatic navigation or network use.
+            if(!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp)return;
+            activity.startActivity(android.content.Intent.createChooser(intent,share?"Compartir archivo Excel":"Abrir archivo Excel"));
+        } catch(java.io.IOException|RuntimeException unavailable) { htmlNotice("No se pudo abrir o compartir el archivo Excel."); }
+    }
+
+    private android.app.AlertDialog excelPreview;
+    private final android.os.Handler excelPreviewHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    void closeExcelPreview(){excelPreviewHandler.removeCallbacksAndMessages(null);if(excelPreview!=null)excelPreview.dismiss();excelPreview=null;}
 
     /** HTML cards carry actual verified files, never a marker emitted by the model. */
     void showHtmlAttachment(salve.core.conversation.HtmlPageDraft.Receipt receipt) {
@@ -1263,6 +1366,12 @@ final class SalveStageController {
             wordReceipts.add(receipt==null?"":receipt.filename+"|"+receipt.sha256+"|"+receipt.bytes);
         }
         state.putStringArrayList("stage_word_receipts",wordReceipts);
+        ArrayList<String> excelReceipts = new ArrayList<>(serials.size());
+        for (long id : serials) {
+            salve.core.reports.ExcelWorkshop.Receipt receipt = excelAttachments.get(id);
+            excelReceipts.add(receipt==null?"":receipt.filename+"|"+receipt.sha256+"|"+receipt.bytes);
+        }
+        state.putStringArrayList("stage_excel_receipts",excelReceipts);
         ArrayList<String> htmlReceipts = new ArrayList<>(serials.size());
         for (long id : serials) {
             salve.core.conversation.HtmlPageDraft.Receipt receipt = htmlAttachments.get(id);

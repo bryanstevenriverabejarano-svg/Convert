@@ -660,6 +660,51 @@ public class MainActivity extends AppCompatActivity {
         if(previous!=null) previous.cancel();
     }
 
+    /** Review exact draft text, with an explicit one-shot file confirmation; no active content. */
+    private void showExcelDraftConfirmation(salve.core.reports.ExcelWorkshop.Draft draft,long dispatched) {
+        closeExcelDraftConfirmation();
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if (!activityResumed||!identity.privateAccess()||stamp<=0||stamp!=dispatched) {
+            motorConversacional.discardExcelDraft(draft.id); return;
+        }
+        android.widget.TextView source=new android.widget.TextView(this);
+        source.setTextSize(13); source.setTextIsSelectable(false); source.setSaveEnabled(false);
+        
+        int inset=(int)(14*getResources().getDisplayMetrics().density);
+        source.setPadding(inset,inset,inset,inset);
+        source.setText(draft.preview);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this); scroll.addView(source);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("Borrador Excel · "+draft.filename)
+                .setView(scroll)
+                .setNegativeButton("Descartar",(d,w) -> motorConversacional.discardExcelDraft(draft.id))
+                .setPositiveButton("Guardar archivo local",(d,w) -> motorConversacional.confirmExcelDraft(draft.id))
+                .create();
+        dialog.setOnCancelListener(d -> motorConversacional.discardExcelDraft(draft.id));
+        excelDialog=dialog;
+        dialog.setOnDismissListener(d -> { source.setText(""); if(excelDialog==dialog) excelDialog=null;});
+        dialog.show();
+        excelDialogHandler.post(new Runnable() {
+            @Override public void run() {
+                if(excelDialog!=dialog) return;
+                if(!activityResumed || !identity.privateAccess() || identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp) {
+                    motorConversacional.discardExcelDraft(draft.id); closeExcelDraftConfirmation(); return;
+                }
+                excelDialogHandler.postDelayed(this,200L);
+            }
+        });
+    }
+
+    private android.app.AlertDialog excelDialog;
+    private final android.os.Handler excelDialogHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private void closeExcelDraftConfirmation() {
+        excelDialogHandler.removeCallbacksAndMessages(null);
+        android.app.AlertDialog previous=excelDialog;
+        excelDialog=null;
+        if(previous!=null) previous.cancel();
+    }
+
     /** Review literal source, with an explicit one-shot file confirmation; no WebView. */
     private void showHtmlDraftConfirmation(salve.core.conversation.HtmlPageDraft.Draft draft) {
         salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
@@ -780,6 +825,8 @@ public class MainActivity extends AppCompatActivity {
         }
         if (salve.core.goals.GoalAutonomy.handles(limpio) || MotorConversacional.isSensorInput(limpio)
                 || salve.core.AutonomousToolRuntime.handles(limpio)
+                || !salve.core.reports.ExcelWorkshop.brief(limpio).isEmpty()
+                || salve.core.reports.ExcelWorkshop.listRequested(limpio)
                 || !salve.core.reports.WordWorkshop.brief(limpio).isEmpty()
                 || salve.core.reports.WordWorkshop.listRequested(limpio)
                 || !salve.core.conversation.HtmlPageDraft.brief(limpio).isEmpty()
@@ -929,6 +976,15 @@ public class MainActivity extends AppCompatActivity {
             if (!isFinishing() && !isDestroyed() && activityResumed && identity.privateAccess()
                     && identity.session().memoryVerificationStamp(System.currentTimeMillis())==proof && proof>0)
                 stageController.showWordAttachment(receipt);
+        }));
+        motorConversacional.setExcelDraftListener((draft,proof) -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) showExcelDraftConfirmation(draft,proof);
+        }));
+        motorConversacional.setExcelReceiptListener((receipt,proof) -> runOnUiThread(() -> {
+            salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+            if (!isFinishing() && !isDestroyed() && activityResumed && identity.privateAccess()
+                    && identity.session().memoryVerificationStamp(System.currentTimeMillis())==proof && proof>0)
+                stageController.showExcelAttachment(receipt);
         }));
         motorConversacional.setHtmlDraftListener(draft -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) showHtmlDraftConfirmation(draft);
@@ -1806,7 +1862,8 @@ public class MainActivity extends AppCompatActivity {
         if (directAudioProbe != null) { directAudioProbe.close(); directAudioProbe = null; }
         activityResumed = false;
         closeWordDraftConfirmation();
-        if(stageController!=null) stageController.closeWordPreview();
+        closeExcelDraftConfirmation();
+        if(stageController!=null) {stageController.closeWordPreview();stageController.closeExcelPreview();}
         closeGuestHtmlPractice();
         closeReflectionView();
         salve.core.identity.IdentityManager.get(this).detach(this);
