@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -16,18 +15,24 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import salve.core.scene.ObjectLab;
+import salve.core.scene.ObjectLabActionModel;
 
 /** Temporary object laboratory: native renderer consumes receipts from the pure engine. */
 final class ObjectLabCard extends LinearLayout {
     private final ObjectLab.Engine engine;
     private final Map<String,java.util.List<double[]>> assets=new LinkedHashMap<>();
     private final BooleanSupplier current;
-    private final TextView status,objects;
+    interface Planner {
+        void propose(ObjectLabActionModel.Prepared prepared,BooleanSupplier active,java.util.function.Consumer<ObjectLabActionModel.Proposal> completed);
+    }
+    private final TextView status,objects,modelStatus;
     private final Surface surface;
-    private final EditText command;
-    private boolean closed;
-    ObjectLabCard(Context context,ObjectLab.Spec spec,BooleanSupplier current,boolean imported,Runnable dismiss) {
-        super(context);this.current=current;
+    private final Planner planner;
+    private volatile boolean closed;
+    private volatile long requestGeneration;
+    private String lastTouchedId;
+    ObjectLabCard(Context context,ObjectLab.Spec spec,BooleanSupplier current,boolean imported,Planner planner,Runnable dismiss) {
+        super(context);this.current=current;this.planner=planner;
         engine=new ObjectLab.Engine(spec,current);
         for(ObjectLab.Asset asset:spec.assets())assets.put(asset.id,asset.paths());
         setOrientation(VERTICAL);setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(0xFF132D43);
@@ -35,21 +40,49 @@ final class ObjectLabCard extends LinearLayout {
         TextView title=new TextView(context);title.setText("Laboratorio de objetos · temporal");title.setTextColor(Color.WHITE);title.setTextSize(17);addView(title);
         TextView description=new TextView(context);
         description.setText(imported?"Copia de los trazos del dibujo seleccionado. La colocación inicial la hace el motor; no modifica el original."
-                :"Figuras propuestas por el modelo local; reglas opcionales si se validan. Dibujo y movimientos comprobados por el motor. Arrastra o toca las figuras.");
+                :"Figuras propuestas por el modelo local; reglas opcionales si se validan. Dibujo y movimientos comprobados por el motor.");
         description.setTextColor(0xFFDCEAFF);addView(description);
         surface=new Surface(context);addView(surface,new LayoutParams(-1,dp(300)));
         status=new TextView(context);status.setTextColor(Color.WHITE);status.setText("Toca o arrastra una figura; el motor verificará la acción.");addView(status);
         objects=new TextView(context);objects.setTextColor(0xFFDCEAFF);objects.setTextSize(12);addView(objects);
-        command=new EditText(context);command.setSingleLine(true);command.setTextColor(Color.WHITE);command.setHintTextColor(0xFFBBCDDD);
-        command.setHint("MOVE ID 500 500");command.setSaveEnabled(false);command.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(180)});addView(command);
-        Button apply=new Button(context);apply.setText("Aplicar orden local");apply.setOnClickListener(v->{
-            if(!allowed())return;
-            ObjectLab.Action action=ObjectLab.parseAction(command.getText().toString().trim().toUpperCase(java.util.Locale.ROOT));command.setText("");
-            if(action==null){status.setText("Orden inválida. MOVE ID X Y, ROTATE ID grados, SCALE ID tamaño, HIDE ID, SHOW ID, REMOVE ID o CREATE ID TIPO - COLOR X Y ROT SCALE ON.");return;}
-            display(engine.apply(engine.revision(),java.util.Collections.singletonList(action)));
-        });addView(apply);
+        modelStatus=new TextView(context);modelStatus.setTextColor(0xFFB7E5FF);
+        modelStatus.setText("Arrastra con el dedo o pide en el chat: «gira», «mueve el círculo a la derecha», «agranda el dibujo».");addView(modelStatus);
         Button close=new Button(context);close.setText("Cerrar laboratorio");close.setOnClickListener(v->{close();dismiss.run();});addView(close);
         refresh();
+    }
+    /** A recognized natural turn stays in this card; the ordinary conversation never receives its input. */
+    boolean requestNatural(String text){
+        if(!ObjectLabActionModel.requested(text))return false;
+        if(!allowed())return true;
+        long token=++requestGeneration;
+        ObjectLabActionModel.Preparation ready=ObjectLabActionModel.prepare(text,engine.state(),lastTouchedId);
+        if(ready.prepared==null){modelStatus.setText(ready.message());return true;}
+        if(planner==null){modelStatus.setText("No hay adaptador local para proponer el movimiento.");return true;}
+        submit(token,ready.prepared,false);return true;
+    }
+    private void submit(long token,ObjectLabActionModel.Prepared prepared,boolean replanned){
+        if(!allowed()||requestGeneration!=token)return;
+        modelStatus.setText(replanned?"La escena cambió. Salve está replanteando una vez…":"Salve está proponiendo el movimiento. Puedes seguir arrastrando.");
+        BooleanSupplier active=()->!closed&&requestGeneration==token&&current.getAsBoolean();
+        java.util.concurrent.atomic.AtomicBoolean received=new java.util.concurrent.atomic.AtomicBoolean();
+        try{planner.propose(prepared,active,result->{if(!received.compareAndSet(false,true))return;post(()->{
+            if(!allowed()||requestGeneration!=token)return;
+            if(result==null||result.action==null){modelStatus.setText(result==null?"Salve no devolvió una propuesta.":result.message());return;}
+            ObjectLab.Receipt receipt=engine.applyModel(prepared.revision,java.util.Collections.singletonList(result.action));
+            if(receipt.outcome==ObjectLab.Outcome.STALE&&!replanned){
+                ObjectLabActionModel.Preparation retry=ObjectLabActionModel.reprepare(prepared,engine.state());
+                if(retry.prepared==null){modelStatus.setText("La escena cambió y no se aplicó la propuesta anterior. "+retry.message());return;}
+                submit(token,retry.prepared,true);return;
+            }
+            if(receipt.outcome==ObjectLab.Outcome.STALE){
+                modelStatus.setText("La escena volvió a cambiar. No se sobrescribió tu movimiento; vuelve a pedírmelo.");return;
+            }
+            display(receipt);
+            if(receipt.outcome==ObjectLab.Outcome.APPLIED)
+                modelStatus.setText("Salve propuso "+result.action.op+" sobre "+result.action.id+". El motor confirmó la revisión #"+receipt.revision+".");
+            else if(receipt.outcome==ObjectLab.Outcome.INVALID)
+                modelStatus.setText("El motor rechazó la propuesta geométrica de Salve. Nada cambió.");
+        });});}catch(RuntimeException failure){if(!received.get()&&allowed()&&requestGeneration==token)modelStatus.setText("No pude pedir una propuesta local.");}
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private boolean allowed(){if(closed)return false;if(!current.getAsBoolean()){close();return false;}return true;}
@@ -67,6 +100,10 @@ final class ObjectLabCard extends LinearLayout {
         switch(receipt.outcome){
             case APPLIED:
                 StringBuilder changes=new StringBuilder("Verificado #").append(receipt.revision);
+                if(receipt.origin==ObjectLab.Origin.USER_GESTURE){changes.append(" · Tu gesto");if(receipt.target!=null)lastTouchedId=receipt.target;}
+                else if(receipt.origin==ObjectLab.Origin.MODEL_COMMAND)changes.append(" · Propuesta de Salve");
+                else changes.append(" · Orden local");
+                for(ObjectLab.Effect effect:receipt.effects)if(effect.origin==ObjectLab.Origin.RULE)changes.append("\\nRegla de la escena: ").append(effect.op).append(' ').append(effect.id);
                 if(receipt.target!=null)changes.append(" · ").append(receipt.target).append(" · ").append(receipt.gesture);
                 Map<String,ObjectLab.Node> before=new LinkedHashMap<>();for(ObjectLab.Node n:receipt.before)before.put(n.id,n);
                 boolean changed=false;
@@ -89,12 +126,12 @@ final class ObjectLabCard extends LinearLayout {
         refresh();
     }
     void close(){
-        if(closed)return;closed=true;engine.close();assets.clear();command.setText("");objects.setText("");status.setText("");removeAllViews();
+        if(closed)return;closed=true;requestGeneration++;engine.close();assets.clear();lastTouchedId=null;objects.setText("");status.setText("");modelStatus.setText("");removeAllViews();
     }
     private final class Surface extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private int downX,downY;private long revision;private boolean touching;
-        Surface(Context ctx){super(ctx);setSaveEnabled(false);setContentDescription("Lienzo de objetos. Toca o arrastra. También puedes usar las órdenes locales del laboratorio.");}
+        Surface(Context ctx){super(ctx);setSaveEnabled(false);setContentDescription("Lienzo de objetos. Toca o arrastra. También puedes pedir movimientos a Salve por chat.");}
         private float side(){return Math.min(getWidth(),getHeight());}
         private float offsetX(){return (getWidth()-side())/2f;}
         private float offsetY(){return (getHeight()-side())/2f;}

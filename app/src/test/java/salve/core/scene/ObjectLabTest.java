@@ -36,11 +36,12 @@ public class ObjectLabTest {
                 start.await();return e.touch(revision,ObjectLab.Gesture.DRAG,250,250,350,350);
             });
             java.util.concurrent.Future<ObjectLab.Receipt> model=pool.submit(()->{
-                start.await();return e.apply(revision,actions("MOVE BALL 420 420"));
+                start.await();return e.applyModel(revision,actions("MOVE BALL 420 420"));
             });
             start.countDown();
             ObjectLab.Receipt u=user.get(5,java.util.concurrent.TimeUnit.SECONDS),m=model.get(5,java.util.concurrent.TimeUnit.SECONDS);
             assertEquals(1,e.revision());assertEquals(1,e.history().size());
+            assertEquals(ObjectLab.Origin.USER_GESTURE,u.origin);assertEquals(ObjectLab.Origin.MODEL_COMMAND,m.origin);
             if(u.outcome==ObjectLab.Outcome.APPLIED){
                 assertEquals(ObjectLab.Outcome.STALE,m.outcome);assertEquals(350,node(e,"BALL").x);
             }else{

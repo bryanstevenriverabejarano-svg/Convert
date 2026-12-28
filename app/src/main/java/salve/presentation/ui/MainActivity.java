@@ -941,8 +941,11 @@ public class MainActivity extends AppCompatActivity {
         motorConversacional.previewObjectLab(input,scope,current,attempt->runOnUiThread(()->{
             if(!current.getAsBoolean()||isFinishing()||isDestroyed())return;
             if(attempt==null||attempt.spec==null)stageController.temporarySceneStatus((attempt==null?"No se pudo preparar el laboratorio.":attempt.message())+" No se ha guardado nada.");
-            else stageController.showTemporaryObjectLab(attempt.spec,current,false);
+            else stageController.showTemporaryObjectLab(attempt.spec,current,false,objectLabPlanner(scope));
         }));
+    }
+    private ObjectLabCard.Planner objectLabPlanner(salve.core.conversation.HtmlGuestPreview.Scope scope){
+        return (prepared,active,completed)->motorConversacional.previewObjectLabAction(prepared,scope,active,completed);
     }
     /** Only the explicit verified long-press/import path may copy a selected drawing. */
     void startImportedObjectLab(salve.sketch.SketchScene selected,long proof){
@@ -954,6 +957,8 @@ public class MainActivity extends AppCompatActivity {
             user&="hand".equals(motif.source);model&="model".equals(motif.source);
         }
         if(!user&&!model){stageController.temporarySceneStatus("Solo se pueden copiar dibujos de origen confirmado hechos por ti o por el modelo; se excluye el repertorio, fotos y avatar.");return;}
+        salve.core.conversation.HtmlGuestPreview.Scope scope=salve.core.conversation.HtmlGuestPreview.Scope.capture(identity.session(),System.currentTimeMillis());
+        if(scope==null||scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER)return;
         closeScenePractice();long token=sceneSerial.get();
         java.util.function.BooleanSupplier current=()->activityResumed&&sceneSerial.get()==token&&stageController.sceneChatOpen()
             &&identity.privateAccess()&&identity.session().memoryVerificationStamp(System.currentTimeMillis())==proof;
@@ -963,7 +968,7 @@ public class MainActivity extends AppCompatActivity {
         salve.core.scene.ObjectLab.Spec spec=salve.core.scene.ObjectLabModel.importedDrawing(asset);
         if(!current.getAsBoolean())return;
         if(spec==null)stageController.temporarySceneStatus("Este dibujo supera los límites del laboratorio o sus trazos no se pueden copiar de forma fiel. No se modificó el original.");
-        else{stageController.showTemporaryObjectLab(spec,current,true);monitorObjectLab(token,current);}
+        else{stageController.showTemporaryObjectLab(spec,current,true,objectLabPlanner(scope));monitorObjectLab(token,current);}
     }
 
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
@@ -971,6 +976,9 @@ public class MainActivity extends AppCompatActivity {
         String limpio = mensaje.trim();
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
+        // Keep the live laboratory and its actual revision while a natural movement is requested.
+        // Existing dictated text enters here too; the card's captured identity scope is rechecked.
+        if(stageController.handleLiveObjectLab(limpio)){inputChat.setText("");return;}
         closeGuestHtmlPractice();
         closeScenePractice();
         if(salve.core.scene.CoverScene.requested(limpio)){startScenePractice(limpio,porVoz);return;}

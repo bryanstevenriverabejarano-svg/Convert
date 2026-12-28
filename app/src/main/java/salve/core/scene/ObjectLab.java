@@ -17,6 +17,7 @@ public final class ObjectLab {
     public enum Color { BLUE, WHITE, GREEN, RED, YELLOW, GRAY }
     public enum Op { CREATE, MOVE, ROTATE, SCALE, SHOW, HIDE, REMOVE }
     public enum Gesture { TAP, DRAG }
+    public enum Origin { USER_GESTURE, USER_COMMAND, MODEL_COMMAND, RULE }
     public enum Outcome { APPLIED, INVALID, STALE, DENIED, MISS, CLOSED }
     public enum AssetSource { USER_DRAWING, MODEL_DRAWING }
     private static boolean id(String s){return s!=null&&ID.matcher(s).matches();}
@@ -185,11 +186,25 @@ public final class ObjectLab {
         }
         return false;
     }
+    public static final class Snapshot {
+        public final long revision;public final List<Node> nodes;
+        private Snapshot(long revision,List<Node> nodes){this.revision=revision;this.nodes=nodes;}
+    }
+    public static final class Effect {
+        public final Origin origin;public final Op op;public final String id;
+        private Effect(Origin origin,Action action){this.origin=origin;this.op=action.op;this.id=action.id;}
+    }
+    private static final class TaggedAction {
+        final Action action;final Origin origin;
+        TaggedAction(Action action,Origin origin){this.action=action;this.origin=origin;}
+    }
     public static final class Receipt {
         public final Outcome outcome;public final long revision;public final String target;public final Gesture gesture;
+        public final Origin origin;public final List<Effect> effects;
         public final List<Node> before,after;
-        private Receipt(Outcome outcome,long revision,String target,Gesture gesture,List<Node> before,List<Node> after){
-            this.outcome=outcome;this.revision=revision;this.target=target;this.gesture=gesture;this.before=before;this.after=after;
+        private Receipt(Outcome outcome,long revision,String target,Gesture gesture,Origin origin,List<Effect> effects,List<Node> before,List<Node> after){
+            this.outcome=outcome;this.revision=revision;this.target=target;this.gesture=gesture;this.origin=origin;
+            this.effects=effects;this.before=before;this.after=after;
         }
     }
     public static final class Engine {
@@ -205,39 +220,55 @@ public final class ObjectLab {
             this.authorized=authorized;assets=new LinkedHashMap<>(spec.assets);nodes=new LinkedHashMap<>(spec.initial);usedIds=new java.util.HashSet<>(nodes.keySet());rules=spec.rules;
         }
         public synchronized long revision(){return revision;}
+        /** Capture one immutable revision and its exact object states under the same lock. */
+        public synchronized Snapshot state(){
+            if(!closed&&!authorized.getAsBoolean())close();return !closed?new Snapshot(revision,immutable(nodes)):null;
+        }
         public synchronized List<Node> snapshot(){
-            if(!closed&&!authorized.getAsBoolean())close();return !closed?immutable(nodes):Collections.emptyList();
+            Snapshot state=state();return state==null?Collections.emptyList():state.nodes;
         }
         public synchronized List<Receipt> history(){if(!closed&&!authorized.getAsBoolean())close();return !closed?Collections.unmodifiableList(new ArrayList<>(history)):Collections.emptyList();}
         private static List<Node> immutable(Map<String,Node> nodes){return Collections.unmodifiableList(new ArrayList<>(nodes.values()));}
-        private Receipt empty(Outcome outcome){return new Receipt(outcome,revision,null,null,Collections.emptyList(),Collections.emptyList());}
-        private Receipt gate(long expected){
-            if(closed)return empty(Outcome.CLOSED);if(!authorized.getAsBoolean()){close();return empty(Outcome.DENIED);}
-            return expected==revision?null:empty(Outcome.STALE);
+        private Receipt empty(Outcome outcome,Origin origin){return new Receipt(outcome,revision,null,null,origin,Collections.emptyList(),Collections.emptyList(),Collections.emptyList());}
+        private Receipt gate(long expected,Origin origin){
+            if(closed)return empty(Outcome.CLOSED,origin);
+            if(!authorized.getAsBoolean()){close();return empty(Outcome.DENIED,origin);}
+            return expected==revision?null:empty(Outcome.STALE,origin);
         }
-        public synchronized Receipt apply(long expected,List<Action> actions){
-            Receipt failure=gate(expected);if(failure!=null)return failure;
-            if(actions==null||actions.isEmpty()||actions.size()>MAX_ACTIONS)return empty(Outcome.INVALID);
-            return commit(actions,null,null);
+        public synchronized Receipt apply(long expected,List<Action> actions){return applyFrom(expected,actions,Origin.USER_COMMAND);}
+        /** Live model proposals can request only movement, rotation or scaling in this pilot. */
+        public synchronized Receipt applyModel(long expected,List<Action> actions){return applyFrom(expected,actions,Origin.MODEL_COMMAND);}
+        private Receipt applyFrom(long expected,List<Action> actions,Origin origin){
+            Receipt failure=gate(expected,origin);if(failure!=null)return failure;
+            if(actions==null||actions.isEmpty()||actions.size()>MAX_ACTIONS)return empty(Outcome.INVALID,origin);
+            List<TaggedAction> tagged=new ArrayList<>();
+            for(Action action:actions){
+                if(action==null||origin==Origin.MODEL_COMMAND&&action.op!=Op.MOVE&&action.op!=Op.ROTATE&&action.op!=Op.SCALE)
+                    return empty(Outcome.INVALID,origin);
+                tagged.add(new TaggedAction(action,origin));
+            }
+            return commit(tagged,null,null,origin);
         }
         public synchronized Receipt touch(long expected,Gesture gesture,int x,int y,int endX,int endY){
-            Receipt failure=gate(expected);if(failure!=null)return failure;
-            if(gesture==null||x<0||x>WORLD||y<0||y>WORLD||endX<0||endX>WORLD||endY<0||endY>WORLD)return empty(Outcome.INVALID);
+            Origin origin=Origin.USER_GESTURE;Receipt failure=gate(expected,origin);if(failure!=null)return failure;
+            if(gesture==null||x<0||x>WORLD||y<0||y>WORLD||endX<0||endX>WORLD||endY<0||endY>WORLD)return empty(Outcome.INVALID,origin);
             Node picked=null;for(Node n:nodes.values())if(hit(n,assets,x,y))picked=n;
-            if(picked==null)return empty(Outcome.MISS);
-            List<Action> actions=new ArrayList<>();
-            if(gesture==Gesture.DRAG)actions.add(Action.move(picked.id,picked.x+endX-x,picked.y+endY-y));
-            for(Rule rule:rules)if(rule.gesture==gesture&&rule.target.equals(picked.id))actions.addAll(rule.actions);
+            if(picked==null)return empty(Outcome.MISS,origin);
+            List<TaggedAction> actions=new ArrayList<>();
+            if(gesture==Gesture.DRAG)actions.add(new TaggedAction(Action.move(picked.id,picked.x+endX-x,picked.y+endY-y),origin));
+            for(Rule rule:rules)if(rule.gesture==gesture&&rule.target.equals(picked.id))for(Action a:rule.actions)actions.add(new TaggedAction(a,Origin.RULE));
             // Event rules are evaluated only for real incoming gestures, never recursively.
-            return commit(actions,picked.id,gesture);
+            return commit(actions,picked.id,gesture,origin);
         }
-        private Receipt commit(List<Action> actions,String target,Gesture gesture){
-            if(actions.size()>MAX_ACTIONS)return empty(Outcome.INVALID);
+        private Receipt commit(List<TaggedAction> actions,String target,Gesture gesture,Origin origin){
+            if(actions.size()>MAX_ACTIONS)return empty(Outcome.INVALID,origin);
             Map<String,Node> next=new LinkedHashMap<>(nodes);
             java.util.Set<String> nextIds=new java.util.HashSet<>(usedIds);
+            List<Effect> effects=new ArrayList<>();
             try{
-                for(Action a:actions){
-                    require(a!=null);
+                for(TaggedAction tagged:actions){
+                    Action a=tagged.action;require(a!=null);
+                    effects.add(new Effect(tagged.origin,a));
                     Node n=next.get(a.id);
                     if(a.op==Op.CREATE){require(n==null&&next.size()<MAX_OBJECTS&&nextIds.size()<MAX_IDS&&!nextIds.contains(a.id)&&fits(a.node,assets));next.put(a.id,a.node);nextIds.add(a.id);continue;}
                     require(n!=null);Node update;
@@ -251,9 +282,9 @@ public final class ObjectLab {
                     }
                     require(fits(update,assets));next.put(a.id,update);
                 }
-            }catch(RuntimeException invalid){return empty(Outcome.INVALID);}
-            if(!authorized.getAsBoolean()){close();return empty(Outcome.DENIED);}
-            Receipt receipt=new Receipt(Outcome.APPLIED,++revision,target,gesture,immutable(nodes),immutable(next));
+            }catch(RuntimeException invalid){return empty(Outcome.INVALID,origin);}
+            if(!authorized.getAsBoolean()){close();return empty(Outcome.DENIED,origin);}
+            Receipt receipt=new Receipt(Outcome.APPLIED,++revision,target,gesture,origin,Collections.unmodifiableList(effects),immutable(nodes),immutable(next));
             nodes=next;usedIds=nextIds;history.add(receipt);if(history.size()>MAX_EVENTS)history.remove(0);return receipt;
         }
         public synchronized void close(){closed=true;nodes.clear();assets.clear();usedIds.clear();history.clear();}

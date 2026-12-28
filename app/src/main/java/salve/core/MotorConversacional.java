@@ -3799,6 +3799,32 @@ public class MotorConversacional {
         });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(salve.core.scene.ObjectLabModel.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));}
     }
 
+    /** One explicit live-lab action proposal. Snapshot contains only temporary object coordinates and IDs.
+     * Model output is a proposal; only the live card's revision-checked engine can apply it. */
+    public void previewObjectLabAction(salve.core.scene.ObjectLabActionModel.Prepared prepared,
+                   salve.core.conversation.HtmlGuestPreview.Scope scope,
+                   java.util.function.BooleanSupplier uiCurrent,
+                   java.util.function.Consumer<salve.core.scene.ObjectLabActionModel.Proposal> completed){
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(context);
+        java.util.function.BooleanSupplier current=()->!closed&&uiCurrent.getAsBoolean()&&scope!=null
+            &&scope.current(identity.session(),System.currentTimeMillis())
+            &&(scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER||identity.privateAccess());
+        if(!current.getAsBoolean()){
+            completed.accept(salve.core.scene.ObjectLabActionModel.Proposal.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;
+        }
+        if(llm==null){completed.accept(salve.core.scene.ObjectLabActionModel.Proposal.failure(salve.core.scene.CoverScene.Status.MODEL_NOT_RESIDENT));return;}
+        try{conversationExecutor.execute(()->{
+            if(!current.getAsBoolean()){completed.accept(salve.core.scene.ObjectLabActionModel.Proposal.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;}
+            goalAutonomy.beginUserTurn();
+            salve.core.scene.ObjectLabActionModel.Proposal proposal;
+            try{proposal=salve.core.scene.ObjectLabActionModel.propose(prepared,current,
+                (prompt,grammar)->llm.generateResidentSceneText(prompt,grammar,current));}
+            catch(RuntimeException ignored){proposal=salve.core.scene.ObjectLabActionModel.Proposal.failure(salve.core.scene.CoverScene.Status.ERROR);}
+            finally{goalAutonomy.endUserTurn();}
+            completed.accept(current.getAsBoolean()?proposal:salve.core.scene.ObjectLabActionModel.Proposal.failure(salve.core.scene.CoverScene.Status.CANCELLED));
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(salve.core.scene.ObjectLabActionModel.Proposal.failure(salve.core.scene.CoverScene.Status.CANCELLED));}
+    }
+
     final IsolatedReportDesk mesaInformeAislado=new IsolatedReportDesk(this);
     volatile java.util.function.BiConsumer<salve.core.reports.IsolatedReportDraft.Draft,Long> isolatedPdfDraftListener;
     volatile java.util.function.BiConsumer<salve.core.reports.IsolatedReportReceipt,Long> isolatedPdfReceiptListener;

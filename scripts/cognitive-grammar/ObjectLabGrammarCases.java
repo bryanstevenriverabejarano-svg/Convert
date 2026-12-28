@@ -3,6 +3,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import salve.core.scene.ObjectLabModel;
+import salve.core.scene.ObjectLab;
+import salve.core.scene.ObjectLabActionModel;
 
 /** Exports request-specific application grammars, never hand-written approximations. */
 public final class ObjectLabGrammarCases {
@@ -45,6 +47,26 @@ public final class ObjectLabGrammarCases {
         if(ObjectLabModel.propose(eight,()->true,p->max)==null)throw new AssertionError("Valid eight rejected");
         sample("eight","eight_valid",max,true);
         sample("eight","eight_over_scale",max.replace("0 50 ON","0 200 ON"),false);
+        ObjectLab.Engine live=new ObjectLab.Engine(ObjectLab.Spec.parse(
+            "LAB1\nO BALL CIRCLE - BLUE 250 250 0 70 ON\nO BOX RECT - WHITE 600 250 0 80 ON",java.util.Collections.emptyList()),()->true);
+        ObjectLabActionModel.Prepared move=ObjectLabActionModel.prepare("mueve el círculo a la derecha",live.state(),null).prepared;
+        if(move==null)throw new AssertionError("Natural MOVE rejected");
+        write("move.gbnf",move.grammar());
+        sample("move","move_valid","ACT1 MOVE BALL 400 250",true);
+        sample("move","move_wrong_target","ACT1 MOVE BOX 400 250",false);
+        sample("move","move_wrong_direction","ACT1 MOVE BALL 200 250",false);
+        sample("move","move_wrong_axis","ACT1 MOVE BALL 400 300",false);
+        ObjectLabActionModel.Prepared rotate=ObjectLabActionModel.prepare("gira el círculo 45 grados",live.state(),null).prepared;
+        if(rotate==null)throw new AssertionError("Natural ROTATE rejected");
+        write("rotate.gbnf",rotate.grammar());
+        sample("rotate","rotate_valid","ACT1 ROTATE BALL 45",true);
+        sample("rotate","rotate_wrong_angle","ACT1 ROTATE BALL 90",false);
+        ObjectLabActionModel.Prepared grow=ObjectLabActionModel.prepare("agranda el círculo",live.state(),null).prepared;
+        if(grow==null)throw new AssertionError("Natural SCALE rejected");
+        write("grow.gbnf",grow.grammar());
+        sample("grow","grow_valid","ACT1 SCALE BALL 100",true);
+        sample("grow","grow_wrong_direction","ACT1 SCALE BALL 40",false);
+        live.close();
         write("manifest.txt",manifest.toString());
     }
     public static void main(String[] args)throws Exception{new ObjectLabGrammarCases(Paths.get(args[0])).run();}
