@@ -13,4 +13,5 @@
     <exclude domain="database" path="salventes.db-wal" />
     <exclude domain="database" path="salventes.db-shm" />
     <exclude domain="file" path="html-workshop/" />
+        <exclude domain="file" path="salve-isolated-reports/" />
 </full-backup-content>

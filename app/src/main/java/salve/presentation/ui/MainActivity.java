@@ -618,6 +618,7 @@ public class MainActivity extends AppCompatActivity {
     /** Review exact draft text, with an explicit one-shot file confirmation; no active content. */
     private void showWordDraftConfirmation(salve.core.reports.WordWorkshop.Draft draft,long dispatched) {
         closeWordDraftConfirmation();
+        closeIsolatedPdfConfirmation();
         salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
         long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
         if (!activityResumed||!identity.privateAccess()||stamp<=0||stamp!=dispatched) {
@@ -660,9 +661,57 @@ public class MainActivity extends AppCompatActivity {
         if(previous!=null) previous.cancel();
     }
 
+    /** Literal source preview. No file exists until the same verified owner presses Guardar. */
+    private android.app.AlertDialog isolatedPdfDialog;
+    private final android.os.Handler isolatedPdfDialogHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private void showIsolatedPdfConfirmation(salve.core.reports.IsolatedReportDraft.Draft draft,long dispatched) {
+        closeIsolatedPdfConfirmation();
+        closeExcelDraftConfirmation();
+        closeWordDraftConfirmation();
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if(!activityResumed||!identity.privateAccess()||stamp<=0||stamp!=dispatched) {
+            motorConversacional.discardIsolatedPdf(draft.id);return;
+        }
+        android.widget.TextView source=new android.widget.TextView(this);
+        source.setTextSize(13);source.setTextIsSelectable(false);source.setSaveEnabled(false);
+        source.setTypeface(android.graphics.Typeface.MONOSPACE);
+        int inset=(int)(14*getResources().getDisplayMetrics().density);
+        source.setPadding(inset,inset,inset,inset);source.setText(draft.body);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(source);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("Borrador PDF · datos aportados")
+                .setView(scroll)
+                .setNegativeButton("Descartar",(d,w)->motorConversacional.discardIsolatedPdf(draft.id))
+                .setPositiveButton("Guardar archivo local",(d,w)->motorConversacional.confirmIsolatedPdf(draft.id))
+                .create();
+        dialog.setOnCancelListener(d->motorConversacional.discardIsolatedPdf(draft.id));
+        isolatedPdfDialog=dialog;
+        dialog.setOnDismissListener(d->{source.setText("");if(isolatedPdfDialog==dialog)isolatedPdfDialog=null;});
+        dialog.show();
+        final long expires=android.os.SystemClock.elapsedRealtime()+180000L;
+        isolatedPdfDialogHandler.post(new Runnable(){
+            @Override public void run(){
+                if(isolatedPdfDialog!=dialog)return;
+                if(!activityResumed||!identity.privateAccess()||android.os.SystemClock.elapsedRealtime()>expires
+                        ||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp) {
+                    motorConversacional.discardIsolatedPdf(draft.id);closeIsolatedPdfConfirmation();return;
+                }
+                isolatedPdfDialogHandler.postDelayed(this,200L);
+            }
+        });
+    }
+    private void closeIsolatedPdfConfirmation() {
+        isolatedPdfDialogHandler.removeCallbacksAndMessages(null);
+        android.app.AlertDialog previous=isolatedPdfDialog;
+        isolatedPdfDialog=null;
+        if(previous!=null)previous.cancel();
+    }
+
     /** Review exact draft text, with an explicit one-shot file confirmation; no active content. */
     private void showExcelDraftConfirmation(salve.core.reports.ExcelWorkshop.Draft draft,long dispatched) {
         closeExcelDraftConfirmation();
+        closeIsolatedPdfConfirmation();
         salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
         long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
         if (!activityResumed||!identity.privateAccess()||stamp<=0||stamp!=dispatched) {
@@ -838,6 +887,15 @@ public class MainActivity extends AppCompatActivity {
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         closeGuestHtmlPractice();
+        // Keep the literal block out of chat recreation state, cloud events, graph,
+        // UI command recognition and generic memory. Only the verified draft preview exposes it.
+        if(salve.core.reports.IsolatedReportDraft.handles(mensaje)) {
+            stageController.appendMessage(false,"Informe PDF · datos aportados");
+            stageController.showThinking("Preparando borrador local…");
+            inputChat.setText("");
+            motorConversacional.requestIsolatedPdf(mensaje,porVoz);
+            return;
+        }
         if (salve.core.conversation.HtmlGuestPreview.requested(limpio)) {
             startGuestHtmlPractice(limpio, porVoz);
             return;
@@ -1005,6 +1063,16 @@ public class MainActivity extends AppCompatActivity {
                 if (!isFinishing() && !isDestroyed()) stageController.appendMessage(true, texto);
             });
         });
+        motorConversacional.setIsolatedPdfDraftListener((draft,proof)->runOnUiThread(()->{
+            if(!isFinishing()&&!isDestroyed())showIsolatedPdfConfirmation(draft,proof);
+        }));
+        motorConversacional.setIsolatedPdfReceiptListener((receipt,proof)->runOnUiThread(()->{
+            salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+            if(!isFinishing()&&!isDestroyed()&&activityResumed&&identity.privateAccess()&&proof>0
+                    &&identity.session().memoryVerificationStamp(System.currentTimeMillis())==proof
+                    &&receipt.file.isFile()&&receipt.file.length()==receipt.bytes)
+                stageController.showPdfAttachment(receipt.file);
+        }));
         motorConversacional.setWordDraftListener((draft,proof) -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) showWordDraftConfirmation(draft,proof);
         }));
@@ -1062,7 +1130,9 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnTeachDrawing).setOnClickListener(v -> { stageController.closePanels(); abrirLienzoParaEnsenar(null); });
         findViewById(R.id.btnDispositivos).setOnClickListener(v -> { stageController.closePanels(); startActivity(new Intent(this, DeviceControlActivity.class)); });
         btnEnviarMensaje.setOnClickListener(v -> {
-            String mensaje = inputChat.getText().toString().trim();
+            // The isolated PDF route preserves literal trailing/leading source whitespace;
+            // other conversation routes still trim in procesarMensajeUsuario.
+            String mensaje = inputChat.getText().toString();
             procesarMensajeUsuario(mensaje, false);
         });
 
@@ -1899,8 +1969,9 @@ public class MainActivity extends AppCompatActivity {
         if (directAudioProbe != null) { directAudioProbe.close(); directAudioProbe = null; }
         activityResumed = false;
         closeWordDraftConfirmation();
+        closeIsolatedPdfConfirmation();
         closeExcelDraftConfirmation();
-        if(stageController!=null) {stageController.closeWordPreview();stageController.closeExcelPreview();}
+        if(stageController!=null) {stageController.closeWordPreview();stageController.closeExcelPreview();stageController.closeIsolatedPdfPreview();}
         closeGuestHtmlPractice();
         closeReflectionView();
         salve.core.identity.IdentityManager.get(this).detach(this);
