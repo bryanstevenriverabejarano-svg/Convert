@@ -426,18 +426,20 @@ public final class CloudSyncManager {
         RestoreBatch batch = null;
         for (int round = 0; round < 80; round++) {
             if (cancelled != null && cancelled.getAsBoolean()) break;
-            batch = restoreMemoryBatch(ctx, 150);
+            batch = restoreMemoryBatch(ctx, 150, cancelled);
             restored += batch.restored;
             if (progress != null && batch.more) progress.accept(memoryStatus(ctx));
             if (batch.retry || !batch.more) break;
         }
-        boolean mind = restoreMind(ctx);
-        // Reinicia el trabajo en segundo plano sin el retraso acumulado de reintentos antiguos.
-        try { SyncWorker.restartNow(ctx.getApplicationContext()); } catch (RuntimeException ignored) { salve.core.SafeLog.w(TAG, "No se pudo reiniciar la sincronización", ignored); }
+        boolean stopped = stopRestore(ctx, cancelled);
+        boolean mind = !stopped && restoreMind(ctx);
+        // No reiniciar inmediatamente una recuperación que el usuario acaba de cancelar.
+        if (!stopped) {
+            try { SyncWorker.restartNow(ctx.getApplicationContext()); } catch (RuntimeException ignored) { salve.core.SafeLog.w(TAG, "No se pudo reiniciar la sincronización", ignored); }
+        }
         String status = memoryStatus(ctx) + (mind ? " También he recuperado mi mente (lo que pensaba, creía y había aprendido)." : "");
-        return (restored > 0 ? "He traído " + restored + " recuerdos nuevos de pCloud. "
-                : batch != null && !batch.retry ? "No había recuerdos nuevos que traer de pCloud. " : "")
-                + status;
+        return RemoteRestoreReceipts.recoveredPrefix(restored, batch != null && batch.complete, stopped)
+                + (stopped ? "Recuperación interrumpida; conservo lo ya incorporado. " : "") + status;
     }
 
     private static final String MIND_REMOTE = ROOT + "/mind/salve_mind_v1.json";
@@ -501,17 +503,33 @@ public final class CloudSyncManager {
     }
 
     public static final class RestoreBatch {
+        /** Projected new/updated memory records; excludes journal-only events and tombstones. */
         public final int restored;
-        public final boolean retry, more;
-        RestoreBatch(int restored, boolean retry) { this(restored, retry, false); }
-        RestoreBatch(int restored, boolean retry, boolean more) { this.restored = restored; this.retry = retry; this.more = more; }
+        /** New accepted remote event receipts (also journal-only entries and tombstones). */
+        public final int accepted;
+        public final boolean retry, more, complete;
+        RestoreBatch(int restored, boolean retry) { this(restored, 0, retry, false, false); }
+        RestoreBatch(int restored, int accepted, boolean retry, boolean more, boolean complete) {
+            this.restored = restored; this.accepted = accepted; this.retry = retry;
+            this.more = more; this.complete = complete;
+        }
     }
 
-    /** Restartable batches, oldest first. Import receipts avoid downloading the same journal again. */
+    /** Restartable batches, newest revisions first. Receipts avoid downloading the same event again. */
     public static RestoreBatch restoreMemoryBatch(Context ctx, int maxEvents) {
-        if (!isEnabled(ctx) || !isPCloudConfigured(ctx) || maxEvents <= 0) return new RestoreBatch(0, false);
+        return restoreMemoryBatch(ctx, maxEvents, null);
+    }
+
+    private static boolean stopRestore(Context ctx, java.util.function.BooleanSupplier cancelled) {
+        return Thread.currentThread().isInterrupted() || !isEnabled(ctx)
+                || (cancelled != null && cancelled.getAsBoolean());
+    }
+
+    private static RestoreBatch restoreMemoryBatch(Context ctx, int maxEvents, java.util.function.BooleanSupplier cancelled) {
+        if (!isPCloudConfigured(ctx) || maxEvents <= 0 || stopRestore(ctx, cancelled)) return new RestoreBatch(0, false);
         synchronized (RESTORE_LOCK) {
-            int restored = 0, scanned = 0, pending = 0, errors = 0, invalid = 0, verified = 0;
+            if (stopRestore(ctx, cancelled)) return new RestoreBatch(0, false);
+            int restored = 0, accepted = 0, scanned = 0, pending = 0, errors = 0, invalid = 0, verified = 0;
             long deadline = android.os.SystemClock.elapsedRealtime() + 90000L;
             restoreStatus(ctx, "Recuperando recuerdos de pCloud…", false);
             try {
@@ -520,24 +538,34 @@ public final class CloudSyncManager {
                 CloudMemoryImporter importer = new CloudMemoryImporter(db.recuerdoDao(), db.memorySyncStateDao());
                 List<String> files = new java.util.ArrayList<>(provider.listFilesChecked(ROOT + "/events"));
                 CloudMemoryImporter.orderRestorePaths(files);
-                for (String remote : files) {
-                    MemorySyncStateEntity receipt = db.memorySyncStateDao().get("remote:" + remote);
+                RemoteRestoreReceipts.deduplicateSorted(files);
+                RemoteRestoreReceipts receipts = new RemoteRestoreReceipts(files, db.memorySyncStateDao()::getMany);
+                for (int i = 0; i < files.size(); i++) {
+                    String remote = files.get(i);
+                    MemorySyncStateEntity receipt = receipts.at(i);
                     if (receipt != null) { if (receipt.deleted) invalid++; else verified++; continue; }
-                    if (scanned >= maxEvents || android.os.SystemClock.elapsedRealtime() >= deadline || Thread.currentThread().isInterrupted() || !isEnabled(ctx)) { pending++; continue; }
+                    if (scanned >= maxEvents || android.os.SystemClock.elapsedRealtime() >= deadline || stopRestore(ctx, cancelled)) { pending++; continue; }
                     scanned++;
                     byte[] bytes = provider.downloadBounded(remote, 256 * 1024);
+                    if (stopRestore(ctx, cancelled)) { pending++; continue; }
                     if (bytes == null) { errors++; continue; }
                     String payload = new String(bytes, StandardCharsets.UTF_8);
                     long createdAt = CloudMemoryImporter.timestampFromEventPath(remote);
                     try {
                         VisualMemoryRecord photo = visualRecord(payload);
+                        boolean newVisual = false;
                         if (photo != null) {
                             VisualMemoryRepository archive = new VisualMemoryRepository(ctx);
                             byte[] image = archive.store.imageFile(photo.id).isFile() ? null
                                     : provider.downloadBounded(ROOT + "/images/" + photo.id + ".jpg", VisualMemoryStore.MAX_IMAGE_BYTES);
+                            if (stopRestore(ctx, cancelled)) { pending++; continue; }
                             if (image == null && !archive.store.imageFile(photo.id).isFile()) { errors++; continue; }
+                            newVisual = db.recuerdoDao().ultimoPorEtiqueta("visual:" + photo.id) == null;
                             archive.restore(photo, image);
                         }
+                        com.google.gson.JsonElement kind = com.google.gson.JsonParser.parseString(payload)
+                                .getAsJsonObject().get("type");
+                        boolean deletion = kind != null && kind.isJsonPrimitive() && "profile_delete".equals(kind.getAsString());
                         // Capture exact live Room IDs BEFORE applying a cloud tombstone.
                         // Revoke only those sources afterward: an incomplete cloud restore
                         // is not proof that other missing episode IDs were deleted.
@@ -564,7 +592,8 @@ public final class CloudSyncManager {
                             errors++;
                             Log.w(TAG, "La nube confirmó el borrado, pero quedaron fuentes derivadas por reconciliar.");
                         }
-                        restored++; verified++;
+                        if (RemoteRestoreReceipts.countsAsMemory(changed[0], deletion, newVisual)) restored++;
+                        accepted++; verified++;
                     } catch (com.google.gson.JsonParseException | IllegalArgumentException invalidData) {
                         // Retain a rejection receipt without letting one malformed file block older siblings.
                         db.memorySyncStateDao().put(MemorySyncStateEntity.of("remote:" + remote, createdAt, true));
@@ -575,11 +604,11 @@ public final class CloudSyncManager {
                 restoreStatus(ctx, "pCloud: " + verified + " de " + files.size() + " eventos recuperados. "
                         + (complete ? "Historial de eventos disponible hasta la última sincronización."
                         : pending + " pendientes; " + errors + " sin descargar; " + invalid + " no legibles. La historia puede estar incompleta."), complete);
-                return new RestoreBatch(restored, errors > 0, pending > 0);
+                return new RestoreBatch(restored, accepted, errors > 0, pending > 0, complete);
             } catch (Exception failure) {
                 restoreStatus(ctx, "No pude recuperar pCloud. " + PCloudProvider.safeFailure(failure)
                         + " Los recuerdos locales se conservan.", false);
-                return new RestoreBatch(restored, true);
+                return new RestoreBatch(restored, accepted, true, false, false);
             }
         }
     }
@@ -610,7 +639,7 @@ public final class CloudSyncManager {
 
     public static int restoreEvents(Context ctx, int maxEvents) {
         indexLocalJournal(ctx);
-        return restoreMemoryBatch(ctx, maxEvents).restored;
+        return restoreMemoryBatch(ctx, maxEvents).accepted;
     }
 
     /** Full profile text and original date, with idempotent outbox insertion. Call off the UI thread. */
