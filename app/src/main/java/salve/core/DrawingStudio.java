@@ -297,6 +297,12 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        if (salve.sketch.CompositionGeometryEvidence.explicitPrimitiveExercise(entrada)) {
+            drawingNoSearch.set(true);
+            if (!salve.sketch.CompositionGeometryEvidence.isClosedList(entrada))
+                return originalSketchReply("No pude verificar una lista completa y posiciones inequívocas de las figuras. No voy a buscar otra imagen ni dibujar un motivo distinto.");
+            return dibujarComposicionOriginal(salve.sketch.DrawingRequestText.stripVocatives(entrada));
+        }
         if (salve.sketch.SketchTalk.interpretationQuestion(entrada)) {
             String discussion = hablarDeMiDibujo(entrada);
             return discussion.isEmpty() ? " | DIBUJO: pide interpretar un dibujo, no crear ni modificar otro. Si no tienes el dibujo o sus notas, dilo con honestidad." : discussion;

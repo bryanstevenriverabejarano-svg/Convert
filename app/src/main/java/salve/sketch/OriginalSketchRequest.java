@@ -25,6 +25,7 @@ public final class OriginalSketchRequest {
         if (input == null) return "";
         if (input.trim().isEmpty() || input.length() > 400) return "";
         String raw = DrawingRequestText.command(input);
+        if (CompositionGeometryEvidence.isClosedList(raw) && !DrawingRequestText.requestsReferences(raw)) return raw;
         String t = SketchLibrary.normalize(raw);
         if (!DIRECT.matcher(t).find() || OBSERVED.matcher(t).find()) return "";
         boolean imagination=DrawingRequestText.ownImagination(raw) || ORIGINAL_IDEA.matcher(t).find() || DrawingRequestText.forbidsRepertoire(raw);

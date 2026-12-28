@@ -88,7 +88,8 @@ public final class CompositionGeometryEvidence {
         }
 
         // Horizontal order likewise requires disjoint bounding boxes.
-        boolean threeColumns=hasThreeColumns(wanted);
+        boolean cornerCenter=hasCornerCenter(wanted);
+        boolean threeColumns=hasThreeColumns(wanted)||cornerCenter;
         for (Map.Entry<Form,Constraint> a : wanted.entrySet()) for (Map.Entry<Form,Constraint> b : wanted.entrySet()) {
             if (a.getKey()==b.getKey() || !leftOf(a.getValue().horizontal,b.getValue().horizontal)
                     || (!threeColumns&&(a.getValue().horizontal==2||b.getValue().horizontal==2))) continue;
@@ -120,6 +121,33 @@ public final class CompositionGeometryEvidence {
                 double midpoint=(middle.left+middle.right)/2;
                 if(width<=0||midpoint<left.left+width/3||midpoint>left.left+width*2/3){
                     faults++;missing.add("la figura central debe quedar en el tercio central de la composición");
+                }
+            }
+        }
+
+        if(cornerCenter){
+            Box upper=null,centerBox=null,lower=null; Constraint centerConstraint=null;
+            for(Map.Entry<Form,Constraint> e:wanted.entrySet()){
+                List<Box> boxes=seen.getOrDefault(e.getKey(),Collections.emptyList());
+                if(boxes.size()!=1)continue;
+                if(e.getValue().horizontal==2){centerBox=boxes.get(0);centerConstraint=e.getValue();}
+                else if(e.getValue().vertical==-1)upper=boxes.get(0);
+                else lower=boxes.get(0);
+            }
+            if(upper!=null&&centerBox!=null&&lower!=null){
+                checks+=2;
+                if(upper.bottom>centerBox.top||centerBox.bottom>lower.top){
+                    faults++;missing.add("la figura central debe quedar entre las dos filas sin solaparse");
+                }
+                double height=lower.bottom-upper.top,cy=(centerBox.top+centerBox.bottom)/2;
+                if(height<=0||cy<upper.top+height/3||cy>upper.top+height*2/3){
+                    faults++;missing.add("la figura central debe quedar en el tercio central vertical");
+                }
+                if(centerConstraint!=null&&centerConstraint.size==-1){
+                    checks++;
+                    if(centerBox.area()*1.05>=Math.min(upper.area(),lower.area())){
+                        faults++;missing.add("la caja de la figura central pequeña debe ser menor que las otras dos");
+                    }
                 }
             }
         }
@@ -167,9 +195,27 @@ public final class CompositionGeometryEvidence {
             +"(?: (?:arriba|abajo|a la izquierda|en el centro|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3}"
             +"(?: y (?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|[1-9]) (?:circulos?|cuadrados?|rectangulos?|triangulos?)"
             +"(?: (?:arriba|abajo|a la izquierda|en el centro|a la derecha|grandes?|pequen[oa]s?|separad[oa]s?)){1,3})+$");
+    /** Narrow plain-language exercise header with an explicit shape count; never a
+     * request to save or to search references. A malformed list still stays local. */
+    private static final Pattern BASIC_EXERCISE=Pattern.compile("^(?:(?:ejercicio (?:ficticio )?de dibujo)\\s*:\\s*)?(?:dibuja|dibujame|traza|ilustra)\\s+(dos|tres|cuatro|cinco|seis|siete|ocho|[2-8])\\s+figuras(?:\\s+separadas)?(?:\\s+sin guardar en recuerdos)?\\s*[:,]\\s*(.+)$",Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
+    private static String plainExercise(String raw){
+        if(raw==null||raw.length()>400)return "";
+        String candidate=DrawingRequestText.command(raw);
+        Matcher m=BASIC_EXERCISE.matcher(candidate);
+        if(!m.matches())return "";
+        // Only a list of counted primitive types is in scope. Extra prose is
+        // handled as ambiguous, never as the name of a web object.
+        String body=m.group(2).trim();
+        if(requested(body).size()<2)return "";
+        if(DrawingRequestText.requestsReferences(candidate))return "";
+        return "Dibuja una composicion original con "+m.group(1)+" figuras separadas: "+body;
+    }
+    public static boolean explicitPrimitiveExercise(String raw){return !plainExercise(raw).isEmpty();}
     public static boolean isClosedList(String brief) { return !closedList(brief).isEmpty(); }
     static String closedList(String brief) {
         if(brief==null)return "";
+        String plain=plainExercise(brief);
+        if(!plain.isEmpty())brief=plain;
         String[] parts=brief.split(":",2);
         if(parts.length!=2)return "";
         String heading=SketchLibrary.normalize(parts[0]);
@@ -182,14 +228,16 @@ public final class CompositionGeometryEvidence {
         if(!CLOSED_LIST.matcher(list).matches())return "";
         Map<Form,Constraint> wanted=requested(list);
         int n=0;boolean up=false,down=false,left=false,right=false,center=false;
+        boolean diagonal=hasCornerCenter(wanted);
         for(Constraint c:wanted.values()){
-            if(!c.exact||((c.vertical==0)==(c.horizontal==0)))return "";
+            if(!c.exact||(!diagonal&&((c.vertical==0)==(c.horizontal==0))))return "";
             n+=c.count;up|=c.vertical==-1;down|=c.vertical==1;
             left|=c.horizontal==-1;right|=c.horizontal==1;center|=c.horizontal==2;
         }
         // If a heading states an exact total, require it to match the actual list.
         Matcher total=Pattern.compile(" (?:de|con) (dos|tres|cuatro|cinco|seis|siete|ocho|[2-8]) figuras").matcher(heading);
         if(total.find()&&number(total.group(1))!=n)return "";
+        if(diagonal)return n==3?list:"";
         if(center) return left&&right&&!up&&!down&&wanted.size()==3&&n==3?list:"";
         return n<=8&&((up&&down&&!left&&!right)||(left&&right&&!up&&!down))?list:"";
     }
@@ -241,11 +289,13 @@ public final class CompositionGeometryEvidence {
         if(list.isEmpty())return "";
         StringBuilder out=new StringBuilder(); int line=0;
         boolean thirds=requested(list).values().stream().anyMatch(c->c.horizontal==2);
+        boolean corners=hasCornerCenter(requested(list));
         for(Map.Entry<Form,Constraint> e:requested(list).entrySet()){
             Constraint c=e.getValue();
             String zone=thirds?(c.horizontal==-1?"tercio izquierdo (x < 33)":c.horizontal==2?"tercio central (33 < x < 67)":"tercio derecho (x > 67)")
                     :c.horizontal==-1?"mitad izquierda (x < 50)":c.horizontal==1?"mitad derecha (x > 50)"
                     :c.vertical==-1?"mitad superior (y < 50)":"mitad inferior (y > 50)";
+            if(corners)zone += c.vertical==-1?"; tercio superior (y < 33)":c.vertical==1?"; tercio inferior (y > 67)":"; tercio central vertical (33 < y < 67)";
             String format;
             switch(e.getKey()){
                 case CIRCLE:format="circle cx cy radio; centro y radio positivo, el contorno debe caber";break;
@@ -310,11 +360,36 @@ public final class CompositionGeometryEvidence {
             if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
         ShapeProgram.Result candidate=ShapeProgram.normalize(selected,selected.size(),raw.rejected);
         candidate.closedGeometry=true; // scoped to this candidate; no global minimum change
-        ShapeProgram.Result corrected=repairRows(list,candidate);
+        ShapeProgram.Result corrected=hasCornerCenter(wanted)?repairCornerCenter(list,candidate,wanted):repairRows(list,candidate);
         if(corrected!=null)candidate=corrected;
         if(check(list,candidate.strokes).failures()!=0)return null;
         candidate.closedGeometry=true;
         return candidate;
+    }
+
+    private static ShapeProgram.Result repairCornerCenter(String list, ShapeProgram.Result raw, Map<Form,Constraint> wanted){
+        if(check(list,raw.strokes).failures()==0)return null;
+        List<Box> boxes=new ArrayList<>();double scale=Double.POSITIVE_INFINITY;
+        for(float[] stroke:raw.strokes){
+            Box b=new Box(stroke);
+            if(b.width()<=0||b.height()<=0)return null;
+            boxes.add(b);scale=Math.min(scale,Math.min(270/b.width(),270/b.height()));
+        }
+        if(!Double.isFinite(scale)||scale<=0)return null;
+        List<float[]> moved=new ArrayList<>();
+        for(int i=0;i<raw.strokes.size();i++){
+            Constraint c=wanted.get(classify(raw.strokes.get(i)));if(c==null)return null;
+            Box b=boxes.get(i);
+            double x=c.horizontal==-1?1000.0/6:c.horizontal==1?5000.0/6:500;
+            double y=c.vertical==-1?1000.0/6:c.vertical==1?5000.0/6:500;
+            double w=b.width()*scale,h=b.height()*scale;
+            List<float[]> fit=PartPlan.fitInto(Collections.singletonList(raw.strokes.get(i)),
+                    new float[]{(float)(x-w/2),(float)(y-h/2),(float)(x+w/2),(float)(y+h/2)},false);
+            if(fit.size()!=1)return null;moved.add(fit.get(0));
+        }
+        ShapeProgram.Result result=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
+        result.closedGeometry=true;
+        return check(list,result.strokes).failures()==0?result:null;
     }
 
     public static ShapeProgram.Result repairRows(String brief, ShapeProgram.Result raw) {
@@ -419,6 +494,14 @@ public final class CompositionGeometryEvidence {
     private static final Pattern RIGHT=Pattern.compile("\\ba la derecha\\b");
     private static final Pattern CENTER=Pattern.compile("\\ben el centro\\b");
     private static boolean leftOf(int a,int b){return a==-1&&(b==1||b==2)||a==2&&b==1;}
+    private static boolean hasCornerCenter(Map<Form,Constraint> wanted){
+        if(wanted.size()!=3||wanted.values().stream().anyMatch(c->!c.exact||c.count!=1))return false;
+        Constraint center=null,left=null,right=null;
+        for(Constraint c:wanted.values()){
+            if(c.horizontal==2)center=c;else if(c.horizontal==-1)left=c;else if(c.horizontal==1)right=c;
+        }
+        return center!=null&&center.vertical==0&&left!=null&&right!=null&&left.vertical!=0&&right.vertical==-left.vertical;
+    }
     private static boolean hasThreeColumns(Map<Form,Constraint> wanted){
         return wanted.size()==3&&wanted.values().stream().allMatch(c->c.exact&&c.count==1&&c.vertical==0&&c.horizontal!=0)
                 && wanted.values().stream().anyMatch(c->c.horizontal==-1)
