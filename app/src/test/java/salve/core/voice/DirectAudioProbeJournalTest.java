@@ -29,6 +29,18 @@ public class DirectAudioProbeJournalTest {
         assertTrue(ExecutionJournal.transcript(task).contains("no guarda audio"));
     }
 
+    @Test public void communicationReceiptAndReleaseAreSeparateFromInterpretation() throws Exception {
+        ExecutionJournal journal=new ExecutionJournal(folder.newFolder());
+        DirectAudioProbeJournal probe=new DirectAudioProbeJournal(journal,"COMMUNICATION");
+        probe.captureReady("Modo efectivo IN_COMMUNICATION; entrada real: micrófono integrado; Enfoque de voz no confirmado.");
+        probe.captureCleanup("Liberación de solicitudes propias: realizada; modo al salir: NORMAL.");
+        probe.complete(ModelResult.success("frase",100));
+        ExecutionJournal.Task task=journal.recent().get(0);
+        assertEquals("MICRÓFONO LISTO",task.events.get(1).kind);
+        assertEquals("CIERRE DE COMUNICACIÓN",task.events.get(2).kind);
+        assertTrue(task.events.get(2).text.contains("NORMAL"));
+        assertEquals("INTERPRETACIÓN NO VERIFICADA",task.events.get(4).kind);
+    }
     @Test public void cancellationRejectsLateModelResult() throws Exception {
         ExecutionJournal journal = new ExecutionJournal(folder.newFolder());
         DirectAudioProbeJournal probe = new DirectAudioProbeJournal(journal, "COMMUNICATION");
