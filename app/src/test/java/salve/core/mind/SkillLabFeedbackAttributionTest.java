@@ -1,6 +1,7 @@
 package salve.core.mind;
 
 import static org.junit.Assert.*;
+import static salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
 import java.util.List;
 import org.junit.Test;
 
@@ -26,15 +27,15 @@ public class SkillLabFeedbackAttributionTest {
     }
 
     private static void oneHumanReceipt(Fixture f, String text, String skill, boolean ok) {
-        assertTrue(f.lab.hasPendingFeedback(text));
-        f.lab.observe(text);
+        assertTrue(f.lab.hasPendingFeedback(text, VERIFIED_OWNER));
+        f.lab.observe(text, VERIFIED_OWNER);
         List<SkillLab.Outcome> h = f.lab.history();
         assertEquals(1, h.size());
         assertEquals(skill, h.get(0).skill);
         assertEquals(ok, h.get(0).ok);
-        assertEquals("bryan", h.get(0).verifier);
-        assertFalse("a reaction cannot be replayed", f.lab.hasPendingFeedback(text));
-        f.lab.observe(text);
+        assertEquals(SkillLab.VERIFIED_OWNER_SESSION, h.get(0).verifier);
+        assertFalse("a reaction cannot be replayed", f.lab.hasPendingFeedback(text, VERIFIED_OWNER));
+        f.lab.observe(text, VERIFIED_OWNER);
         assertEquals(1, f.lab.history().size());
     }
 
@@ -56,8 +57,8 @@ public class SkillLabFeedbackAttributionTest {
     @Test public void genericFeedbackCannotCreditTwoUnverifiedResults() {
         for (String phrase : new String[]{"Genial", "No, eso no", "Muy bien, gracias"}) {
             Fixture f = new Fixture(); f.both();
-            assertFalse(phrase, f.lab.hasPendingFeedback(phrase));
-            f.lab.observe(phrase);
+            assertFalse(phrase, f.lab.hasPendingFeedback(phrase, VERIFIED_OWNER));
+            f.lab.observe(phrase, VERIFIED_OWNER);
             assertTrue(phrase, f.lab.history().isEmpty());
         }
     }
@@ -65,8 +66,8 @@ public class SkillLabFeedbackAttributionTest {
     @Test public void missingNamedRecipientNeverFallsThroughToAnUnrelatedSingleResult() {
         Fixture f = new Fixture();
         f.pending(SkillLab.RESPONDER, null, "response");
-        assertFalse(f.lab.hasPendingFeedback("Me gusta el dibujo"));
-        f.lab.observe("Me gusta el dibujo");
+        assertFalse(f.lab.hasPendingFeedback("Me gusta el dibujo", VERIFIED_OWNER));
+        f.lab.observe("Me gusta el dibujo", VERIFIED_OWNER);
         assertTrue(f.lab.history().isEmpty());
     }
 
@@ -74,7 +75,7 @@ public class SkillLabFeedbackAttributionTest {
         Fixture f = new Fixture();
         f.pending(SkillLab.DIBUJAR, false, "vision");
         f.pending(SkillLab.RESPONDER, null, "response");
-        f.lab.observe("Me encanta tu respuesta");
+        f.lab.observe("Me encanta tu respuesta", VERIFIED_OWNER);
         assertEquals(2, f.lab.history().size());
         SkillLab.Outcome drawing = f.lab.history().get(0);
         assertEquals(SkillLab.DIBUJAR, drawing.skill);
@@ -109,8 +110,8 @@ public class SkillLabFeedbackAttributionTest {
     @Test public void mixedTargetsAreUnknownNotTwoFailures() {
         Fixture f = new Fixture(); f.both();
         String mixed = "No, te pedí una ilustración, no una respuesta";
-        assertFalse(f.lab.hasPendingFeedback(mixed));
-        f.lab.observe(mixed);
+        assertFalse(f.lab.hasPendingFeedback(mixed, VERIFIED_OWNER));
+        f.lab.observe(mixed, VERIFIED_OWNER);
         assertTrue(f.lab.history().isEmpty());
     }
 
@@ -119,8 +120,8 @@ public class SkillLabFeedbackAttributionTest {
                 "En el cuento el dibujo no se parece", "Supongamos que el dibujo no se parece"}) {
             Fixture f = new Fixture();
             f.pending(SkillLab.DIBUJAR, null, "vision");
-            assertFalse(phrase, f.lab.hasPendingFeedback(phrase));
-            f.lab.observe(phrase);
+            assertFalse(phrase, f.lab.hasPendingFeedback(phrase, VERIFIED_OWNER));
+            f.lab.observe(phrase, VERIFIED_OWNER);
             assertTrue(phrase, f.lab.history().isEmpty());
         }
     }
@@ -131,8 +132,8 @@ public class SkillLabFeedbackAttributionTest {
         oneHumanReceipt(f, "Genial", SkillLab.RESPONDER, true);
         Fixture expired = new Fixture(); expired.both();
         expired.now[0] += SkillLab.PENDING_MS + 1;
-        assertFalse(expired.lab.hasPendingFeedback("Me gusta el dibujo"));
-        expired.lab.observe("Me gusta el dibujo");
+        assertFalse(expired.lab.hasPendingFeedback("Me gusta el dibujo", VERIFIED_OWNER));
+        expired.lab.observe("Me gusta el dibujo", VERIFIED_OWNER);
         assertTrue(expired.lab.history().isEmpty());
     }
 
@@ -145,7 +146,7 @@ public class SkillLabFeedbackAttributionTest {
         assertEquals(1, f.lab.trials().size());
         for (int i = 0; i < 3; i++) {
             f.both();
-            f.lab.observe("Me gusta el dibujo");
+            f.lab.observe("Me gusta el dibujo", VERIFIED_OWNER);
         }
         assertEquals(1, f.lab.trials().size());
         assertEquals(0, f.lab.trials().get(0).n);

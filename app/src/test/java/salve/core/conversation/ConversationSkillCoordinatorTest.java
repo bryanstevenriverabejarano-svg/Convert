@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
 import static org.junit.Assert.*;
+import static salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
 import salve.core.mind.SkillLab;
 import salve.core.mind.SelfModelJournal;
 
@@ -26,7 +27,7 @@ public class ConversationSkillCoordinatorTest {
 
     @Test public void coordinatorOnlyOpensExperimentAfterRepeatedVerifiedFailures() {
         Fixture f = new Fixture();
-        f.coordinator.beginTurn("Necesito una referencia de animal");
+        f.coordinator.beginTurn("Necesito una referencia de animal", VERIFIED_OWNER);
         for (int i = 0; i < 3; i++) {
             f.coordinator.recordReference(f.lab.plan(SkillLab.REFERENCIAS, "animal"),
                     false, "El buscador no devolvió referencia válida");
@@ -50,16 +51,16 @@ public class ConversationSkillCoordinatorTest {
         DialogueFocus.Reading reading = DialogueFocus.read(dialogue, "sí", "¿Gramática o vocabulario?", f.time[0]);
         f.coordinator.responseStrategy(reading);
         f.coordinator.responseFinished(false, "inglés");
-        f.coordinator.beginTurn("¿Y entonces?");
+        f.coordinator.beginTurn("¿Y entonces?", VERIFIED_OWNER);
         assertTrue(f.lab.history().isEmpty());
         f.coordinator.responseStrategy(reading);
         f.coordinator.responseFinished(true, "inglés");
-        f.coordinator.beginTurn("No, te pedí gramática");
+        f.coordinator.beginTurn("No, te pedí gramática", VERIFIED_OWNER);
         assertEquals(1, f.lab.history().size());
         assertFalse(f.lab.history().get(0).ok);
-        assertEquals("bryan", f.lab.history().get(0).verifier);
+        assertEquals(SkillLab.VERIFIED_OWNER_SESSION, f.lab.history().get(0).verifier);
         f.coordinator.responseFinished(true, "inglés"); // Plan already consumed
-        f.coordinator.beginTurn("Otra cosa");
+        f.coordinator.beginTurn("Otra cosa", VERIFIED_OWNER);
         assertEquals(1, f.lab.history().size());
     }
 
@@ -67,10 +68,10 @@ public class ConversationSkillCoordinatorTest {
         Fixture f = new Fixture();
         SkillLab.Plan drawing = f.lab.plan(SkillLab.DIBUJAR, "");
         f.coordinator.awaitDrawing(drawing, null, "");
-        f.coordinator.beginTurn("Ahora dibuja otra cosa");
+        f.coordinator.beginTurn("Ahora dibuja otra cosa", VERIFIED_OWNER);
         assertTrue(f.lab.history().isEmpty());
         f.coordinator.awaitDrawing(f.lab.plan(SkillLab.DIBUJAR, ""), false, "No se reconoció el dibujo");
-        f.coordinator.beginTurn("Ahora dibuja otra cosa");
+        f.coordinator.beginTurn("Ahora dibuja otra cosa", VERIFIED_OWNER);
         assertEquals(1, f.lab.history().size());
         assertFalse(f.lab.history().get(0).ok);
     }
@@ -81,7 +82,7 @@ public class ConversationSkillCoordinatorTest {
                 "hola", "hola", f.time[0]);
         assertEquals("", f.coordinator.responseStrategy(reading));
         f.coordinator.responseFinished(true, "hola");
-        f.coordinator.beginTurn("continúa");
+        f.coordinator.beginTurn("continúa", VERIFIED_OWNER);
         assertTrue(f.lab.history().isEmpty());
         assertEquals("", f.coordinator.describeSkills("continúa"));
     }
@@ -89,7 +90,7 @@ public class ConversationSkillCoordinatorTest {
     @Test public void storageOrRuntimeFailureDoesNotBlockTheConversation() {
         ConversationSkillCoordinator broken = new ConversationSkillCoordinator(
                 () -> { throw new IllegalStateException("store unavailable"); }, d -> { });
-        broken.beginTurn("hola");
+        broken.beginTurn("hola", VERIFIED_OWNER);
         assertEquals("", broken.responseStrategy(null));
         broken.responseFinished(true, "hola");
         broken.awaitDrawing(null, null, "");

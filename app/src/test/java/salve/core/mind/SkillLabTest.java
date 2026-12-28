@@ -1,6 +1,7 @@
 package salve.core.mind;
 
 import static org.junit.Assert.*;
+import static salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
 import java.util.List;
 import org.junit.Test;
 
@@ -74,13 +75,13 @@ public class SkillLabTest {
         assertEquals(0.5f, lab.plan(SkillLab.RESPONDER, "tarea").predicted, 1e-4);
         // Sin evidencia (sin verificador provisional y Bryan no opina) no aprende nada.
         lab.await(lab.plan(SkillLab.RESPONDER, "tarea"), null, "", "");
-        assertTrue(lab.observe("¿y mañana qué tiempo hará?").isEmpty());
+        assertTrue(lab.observe("¿y mañana qué tiempo hará?", VERIFIED_OWNER).isEmpty());
         assertTrue(lab.history().isEmpty());
         // Las correcciones de Bryan cuentan como fallo, aunque el verificador provisional dijera bien.
         for (int i = 0; i < 5; i++) {
             lab.await(lab.plan(SkillLab.RESPONDER, "tarea"), Boolean.TRUE, "sin_correccion", "");
             now[0] += 1000;
-            lab.observe("No, te pedí la gramática, no un relato");
+            lab.observe("No, te pedí la gramática, no un relato", VERIFIED_OWNER);
         }
         SkillLab.Plan p = lab.plan(SkillLab.RESPONDER, "tarea");
         assertTrue(p.predicted < 0.4f);
@@ -93,7 +94,7 @@ public class SkillLabTest {
         assertTrue(SkillLab.asksAbout("en qué fallas más"));
         assertFalse(SkillLab.asksAbout("dibuja un gato"));
         List<SkillLab.Outcome> h = lab.history();
-        assertEquals("bryan", h.get(h.size() - 1).verifier);
+        assertEquals(SkillLab.VERIFIED_OWNER_SESSION, h.get(h.size() - 1).verifier);
     }
 
     @Test public void canLearnToStartWithItsLineIcons() {
