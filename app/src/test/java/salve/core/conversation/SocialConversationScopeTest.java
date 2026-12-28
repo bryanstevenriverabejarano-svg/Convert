@@ -37,6 +37,23 @@ public class SocialConversationScopeTest {
         }
     }
 
+    @Test public void compoundRealCheckinsAreNotArbitraryActionRequests() {
+        for (String input : new String[] {
+                "Hola Salve, soy Nouclau. Queria hablar contigo un momento. Como estas?",
+                "No me refiero al tablero. Te pregunto por ti, Salve. Como estas?",
+                "Hola Salve. Ha sido un dia duro. Como estas?" })
+            assertTrue(input, SocialConversationScope.social(input));
+        for (String input : new String[] {
+                "Hola Salve, abre WhatsApp. Como estas?",
+                "Soy Nouclau. Busca en Internet el precio. Como estas?",
+                "Hola. Que modelo usas? Como estas?",
+                "No me refiero al tablero. Mueve el peon a e4. Como estas?",
+                "Hola. Recuerdas nuestro proyecto? Como estas?",
+                "Soy Nouclau. Queria hablar contigo un momento. Borra el historial.",
+                "Soy Nouclau." })
+            assertFalse(input, SocialConversationScope.social(input));
+    }
+
     @Test public void noSyntheticAnswerOrMemoryWrite() {
         assertFalse(SocialConversationScope.social(null));
         assertEquals("", SocialConversationScope.guide(null));

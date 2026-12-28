@@ -51,6 +51,23 @@ public class SocialConversationPromptTest {
             assertEquals(prompt,CognitivePrompt.withEngine(prompt,"Gemma confirmado",true,2048));
         }
     }
+    @Test public void actualCompoundGreetingsAndChessCorrectionGetScopedPrompt() {
+        for(String input:new String[]{
+                "Hola Salve, soy Nouclau. Queria hablar contigo un momento. Como estas?",
+                "No me refiero al tablero. Te pregunto por ti, Salve. Como estas?"}) {
+            String prompt=CognitivePrompt.build("METACOGNICIÓN TÉCNICA",input,state(true),
+                    "Aplicación: Salve. INTERLOCUTOR: Nouclau","Memoria ajena al tema","",
+                    Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT,"Respuesta anterior.",20)),
+                    Collections.emptyMap(),new JsonArray(),false,2,3000);
+            assertTrue(input,SocialConversationPrompt.scoped(prompt));
+            assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
+            assertEquals("",data(prompt).get("MEMORY_CONTEXT").getAsString());
+            assertEquals(1,data(prompt).getAsJsonArray("HISTORY").size());
+            assertFalse(prompt.contains("ram_available"));
+            assertEquals(prompt,CognitivePrompt.withEngine(prompt,"Gemma confirmado",true,2048));
+        }
+    }
+
     @Test public void diagnosticsAndRecallRetainExistingEvidencePathEvenWithMistakenMarker() {
         for(String input:new String[]{"¿Estás bien de RAM?","¿Recuerdas Nuvarel?"}) {
             String prompt=CognitivePrompt.build("",input,state(true),"","Fuente autorizada",

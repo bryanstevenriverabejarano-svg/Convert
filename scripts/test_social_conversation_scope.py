@@ -15,6 +15,22 @@ class SocialConversationScopeIntegration(unittest.TestCase):
         self.assertIn("responderGuardadoExplicito",src)
         self.assertIn("encolarConsultaLocal",src)
 
+    def test_active_chess_does_not_consume_ordinary_chat(self):
+        src=read("app/src/main/java/salve/core/MotorConversacional.java")
+        self.assertIn("jugandoAjedrez && salve.core.conversation.ChessTurnRouting.status(entrada)",src)
+        self.assertIn("jugandoAjedrez && salve.core.conversation.ChessTurnRouting.move(entrada)",src)
+        self.assertNotIn("if (jugandoAjedrez) {",src)
+        self.assertIn("gestorAjedrez.resumenPartida()",src)
+        chess=read("app/src/main/java/salve/core/GestorAjedrez.java")
+        status=chess.split("public String resumenPartida()",1)[1].split("public String jugarTurno",1)[0]
+        self.assertNotIn("historialMovimientos.add",status)
+        self.assertNotIn("llm.generate",status)
+
+    def test_structured_system_wrapper_does_not_repeat_static_inventory(self):
+        src=read("app/src/main/java/salve/core/SalveLLM.java")
+        self.assertIn("CognitivePrompt.isCognitive(decorated)",src)
+        self.assertIn("ModelRuntimeInfo.cognitiveContext() : ModelRuntimeInfo.context(modelPath)",src)
+
     def test_self_model_retains_identity_not_unrelated_reflections(self):
         src=read("app/src/main/java/salve/core/MindRuntime.java")
         self.assertIn("StringBuilder out = new StringBuilder(head);",src)

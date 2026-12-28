@@ -23,6 +23,13 @@ public final class ModelRuntimeInfo {
                 + ". Se ejecuta localmente en el teléfono. Estos datos sustituyen cualquier nombre de modelo en el historial.\n"
                 + CAPABILITIES;
     }
+    /** Structured conversation already carries the verified runtime state and authorized tool catalog. */
+    public static String cognitiveContext() {
+        return "Conversación de Salve. Usa el mensaje actual y el diálogo. Describe capacidades cuando sean pertinentes, "
+                + "según TOOL_CATALOG: solo autoriza herramientas disponibles en este turno; su ausencia no prueba incapacidad permanente. "
+                + "No atribuyas al interlocutor capacidades propias ni afirmes acciones sin recibo.\n";
+    }
+
     /**
      * Inventario fijo de lo que Salve sabe hacer, en segunda persona (habla CON quien le escribe,
      * no SOBRE él). Va en el prefijo estable del sistema: el motor local lo tiene ya leído en caché,

@@ -40,6 +40,15 @@ public class ModelRuntimeInfoTest {
         assertEquals(context, ModelRuntimeInfo.forContext(context, GgufContextPolicy.STANDARD));
         assertTrue(ModelRuntimeInfo.CAPABILITIES_SHORT.length() < 700);
     }
+    @Test public void structuredDialogueUsesLiveCatalogNotUnsolicitedInventory() {
+        String context = ModelRuntimeInfo.cognitiveContext();
+        assertTrue(context.contains("TOOL_CATALOG"));
+        assertTrue(context.contains("no prueba incapacidad permanente"));
+        assertFalse(context.contains("Tuyo"));
+        assertFalse(context.contains("Salventes"));
+        assertFalse(context.contains("LO QUE SABES HACER"));
+        assertFalse(context.contains("DATOS ACTUALES DEL MOTOR"));
+    }
     @Test public void providerIsCapturedWithTheResponseNotReadLaterFromPreferences() {
         ModelResult response = ModelResult.success("Hola", 7).withProvider(LocalModelPolicy.LIGHT);
         assertEquals(LocalModelPolicy.LIGHT, response.getProvider());
