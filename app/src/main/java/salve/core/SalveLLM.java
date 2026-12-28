@@ -1418,6 +1418,9 @@ public class SalveLLM {
     }
 
     public synchronized ModelResult generateAudioResult(String prompt, byte[] wav, java.util.function.BooleanSupplier cancelled) {
+        return generateAudioResult(prompt,wav,cancelled,null);
+    }
+    private synchronized ModelResult generateAudioResult(String prompt,byte[] wav,java.util.function.BooleanSupplier cancelled,String perceptionSystem) {
         long start = System.nanoTime();
         String ears = ggufAudioPath();
         if (!modelAvailable || ears == null) return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
@@ -1429,7 +1432,7 @@ public class SalveLLM {
             if(!defaultAudioResources(ears))
                 return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"RAM o temperatura insuficientes para los oídos.",0L);
             String text = generateGgufMedia(ears, prompt,
-                    ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", wav, cancelled);
+                    perceptionSystem!=null?perceptionSystem:ModelRuntimeInfo.context(modelPath) + "Usa el idioma solicitado, por defecto español.", wav, cancelled);
             if (text == null || text.trim().isEmpty()) throw new IllegalStateException("El modelo no dijo nada del audio");
             lastErrorMessage = null;
             publishStatus("activo");
@@ -1454,18 +1457,49 @@ public class SalveLLM {
     /** Pinned capture must never be routed to a different selected model or companion after recording. */
     public synchronized ModelResult generatePreparedAudioResult(String prompt,byte[] wav,DirectAudioReadiness.Request request,
             java.util.function.BooleanSupplier cancelled) {
+        return generatePreparedAudioResult(prompt,wav,request,cancelled,null);
+    }
+    private synchronized ModelResult generatePreparedAudioResult(String prompt,byte[] wav,DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled,String perceptionSystem) {
         if(request==null || request.legacyComparison() || !directAudioCaptureAllowed(request))
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"Cambió el modelo, BF16 o los recursos antes de interpretar el audio.",0L);
-        return generateAudioResult(prompt,wav,cancelled);
+        return generateAudioResult(prompt,wav,cancelled,perceptionSystem);
     }
     public salve.core.voice.EarMode.Heard hearPrepared(byte[] wav,DirectAudioReadiness.Request request,java.util.function.BooleanSupplier cancelled) {
-        ModelResult result=generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled);
+        if(!salve.core.voice.EarMode.hasAcousticSignal(wav))return salve.core.voice.EarMode.insufficientSignal();
+        ModelResult result=generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled,salve.core.voice.EarMode.SYSTEM);
         if(!result.isSuccess())throw new IllegalStateException(result.getError());
         return salve.core.voice.EarMode.parseHeard(result.getText()).withReceipt(result.getProvider());
     }
+    /** Opt-in synthetic legacy path: same old normal EarMode prompt and generic media path,
+     * never dispatches into the conversation motor, memory or tools. */
+    public synchronized ModelResult probeLegacyConversationAudio(byte[] wav,DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled) {
+        return probeConversationAudio(wav,request,cancelled,true);
+    }
+    /** Same isolated perception system as current live turn, but diagnostic-only dispatch. */
+    public synchronized ModelResult probeIsolatedConversationAudio(byte[] wav,DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled) {
+        return probeConversationAudio(wav,request,cancelled,false);
+    }
+    private ModelResult probeConversationAudio(byte[] wav,DirectAudioReadiness.Request request,
+            java.util.function.BooleanSupplier cancelled,boolean legacy) {
+        if(!requiresBf16Audio() || !GgufLlm.usesNpu() || request==null || request.legacyComparison()
+                || !directAudioCaptureAllowed(request))return ModelResult.failure(ModelResult.Status.UNAVAILABLE,
+                "La comparación exige los oídos BF16 fijados y texto Hexagon.",0L);
+        if(!salve.core.voice.EarMode.hasAcousticSignal(wav))return ModelResult.failure(ModelResult.Status.ERROR,
+                "Audio sin señal: no se invoca el modelo.",0L);
+        ModelResult raw=legacy?generatePreparedAudioResult(salve.core.voice.EarMode.ORIGINAL_PROMPT,wav,request,cancelled)
+                :generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled,salve.core.voice.EarMode.SYSTEM);
+        if(!raw.isSuccess())return raw;
+        salve.core.voice.EarMode.Heard heard=salve.core.voice.EarMode.parseHeard(raw.getText());
+        return heard.structured?raw.withDisplayText(heard.text):ModelResult.failure(ModelResult.Status.ERROR,
+                "Formato de oído de conversación inválido; ninguna palabra verificada.",raw.getLatencyMillis()).withProvider(raw.getProvider());
+    }
     /** Modo oídos: el modelo oye la frase de Bryan y devuelve lo que dijo y cómo lo dijo. */
     public salve.core.voice.EarMode.Heard hear(byte[] wav, java.util.function.BooleanSupplier cancelled) {
-        ModelResult result = generateAudioResult(salve.core.voice.EarMode.PROMPT, wav, cancelled);
+        if(!salve.core.voice.EarMode.hasAcousticSignal(wav))return salve.core.voice.EarMode.insufficientSignal();
+        ModelResult result = generateAudioResult(salve.core.voice.EarMode.PROMPT, wav, cancelled,salve.core.voice.EarMode.SYSTEM);
         if (!result.isSuccess()) throw new IllegalStateException(result.getError() == null ? "No pude oírte" : result.getError());
         return salve.core.voice.EarMode.parseHeard(result.getText());
     }

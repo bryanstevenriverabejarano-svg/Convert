@@ -560,6 +560,7 @@ public class MotorConversacional {
     /** Stops voice output and revokes callbacks; it does not abort native model inference. */
     public synchronized void cancelarTurnoVoz() {
         liveVoiceChannel.cancel();
+        pendingTone=null;
         activeUtteranceOwner = null;
         if (!closed) beginVoiceTurn();
     }
@@ -2412,15 +2413,15 @@ public class MotorConversacional {
         return earModeEnabled() && llm.directAudioCaptureAllowed(request);
     }
     public salve.core.voice.EarMode.Heard hearPrepared(byte[] wav,salve.core.voice.DirectAudioReadiness.Request request,java.util.function.BooleanSupplier stopped) {
-        salve.core.voice.EarMode.Heard heard=llm.hearPrepared(wav,request,stopped);
-        pendingTone=heard.tone==null || heard.tone.isEmpty()?null:heard.tone;
-        return heard;
+        return llm.hearPrepared(wav,request,stopped);
     }
     /** El modelo oye la frase (llamar fuera del hilo principal). Guarda el tono para la respuesta. */
     public salve.core.voice.EarMode.Heard oirFrase(byte[] wav, java.util.function.BooleanSupplier cancelled) {
-        salve.core.voice.EarMode.Heard heard = llm.hear(wav, cancelled);
-        pendingTone = heard.tone == null || heard.tone.isEmpty() ? null : heard.tone;
-        return heard;
+        return llm.hear(wav, cancelled);
+    }
+    /** Only the current, still-owned UI turn may transfer perceived tone to the reasoner. */
+    public void acceptEarTone(salve.core.voice.EarMode.Heard heard) {
+        pendingTone=heard==null || !heard.dispatchable() || heard.tone==null || heard.tone.isEmpty()?null:heard.tone;
     }
 
 
@@ -3833,6 +3834,7 @@ public class MotorConversacional {
         photoListener = null;
         conversationForeground = false;
         liveVoiceChannel.cancel();
+        pendingTone=null;
         activeUtteranceOwner = null;
         sensores.detenerSesion();
         avatarDesignTool.close();

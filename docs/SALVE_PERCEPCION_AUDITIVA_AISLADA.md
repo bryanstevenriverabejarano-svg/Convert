@@ -1,0 +1,21 @@
+# Oído de conversación: evidencia antes de enviar palabras al chat
+
+## Observaciones físicas
+
+S246 y S248: la conversación registró saludos que Bryan afirmó no haber dicho; S249: 26 s de silencio sin respuesta, luego «Tengo siete naranjas y una taza blanca» se interpretó como «Aquí tienes siete naranjas y una taza blanca» (preserva significado parcialmente). Una pregunta posterior se interpretó como saludo falso. El diagnóstico literal BF16 había reconocido varias frases correctamente. No es un fallo universal de oído ni una prueba de que el ruido o Bluetooth lo causen por sí solos.
+
+El oído anterior usaba un prompt de dos líneas y el contexto general del motor, incluido inventario conversacional de capacidades, trato con Bryan y español por defecto. Podía devolver texto estructurado sin que ello demostrara que las palabras procedían del audio. La vía literal usa otro sistema, orden texto antes de audio, gramática JSON y salida sin ThinkingFilter. Son varios factores, no un único cambio experimental.
+
+## Cambio acotado
+
+La percepción de la conversación usa el sistema aislado de evidencia acústica, sin persona/historial/inventario de chat ni idioma por defecto. Sigue enviando audio directo al mismo modelo y conserva palabras y tono perceptible. El razonador posterior, su creatividad, las preguntas explícitas sobre otros sonidos y la visión quedan intactos. Se pide marcar fragmentos dudosos `[inaudible]` y dejar texto vacío si solo hay ruido/silencio. Antes de inferencia, un WAV canónico con cero señal se abstiene. RMS o PCM no garantizan habla humana; un modelo aún puede inventar palabras claras. No hay lista de saludos o intenciones prohibidas. Los textos legítimos siguen funcionando.
+
+Un resultado vacío, malformado, explícitamente incierto o sin palabras/números no se convierte en entrada de chat, memoria ni herramienta. Se limpia también un fragmento provisional anterior para evitar que un fallo cierre y envíe una cláusula incompleta por accidente. El tono se descarta en ese caso. El aviso invita a repetir cuando vuelva a estar listo; el ciclo y sus límites se respetan. El registro técnico añade PERCEPTION_REJECTED sin palabras privadas ni WAV.
+
+## Diagnóstico comparable sin micrófono
+
+En Audio sintético local > Comparaciones, seleccionar anterior/aislado/literal para una frase conocida o ruido no verbal. La voz sintética se obtiene del motor local ya instalado; el ruido es una secuencia pseudoaleatoria determinista de 3 s, no una grabación humana. Los tres brazos usan exactamente el mismo WAV original, BF16 fijado y texto Hexagon, vaciando KV entre llamadas. A: prompt y sistema anteriores; B: prompt y sistema actuales de percepción de conversación; C: diagnóstico literal. El recibo exige BF16, proyector efectivo idéntico, AUDIO completo e idéntico, caché cero y orden literal solo en C; si algún formato/ruta falla, resultado inconcluso. Los prompts, número de tokens de texto, orden, formato y muestreo no son igualados entre las rutas; no atribuir causalidad a un único factor. Para ruido se cuentan palabras sin fuente de habla, no WER con denominador cero. El tercer control, silencio exacto, comprueba abstención sin invocar el modelo. Los fixtures incluyen las frases públicas de prueba S248 y S249; la referencia nunca se introduce en el prompt. Los resultados técnicos y referencias sintéticas se muestran y registran, no se escribe un chat ni se activa el micrófono/altavoz; el WAV permanece temporalmente en memoria y se limpia al cerrar. Mantener el tiempo y recursos limitados.
+
+## Verificación pendiente en teléfono
+
+Probar las frases y ruido sintéticos, comparar los tres recibos y errores. Luego una conversación real con micrófono voluntario: esperar Habla ahora, pronunciar frase nueva, verificar contenido exacto, siguiente pregunta, silencio, y repetir si la percepción se rechaza. Si persiste texto claramente inventado sin marcador, la abstención no basta y hará falta otro paso validado. No declarar precisión universal ni atribuir el fallo a una sola causa.

@@ -72,19 +72,25 @@ final class DirectAudioProbeDialog {
         dialog.show();
     }
 
-    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT, BF16_BACKEND }
+    private enum SyntheticMode { NORMAL, PROJECTOR_BACKEND, PROJECTOR_ARTIFACT, BF16_BACKEND, GROUNDING_SPEECH, GROUNDING_NOISE, GROUNDING_SILENCE }
 
     private void showComparisons(String expected) {
         new AlertDialog.Builder(activity).setTitle("Comparaciones de audio sintético")
                 .setItems(new String[]{"Adreno frente a CPU (F16 anterior)",
                         "F16 actual frente a BF16 oficial (ambos CPU)",
                         "BF16 oficial: CPU frente a Adreno (diagnóstico)",
-                        "Descargar o verificar BF16 oficial (987 MB)"}, (d,which) -> {
+                        "Descargar o verificar BF16 oficial (987 MB)",
+                          "Oído anterior / aislado actual / literal (misma frase)",
+                          "Oído anterior / aislado actual / literal (ruido sintético)",
+                          "Silencio PCM exacto: comprobar abstención"}, (d,which) -> {
                     if (closed.get() || preparation != null) return;
                     if (which==0) startSynthetic(expected,SyntheticMode.PROJECTOR_BACKEND);
                     else if (which==1) startSynthetic(expected,SyntheticMode.PROJECTOR_ARTIFACT);
                     else if (which==2) startSynthetic(expected,SyntheticMode.BF16_BACKEND);
-                    else confirmBf16Download();
+                    else if(which==3) confirmBf16Download();
+                    else if(which==4) startSynthetic(expected,SyntheticMode.GROUNDING_SPEECH);
+                    else if(which==5) startSynthetic("",SyntheticMode.GROUNDING_NOISE);
+                    else if(which==6) startSynthetic("",SyntheticMode.GROUNDING_SILENCE);
                 }).setNegativeButton("Cerrar",null).show();
     }
 
@@ -112,8 +118,10 @@ final class DirectAudioProbeDialog {
                 && !ModelMemoryPolicy.underPressure(DeviceModelMemory.read(activity));
     }
 
+    private static boolean grounding(SyntheticMode mode){return mode==SyntheticMode.GROUNDING_SPEECH || mode==SyntheticMode.GROUNDING_NOISE || mode==SyntheticMode.GROUNDING_SILENCE;}
     private void startSynthetic(String expected, SyntheticMode mode) {
-        if (!syntheticAllowed() || !salve.core.voice.NeuralVoice.diagnosticReady(activity)) {
+        if (!syntheticAllowed() || (!(mode==SyntheticMode.GROUNDING_NOISE || mode==SyntheticMode.GROUNDING_SILENCE)
+                && !salve.core.voice.NeuralVoice.diagnosticReady(activity))) {
             dialog.setTitle("Prueba sintética no disponible: requiere voz neuronal local ya inicializada y recursos suficientes.");
             return;
         }
@@ -123,11 +131,11 @@ final class DirectAudioProbeDialog {
             return;
         }
         final SalveLLM engine = SalveLLM.getInstance(activity.getApplicationContext());
-        final DirectAudioReadiness.Request request = mode==SyntheticMode.NORMAL ? engine.directAudioRequest() : engine.directAudioComparisonRequest();
+        final DirectAudioReadiness.Request request = mode==SyntheticMode.NORMAL || grounding(mode) ? engine.directAudioRequest() : engine.directAudioComparisonRequest();
         final DirectAudioProbeJournal record =
-                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), mode == SyntheticMode.BF16_BACKEND ? "SYNTHETIC_TTS_BF16_BACKEND_AB" : mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
+                new DirectAudioProbeJournal(ExecutionTrace.journal(activity), grounding(mode) ? "SYNTHETIC_GROUNDING_"+mode.name() : mode == SyntheticMode.BF16_BACKEND ? "SYNTHETIC_TTS_BF16_BACKEND_AB" : mode == SyntheticMode.PROJECTOR_ARTIFACT ? "SYNTHETIC_TTS_F16_BF16_AB" : mode == SyntheticMode.PROJECTOR_BACKEND ? "SYNTHETIC_TTS_PROJECTION_AB" : "SYNTHETIC_TTS");
         currentJournal = record;
-        record.syntheticReference(expected);
+        record.syntheticReference(expected.isEmpty()?"Sin palabras: "+mode.name():expected);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         dialog.getListView().setEnabled(false);
@@ -138,19 +146,60 @@ final class DirectAudioProbeDialog {
         try {
             preparation = inferenceChecks.submit(() -> {
                 byte[] original = null, normalized = null;
-                StringBuilder report = new StringBuilder("Referencia conocida: ").append(expected)
-                        .append("\nVoz local sintetizada (no voz humana). No se activa micrófono ni altavoz.");
+                StringBuilder report = new StringBuilder("Referencia conocida: ").append(expected.isEmpty()?"sin habla ("+mode.name()+")":expected)
+                        .append("\nAudio generado localmente (no grabación humana). No se activa micrófono ni altavoz.");
                 boolean success = false;
                 try {
                     if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                     // Synthesize first, release any newly loaded TTS engine before Gemma preflight.
-                    original = salve.core.voice.NeuralVoice.diagnosticWav(activity.getApplicationContext(), expected);
+                    original = mode==SyntheticMode.GROUNDING_NOISE || mode==SyntheticMode.GROUNDING_SILENCE
+                            ? salve.core.voice.SyntheticAudioFixture.noSpeechWav(mode==SyntheticMode.GROUNDING_NOISE)
+                            : salve.core.voice.NeuralVoice.diagnosticWav(activity.getApplicationContext(), expected);
                     if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                     DirectAudioProbe.Prepared audio = mode != SyntheticMode.NORMAL ? null : DirectAudioProbe.prepare(original);
                     normalized = audio == null ? null : audio.wav;
+                    if(mode==SyntheticMode.GROUNDING_SILENCE) {
+                        DirectAudioProbe.Signal signal=DirectAudioProbe.inspect(original);
+                        success=!salve.core.voice.EarMode.hasAcousticSignal(original);
+                        String conclusion="Silencio exacto: "+signal.durationMs+" ms, pico "+signal.peak
+                                +"; "+(success?"sin señal: la conversación rechaza antes del modelo; ninguna inferencia ni chat.":"fallo del control de señal.");
+                        record.comparisonConclusion(conclusion);report.append("\n\n").append(conclusion);
+                        record.finishSynthetic(success);
+                    } else {
                     ModelResult prep = engine.prepareDirectAudio(request, stopped);
                     record.preparation(prep);
                     if (!prep.isSuccess()) report.append("\nNo se preparó el modelo: ").append(prep.getError());
+                    else if (grounding(mode) && (!engine.requiresBf16Audio() || !salve.core.GgufLlm.usesNpu())) {
+                        String conclusion="Comparación no disponible: requiere Gemma E2B con BF16 y texto Hexagon, sin cambiar modelo.";
+                        record.comparisonConclusion(conclusion);report.append("\n\n").append(conclusion);
+                    }
+                    else if (grounding(mode)) {
+                        DirectAudioProbe.Signal signal=DirectAudioProbe.inspect(original);
+                        report.append("\n\nMismo PCM BF16; A reproduce oído anterior, B oído aislado actual, C contrato literal. Se comparan rutas completas, no un solo factor.");
+                        synchronized(engine) {
+                            try {
+                                salve.core.GgufLlm.trimCache();
+                                ModelResult a=engine.probeLegacyConversationAudio(original,request,stopped);
+                                String aStats=a.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                                report.append("\n\n").append(syntheticTrial(record,"A: oído anterior",signal,1.0,a,expected,aStats));
+                                salve.core.GgufLlm.trimCache();
+                                ModelResult b=engine.probeIsolatedConversationAudio(original,request,stopped);
+                                String bStats=b.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                                report.append("\n\n").append(syntheticTrial(record,"B: oído aislado actual",signal,1.0,b,expected,bStats));
+                                salve.core.GgufLlm.trimCache();
+                                ModelResult c=engine.probeDirectAudio(original,request,stopped);
+                                String cStats=c.isSuccess()?salve.core.GgufLlm.getLastStats():"";
+                                if(stopped.getAsBoolean())throw new java.util.concurrent.CancellationException();
+                                report.append("\n\n").append(syntheticTrial(record,"C: oído literal",signal,1.0,c,expected,cStats));
+                                success=salve.core.voice.AudioGroundingComparison.sameConversationRoutes(a,aStats,b,bStats)
+                                        && salve.core.voice.AudioGroundingComparison.matched(b,bStats,c,cStats);
+                            } finally {salve.core.GgufLlm.trimCache();}
+                        }
+                        String conclusion=success?"Rutas comparables por BF16, texto Hexagon, mismo proyector y AUDIO completo. Prompts, orden, formato y muestreo pueden diferir. No se demuestra una causa única.":"Comparación inconclusa: falta confirmar las tres rutas, modelo, proyector o tokens. No atribuir el fallo a una sola causa.";
+                        record.comparisonConclusion(conclusion);report.append("\n\n").append(conclusion);
+                    }
                     else if (mode == SyntheticMode.BF16_BACKEND) {
                         String evidence="Mismo artefacto BF16 oficial, PCM original sin normalizar, texto Hexagon, semilla y contexto. "
                                 + "OpenCL del runtime convierte pesos BF16 a F16 en el búfer GPU; no prueba aritmética BF16 nativa ni ejecución exclusiva de todos los operadores en GPU. "
@@ -255,9 +304,10 @@ final class DirectAudioProbeDialog {
                             report.append(raw.isSuccess() ? "\n\nNormalización: sin cambios de PCM; no se repite la inferencia." : "\n\nNormalización omitida por fallo de la primera inferencia.");
                         }
                     }
-                    report.append("\n\nLa comparación mide esta voz sintética; no demuestra precisión con voces humanas.");
+                    report.append("\n\nLa comparación mide solo este audio sintético; no demuestra precisión con voces humanas.");
                     if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                     record.finishSynthetic(success);
+                    }
                 } catch (java.util.concurrent.CancellationException stoppedTest) {
                     record.cancel();
                     report.append("\nPrueba detenida por cancelación, tiempo o recursos.");

@@ -12,10 +12,12 @@ public class SyntheticAudioFixtureTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
     @Test public void fixtureChoicesAreFreshAndNotInGemmaPrompt() {
         String[] fixtures=SyntheticAudioFixture.phrases();
-        assertEquals(3,fixtures.length);
+        assertEquals(5,fixtures.length);
         for(String fixture: fixtures) {
             assertFalse(DirectAudioProbe.PROMPT.contains(fixture));
             assertFalse(DirectAudioProbe.SYSTEM.contains(fixture));
+            assertFalse(EarMode.PROMPT.contains(fixture));
+            assertFalse(EarMode.SYSTEM.contains(fixture));
         }
         fixtures[0]="changed";
         assertNotEquals("changed",SyntheticAudioFixture.phrases()[0]);
@@ -76,5 +78,18 @@ public class SyntheticAudioFixtureTest {
         assertEquals("PRUEBA_TERMINADA",journal.recent().get(0).status);
         probe.syntheticTrial("Tarde",signal,1,ModelResult.success("ignore me",5),expected,"");
         assertFalse(ExecutionJournal.transcript(journal.recent().get(0)).contains("ignore me"));
+    }
+    @Test public void silenceAndNoiseFixturesAreDeterministicAndNotClaimedAsSpeech(){
+        byte[] silence=SyntheticAudioFixture.noSpeechWav(false), noise=SyntheticAudioFixture.noSpeechWav(true);
+        assertEquals(3000,DirectAudioProbe.inspect(silence).durationMs);
+        assertEquals(0,DirectAudioProbe.inspect(silence).peak);
+        assertFalse(EarMode.hasAcousticSignal(silence));
+        assertTrue(EarMode.hasAcousticSignal(noise)); // energy alone does not establish speech
+        assertArrayEquals(noise,SyntheticAudioFixture.noSpeechWav(true));
+        assertEquals(3000,DirectAudioProbe.inspect(noise).durationMs);
+        assertTrue(SyntheticAudioFixture.score("","[inaudible]").contains("Sin palabras inventadas"));
+        assertTrue(SyntheticAudioFixture.score("","Hola, ¿cómo estás?").startsWith("3 palabras"));
+        assertTrue(SyntheticAudioFixture.score("","Hola [inaudible]").startsWith("1 palabras"));
+        assertFalse(SyntheticAudioFixture.score("","Hola").contains("WER"));
     }
 }

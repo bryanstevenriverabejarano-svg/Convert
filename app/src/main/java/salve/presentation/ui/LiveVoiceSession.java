@@ -645,12 +645,23 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 catch (RuntimeException failed) {
                     handler.post(() -> earFallback(token, capture, failed.getMessage(),request!=null));
                     return;
+                } finally {
+                    if(wav!=null)java.util.Arrays.fill(wav,(byte)0);
                 }
                 handler.post(() -> {
                     if (!current.getAsBoolean()) return;
                     long timestamp = now();
+                    motor.acceptEarTone(heard);
+                    if(!heard.dispatchable()) {
+                        recognitionErrorText="No pude confirmar palabras claras; repite cuando aparezca Habla ahora.";
+                        caption.setText(recognitionErrorText);
+                        diagnostics.event(token,VoiceDiagnosticLog.Event.PERCEPTION_REJECTED,heard.structured?1:0);
+                        if(metrics.recognitionFailed(token,timestamp,SpeechRecognizer.ERROR_NO_MATCH))reportMetrics();
+                        destroyRecognizer();
+                        apply(loop.perceptionRejected(token,timestamp));
+                        return;
+                    }
                     if (!metrics.recognized(token, timestamp)) return;
-                    if (!heard.structured) recognitionErrorText = "No pude obtener una transcripción fiable con mis oídos.";
                     voiceLab.event(token, "oidos", "structured=" + heard.structured
                             + " final_chars=" + heard.text.length() + " tono=" + heard.tone + " recibo=" + heard.receipt);
                     destroyRecognizer();

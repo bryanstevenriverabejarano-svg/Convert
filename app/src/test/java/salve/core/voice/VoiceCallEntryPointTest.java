@@ -83,4 +83,34 @@ public class VoiceCallEntryPointTest {
         assertTrue(motor.contains("speechRouteUsage = null;"));
         assertTrue(motor.indexOf("speechRouteUsage = null;") < motor.indexOf("this.tts = created[0];"));
     }
+    @Test public void actualEarTurnIsIsolatedAndRejectsUncertaintyBeforeAnyChatSubmission()throws Exception{
+        String voice=source("salve/presentation/ui/LiveVoiceSession.java");
+        String llm=source("salve/core/SalveLLM.java");
+        String motor=source("salve/core/MotorConversacional.java");
+        assertTrue(voice.contains("if(!heard.dispatchable())"));
+        assertTrue(voice.contains("apply(loop.perceptionRejected(token,timestamp))"));
+        assertTrue(voice.indexOf("if(!heard.dispatchable())")<voice.indexOf("apply(loop.recognized(token, heard.text, timestamp))"));
+        assertTrue(motor.contains("pendingTone=heard==null || !heard.dispatchable()"));
+        assertTrue(voice.contains("motor.acceptEarTone(heard)"));
+        assertTrue(voice.contains("Arrays.fill(wav,(byte)0)"));
+        assertTrue(llm.contains("generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled,salve.core.voice.EarMode.SYSTEM)"));
+        assertTrue(llm.contains("generatePreparedAudioResult(salve.core.voice.EarMode.ORIGINAL_PROMPT,wav,request,cancelled)"));
+        assertTrue(llm.contains("return generateAudioResult(prompt,wav,cancelled,null)")); // other audio questions retain their route
+    }
+    @Test public void threeWayGroundingDiagnosticIsSelectedExplicitlyAndNeverUsesMicrophone()throws Exception{
+        String dialog=source("salve/presentation/ui/DirectAudioProbeDialog.java");
+        assertTrue(dialog.contains("startSynthetic(expected,SyntheticMode.GROUNDING_SPEECH)"));
+        assertTrue(dialog.contains("startSynthetic(\"\",SyntheticMode.GROUNDING_NOISE)"));
+        assertTrue(dialog.contains("startSynthetic(\"\",SyntheticMode.GROUNDING_SILENCE)"));
+        String synthetic=dialog.substring(dialog.indexOf("private void startSynthetic("),dialog.indexOf("private static String syntheticTrial"));
+        assertFalse(synthetic.contains("new EarCapture"));
+        assertFalse(synthetic.contains("requestPermissions"));
+        assertTrue(synthetic.contains("probeLegacyConversationAudio(original,request,stopped)"));
+        assertTrue(synthetic.contains("probeIsolatedConversationAudio(original,request,stopped)"));
+        assertTrue(synthetic.contains("probeDirectAudio(original,request,stopped)"));
+        assertTrue(synthetic.contains("sameConversationRoutes(a,aStats,b,bStats)"));
+        assertTrue(synthetic.contains("matched(b,bStats,c,cStats)"));
+        assertTrue(synthetic.contains("Arrays.fill(original,(byte)0)"));
+        assertTrue(synthetic.contains("trimCache()"));
+    }
 }
