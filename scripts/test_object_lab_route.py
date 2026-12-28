@@ -39,5 +39,24 @@ class ObjectLabRouteTest(unittest.TestCase):
         for forbidden in ("java.io.File", "WebView", "CloudSync", "appendMessage("):
             self.assertNotIn(forbidden,card)
 
+    def test_live_natural_turn_preserves_scene_and_checks_revision(self):
+        main=source("presentation/ui/MainActivity.java")
+        route=main.split("private void procesarMensajeUsuario(",1)[1]
+        self.assertLess(route.index("handleLiveObjectLab(limpio)"),route.index("closeScenePractice()"))
+        self.assertLess(route.index("handleLiveObjectLab(limpio)"),route.index("stageController.appendMessage"))
+        card=source("presentation/ui/ObjectLabCard.java")
+        self.assertIn("engine.applyModel(prepared.revision",card)
+        self.assertIn("Outcome.STALE&&!replanned",card)
+        self.assertIn("ObjectLabActionModel.reprepare(prepared,engine.state())",card)
+        self.assertIn("requestGeneration!=token",card)
+        self.assertIn("compareAndSet(false,true)",card)
+        self.assertNotIn("new EditText",card)
+        self.assertNotIn("Aplicar orden local",card)
+        motor=source("core/MotorConversacional.java")
+        isolated=motor.split("public void previewObjectLabAction(",1)[1].split("final IsolatedReportDesk",1)[0]
+        self.assertIn("generateResidentSceneText",isolated)
+        for forbidden in ("generateResult(", "deliverResponse(", "procesarEntrada(", "appendMessage(", "CloudSync"):
+            self.assertNotIn(forbidden,isolated)
+
 if __name__=="__main__":
     unittest.main()
