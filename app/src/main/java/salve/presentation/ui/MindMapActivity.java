@@ -48,10 +48,10 @@ public final class MindMapActivity extends Activity {
     private volatile long ownerStamp;
     private volatile boolean resumed;
     private volatile int generation;
-    private LinearLayout root, panel, graphContainer;
+    private LinearLayout root, panel, graphContainer, filterControls;
     private WebView web;
     private boolean webReady, loading, exploring;
-    private Button toggle, dateButton, voice, confirm, previous, next, first, last, origin, search, reset;
+    private Button toggle, filterToggle, dateButton, voice, confirm, previous, next, first, last, origin, search, reset;
     private EditText filter;
     private TextView status, card, graphStatus, voiceStatus;
     private ScrollView scroll;
@@ -103,6 +103,15 @@ public final class MindMapActivity extends Activity {
         super.onPause();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused && recognizer != null) {
+            stopVoice(); pendingCommand = null;
+            if (confirm != null) confirm.setVisibility(View.GONE);
+            if (voiceStatus != null) voiceStatus.setText("Escucha cancelada al perder el primer plano.");
+        }
+    }
+
     @Override protected void onDestroy() {
         resumed = false;
         clearPrivateView();
@@ -125,9 +134,9 @@ public final class MindMapActivity extends Activity {
             web.destroy(); web = null;
         }
         if (root != null) root.removeAllViews();
-        root = null; panel = null; filter = null; card = null; status = null;
+        root = null; panel = null; filterControls = null; filter = null; card = null; status = null;
         voiceStatus = null; graphStatus = null; graphContainer = null; scroll = null;
-        toggle = null; dateButton = null; voice = null; confirm = null; previous = null;
+        toggle = null; filterToggle = null; dateButton = null; voice = null; confirm = null; previous = null;
         next = null; first = null; last = null; origin = null; search = null; reset = null;
     }
 
@@ -138,7 +147,8 @@ public final class MindMapActivity extends Activity {
             if (!authorized()) { deny(); return; }
             if (exploring) {
                 exploring = false;
-                scroll.setVisibility(View.GONE);
+                panel.setVisibility(View.GONE);
+                filterControls.setVisibility(View.GONE);
                 toggle.setText("Explorar todos los recuerdos");
                 stopVoice();
                 pendingCommand = null; confirm.setVisibility(View.GONE);
@@ -147,7 +157,7 @@ public final class MindMapActivity extends Activity {
                 focusGraph(-1);
             } else {
                 exploring = true;
-                scroll.setVisibility(View.VISIBLE);
+                panel.setVisibility(View.VISIBLE);
                 toggle.setText("Solo mapa");
                 request(MemoryExplorerRepository.Move.SEARCH);
             }
@@ -159,12 +169,19 @@ public final class MindMapActivity extends Activity {
         graphContainer.addView(waiting, new LinearLayout.LayoutParams(-1, -1));
         root.addView(graphContainer, new LinearLayout.LayoutParams(-1, 0, 3f));
 
-        scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
         panel = column();
-        panel.setPadding(12, 8, 12, 12);
-        scroll.addView(panel);
-        panel.addView(label("Catálogo local completo · búsqueda textual por tema o nombre mencionado"));
+        panel.setPadding(8, 4, 8, 8);
+        LinearLayout filtersBar = row();
+        filterToggle = button("Filtros: todos", v -> {
+            if (!authorized()) { deny(); return; }
+            pendingCommand = null; confirm.setVisibility(View.GONE);
+            boolean open = filterControls.getVisibility() != View.VISIBLE;
+            filterControls.setVisibility(open ? View.VISIBLE : View.GONE);
+        });
+        search = button("Buscar / actualizar", v -> request(MemoryExplorerRepository.Move.SEARCH));
+        addEqual(filtersBar, filterToggle); addEqual(filtersBar, search); panel.addView(filtersBar);
+        filterControls = column();
+        filterControls.addView(label("Búsqueda textual por tema o nombre mencionado"));
         filter = new EditText(this);
         filter.setTextColor(INK); filter.setHintTextColor(0xFF93A8BB);
         filter.setHint("Ej.: Nouclau cobre (opcional)");
@@ -177,29 +194,16 @@ public final class MindMapActivity extends Activity {
             }
             return false;
         });
-        panel.addView(filter);
+        filterControls.addView(filter);
         LinearLayout dates = row();
         dateButton = button("Todas las fechas", v -> chooseDate());
         reset = button("Quitar filtros", v -> {
             filter.setText(""); date = null; updateDateButton(); request(MemoryExplorerRepository.Move.SEARCH);
         });
-        addEqual(dates, dateButton); addEqual(dates, reset); panel.addView(dates);
-        search = button("Buscar / actualizar", v -> request(MemoryExplorerRepository.Move.SEARCH));
-        panel.addView(search);
-        voice = button("Hablar (voz local)", v -> {
-            if (recognizer != null) {
-                try { recognizer.stopListening(); } catch (RuntimeException failed) { stopVoice(); }
-            } else startVoice();
-        });
-        panel.addView(voice);
-        voiceStatus = label("Voz local: «siguiente», «anterior», «origen», «recuerdos de hoy sobre…», «filtra por…».");
-        panel.addView(voiceStatus);
-        confirm = button("Aplicar orden reconocida", v -> {
-            MemoryExplorerQuery.Command command = pendingCommand;
-            pendingCommand = null; confirm.setVisibility(View.GONE);
-            if (command != null) execute(command);
-        });
-        confirm.setVisibility(View.GONE); panel.addView(confirm);
+        addEqual(dates, dateButton); addEqual(dates, reset); filterControls.addView(dates);
+        filterControls.setVisibility(View.GONE);
+        panel.addView(filterControls);
+
         status = label("Catálogo local; pCloud no comprobado.");
         panel.addView(status);
         LinearLayout nav = row();
@@ -209,12 +213,33 @@ public final class MindMapActivity extends Activity {
         last = button("Último", v -> request(MemoryExplorerRepository.Move.LAST));
         addEqual(nav, first); addEqual(nav, previous); addEqual(nav, next); addEqual(nav, last);
         panel.addView(nav);
+        LinearLayout spoken = row();
+        voice = button("Hablar (voz local)", v -> {
+            if (recognizer != null) {
+                try { recognizer.stopListening(); } catch (RuntimeException failed) { stopVoice(); }
+            } else startVoice();
+        });
         origin = button("Origen del registro", v -> request(MemoryExplorerRepository.Move.CURRENT));
-        panel.addView(origin);
-        card = label(""); card.setTextIsSelectable(true); panel.addView(card);
-        graphStatus = label(""); panel.addView(graphStatus);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 4f));
-        scroll.setVisibility(View.GONE);
+        addEqual(spoken, voice); addEqual(spoken, origin); panel.addView(spoken);
+        voiceStatus = label("Pulsa Hablar: «siguiente», «anterior», «origen» o «filtra por…».");
+        voiceStatus.setTextSize(13); panel.addView(voiceStatus);
+        confirm = button("Aplicar orden reconocida", v -> {
+            MemoryExplorerQuery.Command command = pendingCommand;
+            pendingCommand = null; confirm.setVisibility(View.GONE);
+            if (command != null) execute(command);
+        });
+        confirm.setVisibility(View.GONE); panel.addView(confirm);
+
+        // Only the record scrolls. Navigation and voice remain visible while reading long text.
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        LinearLayout detail = column();
+        scroll.addView(detail);
+        card = label(""); card.setTextIsSelectable(true); detail.addView(card);
+        graphStatus = label(""); detail.addView(graphStatus);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(panel, new LinearLayout.LayoutParams(-1, 0, 5f));
+        panel.setVisibility(View.GONE);
         setContentView(root);
         controls();
     }
@@ -275,16 +300,32 @@ public final class MindMapActivity extends Activity {
         dialog.show();
     }
 
-    private void updateDateButton() { dateButton.setText(date == null ? "Todas las fechas" : date.toString()); }
+    private void updateDateButton() {
+        dateButton.setText(date == null ? "Todas las fechas" : date.toString());
+        String current = filter.getText().toString().trim();
+        if (date == null && current.isEmpty()) filterToggle.setText("Filtros: todos");
+        else filterToggle.setText("Filtros aplicados");
+    }
 
     private void request(MemoryExplorerRepository.Move move) {
         if (!authorized()) { deny(); return; }
         if (!exploring || loading || root == null) return;
+        pendingCommand = null; confirm.setVisibility(View.GONE);
         MemoryExplorerQuery query;
         try {
             query = move == MemoryExplorerRepository.Move.SEARCH || page == null
                     ? new MemoryExplorerQuery(filter.getText().toString(), date, ZoneId.systemDefault()) : page.query;
         } catch (RuntimeException invalid) { status.setText(invalid.getMessage()); return; }
+        if (move == MemoryExplorerRepository.Move.SEARCH) {
+            filterControls.setVisibility(View.GONE);
+            filter.clearFocus();
+            try {
+                android.view.inputmethod.InputMethodManager keyboard =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (keyboard != null) keyboard.hideSoftInputFromWindow(filter.getWindowToken(), 0);
+            } catch (RuntimeException ignored) {}
+            updateDateButton();
+        }
         final int request = ++generation;
         final MemoryExplorerRepository.Page prior = page;
         loading = true;
@@ -315,7 +356,7 @@ public final class MindMapActivity extends Activity {
         previous.setEnabled(any && page.position > 1); first.setEnabled(any && page.position > 1);
         next.setEnabled(any && page.position < page.total); last.setEnabled(any && page.position < page.total);
         origin.setEnabled(any); search.setEnabled(ready); reset.setEnabled(ready); dateButton.setEnabled(ready);
-        voice.setEnabled(!loading); confirm.setEnabled(ready);
+        voice.setEnabled(!loading); confirm.setEnabled(ready); filterToggle.setEnabled(ready);
     }
 
     private void render() {
@@ -347,6 +388,7 @@ public final class MindMapActivity extends Activity {
                 : "No confirma autor propietario.") + "\n"
                 + "Texto del registro, no una copia verificada de la conversación o medio original."
                 + "\n\n" + shown);
+        scroll.post(() -> { if (authorized() && scroll != null) scroll.scrollTo(0,0); });
         focusGraph(r.id);
     }
 
