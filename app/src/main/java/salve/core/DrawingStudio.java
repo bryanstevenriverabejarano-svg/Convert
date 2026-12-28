@@ -574,6 +574,10 @@ final class DrawingStudio {
             boolean verifiedList = exact != null;
             if (verifiedList) {
                 salve.core.trace.ExecutionTrace.note("LISTA GEOMÉTRICA", "Seleccioné " + exact.shapes + " trazos existentes de " + shapes.shapes + "; rechazados en la generación: " + shapes.rejected + ". Verifiqué la geometría solicitada sin generar otros trazos.");
+                if (exact.centerRescale()<1.0)
+                    salve.core.trace.ExecutionTrace.note("AJUSTE DE TAMANO", "Reduje sólo el contorno central existente por un factor lineal uniforme de "
+                            + String.format(java.util.Locale.ROOT, "%.3f", exact.centerRescale())
+                            + " para respetar el tamaño pequeño solicitado. Conservé orientación y proporciones; no inventé trazos.");
                 shapes = exact;
             }
             boolean usable = shapes != null && shapes.isUsable();

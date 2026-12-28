@@ -360,11 +360,52 @@ public final class CompositionGeometryEvidence {
             if(seen.getOrDefault(e.getKey(),0)!=e.getValue().count)return null;
         ShapeProgram.Result candidate=ShapeProgram.normalize(selected,selected.size(),raw.rejected);
         candidate.closedGeometry=true; // scoped to this candidate; no global minimum change
+        if(hasCornerCenter(wanted)){
+            ShapeProgram.Result resized=resizeExplicitSmallCenter(candidate,wanted);
+            if(resized!=null)candidate=resized;
+        }
         ShapeProgram.Result corrected=hasCornerCenter(wanted)?repairCornerCenter(list,candidate,wanted):repairRows(list,candidate);
         if(corrected!=null)candidate=corrected;
         if(check(list,candidate.strokes).failures()!=0)return null;
         candidate.closedGeometry=true;
         return candidate;
+    }
+
+    /**
+     * An explicit "small" center in a closed three-figure corner layout is a
+     * measured relative-size constraint. Shrink only that existing contour
+     * around its own center, uniformly, at most 50% in linear dimensions.
+     * The original arrays and the other strokes are not modified; the normal
+     * layout verifier still has final authority.
+     */
+    private static ShapeProgram.Result resizeExplicitSmallCenter(ShapeProgram.Result raw, Map<Form,Constraint> wanted) {
+        int center=-1; double otherArea=Double.POSITIVE_INFINITY; Box middle=null;
+        for(int i=0;i<raw.strokes.size();i++){
+            Constraint c=wanted.get(classify(raw.strokes.get(i)));if(c==null)return null;
+            Box b=new Box(raw.strokes.get(i));if(b.area()<=0)return null;
+            if(c.horizontal==2){
+                if(c.size!=-1)return null;
+                center=i;middle=b;
+            }else otherArea=Math.min(otherArea,b.area());
+        }
+        if(center<0||middle==null||!Double.isFinite(otherArea)||middle.area()*1.05<otherArea)return null;
+        // A 10% area margin beyond the verifier's 5% terminal threshold;
+        // don't transform an obviously unrelated large object into a tiny one.
+        double factor=Math.sqrt(otherArea/(middle.area()*1.10));
+        if(!Double.isFinite(factor)||factor<.5||factor>=1)return null;
+        double cx=(middle.left+middle.right)/2,cy=(middle.top+middle.bottom)/2;
+        List<float[]> moved=new ArrayList<>();
+        for(int i=0;i<raw.strokes.size();i++){
+            float[] stroke=raw.strokes.get(i).clone();
+            if(i==center)for(int j=0;j<stroke.length;j+=2){
+                stroke[j]=(float)(cx+(stroke[j]-cx)*factor);
+                stroke[j+1]=(float)(cy+(stroke[j+1]-cy)*factor);
+            }
+            moved.add(stroke);
+        }
+        ShapeProgram.Result result=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
+        result.closedGeometry=true;result.centerRescale=factor;
+        return result;
     }
 
     private static ShapeProgram.Result repairCornerCenter(String list, ShapeProgram.Result raw, Map<Form,Constraint> wanted){
@@ -389,6 +430,7 @@ public final class CompositionGeometryEvidence {
         }
         ShapeProgram.Result result=ShapeProgram.normalize(moved,raw.shapes,raw.rejected);
         result.closedGeometry=true;
+        result.centerRescale=raw.centerRescale;
         return check(list,result.strokes).failures()==0?result:null;
     }
 

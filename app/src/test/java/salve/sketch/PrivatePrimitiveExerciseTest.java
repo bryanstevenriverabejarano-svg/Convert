@@ -25,7 +25,7 @@ public class PrivatePrimitiveExerciseTest {
         assertEquals(0,CompositionGeometryEvidence.check(ACTUAL,actual.strokes).failures());
         assertNotNull(SketchScene.originalPreview(actual));
         assertArrayEquals(before,raw.strokes.get(0),0f);
-        assertNull(CompositionGeometryEvidence.fitClosedList(ACTUAL,ShapeProgram.parse("circle 50 50 14\nrect 40 40 50 50\npoly 50 30 30 60 70 60")));
+        assertNull(CompositionGeometryEvidence.fitClosedList(ACTUAL,ShapeProgram.parse("circle 50 50 14\nrect 40 40 60 60\npoly 50 30 30 60 70 60")));
         assertNull(CompositionGeometryEvidence.fitClosedList(ACTUAL,ShapeProgram.parse("none")));
     }
     @Test public void unknownOrContradictoryListIsLocalButNotPromoted(){
