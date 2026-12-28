@@ -2101,6 +2101,19 @@ public class MotorConversacional {
                 lesson = null;
             }
         }
+        // Presentation-only hygiene: strip exact internal prompt headings from ordinary model prose
+        // before generic style cleanup flattens lines. Preserve the words after the marker.
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !fallbackUsed && !creativeOk && !storyTurn && !evidenceRequested) {
+            String unlabeled=salve.core.conversation.InternalHeadingHygiene.clean(entrada,respuesta);
+            if (!unlabeled.equals(respuesta)) {
+                salve.core.trace.ExecutionTrace.note("FORMATO CONVERSACIONAL", "Se retiró una etiqueta de sección no solicitada; se conservó el contenido de la respuesta.");
+                respuesta=unlabeled;
+                if (respuesta.trim().isEmpty()) {
+                    fallbackUsed=true;
+                    respuesta="El modelo no devolvió una respuesta utilizable. Puedes reformular la pregunta.";
+                }
+            }
+        }
         // Muletillas que el modelo pequeño repite aunque el prompt las prohíba, y frases que ya dijo.
         // (Un cuento conserva sus párrafos: la limpieza de muletillas une el texto en una línea.)
         if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk) respuesta = salve.core.conversation.ReplyStyle.dropEchoes(
