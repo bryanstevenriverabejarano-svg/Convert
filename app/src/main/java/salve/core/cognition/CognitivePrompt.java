@@ -205,7 +205,7 @@ public final class CognitivePrompt {
         task.addProperty("objective", "USER_INPUT");
         if (isolatedSensory) task.addProperty("source_scope", SensoryEvidenceFocus.independentScopeInstruction(input));
         if (isolatedSensory && currentSensoryReview) task.addProperty("source_recheck",
-                "Vuelve a responder a todas las preguntas del enunciado actual y contrasta sus límites explícitos, sin depender de un borrador anterior.");
+                SensoryEvidenceFocus.independentScopeRecheckInstruction(input));
         if (isolatedTranslation) {
             JsonObject request = new JsonObject();
             request.addProperty("target", translation.target);
@@ -395,6 +395,14 @@ public final class CognitivePrompt {
             int complete = new JsonPrimitive(input).toString().length() - 2;
             if (complete > remaining)
                 throw new IllegalArgumentException("El ejercicio no cabe completo en el contexto; no se enviará una pregunta parcial.");
+            userBudget = complete;
+        }
+        if (isolatedSensory) {
+            // The chosen independent exercise is literal; never suppress its
+            // requested example, final question, units or other constraints.
+            int complete = new JsonPrimitive(input).toString().length() - 2;
+            if (complete > remaining)
+                throw new IllegalArgumentException("La petición independiente no cabe completa en el contexto.");
             userBudget = complete;
         }
         if (teachingFocus) {
