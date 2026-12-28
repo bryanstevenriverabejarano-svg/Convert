@@ -56,6 +56,19 @@ public class CoverSceneTest {
         assertTrue(CoverScene.requested("Escena interactiva : inválida"));
         assertFalse(CoverScene.requested("Guarda: Escena interactiva: 3 vasos, canica"));
     }
+    @Test public void dedicatedGrammarAndTypedFailuresDontInventScene(){
+        String grammar=CoverScene.grammar(CoverScene.request("Escena interactiva: 2 vasos, manzana, 1 intercambios"));
+        assertTrue(grammar.contains("SCENE1 ITEM=APPLE X="));assertTrue(grammar.contains("id ::= [1-2]"));
+        assertTrue(grammar.contains("swap ::= \"1-2\" | \"2-1\""));assertFalse(grammar.contains("\"1-1\""));
+        assertFalse(grammar.contains("HTML"));
+        CoverScene.Attempt cold=CoverScene.proposeDiagnostic(REQUEST,()->true,(p,g)->CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_NOT_RESIDENT));
+        assertNull(cold.spec);assertEquals(CoverScene.Status.MODEL_NOT_RESIDENT,cold.status);
+        CoverScene.Attempt bad=CoverScene.proposeDiagnostic(REQUEST,()->true,(p,g)->{
+            assertTrue(g.contains("SCENE1 ITEM=MARBLE"));return CoverScene.ModelOutput.text("<p>HTML</p>");});
+        assertNull(bad.spec);assertEquals(CoverScene.Status.INVALID_SCENE,bad.status);
+        CoverScene.Attempt valid=CoverScene.proposeDiagnostic(REQUEST,()->true,(p,g)->CoverScene.ModelOutput.text(VALID));
+        assertNotNull(valid.spec);assertEquals(CoverScene.Status.READY,valid.status);
+    }
     @Test public void onlyParsedPublicValuesReachModelAndScopeIsRechecked(){
         AtomicInteger calls=new AtomicInteger();AtomicBoolean current=new AtomicBoolean(true);
         assertNull(CoverScene.propose(REQUEST+" y contraseña",current::get,p->{calls.incrementAndGet();return VALID;}));

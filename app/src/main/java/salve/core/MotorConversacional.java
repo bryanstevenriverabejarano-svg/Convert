@@ -3752,24 +3752,28 @@ public class MotorConversacional {
         } catch (java.util.concurrent.RejectedExecutionException ignored) { completed.accept(null); }
     }
 
-    /** Native scene pilot reuses the bounded resident isolated text adapter, not its HTML parser. */
+    /** Native scene uses a dedicated resident typed grammar, never the HTML-only model system. */
     public void previewInteractiveScene(String input,salve.core.conversation.HtmlGuestPreview.Scope scope,
                    java.util.function.BooleanSupplier uiCurrent,
-                   java.util.function.Consumer<salve.core.scene.CoverScene.Spec> completed){
+                   java.util.function.Consumer<salve.core.scene.CoverScene.Attempt> completed){
         salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(context);
         java.util.function.BooleanSupplier current=()->!closed&&uiCurrent.getAsBoolean()&&scope!=null
             &&scope.current(identity.session(),System.currentTimeMillis())
             &&(scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER||identity.privateAccess());
-        if(!current.getAsBoolean()||llm==null){completed.accept(null);return;}
+        if(!current.getAsBoolean()){
+            completed.accept(salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;
+        }
+        if(llm==null){completed.accept(salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.MODEL_NOT_RESIDENT));return;}
         try{conversationExecutor.execute(()->{
-            if(!current.getAsBoolean()){completed.accept(null);return;}
+            if(!current.getAsBoolean()){completed.accept(salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;}
             goalAutonomy.beginUserTurn();
-            salve.core.scene.CoverScene.Spec spec=null;
-            try{spec=salve.core.scene.CoverScene.propose(input,current,
-                prompt->llm.generateResidentPublicHtmlPreview(prompt,current));}
-            catch(RuntimeException ignored){}finally{goalAutonomy.endUserTurn();}
-            completed.accept(current.getAsBoolean()?spec:null);
-        });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(null);}
+            salve.core.scene.CoverScene.Attempt attempt;
+            try{attempt=salve.core.scene.CoverScene.proposeDiagnostic(input,current,
+                (prompt,grammar)->llm.generateResidentSceneText(prompt,grammar,current));}
+            catch(RuntimeException ignored){attempt=salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.ERROR);}
+            finally{goalAutonomy.endUserTurn();}
+            completed.accept(current.getAsBoolean()?attempt:salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(salve.core.scene.CoverScene.Attempt.failure(salve.core.scene.CoverScene.Status.CANCELLED));}
     }
 
     final IsolatedReportDesk mesaInformeAislado=new IsolatedReportDesk(this);

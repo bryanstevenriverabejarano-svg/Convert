@@ -82,12 +82,67 @@ public final class CoverScene {
         if(slotOf(order,hidden)==hidden)return null;
         return new Spec(wanted.item,positions,hidden,swaps);
     }
-    public static Spec propose(String input,BooleanSupplier current,Function<String,String> resident){
-        Request r=request(input);if(r==null||!current.getAsBoolean())return null;
-        // Only the parsed enum and bounded integers enter the model, never raw user text.
+    public enum Status {
+        READY, BAD_REQUEST, CANCELLED, MODEL_BUSY, MODEL_NOT_RESIDENT, MODEL_INCOMPATIBLE,
+        MODEL_UNVERIFIED, PERSONAL_ADAPTER, LOW_MEMORY, HOT, TIMED_OUT, NO_RESPONSE, INVALID_SCENE, ERROR
+    }
+    public static final class ModelOutput {
+        public final Status status;
+        private final String raw;
+        private ModelOutput(Status status,String raw){this.status=status;this.raw=raw;}
+        public static ModelOutput text(String raw){return raw==null||raw.trim().isEmpty()?failure(Status.NO_RESPONSE):new ModelOutput(Status.READY,raw);}
+        public static ModelOutput failure(Status status){if(status==null||status==Status.READY)throw new IllegalArgumentException();return new ModelOutput(status,null);}
+    }
+    public static final class Attempt {
+        public final Spec spec;public final Status status;
+        private Attempt(Spec spec,Status status){this.spec=spec;this.status=status;}
+        public static Attempt failure(Status status){if(status==null||status==Status.READY)throw new IllegalArgumentException();return new Attempt(null,status);}
+        public String message(){
+            switch(status){
+                case MODEL_BUSY:return "El modelo local está cargando o comprobándose. Espera y vuelve a intentar.";
+                case MODEL_NOT_RESIDENT:return "El modelo local aún no está activo. Envíale primero un mensaje normal y vuelve a intentar.";
+                case MODEL_INCOMPATIBLE:return "Esta primera escena necesita el modelo E2B GGUF local seleccionado. No se cambiará el modelo.";
+                case MODEL_UNVERIFIED:return "El modelo local aún no ha confirmado una respuesta de texto o está pendiente de comprobación.";
+                case PERSONAL_ADAPTER:return "La escena aislada no puede usar el adaptador personal activo. No se ha cambiado.";
+                case LOW_MEMORY:return "Memoria RAM insuficiente para preparar la escena. No se ha iniciado la generación.";
+                case HOT:return "Pausa térmica: el móvil necesita enfriarse.";
+                case TIMED_OUT:return "El modelo local agotó el tiempo de generación de la escena.";
+                case NO_RESPONSE:return "El modelo local no devolvió texto para la escena.";
+                case INVALID_SCENE:return "El modelo respondió, pero la geometría o los intercambios no pasaron la validación.";
+                case BAD_REQUEST:return "Escribe: Escena interactiva: 3 vasos, canica, 3 intercambios.";
+                case CANCELLED:return "Se canceló la preparación de la escena.";
+                default:return "No se pudo preparar la escena local.";
+            }
+        }
+    }
+
+    /** Format only: model must still choose positions and cup IDs; geometry and movement are checked by parse. */
+    public static String grammar(Request r){
+        if(r==null)return "";
+        StringBuilder b=new StringBuilder("root ::= \"SCENE1 ITEM=").append(r.item).append(" X=\" pos");
+        for(int i=1;i<r.count;i++)b.append(" \",\" pos");
+        b.append(" \" HIDDEN=\" id \" SWAPS=\" swap");
+        for(int i=1;i<r.swaps;i++)b.append(" \",\" swap");
+        b.append("\n").append("pos ::= [0-9] | [1-9] [0-9]\n").append("id ::= [1-").append(r.count).append("]\n").append("swap ::= ");
+        boolean first=true;
+        for(int a=1;a<=r.count;a++)for(int c=1;c<=r.count;c++)if(a!=c){
+            if(!first)b.append(" | ");first=false;b.append('"').append(a).append('-').append(c).append('"');
+        }
+        return b.append('\n').toString();
+    }
+
+    public static Attempt proposeDiagnostic(String input,BooleanSupplier current,java.util.function.BiFunction<String,String,ModelOutput> resident){
+        Request r=request(input);if(r==null)return Attempt.failure(Status.BAD_REQUEST);
+        if(!current.getAsBoolean())return Attempt.failure(Status.CANCELLED);
         String prompt="Diseña un minijuego geométrico temporal. Devuelve SOLO una línea siguiendo este formato exacto: SCENE1 ITEM="+r.item+" X=20,50,80 HIDDEN=2 SWAPS=1-2,2-3,1-3. Usa exactamente "+r.count+" posiciones X enteras crecientes entre 9 y 91 separadas al menos 15, exactamente "+r.swaps+" intercambios entre identificadores permanentes de vasos distintos del 1 al "+r.count+", e identificador HIDDEN válido. Los intercambios identifican vasos, no posiciones. El objeto oculto debe acabar en un lugar distinto del inicial. Adapta el ejemplo a esos números. Sin HTML, explicaciones ni otros campos.";
-        String raw=resident.apply(prompt);
-        return current.getAsBoolean()?parse(raw,r):null;
+        ModelOutput output=resident.apply(prompt,grammar(r));
+        if(!current.getAsBoolean())return Attempt.failure(Status.CANCELLED);
+        if(output==null)return Attempt.failure(Status.NO_RESPONSE);
+        if(output.status!=Status.READY)return Attempt.failure(output.status);
+        Spec spec=parse(output.raw,r);return spec==null?Attempt.failure(Status.INVALID_SCENE):new Attempt(spec,Status.READY);
+    }
+    public static Spec propose(String input,BooleanSupplier current,Function<String,String> resident){
+        return proposeDiagnostic(input,current,(prompt,grammar)->ModelOutput.text(resident.apply(prompt))).spec;
     }
     private static int slotOf(int[] order,int id){for(int i=0;i<order.length;i++)if(order[i]==id)return i;return -1;}
     /** Mutable game state. Cover identity, not its position, owns the item. UI uses only public snapshots. */
