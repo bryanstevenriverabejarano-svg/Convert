@@ -35,8 +35,13 @@ final class RealisticSpriteRenderer {
         final Rect[] frames;
         final float[] referenceHeights;
         final float anchorX;
+        final AvatarTurnGeometry turnGeometry;
         Sheet(Bitmap bitmap, Rect[] frames, float[] referenceHeights, float anchorX) {
+            this(bitmap,frames,referenceHeights,anchorX,null);
+        }
+        Sheet(Bitmap bitmap, Rect[] frames, float[] referenceHeights, float anchorX, AvatarTurnGeometry turnGeometry) {
             this.bitmap = bitmap; this.frames = frames; this.referenceHeights = referenceHeights; this.anchorX=anchorX;
+            this.turnGeometry=turnGeometry;
         }
     }
     /** Vistas que esperan a que termine de cargar cualquier cuerpo (o a que cambie la versión). */
@@ -49,6 +54,7 @@ final class RealisticSpriteRenderer {
     private static final class Assets {
         final String folder;
         volatile Map<String, Sheet> sheets;
+        volatile float uprightEnvelope;
         /** Capa viva del cuerpo astral (opcional: sin ella se dibuja el PNG tal cual). */
         volatile Astral astral;
         Assets(Context context, String folder) {
@@ -90,7 +96,8 @@ final class RealisticSpriteRenderer {
                     boolean v20=front!=null && AvatarFrontCalibration.applies(folder,front.optString("calibration"),
                             front.optString("sha256"),selectedFront);
                     Astral living = loadAstral(context, folder, ready.get("base"),v20);
-                    main.post(() -> { sheets = ready; astral = living; notifyChanged(); });
+                    float envelope=turnEnvelope(ready);
+                    main.post(() -> { uprightEnvelope=envelope; sheets = ready; astral = living; notifyChanged(); });
                 } catch (Exception | OutOfMemoryError error) {
                     for (Sheet sheet : ready.values()) sheet.bitmap.recycle();
                     Log.e("SalveSprites", "No se pudieron cargar los sprites; se conserva el respaldo ilustrado", error);
@@ -143,7 +150,16 @@ final class RealisticSpriteRenderer {
             Rect[] frames = new Rect[regions.length()];
             float[] referenceHeights = new float[regions.length()];
             float anchorX=hd?(float)spec.optDouble("anchorX",.5):.5f;
-            ready.put(name, new Sheet(bitmap, frames, referenceHeights, anchorX));
+            ready.put(name,new Sheet(bitmap,frames,referenceHeights,anchorX));
+            AvatarTurnGeometry turnGeometry = null;
+            JSONObject geometry = hd && "realistic".equals(folder) ? spec.optJSONObject("turnGeometry") : null;
+            if(geometry!=null && AvatarTurnGeometry.COLLECTION.equals(geometry.optString("collection"))) {
+                turnGeometry=new AvatarTurnGeometry(spec.getInt("width"),spec.getInt("height"),
+                        geometry.getInt("opaqueTop"),geometry.getInt("opaqueBottom"),
+                        geometry.getInt("visibleLeft"),geometry.getInt("visibleRight"),
+                        (float)geometry.getDouble("footCenterX"),anchorX);
+            }
+            ready.put(name, new Sheet(bitmap, frames, referenceHeights, anchorX,turnGeometry));
             if(!Float.isFinite(anchorX)||anchorX<.35f||anchorX>.65f)
                 throw new java.io.IOException("Invalid sprite anchor "+name);
             if (bitmap.getWidth() != spec.getInt("width") / sample
@@ -171,7 +187,7 @@ final class RealisticSpriteRenderer {
                     int width=Math.max(1,Math.round(bitmap.getWidth()*(height/(float)bitmap.getHeight())));
                     Bitmap scaled=Bitmap.createScaledBitmap(bitmap,width,height,true);
                     if(scaled!=bitmap){
-                        ready.put(name,new Sheet(scaled,new Rect[]{new Rect(0,0,width,height)},new float[]{height},anchorX));
+                        ready.put(name,new Sheet(scaled,new Rect[]{new Rect(0,0,width,height)},new float[]{height},anchorX,turnGeometry));
                         bitmap.recycle();
                     }
                 }
@@ -419,13 +435,32 @@ final class RealisticSpriteRenderer {
     void releaseRotate() { turn.release(); }
     /** ¿Se la está girando con el dedo ahora mismo? */
     boolean grabbed() { return turn.grabbed(); }
+    /** Activate normalization only when all eight explicitly authored views loaded correctly. */
+    private static float turnEnvelope(Map<String,Sheet> sheets) {
+        float envelope=0f;
+        for(int i=0;i<8;i++){
+            Sheet member=sheets.get(i==0?"base":"view_hd_0"+(i+1));
+            if(member==null || member.turnGeometry==null)return 0f;
+            envelope=Math.max(envelope,member.turnGeometry.normalizedEnvelope);
+        }
+        return envelope;
+    }
+
     boolean drawView(Canvas canvas, int index, float width, float height) {
-        Map<String, Sheet> sheets = assets().sheets;
+        Assets assets = assets();
+        Map<String, Sheet> sheets = assets.sheets;
         if (sheets == null || width <= 0 || height <= 0) return false;
         String name=AvatarTurn.viewSheet(index,sheets.keySet());
         Sheet sheet = sheets.get(name);
         if (sheet == null) { sheet = sheets.get("base"); name="base"; index = 0; } // versión sin vistas giradas
         Rect source = sheet.frames["views".equals(name)?Math.max(0,Math.min(sheet.frames.length-1,index)):0];
+        float envelope=assets.uprightEnvelope;
+        if(envelope>0 && sheet.turnGeometry!=null) {
+            AvatarTurnGeometry.Placement p=sheet.turnGeometry.gallery(width,height,envelope);
+            destination.set(p.left,p.top,p.right,p.bottom);
+            canvas.drawBitmap(sheet.bitmap,source,destination,paint);
+            return true;
+        }
         float scale = Math.min(width / (source.width()*AvatarTurn.anchorEnvelope(sheet.anchorX)), height / source.height()) * .94f;
         float w = source.width() * scale, h = source.height() * scale;
         destination.set(width/2-w*sheet.anchorX, (height - h) / 2, width/2+w*(1-sheet.anchorX), (height + h) / 2);
@@ -527,7 +562,12 @@ final class RealisticSpriteRenderer {
         canvas.save();
         if (selected.mirror) canvas.scale(-1, 1);
         float breath = sleeping ? 0 : motion.breath * height * .0015f;
-        destination.set(-width*sheet.anchorX, -drawnHeight - breath, width*(1-sheet.anchorX), -breath);
+        float envelope=assets.uprightEnvelope;
+        if(envelope>0 && sheet.turnGeometry!=null) {
+            AvatarTurnGeometry.Placement p=sheet.turnGeometry.stage(height*selected.heightScale,breath,envelope);
+            destination.set(p.left,p.top,p.right,p.bottom);
+            drawnHeight=p.bottom-p.top;
+        } else destination.set(-width*sheet.anchorX, -drawnHeight - breath, width*(1-sheet.anchorX), -breath);
         Astral living = assets.astral;
         if (body != null && living != null && "base".equals(selected.sheet) && !selected.mirror)
             drawLiving(canvas, sheet.bitmap, living, body, drawnHeight / source.height(), false);

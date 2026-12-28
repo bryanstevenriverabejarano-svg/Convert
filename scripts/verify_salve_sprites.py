@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Verify the actual packaged RGBA pixels and the renderer's frame regions."""
 import hashlib
+import statistics
 import json
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 # avatar/realistic = Salve actual; avatar/realistic_v1 = su primer cuerpo, conservado en el Vestuario.
@@ -76,6 +77,36 @@ for body in BODIES:
           image.load()
           assert image.mode == 'RGBA', name
           assert image.size == (spec['width'], spec['height']), name
+          geometry = spec.get('turnGeometry')
+          if geometry:
+              assert body == 'realistic' and geometry['collection'] == 'v20_360'
+              assert 'eyeOverlay' not in spec and 'alternate' not in spec
+              selected = {
+                  'base_hd': 'bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c',
+                  'view_hd_02': 'b4978a519102426ccbed6dc4f15713246d3b51b795da14fca2f9409a8fcdf252',
+                  'view_hd_03': '58d679b7ccdb65592924e01c89998939bbd84a0e32365fa67d2cfc8093ad0459',
+                  'view_hd_04': '8ea56472f9fbc62cec196085d796d939237ec0d38264a71b2a15031cf37cba07',
+                  'view_hd_05': '90247bc72959d8c490cb7aac8f64e0003f82a8cff9d4d4226c1e391d9c3335f5',
+                  'view_hd_06': 'dc1cf137a5358a76627209ca8a2ae6d6766105b5dd19451ca515e73ceb0ebed1',
+                  'view_hd_07': 'cda52c686e1dfc220445194804264a6c1e117c6b44e3fd3c8ce21a47eedbc8c1',
+                  'view_hd_08': 'bd7d0af0967b9684ee4a5c13f9e2cbe5d3c4eae75afb96e69fe9924faf6b7fb8',
+              }
+              assert spec['sha256'] == selected[name], (name, 'approved exact PNG')
+              alpha = image.getchannel('A')
+              left, top, right, bottom = alpha.point(lambda n: 255 if n >= 240 else 0).getbbox()
+              vl, vt, vr, vb = alpha.point(lambda n: 255 if n >= 16 else 0).getbbox()
+              assert (top, bottom, vl, vr) == (geometry['opaqueTop'], geometry['opaqueBottom'], geometry['visibleLeft'], geometry['visibleRight'])
+              rows = []
+              for y in range(bottom-round(image.height*110/1536), bottom-round(image.height*8/1536)):
+                  xs = [x for x in range(image.width) if alpha.getpixel((x,y)) >= 240]
+                  if xs:
+                      rows.append((min(xs)+max(xs))/2+.5)
+              foot = image.width/2 if name == 'base_hd' else statistics.median(rows)
+              assert foot == geometry['footCenterX'] and abs(foot/image.width-spec['anchorX']) < 1e-6
+              assert 2*max(foot-vl,vr-foot)*1520/(bottom-top) < 1536*.76, 'stage silhouette envelope'
+              if name == 'view_hd_04':
+                  with Image.open(ASSETS/'view_hd_06.png') as other:
+                      assert image.tobytes() == ImageOps.mirror(other).tobytes(), 'exact authorized opposite'
           if body == 'realistic' and name == 'base_hd' and spec.get('calibration') == 'front_v20':
               assert spec['sha256'] == 'bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c'
               assert spec['previousSha256'] == '121e24f59ec974b5cf03fb980632de78cc1f00ef378a056e969b628f10948c29'
