@@ -76,6 +76,14 @@ for body in BODIES:
           image.load()
           assert image.mode == 'RGBA', name
           assert image.size == (spec['width'], spec['height']), name
+          if body == 'realistic' and name == 'base_hd' and spec.get('calibration') == 'front_v20':
+              assert spec['sha256'] == 'bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c'
+              assert spec['previousSha256'] == '121e24f59ec974b5cf03fb980632de78cc1f00ef378a056e969b628f10948c29'
+              assert path.stat().st_size == 2299438, 'approved V20 source bytes'
+              alpha = image.getchannel('A')
+              hist = alpha.histogram()
+              assert hist[0] == 707312 and sum(hist[240:]) == 766456, 'V20 actual source alpha'
+              assert alpha.getpixel((0,0)) == 0 and alpha.getpixel((512,1535)) < 10
           if 'eyeOverlay' in spec:
               patch = spec['eyeOverlay']
               assert body == 'realistic' and name in {'view_hd_02','view_hd_03','view_hd_04','view_hd_06','view_hd_07','view_hd_08'}

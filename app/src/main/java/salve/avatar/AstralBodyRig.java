@@ -26,24 +26,29 @@ public final class AstralBodyRig {
     /** Profundidad por vértice en px de base.png (+ hacia quien mira); null si esta versión no tiene relieve. */
     private final float[] depth;
 
-    private AstralBodyRig(JsonObject spec) {
+    private AstralBodyRig(JsonObject spec,boolean frontV20) {
         JsonArray size = spec.getAsJsonArray("size");
         width = size.get(0).getAsInt(); height = size.get(1).getAsInt();
         JsonArray eye = spec.getAsJsonArray("eyeBox");
-        eyeLeft = eye.get(0).getAsInt(); eyeTop = eye.get(1).getAsInt();
-        eyeRight = eye.get(2).getAsInt(); eyeBottom = eye.get(3).getAsInt();
+        int ex=frontV20?AvatarFrontCalibration.EYE_DX:0,ey=frontV20?AvatarFrontCalibration.EYE_DY:0;
+        eyeLeft = eye.get(0).getAsInt()+ex; eyeTop = eye.get(1).getAsInt()+ey;
+        eyeRight = eye.get(2).getAsInt()+ex; eyeBottom = eye.get(3).getAsInt()+ey;
         JsonArray neck = spec.getAsJsonArray("neck"), heart = spec.getAsJsonArray("heart"), feet = spec.getAsJsonArray("feet");
-        neckX = neck.get(0).getAsFloat(); neckY = neck.get(1).getAsFloat();
-        heartX = heart.get(0).getAsFloat(); heartY = heart.get(1).getAsFloat();
-        feetX = feet.get(0).getAsFloat(); feetY = feet.get(1).getAsFloat();
+        neckX = neck.get(0).getAsFloat()+(frontV20?AvatarFrontCalibration.NECK_DX:0);
+        neckY = neck.get(1).getAsFloat()+(frontV20?AvatarFrontCalibration.NECK_DY:0);
+        heartX = heart.get(0).getAsFloat()+(frontV20?AvatarFrontCalibration.HEART_DX:0);
+        heartY = heart.get(1).getAsFloat()+(frontV20?AvatarFrontCalibration.HEART_DY:0);
+        feetX = feet.get(0).getAsFloat()+(frontV20?AvatarFrontCalibration.FEET_DX:0);
+        feetY = feet.get(1).getAsFloat()+(frontV20?AvatarFrontCalibration.FEET_DY:0);
         // La v1 no los traía: sus valores eran fijos en el código.
         hairTop = spec.has("hairTop") ? spec.get("hairTop").getAsFloat() : 300f;
         hairSpan = spec.has("hairSpan") ? spec.get("hairSpan").getAsFloat() : 700f;
         if (!(hairSpan > 0)) throw new IllegalArgumentException("Caída del pelo inválida");
         if (spec.has("mouthBox") && spec.has("mouthFrames")) {
             JsonArray mouth = spec.getAsJsonArray("mouthBox");
-            mouthLeft = mouth.get(0).getAsInt(); mouthTop = mouth.get(1).getAsInt();
-            mouthRight = mouth.get(2).getAsInt(); mouthBottom = mouth.get(3).getAsInt();
+            int mx=frontV20?AvatarFrontCalibration.MOUTH_DX:0,my=frontV20?AvatarFrontCalibration.MOUTH_DY:0;
+            mouthLeft = mouth.get(0).getAsInt()+mx; mouthTop = mouth.get(1).getAsInt()+my;
+            mouthRight = mouth.get(2).getAsInt()+mx; mouthBottom = mouth.get(3).getAsInt()+my;
             mouthFrames = spec.getAsJsonArray("mouthFrames").size();
             if (mouthRight <= mouthLeft || mouthBottom <= mouthTop || mouthFrames < 1)
                 throw new IllegalArgumentException("Boca inválida");
@@ -74,7 +79,10 @@ public final class AstralBodyRig {
     }
 
     public static AstralBodyRig parse(String json) {
-        return new AstralBodyRig(JsonParser.parseString(json).getAsJsonObject());
+        return parse(json,false);
+    }
+    static AstralBodyRig parse(String json,boolean frontV20) {
+        return new AstralBodyRig(JsonParser.parseString(json).getAsJsonObject(),frontV20);
     }
 
     public int vertexCount() { return (cols + 1) * (rows + 1); }
