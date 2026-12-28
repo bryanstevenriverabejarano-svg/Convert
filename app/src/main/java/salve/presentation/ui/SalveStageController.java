@@ -49,6 +49,8 @@ final class SalveStageController {
     private final java.util.Map<Long, View> pdfCards = new java.util.HashMap<>();
     private final java.util.Map<Long, salve.core.conversation.HtmlPageDraft.Receipt> htmlAttachments = new java.util.HashMap<>();
     private final java.util.Map<Long, View> htmlCards = new java.util.HashMap<>();
+    private final java.util.Map<Long, salve.core.reports.WordWorkshop.Receipt> wordAttachments = new java.util.HashMap<>();
+    private final java.util.Map<Long, View> wordCards = new java.util.HashMap<>();
     /** Hora de cada mensaje (0 = desconocida, p. ej. restaurado de una versión anterior). */
     private final ArrayList<Long> times = new ArrayList<>();
     private String active = "";
@@ -126,6 +128,7 @@ final class SalveStageController {
             ArrayList<String> restored = saved.getStringArrayList("stage_messages");
             ArrayList<String> restoredPdfs = saved.getStringArrayList("stage_pdf_paths");
             ArrayList<String> restoredHtml = saved.getStringArrayList("stage_html_receipts");
+                ArrayList<String> restoredWord = saved.getStringArrayList("stage_word_receipts");
             long[] restoredTimes = saved.getLongArray("stage_times");
             if (restored != null) {
                 for (int i = 0; i < restored.size(); i++) {
@@ -134,6 +137,14 @@ final class SalveStageController {
                     if (restoredPdfs != null && i < restoredPdfs.size()) {
                         java.io.File pdf = privateReportPdf(restoredPdfs.get(i));
                         if (pdf != null) pdfAttachments.put(serialCounter, pdf);
+                    }
+                    if (htmlOwnerVerified() && restoredWord != null && i < restoredWord.size() && restoredWord.get(i)!=null) {
+                        String[] fields = restoredWord.get(i).split("\\|",-1);
+                        if (fields.length == 3) try {
+                            salve.core.reports.WordWorkshop.Receipt receipt = salve.core.reports.WordWorkshop.restore(
+                                    activity.getFilesDir(),fields[0],fields[1],Integer.parseInt(fields[2]));
+                            wordAttachments.put(serialCounter,receipt);
+                        } catch (java.io.IOException | RuntimeException ignored) { }
                     }
                     if (htmlOwnerVerified() && restoredHtml != null && i < restoredHtml.size() && restoredHtml.get(i)!=null) {
                         String[] fields = restoredHtml.get(i).split("\\|",-1);
@@ -552,6 +563,8 @@ final class SalveStageController {
             pdfCards.remove(gone);
             htmlAttachments.remove(gone);
             htmlCards.remove(gone);
+            wordAttachments.remove(gone);
+            wordCards.remove(gone);
             String prefix = gone + ":";
             sketchViews.keySet().removeIf(id -> id.startsWith(prefix));
         }
@@ -717,6 +730,14 @@ final class SalveStageController {
                     pdfCards.remove(serial);
                 }
             }
+            if (!isDraft && wordAttachments.containsKey(serial) && htmlOwnerVerified()) {
+                View card = wordCards.get(serial);
+                if (card == null) {
+                    card = buildWordCard(wordAttachments.get(serial));
+                    wordCards.put(serial, card);
+                }
+                desired.add(card);
+            }
             if (!isDraft && htmlAttachments.containsKey(serial) && htmlOwnerVerified()) {
                 View card = htmlCards.get(serial);
                 if (card == null) {
@@ -743,6 +764,88 @@ final class SalveStageController {
             thread.addView(v);
         }
     }
+
+    /** Word cards carry actual verified files, never a marker emitted by the model. */
+    void showWordAttachment(salve.core.reports.WordWorkshop.Receipt receipt) {
+        if (!htmlOwnerVerified()) return;
+        try { salve.core.reports.WordWorkshop.verifiedFile(activity.getFilesDir(),receipt); }
+        catch (java.io.IOException invalid) { appendMessage(true,"No pude comprobar el archivo Word."); return; }
+        appendMessage(true,"Archivo Word local comprobado. Puedes abrirlo o compartirlo.");
+        wordAttachments.put(serialCounter,receipt);
+        renderMessages();
+        showChat(false);
+        scrollToEnd();
+    }
+
+    private View buildWordCard(salve.core.reports.WordWorkshop.Receipt receipt) {
+        LinearLayout card=new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16),dp(12),dp(16),dp(12));
+        card.setBackgroundResource(R.drawable.salve_chat_bubble_salve);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(12),dp(4),dp(24),dp(8)); card.setLayoutParams(lp);
+        TextView heading=new TextView(activity);
+        heading.setText("📄 "+receipt.filename+"\n"+receipt.bytes+" bytes · SHA-256 "+receipt.sha256);
+        heading.setTextColor(0xFFFFFFFF); heading.setTextSize(15); card.addView(heading);
+        htmlButton(card,"Ver documento",() -> previewWord(receipt));
+        htmlButton(card,"Abrir archivo",() -> wordExternal(receipt,false));
+        htmlButton(card,"Compartir archivo",() -> wordExternal(receipt,true));
+        return card;
+    }
+
+    private void previewWord(salve.core.reports.WordWorkshop.Receipt receipt) {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if (!identity.privateAccess()||stamp<=0) { htmlNotice("Verifica tu identidad para abrir el archivo privado."); return; }
+        try {
+            TextView source=new TextView(activity);
+            
+            source.setTextSize(13); source.setTextIsSelectable(false); source.setSaveEnabled(false);
+            // Literal text only; never load generated Word into a WebView.
+            source.setText(salve.core.reports.WordWorkshop.read(activity.getFilesDir(),receipt));
+            source.setPadding(dp(14),dp(12),dp(14),dp(12));
+            android.widget.ScrollView scroll=new android.widget.ScrollView(activity); scroll.addView(source);
+            closeWordPreview();
+            if(!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp) return;
+            android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(activity).setTitle(receipt.filename).setView(scroll)
+                    .setPositiveButton("Cerrar",null).create();
+            wordPreview=dialog;
+            dialog.setOnDismissListener(d->{source.setText("");if(wordPreview==dialog)wordPreview=null;});
+            dialog.show();
+            wordPreviewHandler.post(new Runnable(){
+                @Override public void run(){
+                    if(wordPreview!=dialog)return;
+                    if(!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp){closeWordPreview();return;}
+                    wordPreviewHandler.postDelayed(this,200L);
+                }
+            });
+        } catch(java.io.IOException invalid) { htmlNotice("El archivo Word no está disponible o cambió."); }
+    }
+
+    private void wordExternal(salve.core.reports.WordWorkshop.Receipt receipt,boolean share) {
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if (!identity.privateAccess()||stamp<=0) { htmlNotice("Verifica tu identidad para acceder al archivo privado."); return; }
+        try {
+            java.io.File file=salve.core.reports.WordWorkshop.verifiedFile(activity.getFilesDir(),receipt);
+            android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(
+                    activity,activity.getPackageName()+".provider",file);
+            android.content.Intent intent;
+            if(share) intent=new android.content.Intent(android.content.Intent.ACTION_SEND).setType(salve.core.reports.WordWorkshop.MIME)
+                    .putExtra(android.content.Intent.EXTRA_STREAM,uri);
+            else intent=new android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri,salve.core.reports.WordWorkshop.MIME);
+            intent.setClipData(android.content.ClipData.newRawUri(receipt.filename,uri));
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // Only a human tap opens Android's chooser; no automatic navigation or network use.
+            if(!identity.privateAccess()||identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp)return;
+            activity.startActivity(android.content.Intent.createChooser(intent,share?"Compartir archivo Word":"Abrir archivo Word"));
+        } catch(java.io.IOException|RuntimeException unavailable) { htmlNotice("No se pudo abrir o compartir el archivo Word."); }
+    }
+
+    private android.app.AlertDialog wordPreview;
+    private final android.os.Handler wordPreviewHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    void closeWordPreview(){wordPreviewHandler.removeCallbacksAndMessages(null);if(wordPreview!=null)wordPreview.dismiss();wordPreview=null;}
 
     /** HTML cards carry actual verified files, never a marker emitted by the model. */
     void showHtmlAttachment(salve.core.conversation.HtmlPageDraft.Receipt receipt) {
@@ -1154,6 +1257,12 @@ final class SalveStageController {
             pdfPaths.add(pdf != null && pdf.isFile() ? pdf.getAbsolutePath() : "");
         }
         state.putStringArrayList("stage_pdf_paths", pdfPaths);
+        ArrayList<String> wordReceipts = new ArrayList<>(serials.size());
+        for (long id : serials) {
+            salve.core.reports.WordWorkshop.Receipt receipt = wordAttachments.get(id);
+            wordReceipts.add(receipt==null?"":receipt.filename+"|"+receipt.sha256+"|"+receipt.bytes);
+        }
+        state.putStringArrayList("stage_word_receipts",wordReceipts);
         ArrayList<String> htmlReceipts = new ArrayList<>(serials.size());
         for (long id : serials) {
             salve.core.conversation.HtmlPageDraft.Receipt receipt = htmlAttachments.get(id);

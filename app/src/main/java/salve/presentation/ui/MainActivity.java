@@ -615,6 +615,51 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** Review exact draft text, with an explicit one-shot file confirmation; no active content. */
+    private void showWordDraftConfirmation(salve.core.reports.WordWorkshop.Draft draft,long dispatched) {
+        closeWordDraftConfirmation();
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        long stamp=identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        if (!activityResumed||!identity.privateAccess()||stamp<=0||stamp!=dispatched) {
+            motorConversacional.discardWordDraft(draft.id); return;
+        }
+        android.widget.TextView source=new android.widget.TextView(this);
+        source.setTextSize(13); source.setTextIsSelectable(false); source.setSaveEnabled(false);
+        
+        int inset=(int)(14*getResources().getDisplayMetrics().density);
+        source.setPadding(inset,inset,inset,inset);
+        source.setText(draft.preview);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this); scroll.addView(source);
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
+                .setTitle("Borrador Word · "+draft.filename)
+                .setView(scroll)
+                .setNegativeButton("Descartar",(d,w) -> motorConversacional.discardWordDraft(draft.id))
+                .setPositiveButton("Guardar archivo local",(d,w) -> motorConversacional.confirmWordDraft(draft.id))
+                .create();
+        dialog.setOnCancelListener(d -> motorConversacional.discardWordDraft(draft.id));
+        wordDialog=dialog;
+        dialog.setOnDismissListener(d -> { source.setText(""); if(wordDialog==dialog) wordDialog=null;});
+        dialog.show();
+        wordDialogHandler.post(new Runnable() {
+            @Override public void run() {
+                if(wordDialog!=dialog) return;
+                if(!activityResumed || !identity.privateAccess() || identity.session().memoryVerificationStamp(System.currentTimeMillis())!=stamp) {
+                    motorConversacional.discardWordDraft(draft.id); closeWordDraftConfirmation(); return;
+                }
+                wordDialogHandler.postDelayed(this,200L);
+            }
+        });
+    }
+
+    private android.app.AlertDialog wordDialog;
+    private final android.os.Handler wordDialogHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private void closeWordDraftConfirmation() {
+        wordDialogHandler.removeCallbacksAndMessages(null);
+        android.app.AlertDialog previous=wordDialog;
+        wordDialog=null;
+        if(previous!=null) previous.cancel();
+    }
+
     /** Review literal source, with an explicit one-shot file confirmation; no WebView. */
     private void showHtmlDraftConfirmation(salve.core.conversation.HtmlPageDraft.Draft draft) {
         salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
@@ -735,6 +780,8 @@ public class MainActivity extends AppCompatActivity {
         }
         if (salve.core.goals.GoalAutonomy.handles(limpio) || MotorConversacional.isSensorInput(limpio)
                 || salve.core.AutonomousToolRuntime.handles(limpio)
+                || !salve.core.reports.WordWorkshop.brief(limpio).isEmpty()
+                || salve.core.reports.WordWorkshop.listRequested(limpio)
                 || !salve.core.conversation.HtmlPageDraft.brief(limpio).isEmpty()
                 || salve.core.conversation.HtmlPageDraft.listRequested(limpio)
                 || salve.core.tasks.TaskCommand.parse(limpio) != null || salve.core.agent.AgentCommand.parse(limpio) != null) {
@@ -874,6 +921,15 @@ public class MainActivity extends AppCompatActivity {
                 if (!isFinishing() && !isDestroyed()) stageController.appendMessage(true, texto);
             });
         });
+        motorConversacional.setWordDraftListener((draft,proof) -> runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) showWordDraftConfirmation(draft,proof);
+        }));
+        motorConversacional.setWordReceiptListener((receipt,proof) -> runOnUiThread(() -> {
+            salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+            if (!isFinishing() && !isDestroyed() && activityResumed && identity.privateAccess()
+                    && identity.session().memoryVerificationStamp(System.currentTimeMillis())==proof && proof>0)
+                stageController.showWordAttachment(receipt);
+        }));
         motorConversacional.setHtmlDraftListener(draft -> runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) showHtmlDraftConfirmation(draft);
         }));
@@ -1749,6 +1805,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         if (directAudioProbe != null) { directAudioProbe.close(); directAudioProbe = null; }
         activityResumed = false;
+        closeWordDraftConfirmation();
+        if(stageController!=null) stageController.closeWordPreview();
         closeGuestHtmlPractice();
         closeReflectionView();
         salve.core.identity.IdentityManager.get(this).detach(this);
