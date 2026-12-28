@@ -192,12 +192,26 @@ public final class CognitivePrompt {
                 participant.addProperty("address_rule", "Trato neutro: no atribuyas identidad física ni digital; esta conversación no concede permisos.");
             }
         }
-        String rules = COMPACT + CONTRACT;
+        // Only the live controller can set this flag. No memory, tools or story route may opt in.
+        boolean social = !textExercise && !isolatedTranslation && !isolatedSensory
+                && tools.isEmpty() && results.size() == 0
+                && salve.core.conversation.SocialConversationScope.social(input)
+                && SocialConversationPrompt.marked(state)
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"));
+        if (social) {
+            state = SocialConversationPrompt.state(state);
+            memory = "";
+            fullCore = "";
+        } else if (SocialConversationPrompt.marked(state)) {
+            state = state.deepCopy();
+            state.remove(SocialConversationPrompt.FLAG);
+        }
+        String rules = (social ? SocialConversationPrompt.RULES : COMPACT) + CONTRACT;
         // Keep several thousand characters for evidence, the task and the current message.
         boolean personal = !textExercise && !isolatedTranslation && salve.core.mind.Interlocutor.asksAboutSelf(input);
         // Keep enough space for sourced identity even when a shorter rule file fits by itself.
         int evidenceRoom = personal && selfModel != null && !selfModel.isEmpty() ? 5500 : 2600;
-        if (fullCore != null && !fullCore.isEmpty() && fullCore.length() + turnCatalog.toString().length() + evidenceRoom < maxChars)
+        if (!social && fullCore != null && !fullCore.isEmpty() && fullCore.length() + turnCatalog.toString().length() + evidenceRoom < maxChars)
             rules = fullCore + "\n";
         String header = PREFIX + state + "\n" + rules + ROLE_ANCHOR;
         JsonObject data = new JsonObject();
@@ -292,7 +306,7 @@ public final class CognitivePrompt {
         // request, history, receipts or the required output schema on 3k contexts.
         JsonObject skeleton = data.deepCopy();
         skeleton.add("TOOL_CATALOG", turnCatalog);
-        if (maxChars - ENGINE_RESERVE - header.length() - skeleton.toString().length() - 1 < 550)
+        if (!social && maxChars - ENGINE_RESERVE - header.length() - skeleton.toString().length() - 1 < 550)
             header = PREFIX + state + "\n" + MINIMAL + CONTRACT + ROLE_ANCHOR;
         // An epistemic question can be open conversation: a compact method hint, never a
         // judgment of truth or a request for tools, sources, or another inference.
@@ -345,7 +359,7 @@ public final class CognitivePrompt {
         // Preserve space for the current user's input and actual evidence before
         // adding metadata, particularly on 3k-character prompts.
         int minimumEvidence = Math.max(230, Math.min(600, (input == null ? 0 : input.length()) + 160));
-        if (cohesionRemaining < minimumEvidence) task.remove("cohesion");
+        if (social || cohesionRemaining < minimumEvidence) task.remove("cohesion");
         // One observable checkpoint across EACH inference: evidence comes from
         // controller receipts and supplied memory, not from model reasoning.
         CognitiveCycleFrame cycle = CognitiveCycleFrame.observe(input, memory, results, callsLeft);
@@ -353,7 +367,7 @@ public final class CognitivePrompt {
         // Short-context local models need the actual last reply and memory
         // more than additional coordinator metadata. They still have the
         // compact policy, the existing tool receipts and ordinary history.
-        if (maxChars < 6000
+        if (social || maxChars < 6000
                 || maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1
                 < minimumEvidence) task.remove("cognitive_cycle");
 
@@ -552,6 +566,8 @@ public final class CognitivePrompt {
         int end = prompt.indexOf('\n', PREFIX.length());
         if (end < 0) throw new IllegalArgumentException("Falta SYSTEM_STATE");
         JsonObject state = AutonomousToolCommand.parseObject(prompt.substring(PREFIX.length(), end));
+        // Runtime telemetry still exists in execution traces; omit it only from this social prompt.
+        if (SocialConversationPrompt.marked(state)) return prompt;
         put(state, "execution_provider", provider, 100);
         state.addProperty("local_load_confirmed", loadConfirmed);
         state.addProperty("phase", loadConfirmed ? "generating_local" : "requesting_cloud");

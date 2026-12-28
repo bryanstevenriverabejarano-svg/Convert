@@ -2962,8 +2962,13 @@ public class MotorConversacional {
                 && !photoAnalysis && activePhoto == null && historyOverride == null && toolOverride == null
                 && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"))
                 && salve.core.cognition.SensoryEvidenceFocus.independentExercise(input);
-        // Reading the supplied text requires no web, memory or device action.
-        final Map<String, CognitiveTurn.Tool> tools = literalExercise || literalSensoryExercise
+        // A narrowly recognized ordinary check-in has no action or archival request.
+        final boolean socialTurn = !photoAnalysis && toolOverride == null && historyOverride == null && activePhoto == null
+                && requiredAction == null && evidence == null && action == null
+                && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"))
+                && salve.core.conversation.SocialConversationScope.social(input);
+        // Reading the supplied text or a plain check-in requires no web, memory or device action.
+        final Map<String, CognitiveTurn.Tool> tools = literalExercise || literalSensoryExercise || socialTurn
                 ? java.util.Collections.emptyMap() : candidateTools;
         final List<salve.core.conversation.ChatMessage> turnHistory;
         if (historyOverride != null || photoAnalysis || toolOverride != null || activePhoto != null)
@@ -2973,8 +2978,6 @@ public class MotorConversacional {
         else turnHistory = TurnFocus.historyForPrompt(input, evidenceHistory);
         // Sin la herramienta (Bryan aún no verificado) no se le puede decir «usa memory.lookup»: acababa
         // diciendo «no puedo acceder a mis recuerdos de forma automática».
-        final boolean socialTurn = !photoAnalysis && toolOverride == null && historyOverride == null && activePhoto == null
-                && requiredAction == null && salve.core.conversation.SocialConversationScope.social(input);
         String memory = socialTurn && evidence == null ? "" : evidence == null ? (tools.containsKey("memory.lookup")
                 ? "No consultada aún; si te pregunta por algo de antes, usa memory.lookup: tus recuerdos los buscas tú."
                 : "Cerrada: recuerdos privados del creador no disponibles sin autorización de la sesión.")
@@ -2984,7 +2987,9 @@ public class MotorConversacional {
         // Lo propio de este turno (lo que entendió, lo que hizo, sus actualizaciones, lecciones) va
         // PRIMERO: el bloque se recorta por el final si no cabe, y antes se perdía justo esto.
         String focus = !literalSensoryExercise && historyOverride == null && !photoAnalysis && toolOverride == null ? TurnFocus.guide(input, evidenceHistory) : "";
-        String details = literalSensoryExercise ? "" : (socialTurn ? salve.core.conversation.SocialConversationScope.guide(input) : "") + focus + contextInfo
+        String details = literalSensoryExercise ? "" : socialTurn ? salve.core.conversation.SocialConversationScope.guide(input)
+                + "\n" + VoiceResponsePolicy.promptInstruction(voice, salve.core.driving.DrivingModeManager.get(context).isActive())
+                + (voice ? "\n" + voiceProfile.styleInstruction() : "") : focus + contextInfo
                 + (salve.core.synergy.SynergyRequests.isStatus(input) && llm != null && llm.getConversationPromptBudgetChars() >= 6000
                     ? "\n" + salve.core.synergy.SynergyRuntime.get(context).summary() : "")
                 + "\n" + VoiceResponsePolicy.promptInstruction(voice,
@@ -3023,6 +3028,7 @@ public class MotorConversacional {
                     ? mind().reasoningHint(llm, input) : "";
             com.google.gson.JsonObject controllerState = mesaMente.cognitiveState();
             controllerState.add("TURN_PARTICIPANT", participant.toJson());
+            if (socialTurn) controllerState.addProperty(salve.core.cognition.SocialConversationPrompt.FLAG, true);
             String prompt = CognitivePrompt.build(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
                     memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget, literalSensoryExercise,
                     literalSensoryExercise && contextInfo != null && contextInfo.startsWith(" | REVISION ("));
