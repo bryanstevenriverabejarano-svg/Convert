@@ -47,14 +47,16 @@ public final class SketchPainter {
     public void draw(Canvas canvas, SketchAnimation animation, float seconds, RectF box, float alpha, boolean epicycles) {
         if (animation == null || box.width() <= 0 || box.height() <= 0 || alpha <= 0) return;
         SketchScene scene = animation.scene;
-        float scale = Math.min(box.width() / scene.width, box.height() / scene.height);
+        SketchRenderFit.Fit fit=SketchRenderFit.fit(box.left,box.top,box.right,box.bottom,scene.width,scene.height,density,epicycles);
+        if(fit==null)return;
+        float scale=fit.scale;
         // El trazo se ve igual de fino en lienzos pequeños y grandes.
         float unit = 1f / Math.max(1e-4f, scale);
         canvas.save();
-        canvas.translate(box.centerX() - scene.width * scale / 2, box.centerY() - scene.height * scale / 2);
+        canvas.translate(fit.left,fit.top);
         canvas.scale(scale, scale);
-        glow.setStrokeWidth(6.5f * density * unit);
-        core.setStrokeWidth(1.7f * density * unit);
+        glow.setStrokeWidth(SketchRenderFit.GLOW_DP * density * unit);
+        core.setStrokeWidth(SketchRenderFit.CORE_DP * density * unit);
         circle.setStrokeWidth(.8f * density * unit);
         arm.setStrokeWidth(1f * density * unit);
         int a = Math.round(255 * Math.max(0, Math.min(1, alpha)));
@@ -113,7 +115,7 @@ public final class SketchPainter {
                 tip.setAlpha(a);
                 canvas.drawCircle(pen[0], pen[1], 3.2f * density * unit, tip);
                 glow.setAlpha(a * 120 / 255);
-                canvas.drawCircle(pen[0], pen[1], 4f * density * unit, glow);
+                canvas.drawCircle(pen[0], pen[1], SketchRenderFit.TIP_GLOW_RADIUS_DP * density * unit, glow);
             }
         }
         canvas.restore();
@@ -121,8 +123,8 @@ public final class SketchPainter {
 
     /** El contorno con más cuerpo y los detalles más finos. */
     private void weigh(float w, float unit) {
-        glow.setStrokeWidth(6.5f * density * unit * w);
-        core.setStrokeWidth(1.7f * density * unit * w);
+        glow.setStrokeWidth(SketchRenderFit.GLOW_DP * density * unit * w);
+        core.setStrokeWidth(SketchRenderFit.CORE_DP * density * unit * w);
     }
 
     private Path[] paths(SketchAnimation animation) {
