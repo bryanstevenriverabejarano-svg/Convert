@@ -12,7 +12,7 @@ public class SyntheticAudioFixtureTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
     @Test public void fixtureChoicesAreFreshAndNotInGemmaPrompt() {
         String[] fixtures=SyntheticAudioFixture.phrases();
-        assertEquals(5,fixtures.length);
+        assertEquals(9,fixtures.length);
         for(String fixture: fixtures) {
             assertFalse(DirectAudioProbe.PROMPT.contains(fixture));
             assertFalse(DirectAudioProbe.SYSTEM.contains(fixture));

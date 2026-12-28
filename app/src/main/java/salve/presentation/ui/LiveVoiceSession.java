@@ -651,14 +651,28 @@ public final class LiveVoiceSession implements MotorConversacional.VoiceConversa
                 handler.post(() -> {
                     if (!current.getAsBoolean()) return;
                     long timestamp = now();
-                    motor.acceptEarTone(heard);
-                    if(!heard.dispatchable()) {
-                        recognitionErrorText="No pude confirmar palabras claras; repite cuando aparezca Habla ahora.";
+                    salve.core.voice.SpeechPresenceGate.Result presence=heard.speechPresence;
+                    if(presence!=null) {
+                        diagnostics.event(token,VoiceDiagnosticLog.Event.SPEECH_PRESENCE_RESULT,presence.verdict.ordinal());
+                        diagnostics.event(token,VoiceDiagnosticLog.Event.SPEECH_PRESENCE_PEAK_MILLI,Math.round(presence.peakProbability*1000));
+                        diagnostics.event(token,VoiceDiagnosticLog.Event.SPEECH_PRESENCE_RUN_MS,presence.longestRunMs);
+                        diagnostics.event(token,VoiceDiagnosticLog.Event.SPEECH_PRESENCE_LATENCY_MS,presence.latencyMs);
+                        voiceLab.event(token,"presencia de voz",presence.summary());
+                        earCaptureReceipt+=(earCaptureReceipt.isEmpty()?"":"\n")+presence.summary();
+                    }
+                    motor.acceptEarTone(presence==null?null:heard);
+                    if(presence==null || !heard.dispatchable()) {
+                        boolean detectorUnavailable=presence==null || presence.verdict==salve.core.voice.SpeechPresenceGate.Verdict.UNAVAILABLE
+                                || presence.verdict==salve.core.voice.SpeechPresenceGate.Verdict.CANCELLED;
+                        recognitionErrorText=detectorUnavailable?"No pude comprobar la presencia de voz; revisa los recursos y vuelve a abrir Hablar."
+                                : !presence.allowsSpeech()?"No detecté voz suficiente; repite cuando aparezca Habla ahora."
+                                : "No pude confirmar palabras claras; repite cuando aparezca Habla ahora.";
                         caption.setText(recognitionErrorText);
                         diagnostics.event(token,VoiceDiagnosticLog.Event.PERCEPTION_REJECTED,heard.structured?1:0);
                         if(metrics.recognitionFailed(token,timestamp,SpeechRecognizer.ERROR_NO_MATCH))reportMetrics();
                         destroyRecognizer();
-                        apply(loop.perceptionRejected(token,timestamp));
+                        apply(detectorUnavailable?loop.stop(VoiceConversationLoop.StopReason.RECOGNIZER_UNAVAILABLE)
+                                :loop.perceptionRejected(token,timestamp));
                         return;
                     }
                     if (!metrics.recognized(token, timestamp)) return;
