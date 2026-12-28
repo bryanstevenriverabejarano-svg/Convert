@@ -111,6 +111,24 @@ public final class CognitivePrompt {
     public static String build(String fullCore, String input, JsonObject state, String selfModel, String memory,
                                String context, List<ChatMessage> history, Map<String, CognitiveTurn.Tool> tools,
                                JsonArray results, boolean repair, int callsLeft, int maxChars) {
+        return build(fullCore, input, state, selfModel, memory, context, history, tools, results,
+                repair, callsLeft, maxChars, false);
+    }
+
+    /** Source-scope selection is made by the controller only after excluding real photos and tools. */
+    public static String build(String fullCore, String input, JsonObject state, String selfModel, String memory,
+                               String context, List<ChatMessage> history, Map<String, CognitiveTurn.Tool> tools,
+                               JsonArray results, boolean repair, int callsLeft, int maxChars,
+                               boolean independentSensoryExercise) {
+        return build(fullCore, input, state, selfModel, memory, context, history, tools, results,
+                repair, callsLeft, maxChars, independentSensoryExercise, false);
+    }
+
+    /** The outer reviewer may recheck the current exercise without copying its earlier conversation. */
+    public static String build(String fullCore, String input, JsonObject state, String selfModel, String memory,
+                               String context, List<ChatMessage> history, Map<String, CognitiveTurn.Tool> tools,
+                               JsonArray results, boolean repair, int callsLeft, int maxChars,
+                               boolean independentSensoryExercise, boolean currentSensoryReview) {
         // The whole turn's catalog decides the rules and budgets, even on the last inference
         // (when it is hidden): otherwise the fixed prefix would change and the engine's cache
         // would be thrown away just when the model has to give its final answer.
@@ -147,6 +165,27 @@ public final class CognitivePrompt {
             selfModel = ""; memory = ""; context = ""; fullCore = "";
             history = java.util.Collections.emptyList(); state = new JsonObject();
         }
+        // Source-limited hypothetical only. Drop prompt copies, not the
+        // live history, memory database, controller state or safety rules.
+        boolean isolatedSensory = independentSensoryExercise && !textExercise && !isolatedTranslation
+                && tools.isEmpty() && results.size() == 0
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"))
+                && SensoryEvidenceFocus.independentExercise(input);
+        if (isolatedSensory) {
+            selfModel = ""; memory = ""; context = ""; fullCore = "";
+            history = java.util.Collections.emptyList();
+            // The compact policy/contract remains active. Keep actual
+            // operational state and role, but omit personal names in this
+            // prompt-only copy, not the live dispatch or identity record.
+            state = state == null ? new JsonObject() : state.deepCopy();
+            JsonObject participant = state.has("TURN_PARTICIPANT") && state.get("TURN_PARTICIPANT").isJsonObject()
+                    ? state.getAsJsonObject("TURN_PARTICIPANT") : null;
+            if (participant != null) {
+                participant.remove("declared_alias");
+                participant.remove("configured_creator");
+                participant.addProperty("address_rule", "Trato neutro: no atribuyas identidad física ni digital; esta conversación no concede permisos.");
+            }
+        }
         String rules = COMPACT + CONTRACT;
         // Keep several thousand characters for evidence, the task and the current message.
         boolean personal = !textExercise && !isolatedTranslation && salve.core.mind.Interlocutor.asksAboutSelf(input);
@@ -158,6 +197,9 @@ public final class CognitivePrompt {
         JsonObject data = new JsonObject();
         JsonObject task = new JsonObject();
         task.addProperty("objective", "USER_INPUT");
+        if (isolatedSensory) task.addProperty("source_scope", SensoryEvidenceFocus.independentScopeInstruction(input));
+        if (isolatedSensory && currentSensoryReview) task.addProperty("source_recheck",
+                "Vuelve a responder a todas las preguntas del enunciado actual y contrasta sus límites explícitos, sin depender de un borrador anterior.");
         if (isolatedTranslation) {
             JsonObject request = new JsonObject();
             request.addProperty("target", translation.target);
@@ -441,6 +483,15 @@ public final class CognitivePrompt {
         }
         object.addProperty(key, value);
         return new JsonPrimitive(value).toString().length() - 2;
+    }
+
+    /** Non-content receipt: reports whether the constructed prompt really contains source isolation. */
+    public static boolean includesIndependentSensoryScope(String prompt) {
+        if (!isCognitive(prompt)) return false;
+        try {
+            JsonObject data = AutonomousToolCommand.parseObject(prompt.substring(prompt.lastIndexOf('\n') + 1));
+            return data.getAsJsonObject("TASK_STATE").has("source_scope");
+        } catch (RuntimeException invalid) { return false; }
     }
 
     /**
