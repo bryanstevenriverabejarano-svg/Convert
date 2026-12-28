@@ -1253,7 +1253,7 @@ public class MotorConversacional {
                 return;
             }
             if (ultimoDibujo.isObservedPreview()) {
-                hablar("Ese boceto es una vista temporal; no guardaré sus trazos como hito persistente. Elige un dibujo del repertorio que quieras conservar.");
+                guardarHitoColoreado(ultimoDibujo, entrada, memoryDispatchStamp, origin, fictionalAtDispatch);
                 return;
             }
             try {
@@ -4352,6 +4352,60 @@ public class MotorConversacional {
                 && !salve.data.sync.CloudSyncManager.memoryRestoreComplete(context))
             answer += "\nLa restauración de pCloud aún está en curso.";
         return answer;
+    }
+
+    /** A later, explicit owner command can archive only a verified exact local painted preview. */
+    private void guardarHitoColoreado(salve.sketch.SketchScene scene, String entrada, long stamp,
+            salve.core.memory.EpisodeOrigin origin, boolean fictional) {
+        final salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+        final salve.core.voice.LiveVoiceChannel.Ticket ticket = liveVoiceTurn.get();
+        java.util.function.BooleanSupplier gate = () -> !closed
+                && (ticket == null || liveVoiceChannel.owns(ticket))
+                && !cortexSeguridad.estaEnBloqueo() && identity.privateAccess()
+                && salve.core.memory.ExplicitMemorySave.authorized(identity.session(), stamp, fictional, System.currentTimeMillis());
+        if (!salve.core.mind.Milestones.explicitPaintedSave(entrada) || !gate.getAsBoolean()) {
+            hablar("Para conservar una pintura temporal necesito una orden explícita y una sesión verificada. No la he guardado.");
+            return;
+        }
+        try {
+            String archiveKey = salve.sketch.Sketches.saved(context).saveVerifiedPainted(scene, gate);
+            // The archive was atomically published while authorized. A change in the
+            // session now must not cause another private write or publish the card.
+            if (!gate.getAsBoolean()) {
+                salve.core.trace.ExecutionTrace.note("HITO COLOREADO", "ARCHIVO_LOCAL · autorización cambió antes de registrar hito");
+                return;
+            }
+            salve.core.mind.Milestones.ArchivedDrawing saved = mind().milestones()
+                    .saveArchivedColoredDrawing(scene.title, scene.key, archiveKey, entrada);
+            if (saved == null) {
+                hablar("Verifiqué la copia local coloreada, pero no pude registrar el hito. No sustituiré el original.");
+                return;
+            }
+            salve.core.memory.ExplicitMemorySave.Receipt memory = null;
+            if (saved.created && gate.getAsBoolean()) {
+                // Receipt describes a verified local artifact, not feelings, inferred identity,
+                // or a claim that the user-provided artwork is a first-ever creative event.
+                memory = memoria.guardarNotaExplicita("Hito autorizado: versión coloreada de contorno verificado «"
+                        + scene.title + "». Copia local inmutable: " + archiveKey + ".", "no evaluada", origin, gate);
+                if (memory.confirmed()) mind().indexNewMemoriesAsync();
+            }
+            salve.core.trace.ExecutionTrace.note("HITO COLOREADO", "ARCHIVO_LOCAL_VERIFICADO · HITO_REGISTRADO · "
+                    + (memory == null ? "SIN_NUEVA_NOTA" : memory.name()));
+            if (!gate.getAsBoolean()) return;
+            salve.sketch.SketchScene archivedCard = salve.sketch.Sketches.saved(context).find(archiveKey);
+            if (archivedCard == null) {
+                hablar("Registré el hito, pero no puedo verificar su dibujo al volver a abrirlo.");
+                return;
+            }
+            turnSketchTag.set(salve.sketch.SketchProtocol.tag(archivedCard));
+            hablar(saved.created
+                    ? "Conservé como hito autorizado la versión coloreada exacta, con sus trazos y colores, en una copia local separada del original. "
+                    + (memory != null && memory.confirmed() ? "También quedó la nota de recuerdo local verificada; no puedo confirmar una copia en pCloud."
+                        : "No pude verificar una nueva nota en el registro general de recuerdos.")
+                    : "Ya estaba conservada esta versión exacta local como hito. No la he sobrescrito ni duplicado.");
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            hablar("No pude comprobar una pintura local verificada y todavía disponible para archivar. No he sustituido ningún dibujo.");
+        }
     }
 
     private void responderGuardadoExplicito(String texto, String entrada, long stamp,

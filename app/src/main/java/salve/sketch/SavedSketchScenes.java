@@ -30,8 +30,29 @@ public final class SavedSketchScenes {
     public static boolean isKey(String key) { return key != null && KEY.matcher(key).matches(); }
     static boolean isReservedKey(String key) { return key != null && key.startsWith("savedv1"); }
 
+    /** Deterministic identity of the full live preview including exact paint, not just strokes. */
+    static String paintedFingerprint(SketchScene scene) {
+        return sha256(JSON.toJson(scene).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Separate owner-authorized operation; never relax the regular temporary archive veto. */
+    public synchronized String saveVerifiedPainted(SketchScene scene, java.util.function.BooleanSupplier authorized) throws IOException {
+        if(authorized==null||!authorized.getAsBoolean()||!TransientSketchPreview.hasVerifiedColor(scene))
+            throw new IOException("Vista coloreada no verificada, caducada o no autorizada");
+        // Detach the exact live scene under its own provenance key. A temporary key is not a
+        // persistent locator. The digest includes the prior preview identity and full ARGB regions.
+        SketchScene snapshot=SketchScene.savedCopy("verifiedpaint"+scene.key,scene);
+        if(!authorized.getAsBoolean()||!TransientSketchPreview.hasVerifiedColor(scene))
+            throw new IOException("La autorización o vista coloreada dejó de estar vigente");
+        return saveInternal(snapshot, () -> authorized.getAsBoolean()&&TransientSketchPreview.hasVerifiedColor(scene));
+    }
+
     /** Create only; an existing content address must already contain the identical valid snapshot. */
     public synchronized String save(SketchScene scene) throws IOException {
+        return saveInternal(scene, () -> true);
+    }
+    private String saveInternal(SketchScene scene, java.util.function.BooleanSupplier authorized) throws IOException {
+        if(!authorized.getAsBoolean())throw new IOException("No autorizado");
         if (scene == null) throw new IOException("Dibujo original no disponible");
         if (isKey(scene.key)) {
             if (find(scene.key) == null) throw new IOException("La versión guardada no está disponible");
@@ -45,6 +66,7 @@ public final class SavedSketchScenes {
         String key = "savedv1" + sha256(bytes);
         File target = new File(directory, key + ".json");
         if (target.exists()) {
+            if(!authorized.getAsBoolean())throw new IOException("No autorizado");
             if (find(key) == null) throw new IOException("Copia existente no verificable; no se sobrescribe");
             return key;
         }
@@ -63,6 +85,8 @@ public final class SavedSketchScenes {
                 stream.write(bytes);
                 stream.getFD().sync();
             }
+            // A cancellation before the atomic publication leaves only the pending file, removed in finally.
+            if(!authorized.getAsBoolean())throw new IOException("No autorizado");
             // Same-directory move without REPLACE_EXISTING; never knowingly overwrite an archive.
             try { Files.move(temporary.toPath(), target.toPath()); }
             catch (FileAlreadyExistsException concurrent) {

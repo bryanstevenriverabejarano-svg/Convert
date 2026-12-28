@@ -94,6 +94,12 @@ public final class Milestones {
 
     /** Save only a verified archive reference. A different drawing of the same subject gets its own hito. */
     public synchronized ArchivedDrawing saveArchivedDrawing(String title, String sceneKey, String archiveKey, String said) {
+        return saveArchivedDrawing(title,sceneKey,archiveKey,said,false);
+    }
+    public synchronized ArchivedDrawing saveArchivedColoredDrawing(String title, String sceneKey, String archiveKey, String said) {
+        return saveArchivedDrawing(title,sceneKey,archiveKey,said,true);
+    }
+    private ArchivedDrawing saveArchivedDrawing(String title, String sceneKey, String archiveKey, String said, boolean colored) {
         if (readFailed || !salve.sketch.SavedSketchScenes.isKey(archiveKey)) return null;
         for (Milestone existing : list)
             if ("dibujo".equals(existing.kind) && archiveKey.equals(existing.archiveKey))
@@ -103,12 +109,21 @@ public final class Milestones {
         Milestone m = new Milestone();
         m.at = clock.getAsLong(); m.kind = "dibujo"; m.title = title == null ? "" : title.trim();
         m.sceneKey = sceneKey; m.archiveKey = archiveKey; m.said = said == null ? "" : clip(said.trim(), 200);
-        m.note = !hasDrawing(scene) ? (scene ? "mi primer dibujo de una escena real, hecho a partir de una foto" : "mi primer dibujo guardado")
+        m.note = colored ? "una versión coloreada de contorno verificado que Bryan autorizó conservar"
+                : !hasDrawing(scene) ? (scene ? "mi primer dibujo de una escena real, hecho a partir de una foto" : "mi primer dibujo guardado")
                 : (scene ? "un dibujo de una escena real" : "un dibujo que Bryan quiso guardar");
         List<Milestone> next = new ArrayList<>(list);
         next.add(m);
-        try { store.write(GSON.toJson(next)); }
-        catch (Exception failed) { return null; }
+        try {
+            store.write(GSON.toJson(next));
+            if (colored) {
+                // Check the persisted milestone itself before announcing it, not only the archive.
+                List<Milestone> persisted = GSON.fromJson(store.read(), new TypeToken<ArrayList<Milestone>>() { }.getType());
+                if (persisted == null || persisted.stream().noneMatch(entry -> entry != null
+                        && archiveKey.equals(entry.archiveKey) && m.title.equals(entry.title)
+                        && m.note.equals(entry.note) && m.at == entry.at)) return null;
+            }
+        } catch (Exception failed) { return null; }
         list = next;
         return new ArchivedDrawing(m, true);
     }
@@ -120,6 +135,8 @@ public final class Milestones {
         String t = normalize(request);
         List<Milestone> drawings = new ArrayList<>();
         for (Milestone m : list) if ("dibujo".equals(m.kind)) drawings.add(m);
+        boolean colored = t.matches(".*\\b(?:dibujo de color|dibujo coloreado|dibujo pintado|dibujo a color)\\b.*");
+        if (colored) drawings.removeIf(m -> m.note == null || !m.note.startsWith("una versión coloreada de contorno verificado"));
         if (drawings.isEmpty()) return null;
         boolean first = REGEX_1.matcher(t).matches();
         boolean scene = REGEX_2.matcher(t).matches();
@@ -170,11 +187,23 @@ public final class Milestones {
                 || REGEX_6.matcher(t).matches());
     }
 
+    /** A later direct command is required to preserve a verified painted temporary
+     * creation. Praise, relative questions, and "no guardes" are never authorization. */
+    public static boolean explicitPaintedSave(String input) {
+        if(!asksToSaveDrawing(input))return false;
+        String t=normalize(input);
+        if(t.matches(".*\\b(?:no (?:lo |la )?guardes|sin guardar|no (?:lo |la )?almacenes|no lo recuerdes)\\b.*"))return false;
+        String target="(?:(?:este|ese|el|mi|tu|ultimo) (?:ultimo )?)?dibujo(?: coloreado| pintado| de color| a color)?";
+        String suffix="(?: como hito| en (?:tus |los )?recuerdos| como hito en (?:tus |los )?recuerdos)?";
+        return t.matches(REQUEST_PREFIX+"(?:guarda|guardame|conserva|(?:puedes|podrias) (?:guardar|conservar)) "+target+suffix+"(?: por favor)?")
+                || t.matches(REQUEST_PREFIX+"(?:guardalo|guardala) como hito(?: por favor)?");
+    }
+
     /** «Enséñame tu primer dibujo de escena», «muéstrame tus dibujos guardados», «tus hitos»… */
     public static boolean asksToShowDrawing(String input) {
         String t = normalize(input);
         return t.matches(".*\\b(ensename|muestrame|enseñame|vuelve a ensenar|ensenarme|ver)\\b.*\\b(primer dibujo|dibujos? guardados?|dibujo importante|ese dibujo|version guardada|"
-                + "tus hitos|tu hito|dibujo de (la|una) escena|mejor dibujo)\\b.*")
+                + "tus hitos|tu hito|dibujo de (la|una) escena|dibujo de color|dibujo coloreado|dibujo pintado|dibujo a color|mejor dibujo)\\b.*")
                 || REGEX_7.matcher(t).matches();
     }
 

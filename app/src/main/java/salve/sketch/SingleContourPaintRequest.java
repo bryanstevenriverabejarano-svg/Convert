@@ -80,8 +80,14 @@ public final class SingleContourPaintRequest {
             if(a>max){second=max;max=a;best=region;}else second=Math.max(second,a);
         }
         if(best==null||max<.03||second*4>=max)return null;
-        return SketchScene.paintedPreview(scene,new SketchPaintProgram.Result(
+        SketchScene painted=SketchScene.paintedPreview(scene,new SketchPaintProgram.Result(
                 Collections.singletonList(new SketchPaintProgram.Region(argb,best)),0));
+        // Archive eligibility is deliberately narrower than paint eligibility: no externally
+        // sourced or arbitrary observed drawings are admitted. This is a color operation receipt,
+        // not an authorization to store. The owner must explicitly request that separately.
+        if(painted!=null&&!scene.isObservedPreview()&&"builtin".equals(scene.motifs.get(0).source))
+            TransientSketchPreview.verifiedColor(painted);
+        return painted;
     }
 
     private static double area(float[] p){
