@@ -93,7 +93,8 @@ public final class CognitiveToolCatalog {
             add(tools, "cloud.sync",
                 "{}: sincronizas tú misma con pCloud (traes recuerdos, fotos, dibujos y tu mente; subes lo nuevo)",
                 dispatch);
-        add(tools, "runtime.status", "{}: mide estado y RAM", dispatch);
+        if (RuntimeDiagnosticScope.requested(safeInput))
+            add(tools, "runtime.status", "{}: mide estado y RAM", dispatch);
         // Sus sentidos físicos: solo lectura y solo cuando el turno pregunta por algo medible.
         if (verifiedCreator && salve.core.sensors.DeviceSenses.offered(safeInput))
             // El grupo es opcional: un modelo pequeño puede omitirlo y el ejecutor lo deduce de la pregunta.

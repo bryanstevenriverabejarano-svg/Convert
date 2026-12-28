@@ -89,8 +89,16 @@ final class SelfInspectionDesk {
         return m.cognitiveCore = text.toString();
     }
 
-     JsonObject cognitiveState() {
+    /** Pending action is task context, not a system performance inspection. */
+    JsonObject conversationState() {
         JsonObject state = new JsonObject();
+        PendingToolAction pending = m.pendingToolAction;
+        state.addProperty("pending_action", pending == null ? "none" : pending.getType().name());
+        return state;
+    }
+
+     JsonObject cognitiveState() {
+        JsonObject state = conversationState();
         state.addProperty("at_ms", System.currentTimeMillis());
         state.addProperty("source", "Android/controller");
         ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(m.context);
@@ -98,8 +106,6 @@ final class SelfInspectionDesk {
         state.addProperty("low_memory", ram.known() ? ram.low : null);
         // No requested model is labelled active: withEngine fills it after successful initialization.
         state.addProperty("phase", "before_inference");
-        PendingToolAction pending = m.pendingToolAction;
-        state.addProperty("pending_action", pending == null ? "none" : pending.getType().name());
         return state;
     }
 

@@ -129,6 +129,8 @@ public final class CognitivePrompt {
                                String context, List<ChatMessage> history, Map<String, CognitiveTurn.Tool> tools,
                                JsonArray results, boolean repair, int callsLeft, int maxChars,
                                boolean independentSensoryExercise, boolean currentSensoryReview) {
+        // The live controller marks non-diagnostic turns before assembly; keep the marker through isolated scopes.
+        final boolean runtimeHidden = RuntimeDiagnosticScope.hidden(state);
         // The whole turn's catalog decides the rules and budgets, even on the last inference
         // (when it is hidden): otherwise the fixed prefix would change and the engine's cache
         // would be thrown away just when the model has to give its final answer.
@@ -192,6 +194,12 @@ public final class CognitivePrompt {
                 participant.addProperty("address_rule", "Trato neutro: no atribuyas identidad física ni digital; esta conversación no concede permisos.");
             }
         }
+        if (runtimeHidden) {
+            boolean everyday = SocialConversationPrompt.marked(state);
+            state = RuntimeDiagnosticScope.hide(state);
+            if (everyday) state.addProperty(SocialConversationPrompt.FLAG, true);
+            fullCore = RuntimeDiagnosticScope.ordinaryCore(fullCore);
+        }
         // Only the live controller can set this flag. No memory, tools or story route may opt in.
         boolean social = !textExercise && !isolatedTranslation && !isolatedSensory
                 && tools.isEmpty() && results.size() == 0
@@ -206,7 +214,10 @@ public final class CognitivePrompt {
             state = state.deepCopy();
             state.remove(SocialConversationPrompt.FLAG);
         }
-        String rules = (social ? SocialConversationPrompt.RULES : COMPACT) + CONTRACT;
+        String compactRules = runtimeHidden ? COMPACT.replace(
+                "Prima SYSTEM_STATE reciente y motor confirmado. Timeout no prueba RAM: comprueba carga, contexto, red y permisos. ",
+                "Atiende el objetivo actual; verifica acciones por sus recibos. No recites estado interno ajeno al tema. ") : COMPACT;
+        String rules = (social ? SocialConversationPrompt.RULES : compactRules) + CONTRACT;
         // Keep several thousand characters for evidence, the task and the current message.
         boolean personal = !textExercise && !isolatedTranslation && salve.core.mind.Interlocutor.asksAboutSelf(input);
         // Keep enough space for sourced identity even when a shorter rule file fits by itself.
@@ -567,7 +578,7 @@ public final class CognitivePrompt {
         if (end < 0) throw new IllegalArgumentException("Falta SYSTEM_STATE");
         JsonObject state = AutonomousToolCommand.parseObject(prompt.substring(PREFIX.length(), end));
         // Runtime telemetry still exists in execution traces; omit it only from this social prompt.
-        if (SocialConversationPrompt.marked(state)) return prompt;
+        if (SocialConversationPrompt.marked(state) || RuntimeDiagnosticScope.hidden(state)) return prompt;
         put(state, "execution_provider", provider, 100);
         state.addProperty("local_load_confirmed", loadConfirmed);
         state.addProperty("phase", loadConfirmed ? "generating_local" : "requesting_cloud");

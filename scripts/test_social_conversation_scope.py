@@ -8,7 +8,7 @@ class SocialConversationScopeIntegration(unittest.TestCase):
     def test_chat_and_voice_share_only_context_gate(self):
         src=read("app/src/main/java/salve/core/MotorConversacional.java")
         self.assertIn("recallTurn || (!salve.core.conversation.SocialConversationScope.social(entrada) && reasoningPlan.shouldRetrieveLongTermMemory())",src)
-        self.assertIn("SocialConversationScope.diagnosticsRequested(input) && asksHowSheIs(input)",src)
+        self.assertIn("RuntimeDiagnosticScope.requested(input) && asksHowSheIs(input)",src)
         self.assertIn("String memory = socialTurn && evidence == null ? \"\"",src)
         self.assertIn("SocialConversationScope.guide(input)",src)
         self.assertIn("TurnFocus.historyForPrompt(input, evidenceHistory)",src)
@@ -30,6 +30,21 @@ class SocialConversationScopeIntegration(unittest.TestCase):
         src=read("app/src/main/java/salve/core/SalveLLM.java")
         self.assertIn("CognitivePrompt.isCognitive(decorated)",src)
         self.assertIn("ModelRuntimeInfo.cognitiveContext() : ModelRuntimeInfo.context(modelPath)",src)
+
+    def test_live_prompt_and_tool_recheck_telemetry_scope(self):
+        src=read("app/src/main/java/salve/core/MotorConversacional.java")
+        self.assertIn("RuntimeDiagnosticScope.requested(input)",src)
+        self.assertIn("RuntimeDiagnosticScope.hide(mesaMente.conversationState())",src)
+        desk=read("app/src/main/java/salve/core/SelfInspectionDesk.java")
+        normal=desk.split("JsonObject conversationState()",1)[1].split("JsonObject cognitiveState()",1)[0]
+        self.assertNotIn("DeviceModelMemory.read",normal)
+        self.assertIn("pending_action",normal)
+        cat=read("app/src/main/java/salve/core/cognition/CognitiveToolCatalog.java")
+        self.assertIn("if (RuntimeDiagnosticScope.requested(safeInput))",cat)
+        executor=read("app/src/main/java/salve/core/CognitiveToolExecutor.java")
+        self.assertIn("!salve.core.cognition.RuntimeDiagnosticScope.requested(input)",executor)
+        prompt=read("app/src/main/java/salve/core/cognition/CognitivePrompt.java")
+        self.assertIn("SocialConversationPrompt.marked(state) || RuntimeDiagnosticScope.hidden(state)",prompt)
 
     def test_self_model_retains_identity_not_unrelated_reflections(self):
         src=read("app/src/main/java/salve/core/MindRuntime.java")

@@ -3009,7 +3009,7 @@ public class MotorConversacional {
                 + "\n" + (action == null ? (socialTurn ? "" : researchConversation.context()) : action)
                 + (voice ? "\n" + voiceProfile.styleInstruction() : "")
                 + "\n" + salve.core.finance.FinanceConversationPolicy.contextFor(input)
-                + (salve.core.conversation.SocialConversationScope.diagnosticsRequested(input) && asksHowSheIs(input) ? "\n" + mesaMente.estadoReal() : "")
+                + (salve.core.cognition.RuntimeDiagnosticScope.requested(input) && asksHowSheIs(input) ? "\n" + mesaMente.estadoReal() : "")
                 + "\n" + (activePhoto == null ? "" : activePhoto.promptContext(mesaFotos.canAnalyzePhoto(activePhoto))
                         + "\n" + mesaFotos.sceneContext(activePhoto));
         // Medición por inferencia (va al registro de ejecución): cuánto lee el motor, cuánto saca
@@ -3031,7 +3031,8 @@ public class MotorConversacional {
             String hint = !socialTurn && !literalExercise && !literalSensoryExercise && !photoAnalysis && activePhoto == null && toolOverride == null
                     && historyOverride == null && requiredAction == null && !repair && results.size() == 0
                     ? mind().reasoningHint(llm, input) : "";
-            com.google.gson.JsonObject controllerState = mesaMente.cognitiveState();
+            com.google.gson.JsonObject controllerState = salve.core.cognition.RuntimeDiagnosticScope.requested(input)
+                    ? mesaMente.cognitiveState() : salve.core.cognition.RuntimeDiagnosticScope.hide(mesaMente.conversationState());
             controllerState.add("TURN_PARTICIPANT", participant.toJson());
             if (socialTurn) controllerState.addProperty(salve.core.cognition.SocialConversationPrompt.FLAG, true);
             String prompt = CognitivePrompt.build(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
