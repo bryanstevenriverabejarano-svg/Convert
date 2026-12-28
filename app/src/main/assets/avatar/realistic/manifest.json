@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "identity": "Salve ÔÇö giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); ocho vistas HD de Bryan, frontal, 02 y 08 definitivos con ojos sincronizados y sin plataforma (26-12-2026); base hist├│rica y otras animaciones intactas; frontal revisado por Bryan (27-12-2026), ojos originales de su nueva imagen; base histórica preservada; seis vistas con ojos sincronizados y originales intactos; vistas nuevas de perfil y tres cuartos opuesto, anteriores conservadas como respaldo",
   "rendering": "Native Canvas 2D; generated RGBA sprites, no 3D mesh. base.png es adem├ís el cuerpo vivo (capa astral).",
   "sheets": {
@@ -578,59 +578,65 @@
       ]
     },
     "view_hd_02": {
-      "width": 1365,
-      "height": 2048,
-      "sha256": "2ba933df924142c6313a6c3831bde84aa703472e98672e38761af9619adcd791",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "b4978a519102426ccbed6dc4f15713246d3b51b795da14fca2f9409a8fcdf252",
+      "previousSha256": "2ba933df924142c6313a6c3831bde84aa703472e98672e38761af9619adcd791",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
           0,
-          1365,
-          2048
+          1024,
+          1536
         ]
       ],
       "frameHeights": [
-        2048
+        1536
       ],
-      "anchorX": 0.5462,
-      "eyeOverlay": {
-        "file": "view_hd_02_eyes.png",
-        "x": 631,
-        "y": 190,
-        "width": 154,
-        "height": 72,
-        "sha256": "fe3560f79b10b69b77b8c90e72dd184a8af91fcca4b72998fb01ac5d8988ba00"
+      "anchorX": 0.541748,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 6,
+        "opaqueBottom": 1525,
+        "visibleLeft": 23,
+        "visibleRight": 960,
+        "footCenterX": 554.75
       }
     },
     "view_hd_03": {
-      "width": 1365,
-      "height": 2048,
-      "sha256": "4aa65e821ea032a0eafe448c28f6cdf947d9de5e44968f83a2607e90feef6c92",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "58d679b7ccdb65592924e01c89998939bbd84a0e32365fa67d2cfc8093ad0459",
+      "previousSha256": "4aa65e821ea032a0eafe448c28f6cdf947d9de5e44968f83a2607e90feef6c92",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
           0,
-          1365,
-          2048
+          1024,
+          1536
         ]
       ],
       "frameHeights": [
-        2048
+        1536
       ],
-      "anchorX": 0.5469,
-      "eyeOverlay": {
-        "file": "view_hd_03_eyes.png",
-        "x": 743,
-        "y": 206,
-        "width": 53,
-        "height": 50,
-        "sha256": "92c27c1839974205656ce621122eb486efc7f6e1b2e287046673bd52e66adb29"
+      "anchorX": 0.5488281,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 12,
+        "opaqueBottom": 1506,
+        "visibleLeft": 41,
+        "visibleRight": 701,
+        "footCenterX": 562.0
       }
     },
     "view_hd_06": {
       "width": 1365,
       "height": 2048,
-      "sha256": "f19af054ab23e9d16c7eab0aa9a896345869a6fd6e418e8a6a51798e82a6f144",
+      "sha256": "dc1cf137a5358a76627209ca8a2ae6d6766105b5dd19451ca515e73ceb0ebed1",
+      "previousSha256": "f19af054ab23e9d16c7eab0aa9a896345869a6fd6e418e8a6a51798e82a6f144",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
@@ -642,20 +648,22 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.4769,
-      "eyeOverlay": {
-        "file": "view_hd_06_eyes.png",
-        "x": 548,
-        "y": 208,
-        "width": 63,
-        "height": 47,
-        "sha256": "336bd61e03d75f44095f418d4c4a6ebf6a90bb05c660073f4fd0f91c9968d511"
+      "anchorX": 0.4862637,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 12,
+        "opaqueBottom": 2036,
+        "visibleLeft": 159,
+        "visibleRight": 1364,
+        "footCenterX": 663.75
       }
     },
     "view_hd_04": {
       "width": 1365,
       "height": 2048,
-      "sha256": "dc1cf137a5358a76627209ca8a2ae6d6766105b5dd19451ca515e73ceb0ebed1",
+      "sha256": "8ea56472f9fbc62cec196085d796d939237ec0d38264a71b2a15031cf37cba07",
+      "previousSha256": "dc1cf137a5358a76627209ca8a2ae6d6766105b5dd19451ca515e73ceb0ebed1",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
@@ -667,20 +675,22 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.4751,
-      "eyeOverlay": {
-        "file": "view_hd_04_eyes.png",
-        "x": 554,
-        "y": 201,
-        "width": 60,
-        "height": 49,
-        "sha256": "ba599cdf81ab638073015a65f9de2a1df8e58c86417c6ce6f3f42a1c8f775533"
+      "anchorX": 0.5137363,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 12,
+        "opaqueBottom": 2036,
+        "visibleLeft": 1,
+        "visibleRight": 1206,
+        "footCenterX": 701.25
       }
     },
     "view_hd_05": {
       "width": 1365,
       "height": 2048,
       "sha256": "90247bc72959d8c490cb7aac8f64e0003f82a8cff9d4d4226c1e391d9c3335f5",
+      "previousSha256": "90247bc72959d8c490cb7aac8f64e0003f82a8cff9d4d4226c1e391d9c3335f5",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
@@ -692,92 +702,68 @@
       "frameHeights": [
         2048
       ],
-      "anchorX": 0.4997
+      "anchorX": 0.5,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 40,
+        "opaqueBottom": 2027,
+        "visibleLeft": 33,
+        "visibleRight": 1331,
+        "footCenterX": 682.5
+      }
     },
     "view_hd_07": {
-      "width": 1365,
-      "height": 2048,
-      "sha256": "7eac9a2555a0e4d61d7689a455b57c935e9059a86c2676cd1784cfb4684862fe",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "cda52c686e1dfc220445194804264a6c1e117c6b44e3fd3c8ce21a47eedbc8c1",
+      "previousSha256": "7eac9a2555a0e4d61d7689a455b57c935e9059a86c2676cd1784cfb4684862fe",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
           0,
-          1365,
-          2048
+          1024,
+          1536
         ]
       ],
       "frameHeights": [
-        2048
+        1536
       ],
-      "anchorX": 0.4336,
-      "eyeOverlay": {
-        "file": "view_hd_07_eyes.png",
-        "x": 597,
-        "y": 250,
-        "width": 58,
-        "height": 49,
-        "sha256": "83e69da7baab45562ae594d86677bfc650f205316915aaa43dd356ab65906e16"
-      },
-      "alternate": {
-        "file": "view_hd_07_new.png",
-        "width": 1024,
-        "height": 1536,
-        "sha256": "9e32cd5db5b13966762e92f906adf9b7d9b6acd031de415c16453f2e6ba52a01",
-        "frames": [
-          [
-            0,
-            0,
-            1024,
-            1536
-          ]
-        ],
-        "frameHeights": [
-          1536
-        ],
-        "anchorX": 0.415
+      "anchorX": 0.4013672,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 11,
+        "opaqueBottom": 1505,
+        "visibleLeft": 271,
+        "visibleRight": 943,
+        "footCenterX": 411.0
       }
     },
     "view_hd_08": {
-      "width": 1365,
-      "height": 2048,
-      "sha256": "6897f02ea42e913259470b038e72510062af79a25caa14baae146c80c1f49888",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "bd7d0af0967b9684ee4a5c13f9e2cbe5d3c4eae75afb96e69fe9924faf6b7fb8",
+      "previousSha256": "6897f02ea42e913259470b038e72510062af79a25caa14baae146c80c1f49888",
+      "previousRevision": "4d01360d26c6ea239d7c2a8f31d3cd27cc542da6",
       "frames": [
         [
           0,
           0,
-          1365,
-          2048
+          1024,
+          1536
         ]
       ],
       "frameHeights": [
-        2048
+        1536
       ],
-      "anchorX": 0.5462,
-      "eyeOverlay": {
-        "file": "view_hd_08_eyes.png",
-        "x": 631,
-        "y": 190,
-        "width": 154,
-        "height": 72,
-        "sha256": "a48a0039f42edfc1768df233308468e41ef03a44b6385bb107a4ced1ecd18324"
-      },
-      "alternate": {
-        "file": "view_hd_08_new.png",
-        "width": 1024,
-        "height": 1536,
-        "sha256": "850cca787231e413355bbbf797bb23d22aef256e6dfb44e08fe61a28e0f7e383",
-        "frames": [
-          [
-            0,
-            0,
-            1024,
-            1536
-          ]
-        ],
-        "frameHeights": [
-          1536
-        ],
-        "anchorX": 0.48
+      "anchorX": 0.4372559,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 4,
+        "opaqueBottom": 1515,
+        "visibleLeft": 103,
+        "visibleRight": 972,
+        "footCenterX": 447.75
       }
     },
     "base_hd": {
@@ -798,7 +784,15 @@
       "frameHeights": [
         1536
       ],
-      "anchorX": 0.5
+      "anchorX": 0.5,
+      "turnGeometry": {
+        "collection": "v20_360",
+        "opaqueTop": 5,
+        "opaqueBottom": 1525,
+        "visibleLeft": 3,
+        "visibleRight": 1021,
+        "footCenterX": 512.0
+      }
     }
   }
 }
