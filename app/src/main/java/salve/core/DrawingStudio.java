@@ -130,9 +130,19 @@ final class DrawingStudio {
         salve.core.research.RecentPublicVisualReference.Item ref = lastDrawingReference.latest();
         if (ref != null && !salve.sketch.SketchExecutionNote.fingerprint(original).equals(referenceDrawingFingerprint)) ref=null;
         boolean reopenedReference=false;
-        Bitmap drawing=null, photo=null, input=null, gridInput=null;
+        Bitmap drawing=null, photo=null, input=null, labeledInput=null;
         try {
             drawing=paintCanvas(original);
+            int[] mask=new int[drawing.getWidth()*drawing.getHeight()];
+            drawing.getPixels(mask,0,drawing.getWidth(),0,0,drawing.getWidth(),drawing.getHeight());
+            java.util.List<salve.sketch.SketchPaintCandidates.Candidate> candidates=
+                    salve.sketch.SketchPaintCandidates.find(drawing.getWidth(),drawing.getHeight(),mask);
+            int partialCandidates=0;
+            for(salve.sketch.SketchPaintCandidates.Candidate candidate:candidates)
+                if(candidate.partial)partialCandidates++;
+            salve.core.trace.ExecutionTrace.note("GEOMETRÍA DE PINTURA","Interiores medidos: "+candidates.size()
+                    +"; parciales seguros: "+partialCandidates+"; sin cerrar huecos ni inventar contornos.");
+            if(candidates.isEmpty())return "No encontré interiores cerrados fiables en los trazos del dibujo. Lo dejo intacto.";
             byte[] referenceBytes=ref==null?null:ref.pixelsEncoded();
             if(referenceBytes==null && original.motifs.size()==1) {
                 salve.sketch.SketchJournal.Attempt attempt=salve.sketch.Sketches.journal(motor.context).latest(original.title);
@@ -164,30 +174,23 @@ final class DrawingStudio {
                 c.drawBitmap(photo,null,new android.graphics.RectF((448-w)/2,(448-h)/2,(448+w)/2,(448+h)/2),null);
                 c.drawBitmap(drawing,448,0,null);
             } else input=drawing;
-            motor.estado("Eligiendo regiones y colores para mi dibujo…");
-            String prompt=salve.sketch.SketchPaintProgram.prompt(original.title,photo!=null);
-            ModelResult result=motor.llm.generatePaintPlan(prompt,input,false);
+            if(motor.closed||!motor.isVoiceContextCurrent()||!motor.creatorSide()
+                    ||!salve.core.identity.IdentityManager.get(motor.context).privateAccess()
+                    ||DeviceModelMemory.severeHeat(motor.context))
+                return "He detenido la pintura sin cambiar el dibujo.";
+            motor.estado("Eligiendo colores para las regiones cerradas que medí…");
+            labeledInput=paintCandidateLabels(input,photo!=null,candidates);
+            String prompt=salve.sketch.SketchPaintCandidates.prompt(original.title,photo!=null,candidates);
+            ModelResult result=motor.llm.generateCandidatePaintPlan(prompt,labeledInput,candidates);
             if (motor.closed || !motor.isVoiceContextCurrent() || !motor.creatorSide()
                 || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
                 return "He detenido la pintura sin cambiar el dibujo.";
-            salve.sketch.SketchPaintProgram.Result plan=salve.sketch.SketchPaintProgram.parse(
-                    result!=null&&result.isSuccess()?result.getText():null);
-            boolean gridPlan=false;
-            if(!plan.usable() && !DeviceModelMemory.severeHeat(motor.context) && !motor.closed && motor.isVoiceContextCurrent()){
-                salve.core.trace.ExecutionTrace.note("REINTENTO PLAN DE PINTURA","El modelo elige celdas y colores; la geometría delimita esas zonas aproximadas.");
-                gridInput=paintGrid(input,photo!=null);
-                ModelResult retry=motor.llm.generatePaintPlan(salve.sketch.SketchPaintProgram.gridPrompt(original.title,photo!=null),gridInput,true);
-                if(retry!=null && retry.isSuccess()) {
-                    plan=salve.sketch.SketchPaintProgram.parseGrid(retry.getText());
-                    gridPlan=plan.usable();
-                }
-            }
-            if(motor.closed||!motor.isVoiceContextCurrent()||!motor.creatorSide()
-                    ||!salve.core.identity.IdentityManager.get(motor.context).privateAccess())
-                return "He detenido la pintura sin cambiar el dibujo.";
+            salve.sketch.SketchPaintProgram.Result plan=salve.sketch.SketchPaintCandidates.parse(
+                    result!=null&&result.isSuccess()?result.getText():null,candidates);
+            int partialSelected=salve.sketch.SketchPaintCandidates.selectedPartialCount(plan,candidates);
             salve.core.trace.ExecutionTrace.note("PLAN DE PINTURA","Regiones válidas: "+plan.regions.size()
                     +"; rechazadas: "+plan.rejected+"; fuente presente: "+(photo!=null)+"; reabierta: "+reopenedReference
-                    +"; geometría por cuadrícula: "+gridPlan+"; estado inicial del modelo: "+(result==null?"sin resultado":result.getStatus()));
+                    +"; parciales seleccionadas: "+partialSelected+"; estado del modelo: "+(result==null?"sin resultado":result.getStatus()));
             if(!plan.usable()) return "No conseguí un plan de colores con regiones válidas. Dejo tu dibujo original intacto.";
             salve.sketch.SketchScene preview=salve.sketch.SketchScene.paintedPreview(original,plan);
             if(preview==null) return "No pude preparar la pintura. Tu dibujo no se ha cambiado.";
@@ -199,30 +202,31 @@ final class DrawingStudio {
             salve.core.trace.ExecutionTrace.note("PINTURA TEMPORAL",plan.regions.size()+" regiones de color; trazos originales conservados");
             return "Aquí tienes mi propuesta de pintura sobre «"+original.title+"». "
                     +(photo!=null?(reopenedReference?"Elegí los colores mirando la imagen recuperada desde la URL registrada; no puedo garantizar que sus píxeles no hayan cambiado. ":"Elegí los colores mirando la referencia original. "):"Los colores son una propuesta mía porque no tengo los píxeles de la referencia exacta. ")
-                    +(gridPlan?"Es una prueba aproximada por zonas de una cuadrícula, no un relleno fiel de los contornos. ":"")
+                    +(partialSelected>0?"Incluye "+partialSelected+" rellenos parciales dentro de sus contornos, no una pintura completa de esas zonas. ":"")
                     +"Es una vista temporal; no cambié ni borré el dibujo original. Todavía no he validado la fidelidad de todos sus colores.";
         } catch(Exception|OutOfMemoryError unavailable) {
             return "No pude terminar la pintura sin errores; el dibujo original permanece intacto.";
         } finally {
-            if(gridInput!=null)gridInput.recycle();if(input!=null&&input!=drawing)input.recycle();if(drawing!=null)drawing.recycle();if(photo!=null)photo.recycle();
+            if(labeledInput!=null)labeledInput.recycle();if(input!=null&&input!=drawing)input.recycle();if(drawing!=null)drawing.recycle();if(photo!=null)photo.recycle();
         }
     }
 
-    /** Label the actual right-hand drawing coordinate space without modifying the original. */
-    private static Bitmap paintGrid(Bitmap input,boolean reference) {
-        Bitmap grid=input.copy(Bitmap.Config.ARGB_8888,true);
-        android.graphics.Canvas c=new android.graphics.Canvas(grid);
+    /** Mark locally measured interior IDs on a temporary inference copy, never on the drawing. */
+    private static Bitmap paintCandidateLabels(Bitmap input,boolean reference,
+            java.util.List<salve.sketch.SketchPaintCandidates.Candidate> candidates) {
+        Bitmap labeled=input.copy(Bitmap.Config.ARGB_8888,true);
+        android.graphics.Canvas c=new android.graphics.Canvas(labeled);
         android.graphics.Paint pen=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        float start=reference?grid.getWidth()/2f:0f, side=grid.getWidth()-start, height=grid.getHeight();
-        pen.setColor(0x99687D96);pen.setStrokeWidth(1.5f);
-        for(int i=1;i<5;i++){
-            float x=start+side*i/5f,y=height*i/5f;
-            c.drawLine(x,0,x,height,pen);c.drawLine(start,y,start+side,y,pen);
+        float start=reference?labeled.getWidth()/2f:0f, side=labeled.getWidth()-start-1f, height=labeled.getHeight()-1f;
+        pen.setTextSize(18f);pen.setTextAlign(android.graphics.Paint.Align.CENTER);
+        for(salve.sketch.SketchPaintCandidates.Candidate region:candidates){
+            float x=start+region.labelX*side,y=region.labelY*height-(pen.ascent()+pen.descent())/2;
+            pen.setStyle(android.graphics.Paint.Style.STROKE);pen.setStrokeWidth(4f);pen.setColor(android.graphics.Color.WHITE);
+            c.drawText(region.id,x,y,pen);
+            pen.setStyle(android.graphics.Paint.Style.FILL);pen.setColor(0xFFB71C1C);
+            c.drawText(region.id,x,y,pen);
         }
-        pen.setTextSize(15);pen.setColor(0xFF315F9C);
-        for(int row=0;row<5;row++)for(int col=0;col<5;col++)
-            c.drawText(""+(char)('A'+col)+(row+1),start+side*col/5f+3,height*row/5f+16,pen);
-        return grid;
+        return labeled;
     }
 
     /** Exact 0..100 mapping for region coordinates; no cropping or independent normalization. */
