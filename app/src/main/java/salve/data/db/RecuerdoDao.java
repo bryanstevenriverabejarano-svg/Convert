@@ -114,4 +114,42 @@ public interface RecuerdoDao {
         eliminarPorEtiqueta(etiqueta);
         insertRecuerdo(recuerdo);
     }
+
+    // The map's graph is a bounded visual sample. The explorer reads the entire local catalog
+    // through SQLite, using the existing FTS4 index and a stable (timestamp,id) keyset.
+    // The max ID freezes insertions for this traversal; a new search refreshes it.
+    String BROWSE_FILTER = " id <= :maxId AND (:dated = 0 OR (timestamp >= :fromTime AND timestamp < :toTime))"
+            + " AND (:hasText = 0 OR id IN (SELECT rowid FROM recuerdos_fts WHERE recuerdos_fts MATCH :expression))";
+    String BROWSE_COLUMNS = "SELECT * FROM recuerdos WHERE" + BROWSE_FILTER;
+
+    @Query("SELECT COALESCE(MAX(id), 0) FROM recuerdos")
+    int explorerMaxId();
+
+    @Query("SELECT COUNT(*) FROM recuerdos WHERE" + BROWSE_FILTER)
+    int explorerCount(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression);
+
+    @Query(BROWSE_COLUMNS + " ORDER BY timestamp DESC, id DESC LIMIT 1")
+    RecuerdoEntity explorerFirst(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression);
+
+    @Query(BROWSE_COLUMNS + " ORDER BY timestamp ASC, id ASC LIMIT 1")
+    RecuerdoEntity explorerLast(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression);
+
+    @Query(BROWSE_COLUMNS + " AND (timestamp < :at OR (timestamp = :at AND id < :cursorId))"
+            + " ORDER BY timestamp DESC, id DESC LIMIT 1")
+    RecuerdoEntity explorerNext(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
+                                String expression, long at, int cursorId);
+
+    @Query(BROWSE_COLUMNS + " AND (timestamp > :at OR (timestamp = :at AND id > :cursorId))"
+            + " ORDER BY timestamp ASC, id ASC LIMIT 1")
+    RecuerdoEntity explorerPrevious(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
+                                    String expression, long at, int cursorId);
+
+    @Query(BROWSE_COLUMNS + " AND id = :cursorId LIMIT 1")
+    RecuerdoEntity explorerCurrent(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
+                                   String expression, int cursorId);
+
+    @Query("SELECT COUNT(*) FROM recuerdos WHERE" + BROWSE_FILTER
+            + " AND (timestamp > :at OR (timestamp = :at AND id > :cursorId))")
+    int explorerCountNewer(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
+                           String expression, long at, int cursorId);
 }
