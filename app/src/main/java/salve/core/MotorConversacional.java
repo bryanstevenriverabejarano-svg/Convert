@@ -816,8 +816,24 @@ public class MotorConversacional {
             deliverResponse(answer, AvatarMotionProtocol.parse(""), true);
             return;
         }
+        // A Word command has its own local route, before memory and tool retrieval.
+        salve.core.reports.WordWorkshop.Route wordRoute = salve.core.reports.WordWorkshop.route(
+                entrada, fictionalAtDispatch, reportOwnerAuthorized(), entradaPorVoz);
+        if(wordRoute != salve.core.reports.WordWorkshop.Route.NONE) {
+            switch(wordRoute) {
+                case DENIED:
+                    deliverResponse("Para preparar o consultar archivos Word privados necesito una sesión del propietario verificada. No he creado ningún archivo.", AvatarMotionProtocol.parse(""), false, true, true);
+                    break;
+                case VOICE:
+                    deliverResponse("Pídeme el informe Word por escrito en el chat para revisar el texto y confirmar el archivo.", AvatarMotionProtocol.parse(""), false, true, true);
+                    break;
+                case LIST: mesaWord.list(false,memoryDispatchStamp); break;
+                case DRAFT: mesaWord.propose(salve.core.reports.WordWorkshop.brief(entrada),false,memoryDispatchStamp); break;
+                default: break;
+            }
+            return;
+        }
         // The HTML workshop owns its explicit requests even if the brief contains "informe".
-        // Classify once using its own recognizers and leave its confirmation/permissions intact.
         String htmlBrief = salve.core.conversation.HtmlPageDraft.brief(entrada);
         boolean htmlListRequested = salve.core.conversation.HtmlPageDraft.listRequested(entrada);
         // PDF creation writes to a private library. Explain missing authority before the model
@@ -3487,6 +3503,23 @@ public class MotorConversacional {
         } catch (java.util.concurrent.RejectedExecutionException ignored) { completed.accept(null); }
     }
 
+    final WordDraftDesk mesaWord = new WordDraftDesk(this);
+    volatile java.util.function.BiConsumer<salve.core.reports.WordWorkshop.Draft,Long> wordDraftListener;
+    volatile java.util.function.BiConsumer<salve.core.reports.WordWorkshop.Receipt,Long> wordReceiptListener;
+    public void setWordDraftListener(java.util.function.BiConsumer<salve.core.reports.WordWorkshop.Draft,Long> listener) {
+        wordDraftListener=listener;
+    }
+    public void setWordReceiptListener(java.util.function.BiConsumer<salve.core.reports.WordWorkshop.Receipt,Long> listener) {
+        wordReceiptListener=listener;
+    }
+    public void confirmWordDraft(String id) {
+        if (!closed) try { conversationExecutor.execute(() -> mesaWord.confirm(id)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+    public void discardWordDraft(String id) {
+        if (!closed) try { conversationExecutor.execute(() -> mesaWord.discard(id)); }
+        catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
     public void setHtmlDraftListener(java.util.function.Consumer<salve.core.conversation.HtmlPageDraft.Draft> listener) {
         htmlDraftListener=listener;
     }
