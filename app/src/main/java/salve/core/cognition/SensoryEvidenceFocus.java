@@ -213,8 +213,14 @@ public final class SensoryEvidenceFocus {
         if (independentCitationExercise(input))
             return "Ejercicio ficticio de citas: usa sólo el enunciado actual. Decide según el estado de la fuente declarado; distingue paráfrasis y palabras exactas sin atribuir hechos a personas reales.";
         return independentTeaching(input)
-                ? "Explica la distinción de conceptos indicada en este mensaje. Explica cada concepto y aplica los dos al mismo ejemplo cotidiano nuevo. Respeta la exclusión de ejemplos anteriores."
+                ? "Empieza con un caso concreto: aplica los dos al mismo ejemplo cotidiano nuevo. Contrasta ambos conceptos. Sin preámbulo."
                 : "Ejercicio ficticio independiente: usa sólo el enunciado actual. Conserva los datos explícitos, distingue resultado y conclusión, y no presupongas una observación real.";
+    }
+    /** Keep the existing isolated recheck focused without copying the old draft. */
+    public static String independentScopeRecheckInstruction(String input) {
+        return independentTeaching(input)
+                ? "Comienza por un ejemplo concreto nuevo aplicado a ambos conceptos; contrástalos después. Sin introducción."
+                : "Vuelve a responder a todas las preguntas del enunciado actual y contrasta sus límites explícitos, sin depender de un borrador anterior.";
     }
     /**
      * A literal, independent source-limited exercise, not authority to
