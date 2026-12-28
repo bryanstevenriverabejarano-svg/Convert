@@ -110,6 +110,7 @@ final class SalveStageController {
         // Mantener pulsada a Salve abre directamente la conversación por voz (el mismo camino que la
         // tarjeta «Conversar» del chat). El menú de opciones queda en los tres puntos de arriba.
         avatar.setOnLongClickListener(v -> {
+            if(handleLiveObjectLabEars())return true;
             closePanels(); activity.findViewById(R.id.btnHablar).performClick(); return true;
         });
         caption.setOnClickListener(v -> showChat(true));
@@ -680,8 +681,15 @@ final class SalveStageController {
 
     void showTemporaryObjectLab(salve.core.scene.ObjectLab.Spec spec,java.util.function.BooleanSupplier current,boolean imported,ObjectLabCard.Planner planner) {
         closeTemporaryScene();if(!sceneChatOpen()||!current.getAsBoolean())return;
-        temporaryScene=new ObjectLabCard(activity,spec,current,imported,planner,this::closeTemporaryScene);
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(activity);
+        long owner=identity.privateAccess()?identity.session().memoryVerificationStamp(System.currentTimeMillis()):0L;
+        temporaryScene=new ObjectLabCard(activity,spec,current,imported,owner,planner,this::closeTemporaryScene);
         renderMessages();scrollToEnd();
+    }
+
+    boolean handleLiveObjectLabEars(){
+        if(!sceneChatOpen()||!(temporaryScene instanceof ObjectLabCard))return false;
+        ((ObjectLabCard)temporaryScene).openDirectEars();return true;
     }
 
     boolean handleLiveObjectLab(String text) {
