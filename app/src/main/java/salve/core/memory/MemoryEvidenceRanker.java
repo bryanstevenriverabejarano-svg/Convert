@@ -19,9 +19,16 @@ public final class MemoryEvidenceRanker {
         public final long timestamp;
         /** 0..1 de {@link MemorySalience#score}: desempata a igualdad de parecido. */
         public final double salience;
+        /** Optional bounded local feedback, never a relevance score or a new candidate. */
+        public final double practiceBonus;
         public Candidate(int id, String text, long timestamp) { this(id, text, timestamp, 0); }
         public Candidate(int id, String text, long timestamp, double salience) {
+            this(id, text, timestamp, salience, 0);
+        }
+        public Candidate(int id, String text, long timestamp, double salience, double practiceBonus) {
             this.id = id; this.text = text == null ? "" : text; this.timestamp = timestamp; this.salience = salience;
+            this.practiceBonus = Double.isFinite(practiceBonus)
+                    ? Math.max(0, Math.min(MemoryPractice.MAX_BONUS, practiceBonus)) : 0;
         }
     }
     private MemoryEvidenceRanker() {}
@@ -56,8 +63,13 @@ public final class MemoryEvidenceRanker {
             order = order.thenComparing(Comparator.comparingLong((Scored c) -> c.record.timestamp).reversed());
         else if (when == MemorySalience.When.OLD)
             order = order.thenComparing(Comparator.comparingLong((Scored c) -> c.record.timestamp <= 0 ? Long.MAX_VALUE : c.record.timestamp));
+        // Positive reviews may only be a small tie-breaker after lexical
+        // coverage/exact phrase relevance and explicit chronology. Partial
+        // candidates never receive a review boost merely for being familiar.
+        int fullGroups = query.groups().size(), fullTerms = query.terms().size();
         unique.sort(order
-                .thenComparing(Comparator.comparingDouble((Scored c) -> c.record.salience).reversed())
+                .thenComparing(Comparator.comparingDouble((Scored c) ->
+                        reviewedSalience(c, fullGroups, fullTerms)).reversed())
                 .thenComparing(Comparator.comparingLong((Scored c) -> c.record.timestamp).reversed())
                 .thenComparingInt(c -> c.record.id));
         List<Integer> result = new ArrayList<>();
@@ -66,6 +78,12 @@ public final class MemoryEvidenceRanker {
             if (candidate.groups > 0) result.add(candidate.record.id);
         }
         return result;
+    }
+    private static double reviewedSalience(Scored c, int groups, int terms) {
+        double base = c.record.salience;
+        if (groups <= 0 || terms <= 0 || c.groups != groups || c.exact != terms
+                || c.record.practiceBonus <= 0 || !Double.isFinite(base) || base >= 1.0) return base;
+        return Math.min(1.0, base + c.record.practiceBonus);
     }
     private static final class Scored {
         final Candidate record;
