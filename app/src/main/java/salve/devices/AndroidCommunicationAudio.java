@@ -2,6 +2,9 @@ package salve.devices;
 
 import android.content.Context;
 import android.media.AudioDeviceInfo;
+import android.media.AudioDeviceCallback;
+import android.os.Handler;
+import android.os.Looper;
 import android.media.AudioManager;
 import android.os.Build;
 import salve.core.voice.CommunicationAudioSession;
@@ -30,6 +33,42 @@ public final class AndroidCommunicationAudio {
                 }
                 // Speakerphone getter is a request flag on older Android, not a confirmed routed device.
                 return CommunicationAudioSession.UNKNOWN;
+            }
+            @Override public CommunicationAudioSession.Route[] communicationDevices() {
+                if(Build.VERSION.SDK_INT<31)return null;
+                java.util.List<AudioDeviceInfo> available=audio.getAvailableCommunicationDevices();
+                CommunicationAudioSession.Route[] devices=new CommunicationAudioSession.Route[available.size()];
+                for(int i=0;i<devices.length;i++) {
+                    AudioDeviceInfo d=available.get(i);
+                    devices[i]=new CommunicationAudioSession.Route(d.getId(),d.getType());
+                }
+                return devices;
+            }
+            @Override public int communicationDeviceId() {
+                if(Build.VERSION.SDK_INT<31)return CommunicationAudioSession.UNKNOWN;
+                AudioDeviceInfo d=audio.getCommunicationDevice();
+                return d==null?CommunicationAudioSession.UNKNOWN:d.getId();
+            }
+            @Override public boolean requestCommunicationDevice(CommunicationAudioSession.Route route) {
+                if(Build.VERSION.SDK_INT<31 || !CommunicationAudioSession.externalCommunicationType(route.type))return false;
+                // Device may have disappeared between selecting and requesting; revalidate exact ID/type.
+                for(AudioDeviceInfo d:audio.getAvailableCommunicationDevices())
+                    if(d.getId()==route.id && d.getType()==route.type)return audio.setCommunicationDevice(d);
+                return false;
+            }
+            @Override public AutoCloseable watchRoutes(Runnable changed) {
+                Handler handler=new Handler(Looper.getMainLooper());
+                AudioDeviceCallback devices=new AudioDeviceCallback() {
+                    @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added){changed.run();}
+                    @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){changed.run();}
+                };
+                audio.registerAudioDeviceCallback(devices,handler);
+                if(Build.VERSION.SDK_INT<31)return () -> audio.unregisterAudioDeviceCallback(devices);
+                AudioManager.OnCommunicationDeviceChangedListener route=device->changed.run();
+                try { audio.addOnCommunicationDeviceChangedListener(context.getMainExecutor(),route); }
+                catch(RuntimeException denied){audio.unregisterAudioDeviceCallback(devices);throw denied;}
+                return () -> {try {audio.removeOnCommunicationDeviceChangedListener(route);}
+                    finally {audio.unregisterAudioDeviceCallback(devices);}};
             }
             @Override public int requestSpeaker() {
                 // Recheck immediately, before changing the route, in case headphones were connected.

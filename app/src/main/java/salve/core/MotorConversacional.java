@@ -162,6 +162,8 @@ public class MotorConversacional {
         // Con la voz neuronal lista, Salve habla con su propio motor; si no, con el de Android.
         boolean neural = !neuralVoiceBroken && salve.core.voice.NeuralVoice.active(context);
         created[0] = neural ? new TextToSpeech(context, ready, context.getPackageName()) : new TextToSpeech(context, ready);
+        // AudioAttributes belong to this TextToSpeech instance, not the previous engine.
+        speechRouteUsage = null;
         this.tts = created[0];
         usingNeuralVoice = neural;
     }
@@ -3387,8 +3389,9 @@ public class MotorConversacional {
                     "respuesta del chat", speechText.length());
             if (session != null) AvatarMotionController.get().speechPending(session, turn, utteranceId);
             int speechResult;
-            routeSpeech();
-            try { speechResult = tts.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, utteranceId); }
+            boolean routed=routeSpeech(owner);
+            try { speechResult = routed ? tts.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    : TextToSpeech.ERROR; }
             catch (RuntimeException unavailable) { speechResult = TextToSpeech.ERROR; }
             if (speechResult == TextToSpeech.ERROR) {
                 salve.core.voice.VoicePlaybackJournal.event(utteranceId, "ENQUEUE_FAILED", speechResult);
@@ -3629,28 +3632,38 @@ public class MotorConversacional {
      * el coche la ponga por sus altavoces; sin conversación por voz abierta pide un foco breve propio.
      * Fuera del coche no toca nada (la voz sigue como multimedia, igual que siempre).
      */
-    private void routeSpeech() {
+    private void routeSpeech() { routeSpeech(null); }
+    private boolean routeSpeech(salve.core.voice.LiveVoiceChannel.Ticket owner) {
         TextToSpeech t = tts;
-        if (t == null) return;
+        if (t == null) return false;
         boolean driving;
         try { driving = salve.core.driving.DrivingModeManager.get(context).isActive(); }
         catch (RuntimeException unavailable) { driving = false; }
         // Manos libres solo con la conversación por voz abierta (y si el teléfono aceptó el modo comunicación).
-        boolean handsFree = liveVoiceChannel.isActive() && salve.core.voice.SpeechAudioPolicy.handsFree();
+        boolean handsFree = owner != null && liveVoiceChannel.owns(owner) && salve.core.voice.SpeechAudioPolicy.handsFree();
         int usage = salve.core.voice.SpeechAudioPolicy.speechUsage(driving, handsFree);
         Integer previousUsage = speechRouteUsage;
         boolean changed = previousUsage == null ? usage != salve.core.voice.SpeechAudioPolicy.USAGE_MEDIA
                 : previousUsage != usage;
+        boolean applied=!changed;
         if (changed) {
             try {
-                t.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                applied=t.setAudioAttributes(new android.media.AudioAttributes.Builder()
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .setUsage(usage).build());
-                speechRouteUsage = usage;
+                        .setUsage(usage).build())==TextToSpeech.SUCCESS;
+                if(applied) speechRouteUsage = usage;
             } catch (RuntimeException ignored) { /* sigue con la ruta anterior */ }
         }
         speechRouteDriving = driving;
         if (salve.core.voice.SpeechAudioPolicy.needsOwnFocus(driving, liveVoiceChannel.isActive())) holdCarSpeechFocus();
+        if(owner!=null) {
+            final boolean routeApplied=applied;
+            toolHandler.post(() -> liveVoiceChannel.diagnostic(owner,routeApplied
+                    ? salve.core.voice.VoiceDiagnosticLog.Event.TTS_AUDIO_USAGE
+                    : salve.core.voice.VoiceDiagnosticLog.Event.TTS_AUDIO_USAGE_REJECTED,usage));
+        }
+        // Do not fall back to media silently when this exact live call requested call audio.
+        return !handsFree || applied;
     }
 
     private void holdCarSpeechFocus() {

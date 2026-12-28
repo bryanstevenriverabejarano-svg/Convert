@@ -35,4 +35,10 @@ public class SpeechAudioPolicyTest {
         assertEquals("en el coche manda la guía", SpeechAudioPolicy.USAGE_GUIDANCE, SpeechAudioPolicy.speechUsage(true, true));
         assertEquals(SpeechAudioPolicy.speechUsage(false), SpeechAudioPolicy.speechUsage(false, false));
     }
+    @Test public void onlyExplicitVoiceCallUsesCommunicationFocusAndOrdinaryChatStaysMedia(){
+        assertEquals(SpeechAudioPolicy.USAGE_VOICE_COMMUNICATION,SpeechAudioPolicy.focusUsage(false,true));
+        assertEquals(SpeechAudioPolicy.USAGE_ASSISTANT,SpeechAudioPolicy.focusUsage(false,false));
+        assertEquals(SpeechAudioPolicy.USAGE_GUIDANCE,SpeechAudioPolicy.focusUsage(true,true));
+        assertEquals(SpeechAudioPolicy.USAGE_MEDIA,SpeechAudioPolicy.speechUsage(false,false));
+    }
 }

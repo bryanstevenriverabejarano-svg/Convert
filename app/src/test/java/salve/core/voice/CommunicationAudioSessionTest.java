@@ -155,4 +155,90 @@ public class CommunicationAudioSessionTest {
         assertTrue(scope.cleanupSummary().contains("no confirmada"));
         assertTrue(scope.cleanupSummary().contains("IN_CALL"));
     }
+    private static final class ExternalFake extends Fake {
+        CommunicationAudioSession.Route[] available;
+        int effectiveId=1;
+        boolean acceptExternal=true;
+        Runnable callback;
+        @Override public CommunicationAudioSession.Route[] communicationDevices(){return available;}
+        @Override public int communicationDeviceId(){return effectiveId;}
+        @Override public boolean requestCommunicationDevice(CommunicationAudioSession.Route route){
+            events.add("external:"+route.type);return acceptExternal;
+        }
+        @Override public AutoCloseable watchRoutes(Runnable changed){
+            events.add("observe");callback=changed;return ()->{events.add("unobserve");callback=null;};
+        }
+    }
+    private static CommunicationAudioSession.Route route(int id,int type){return new CommunicationAudioSession.Route(id,type);}
+    @Test public void singleScoIsExplicitlyRequestedEvenWhenDefaultIsEarpieceAndRetainsUntilClose(){
+        ExternalFake f=new ExternalFake();f.outputs=new int[]{1,2,7,8};f.available=new CommunicationAudioSession.Route[]{route(1,1),route(2,2),route(123,7)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){
+            assertEquals(1,session.outputType()); // accepted request is not yet a confirmed route
+            assertTrue(session.summary(-1).contains("Bluetooth SCO"));
+            assertFalse(session.summary(-1).contains("123"));
+            session.observeRoutes(session::recheckOutput);
+            f.callback.run();session.recheckOutput();
+            f.type=7;f.effectiveId=123;f.callback.run();
+            assertEquals(7,session.outputType());
+            f.mode=0;assertFalse(session.effective());assertTrue(session.callAudioRequested());
+            session.recheckOutput();
+        }
+        assertEquals(Arrays.asList("mode:3","external:7","observe","unobserve","clear-speaker","mode:0"),f.events);
+    }
+    @Test public void ambiguousExternalDoesNotChooseOrForceSpeakerEvenWithStaleOutputInventory(){
+        ExternalFake f=new ExternalFake();f.available=new CommunicationAudioSession.Route[]{route(100,7),route(101,26)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){
+            assertTrue(session.requested());session.recheckOutput();
+            assertTrue(session.summary(-1).contains("ruta externa"));
+            // Android may already have selected one of the connected endpoints: preserve it.
+            f.effectiveId=101;f.type=26;session.recheckOutput();assertEquals(26,session.outputType());
+        }
+        assertEquals(Arrays.asList("mode:3","mode:0"),f.events);
+    }
+    @Test public void mediaOnlyA2dpCannotBeSelectedAsCommunicationDevice(){
+        ExternalFake f=new ExternalFake();f.outputs=new int[]{1,2,8};f.available=new CommunicationAudioSession.Route[]{route(1,1),route(2,2),route(10,8)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){session.recheckOutput();}
+        assertEquals(Arrays.asList("mode:3","mode:0"),f.events);
+        assertNull(CommunicationAudioSession.chooseExternal(f.available,10));
+    }
+    @Test public void disconnectReleasesOwnedExternalThenSelectsSpeakerOnlyWhenInternalAndReconnectReleasesIt(){
+        ExternalFake f=new ExternalFake();f.outputs=new int[]{1,2,26};f.available=new CommunicationAudioSession.Route[]{route(10,26)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){
+            f.available=new CommunicationAudioSession.Route[]{route(1,1),route(2,2)};f.outputs=new int[]{1,2};
+            session.recheckOutput();session.recheckOutput();
+            f.available=new CommunicationAudioSession.Route[]{route(10,26)};f.outputs=new int[]{1,2,26};
+            session.recheckOutput();session.recheckOutput();
+        }
+        assertEquals(Arrays.asList("mode:3","external:26","clear-speaker","speaker","clear-speaker","external:26","clear-speaker","mode:0"),f.events);
+    }
+    @Test public void rejectedExternalIsNotRetriedContinuouslyAndNeverClaimsOwnership(){
+        ExternalFake f=new ExternalFake();f.acceptExternal=false;f.outputs=new int[]{1,2,22};f.available=new CommunicationAudioSession.Route[]{route(10,22)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){
+            session.recheckOutput();session.recheckOutput();assertTrue(session.summary(-1).contains("ruta externa rechazada"));
+        }
+        assertEquals(Arrays.asList("mode:3","external:22","mode:0"),f.events);
+    }
+    @Test public void existingExternalAndPreserveModeNeverClaimRoute(){
+        for(boolean explicit:new boolean[]{true,false}){
+            ExternalFake f=new ExternalFake();f.outputs=new int[]{1,2,3};f.available=new CommunicationAudioSession.Route[]{route(33,3)};f.type=3;f.effectiveId=33;
+            try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,explicit)){session.recheckOutput();assertEquals(3,session.outputType());}
+            assertEquals(Arrays.asList("mode:3","mode:0"),f.events);
+        }
+    }
+    @Test public void anotherCallNeitherSelectsNewDeviceNorLeavesCallAudioFlagOn(){
+        ExternalFake f=new ExternalFake();f.outputs=new int[]{1,2,7};f.available=new CommunicationAudioSession.Route[]{route(10,7)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){
+            f.mode=2;f.available=new CommunicationAudioSession.Route[]{route(12,26)};session.recheckOutput();
+            assertFalse(session.callAudioRequested());assertEquals(Arrays.asList("mode:3","external:7"),f.events);
+        }
+    }
+    @Test public void transientUnknownInventoryDoesNotRedirectOwnedExternalToSpeaker(){
+        ExternalFake f=new ExternalFake();f.outputs=new int[]{1,2,7};f.available=new CommunicationAudioSession.Route[]{route(10,7)};
+        try(CommunicationAudioSession session=CommunicationAudioSession.enter(f,true)){
+            f.available=null;f.outputs=new int[]{1,2};session.recheckOutput();session.recheckOutput();
+            assertTrue(session.summary(-1).contains("petición propia conservada"));
+            assertEquals(Arrays.asList("mode:3","external:7"),f.events);
+        }
+        assertEquals(Arrays.asList("mode:3","external:7","clear-speaker","mode:0"),f.events);
+    }
 }
