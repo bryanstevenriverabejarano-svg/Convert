@@ -602,6 +602,10 @@ public class MotorConversacional {
         if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
         final boolean literalMemoryEnvelope = salve.core.memory.ExplicitMemorySave.literalPayload(entrada) != null;
+        // Invalid scene requests also fail closed before generic or private-memory dispatch.
+        if(!literalMemoryEnvelope&&salve.core.scene.CoverScene.requested(entrada)){
+            if(batch!=null)batch.complete();return;
+        }
         // Explicit local memory inspection must never reach public research, a
         // learned action, a task parser, or the ordinary memory-writing turn.
         salve.core.memory.LocalMemoryInspection.Request localMemory =
@@ -3746,6 +3750,26 @@ public class MotorConversacional {
                 completed.accept(current.getAsBoolean() ? preview : null);
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) { completed.accept(null); }
+    }
+
+    /** Native scene pilot reuses the bounded resident isolated text adapter, not its HTML parser. */
+    public void previewInteractiveScene(String input,salve.core.conversation.HtmlGuestPreview.Scope scope,
+                   java.util.function.BooleanSupplier uiCurrent,
+                   java.util.function.Consumer<salve.core.scene.CoverScene.Spec> completed){
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(context);
+        java.util.function.BooleanSupplier current=()->!closed&&uiCurrent.getAsBoolean()&&scope!=null
+            &&scope.current(identity.session(),System.currentTimeMillis())
+            &&(scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER||identity.privateAccess());
+        if(!current.getAsBoolean()||llm==null){completed.accept(null);return;}
+        try{conversationExecutor.execute(()->{
+            if(!current.getAsBoolean()){completed.accept(null);return;}
+            goalAutonomy.beginUserTurn();
+            salve.core.scene.CoverScene.Spec spec=null;
+            try{spec=salve.core.scene.CoverScene.propose(input,current,
+                prompt->llm.generateResidentPublicHtmlPreview(prompt,current));}
+            catch(RuntimeException ignored){}finally{goalAutonomy.endUserTurn();}
+            completed.accept(current.getAsBoolean()?spec:null);
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(null);}
     }
 
     final IsolatedReportDesk mesaInformeAislado=new IsolatedReportDesk(this);

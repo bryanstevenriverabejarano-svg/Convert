@@ -194,7 +194,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean pendingLiveVoicePermission;
     private boolean pendingLiveVoiceStart;
     private boolean pendingLiveVoiceExplicit;
-    private boolean activityResumed;
+    private volatile boolean activityResumed;
     private final java.util.concurrent.atomic.AtomicLong guestHtmlSerial = new java.util.concurrent.atomic.AtomicLong();
     private android.app.AlertDialog guestHtmlDialog;
     private final android.os.Handler guestHtmlHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -881,12 +881,48 @@ public class MainActivity extends AppCompatActivity {
                 }));
     }
 
+    private final java.util.concurrent.atomic.AtomicLong sceneSerial=new java.util.concurrent.atomic.AtomicLong();
+    private final android.os.Handler sceneHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private void closeScenePractice(){
+        sceneSerial.incrementAndGet();sceneHandler.removeCallbacksAndMessages(null);
+        if(stageController!=null)stageController.closeTemporaryScene();
+    }
+    private void startScenePractice(String input,boolean voice){
+        inputChat.setText("");
+        if(!activityResumed||!stageController.sceneChatOpen())return;
+        if(voice||salve.core.scene.CoverScene.request(input)==null){
+            stageController.temporarySceneStatus("Escribe: Escena interactiva: 3 vasos, canica, 3 intercambios. También puedes elegir manzana, 2–6 vasos y 1–8 intercambios.");return;
+        }
+        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        salve.core.identity.SessionIdentity session=identity.session();
+        salve.core.conversation.HtmlGuestPreview.Scope scope=salve.core.conversation.HtmlGuestPreview.Scope.capture(session,System.currentTimeMillis());
+        if(scope==null){stageController.temporarySceneStatus("Verifica tu sesión como propietario o declara invitado. No se ha creado ni guardado una escena.");return;}
+        long token=sceneSerial.get();
+        java.util.function.BooleanSupplier current=()->activityResumed&&sceneSerial.get()==token
+            &&stageController.sceneChatOpen()&&scope.current(session,System.currentTimeMillis())
+            &&(scope.kind!=salve.core.conversation.HtmlGuestPreview.Scope.Kind.VERIFIED_OWNER||identity.privateAccess());
+        if(!current.getAsBoolean())return;
+        stageController.temporarySceneStatus("Preparando una escena temporal con el modelo local…");
+        sceneHandler.post(new Runnable(){@Override public void run(){
+            if(sceneSerial.get()!=token)return;
+            if(!current.getAsBoolean()){closeScenePractice();return;}
+            if(stageController.hasTemporaryScene())sceneHandler.postDelayed(this,250L);
+        }});
+        motorConversacional.previewInteractiveScene(input,scope,current,spec->runOnUiThread(()->{
+            if(!current.getAsBoolean()||isFinishing()||isDestroyed())return;
+            if(spec==null)stageController.temporarySceneStatus("El modelo residente no produjo una escena válida o no está listo. No se ha guardado nada.");
+            else stageController.showTemporaryScene(spec,current);
+        }));
+    }
+
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
         if (mensaje == null || mensaje.trim().isEmpty()) return;
         String limpio = mensaje.trim();
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         closeGuestHtmlPractice();
+        closeScenePractice();
+        if(salve.core.scene.CoverScene.requested(limpio)){startScenePractice(limpio,porVoz);return;}
         // A private memory lookup is not a new cloud journal or graph event.
         // Leave the input itself out of recreation state, and render the local result in chat.
         if (salve.core.memory.LocalMemoryInspection.handles(limpio)) {
@@ -1977,6 +2013,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         if (directAudioProbe != null) { directAudioProbe.close(); directAudioProbe = null; }
         activityResumed = false;
+        closeScenePractice();
         closeWordDraftConfirmation();
         closeIsolatedPdfConfirmation();
         closeExcelDraftConfirmation();
