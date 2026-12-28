@@ -60,12 +60,13 @@ public class IntentRecognizerTest {
     @Test
     public void deliberateMemoryCommandsStillWorkAndKeepOnlyPayload() {
         for (String[] example : new String[][]{
-                {"Guarda que mi novela se llama Aurora", "que mi novela se llama aurora"},
+                {"Guarda que mi novela se llama Aurora", "que mi novela se llama Aurora"},
                 {"Salve, por favor, guarda mi proyecto favorito", "mi proyecto favorito"},
                 {"Anota x = y", "x = y"},
                 {"Guardar: x = y", "x = y"},
-                {"Aprendí que la historia empieza en la Luna", "la historia empieza en la luna"},
-                {"Registra: una decisión pendiente", "una decisión pendiente"}
+                {"Aprendí que la historia empieza en la Luna", "la historia empieza en la Luna"},
+                {"Registra: una decisión pendiente", "una decisión pendiente"},
+                {"Guarda: «El Cobre del Silencio»; Ivo", "«El Cobre del Silencio»; Ivo"}
         }) {
             IntentRecognizer.Intent actual = recognizer.recognize(example[0]);
             assertEquals(example[0], IntentType.GUARDAR_RECUERDO, actual.type);
