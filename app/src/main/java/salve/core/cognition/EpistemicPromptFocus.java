@@ -76,9 +76,31 @@ public final class EpistemicPromptFocus {
                 && CAUSAL_EFFECT.matcher(q).find() && SUFFICIENCY_ASK.matcher(q).find();
     }
 
+    // Citation fidelity is an evidence question, not an instruction to open or
+    // save documents. Both available and absent originals must be considered.
+    private static final Pattern QUOTATION = Pattern.compile(
+            "\\b(?:cit(?:a|as|ar|arlo|arla|arlas|arlos|acion|aciones)|entre comillas|comillas|transcribir(?:lo|la)?|reproducir literalmente)\\b");
+    private static final Pattern SOURCE_FORM = Pattern.compile(
+            "\\b(?:original(?:es)?|resumen(?:es)?|parafrasis|parafrase(?:o|ado|ada)|"
+            + "transcripcion(?:es)?|palabras (?:exactas|literales)|texto literal|cita (?:textual|literal)|fuente primaria|grabacion(?:es)?)\\b");
+    private static final Pattern QUOTE_ASSESS = Pattern.compile(
+            "\\b(?:podemos|podriamos|puedo|puede|pueden|debo|deberia|debemos|deberiamos|podria|"
+            + "es (?:correcto|valido|legitimo|fiel|una cita)|seria (?:correcto|valido|fiel)|"
+            + "que tipo de cita|diferencia entre|como distinguir|conviene)\\b");
+
+    private static final Pattern QUOTE_NONQUESTION = Pattern.compile("^(?:por favor )?(?:inventa|escribe|escribeme|crea|narra|traduce|repite)\\b");
+
+    static boolean citationFidelity(String input) {
+        String q = FastText.foldWords(input);
+        return q.length() <= 1200 && REQUEST.matcher(q).find()
+                && !QUOTE_NONQUESTION.matcher(q).find()
+                && QUOTATION.matcher(q).find() && SOURCE_FORM.matcher(q).find()
+                && QUOTE_ASSESS.matcher(q).find();
+    }
+
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (SensoryEvidenceFocus.relevant(input) || causalSufficiency(input) || uncontrolledComparison(input)) return true;
+        if (SensoryEvidenceFocus.relevant(input) || citationFidelity(input) || causalSufficiency(input) || uncontrolledComparison(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -97,6 +119,9 @@ public final class EpistemicPromptFocus {
         if (uncontrolledComparison(input)) return "Separa la comparación observada de cualquier atribución causal. "
                 + "Si el caso declara variables no controladas, no jerarquices causas ni su efecto sin evidencia; "
                 + "explica qué control o comparación adicional permitiría distinguirlas. Reevalúa los datos, no la respuesta previa.";
+        if (citationFidelity(input)) return "Distingue cita literal y resumen o paráfrasis: las palabras exactas requieren el original verificable. "
+                + "Si sólo existe una síntesis, atribúyela como tal, sin presentarla como palabras textuales. "
+                + "Si el texto literal está disponible, respeta sus límites y atribución. Responde la pregunta y comprueba que tu conclusión concuerda con tu explicación.";
         if (!causalSufficiency(input)) return instruction();
         return "Evalúa si lo observado permite inferir causalidad o sólo asociación. "
                 + "Indica comparación, controles o alternativas que faltan si procede. Reevalúa datos actuales: "
