@@ -887,6 +887,15 @@ public class MainActivity extends AppCompatActivity {
         // A typed/dictated turn takes ownership from the continuous microphone session.
         if (liveVoiceSession != null) { liveVoiceSession.dismiss(); liveVoiceSession = null; }
         closeGuestHtmlPractice();
+        // A private memory lookup is not a new cloud journal or graph event.
+        // Leave the input itself out of recreation state, and render the local result in chat.
+        if (salve.core.memory.LocalMemoryInspection.handles(limpio)) {
+            stageController.appendMessage(false, "Consulta local de recuerdos");
+            stageController.showThinking("Consultando recuerdos del móvil…");
+            inputChat.setText("");
+            motorConversacional.procesarEntrada(limpio, porVoz);
+            return;
+        }
         // Keep the literal block out of chat recreation state, cloud events, graph,
         // UI command recognition and generic memory. Only the verified draft preview exposes it.
         if(salve.core.reports.IsolatedReportDraft.handles(mensaje)) {
