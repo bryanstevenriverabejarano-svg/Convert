@@ -49,7 +49,9 @@ public final class OriginalSketchRequest {
     public static String prompt(String brief, String feedback) {
         String closed = CompositionGeometryEvidence.closedList(brief);
         if (!closed.isEmpty()) return "Construye un boceto geométrico nuevo, en un lienzo 0..100. x crece a la derecha, y hacia abajo. "
-                + "Tú eliges todas las coordenadas. Las formas válidas pueden recolocarse después, sin cambiar sus contornos. "
+                + (FilledPrimitiveComposition.parse(brief)!=null
+                    ? "Tú eliges todas las coordenadas y posiciones sin solapar figuras. El controlador aplica el color literal a cada contorno; no dupliques contornos ni escribas colores. "
+                    : "Tú eliges todas las coordenadas. Las formas válidas pueden recolocarse después, sin cambiar sus contornos. ")
                 + "Escribe exactamente una línea de comando y números por figura según el formato de cada línea; no escribas títulos, explicaciones ni adornos.\n"
                 + "ORDEN DE FORMAS: " + CompositionGeometryEvidence.closedPrimitiveOrder(brief) + "\n"
                 + CompositionGeometryEvidence.closedPrimitiveGuide(brief)
