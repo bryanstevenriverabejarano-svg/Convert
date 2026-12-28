@@ -118,8 +118,10 @@ public final class MathGrounding {
     public static String promptBlock(String input) {
         GroupedInventoryGrounding.MissingProof missing=GroupedInventoryGrounding.missing(input);
         if(missing!=null)return " | CALCULO_INDETERMINADO: "+missing.answer();
+        GroupedInventoryGrounding.ScopeAmbiguity scope=GroupedInventoryGrounding.scopeAmbiguity(input);
+        if(scope!=null)return " | CALCULO_INDETERMINADO: "+scope.answer();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
-        if(inventory!=null)return " | CALCULO_EXACTO, grupos y retirada total: "+inventory.answer();
+        if(inventory!=null)return (inventory.perGroupRemoval ? " | CALCULO_EXACTO, retirada por grupo: " : " | CALCULO_EXACTO, grupos y retirada total: ")+inventory.answer();
         WeightedUnitGrounding.Proof weighted = WeightedUnitGrounding.parse(input);
         if (weighted != null) return " | CALCULO_EXACTO, valores vinculados al enunciado: " + weighted.answer();
         ExactCalculator.Result r = requested(input);
@@ -136,7 +138,7 @@ public final class MathGrounding {
         if(missing!=null && missing.claimsExactFinal(draft))return "No hay una cantidad retirada explícita; "+missing.answer();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null && (!mentions(draft,BigDecimal.valueOf(inventory.total))||inventory.contradicts(draft)||falseEquation(draft)!=null))
-            return "usa el cálculo local de grupos y retirada total: "+inventory.answer();
+            return "usa el cálculo local de grupos y retirada: "+inventory.answer();
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
         if(weighted!=null && (!mentions(draft, BigDecimal.valueOf(weighted.total))
                 || (weighted.missing>0 && !mentions(draft,BigDecimal.valueOf(weighted.missing)))))
@@ -157,8 +159,10 @@ public final class MathGrounding {
                 +"\nRetirada: desconocida\nTotal final: indeterminado"
                 +(missing.claimsExactFinal(modelDraft)?"\nBorrador: afirmó un total exacto no derivable.":"")
                 +"\nEntrega: comprobación local con ExactCalculator; no certifica el borrador.";
+        GroupedInventoryGrounding.ScopeAmbiguity scope=GroupedInventoryGrounding.scopeAmbiguity(input);
+        if(scope!=null)return scope.receipt();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
-        if(inventory!=null)return "Grupos y retirada total: "+inventory.expression()
+        if(inventory!=null)return (inventory.perGroupRemoval ? "Grupos y retirada por grupo: " : "Grupos y retirada total: ")+inventory.expression()
                 +"\nTotal comprobado: "+inventory.total
                 +"\nBorrador: "+(inventory.contradicts(modelDraft) ? "no coincide: contradice explícitamente el total comprobado" : modelDraft!=null&&mentions(modelDraft,BigDecimal.valueOf(inventory.total))
                 ?"contiene la cifra esperada (no prueba la explicación)":"no coincide con la cifra comprobada")
@@ -179,6 +183,8 @@ public final class MathGrounding {
     public static String ensureResult(String input, String reply) {
         GroupedInventoryGrounding.MissingProof missing=GroupedInventoryGrounding.missing(input);
         if(missing!=null)return missing.answer();
+        GroupedInventoryGrounding.ScopeAmbiguity scope=GroupedInventoryGrounding.scopeAmbiguity(input);
+        if(scope!=null)return scope.answer();
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null)return inventory.answer();
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);

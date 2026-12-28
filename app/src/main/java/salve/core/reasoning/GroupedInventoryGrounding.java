@@ -21,7 +21,7 @@ final class GroupedInventoryGrounding {
             +"|como (?:lo )?(?:compruebas|verificas|calculas)|la operacion|el calculo|el razonamiento))";
     private static final Pattern EXTENDED=Pattern.compile("^(?:salve[,:]? )?"
             +"(?<frame>(?:otro ejercicio ficticio|ejercicio ficticio independiente|otro ejemplo ficticio independiente"
-            +"|ejercicio (?:de )?(?:calculo|aritmetica)|problema (?:de )?(?:calculo|aritmetica))[:.,] "
+            +"|ejercicio (?:de )?(?:calculo|aritmetica|matematicas)|problema (?:de )?(?:calculo|aritmetica|matematicas)|ejercicio ficticio de (?:calculo|aritmetica|matematicas))[:.,] "
             +"(?:para (?:explicar|entender|comprobar|demostrar|practicar|aplicar) (?:una?|el|la) "
             +"(?:regla|operacion|formula|calculo|metodo)(?: general| basica| sencilla)?[,;:] )?)?"
             +"(?:si )?(?:tengo|hay) (?<groups>"+COUNT_TOKEN+") (?<groupLabel>"+LABEL_TOKEN+")"
@@ -29,7 +29,7 @@ final class GroupedInventoryGrounding {
             +"(?<join> y |[.;] si )"
             +"(?:retiro|quito|saco|retiramos|quitamos|sacamos|pierdo|perdemos|se retiran|se quitan|se sacan|se pierden)"
             +" (?<removed>"+COUNT_TOKEN+")(?: (?<removedUnit>"+LABEL_TOKEN+"))?"
-            +"(?<total> en total| del total)?[,.;] ¿?cuant[oa]s(?: (?<asked>"+LABEL_TOKEN+"))? quedan[?]"
+            +"(?:(?<total> en total| del total)|(?<each> de cada (?:una|uno)| en cada (?:una|uno)))?[,.;] ¿?cuant[oa]s(?: (?<asked>"+LABEL_TOKEN+"))? quedan[?]"
             +"(?: (?<explain>"+EXPLANATION+")[.]?)?$");
     private static final Pattern FINAL_CLAIM=Pattern.compile("(?:^|[.!?;] )"
             +"(?:(?:por tanto|al final|en total),? )?(?:quedan|nos quedan|quedarian|restan|sobran|(?:el )?resultado(?: final)? (?:es|seria)) "
@@ -43,7 +43,7 @@ final class GroupedInventoryGrounding {
             +"(?: (?:si falta un dato,? dime cual(?: en una frase)?|respuesta breve)[.]?)?$");
     private static final Pattern MISSING_EXTENDED=Pattern.compile("^(?:salve[,:]? )?"
             +"(?<frame>(?:otro ejercicio ficticio|ejercicio ficticio independiente|otro ejemplo ficticio independiente"
-            +"|ejercicio (?:de )?(?:calculo|aritmetica)|problema (?:de )?(?:calculo|aritmetica))[:.,] "
+            +"|ejercicio (?:de )?(?:calculo|aritmetica|matematicas)|problema (?:de )?(?:calculo|aritmetica|matematicas)|ejercicio ficticio de (?:calculo|aritmetica|matematicas))[:.,] "
             +"(?:para (?:explicar|entender|comprobar|demostrar|practicar|aplicar) (?:una?|el|la) "
             +"(?:regla|operacion|formula|calculo|metodo)(?: general| basica| sencilla)?[,;:] )?)?"
             +"(?:si )?(?:tengo|hay) (?<groups>"+COUNT_TOKEN+") (?<groupLabel>"+LABEL_TOKEN+")"
@@ -111,21 +111,26 @@ final class GroupedInventoryGrounding {
         final long groups,perGroup,removed,total;
         final String item;
         final boolean explain,inferredUnit,inferredTotal;
+        final boolean perGroupRemoval;
         Proof(long groups,long perGroup,long removed,long total,String item){
-            this(groups,perGroup,removed,total,item,false,false,false);
+            this(groups,perGroup,removed,total,item,false,false,false,false);
         }
         Proof(long groups,long perGroup,long removed,long total,String item,
               boolean explain,boolean inferredUnit,boolean inferredTotal){
-            this.groups=groups;this.perGroup=perGroup;this.removed=removed;this.total=total;this.item=item;
-            this.explain=explain;this.inferredUnit=inferredUnit;this.inferredTotal=inferredTotal;
+            this(groups,perGroup,removed,total,item,explain,inferredUnit,inferredTotal,false);
         }
-        String expression(){return groups+" × "+perGroup+" − "+removed;}
+        Proof(long groups,long perGroup,long removed,long total,String item,boolean explain,boolean inferredUnit,boolean inferredTotal,boolean perGroupRemoval){
+            this.groups=groups;this.perGroup=perGroup;this.removed=removed;this.total=total;this.item=item;
+            this.explain=explain;this.inferredUnit=inferredUnit;this.inferredTotal=inferredTotal;this.perGroupRemoval=perGroupRemoval;
+        }
+        String expression(){return perGroupRemoval ? groups+" \u00d7 ("+perGroup+" - "+removed+")" : groups+" \u00d7 "+perGroup+" \u2212 "+removed;}
         String answer(){
             String result="Comprobación local: "+expression()+" = "+total+". Quedan "+total+" "+item+".";
             if(inferredUnit && inferredTotal) result+=" La pérdida supera tanto el número de grupos como la cantidad de cada grupo, de modo que se interpreta como elementos del total.";
             else if(inferredUnit) result+=" La pérdida supera el número de grupos, de modo que se interpreta como elementos del total.";
             else if(inferredTotal) result+=" La pérdida supera la cantidad de cada grupo, por lo que corresponde al total.";
-            if(explain) result+=" Primero se multiplica el número de grupos por la cantidad de cada uno. Para comprobar, suma lo que queda y lo retirado: "+total+" + "+removed+" = "+(groups*perGroup)+", el total inicial.";
+            if(perGroupRemoval && explain) result+=" Primero se resta lo retirado de cada grupo y después se multiplica por el número de grupos.";
+            else if(explain) result+=" Primero se multiplica el número de grupos por la cantidad de cada uno. Para comprobar, suma lo que queda y lo retirado: "+total+" + "+removed+" = "+(groups*perGroup)+", el total inicial.";
             return result;
         }
         boolean contradicts(String draft){
@@ -169,6 +174,19 @@ final class GroupedInventoryGrounding {
                 ||(asked!=null&&!unit.equals(asked)))return null;
         long groups=count(m.group("groups")),perGroup=count(m.group("per")),removed=count(m.group("removed"));
         if(groups<=0||perGroup<0||removed<0)return null;
+        if(m.group("each")!=null){
+            // An explicit per-group removal needs a bound unit; no inferred
+            // aggregate count or group interpretation is substituted.
+            if(removedUnit==null||removed>perGroup)return null;
+            ExactCalculator.Result check=ExactCalculator.evaluate(groups+"*("+perGroup+"-"+removed+")");
+            if(check==null)return null;
+            try{
+                long total=check.value.longValueExact();
+                if(total!=groups*(perGroup-removed))return null;
+                return new Proof(groups,perGroup,removed,total,unit,
+                        m.group("explain")!=null && m.group("explain").startsWith("explica"),false,false,true);
+            }catch(ArithmeticException invalid){return null;}
+        }
         boolean inferredUnit=removedUnit==null,inferredTotal=m.group("total")==null;
         // With ellipsis, require the competing group interpretation to be
         // physically impossible. Without explicit total, likewise rule out a
@@ -181,6 +199,43 @@ final class GroupedInventoryGrounding {
             long total=check.value.longValueExact();
             if(total<0||total+removed!=groups*perGroup)return null;
             return new Proof(groups,perGroup,removed,total,unit,m.group("explain")!=null && m.group("explain").startsWith("explica"),inferredUnit,inferredTotal);
+        }catch(ArithmeticException invalid){return null;}
+    }
+    static final class ScopeAmbiguity {
+        final long groups,perGroup,removed,totalRemoval,eachRemoval;
+        final String item;
+        ScopeAmbiguity(long groups,long perGroup,long removed,long totalRemoval,long eachRemoval,String item){
+            this.groups=groups;this.perGroup=perGroup;this.removed=removed;
+            this.totalRemoval=totalRemoval;this.eachRemoval=eachRemoval;this.item=item;
+        }
+        String answer(){
+            return "Comprobación local: si se retiran "+removed+" "+item+" en total, quedan "+totalRemoval
+                    +" ("+groups+" × "+perGroup+" - "+removed+"). Si se retiran de cada grupo, quedan "
+                    +eachRemoval+" ("+groups+" × ("+perGroup+" - "+removed+")). Falta indicar el alcance de la retirada.";
+        }
+        String receipt(){
+            return "Retirada total (hipótesis): "+groups+" × "+perGroup+" - "+removed+" = "+totalRemoval
+                    +"\nRetirada por grupo (hipótesis): "+groups+" × ("+perGroup+" - "+removed+") = "+eachRemoval
+                    +"\nTotal final: indeterminado por alcance.\nEntrega: comprobación local con ExactCalculator.";
+        }
+    }
+    static ScopeAmbiguity scopeAmbiguity(String input){
+        if(input==null||input.length()>350)return null;
+        Matcher m=EXTENDED.matcher(FastText.foldWords(input));
+        if(!m.matches()||m.group("frame")==null||m.group("total")!=null||m.group("each")!=null)return null;
+        String unit=m.group("unit"), group=m.group("groupLabel"), removedUnit=m.group("removedUnit"), asked=m.group("asked");
+        // Require an explicit final item. If the omitted unit could also be
+        // groups, do not claim these two hypotheses exhaust the readings.
+        if(group.equals(unit)||asked==null||!unit.equals(asked)||(removedUnit!=null&&!unit.equals(removedUnit)))return null;
+        long groups=count(m.group("groups")),perGroup=count(m.group("per")),removed=count(m.group("removed"));
+        if(groups<=1||removed<=0||removed>perGroup||(removedUnit==null&&removed<=groups))return null;
+        ExactCalculator.Result global=ExactCalculator.evaluate(groups+"*"+perGroup+"-"+removed);
+        ExactCalculator.Result each=ExactCalculator.evaluate(groups+"*("+perGroup+"-"+removed+")");
+        if(global==null||each==null)return null;
+        try{
+            long a=global.value.longValueExact(),b=each.value.longValueExact();
+            if(a<0||b<0||a==b||a+removed!=groups*perGroup||b!=groups*(perGroup-removed))return null;
+            return new ScopeAmbiguity(groups,perGroup,removed,a,b,unit);
         }catch(ArithmeticException invalid){return null;}
     }
     private static int count(String word){
