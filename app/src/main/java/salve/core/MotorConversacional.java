@@ -899,7 +899,11 @@ public class MotorConversacional {
         // Consume la valoración una sola vez, también si la nueva orden toma una ruta directa.
         String feedback = !fictionalAtDispatch && creatorSide() ? entrada : "";
         mind().lessons().observeFeedback(SkillLab.feedback(feedback));
-        observarExperiencia(feedback);
+        // A presumed creator is not a verified owner. Recheck the immutable dispatch proof
+        // after speaker/fiction resolution; objective skill receipts still resolve for all authors.
+        salve.core.identity.SessionIdentity.MemoryAuthor skillAuthor = identitySession.memoryAuthor(
+                memoryDispatchStamp, fictionalAtDispatch, System.currentTimeMillis());
+        observarExperiencia(entrada, skillAuthor);
         turnFeatureOffer.set(null); // una oferta de un turno anterior nunca se cuela en este
         String featureAnswer = mesaFunciones.respuestaOfertaPropia(entrada);
         if (featureAnswer != null) { hablar(featureAnswer); return; }
@@ -2246,11 +2250,12 @@ public class MotorConversacional {
         return mind().skills().forecast(SkillLab.REPAIR, issue);
     }
 
-    private void observarExperiencia(String entrada) {
-        salve.core.mind.SkillLab.Feedback verified=skillCoordinator.beginTurn(entrada);
+    private void observarExperiencia(String entrada, salve.core.identity.SessionIdentity.MemoryAuthor author) {
+        salve.core.mind.SkillLab.Feedback verified=skillCoordinator.beginTurn(entrada, author);
         // Only explicit feedback on a truly pending skill experiment updates
         // verified learning; merely delivering a model response never does.
-        if (creatorSide() && verified!=salve.core.mind.SkillLab.Feedback.NONE) {
+        if (author == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+                && verified!=salve.core.mind.SkillLab.Feedback.NONE) {
             salve.core.synergy.SynergyRuntime.get(context).record(
                     verified==salve.core.mind.SkillLab.Feedback.PRAISE
                     ? salve.core.synergy.SynergyCore.Event.VERIFIED

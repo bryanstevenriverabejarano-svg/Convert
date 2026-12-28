@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
+import salve.core.identity.SessionIdentity;
 import salve.core.text.FastText;
 
 /**
@@ -443,6 +444,8 @@ public final class SkillLab {
     }
 
     public enum Feedback { NONE, PRAISE, CORRECTION }
+    /** This identifies the authenticated session, not the physical speaker or a named person. */
+    public static final String VERIFIED_OWNER_SESSION = "sesion_propietario_verificada";
 
     // Una frase sobre gustos o una pregunta que contiene «bien» no evalúa el turno anterior.
     private static final Pattern PRAISE = Pattern.compile(
@@ -496,11 +499,12 @@ public final class SkillLab {
     }
 
     /** Same attribution rule used by observe; ambiguous feedback is not confirmed. */
-    public synchronized boolean hasPendingFeedback(String input) {
-        return confirmedPendingFeedback(input) != Feedback.NONE;
+    public synchronized boolean hasPendingFeedback(String input, SessionIdentity.MemoryAuthor author) {
+        return confirmedPendingFeedback(input, author) != Feedback.NONE;
     }
 
-    public synchronized Feedback confirmedPendingFeedback(String input) {
+    public synchronized Feedback confirmedPendingFeedback(String input, SessionIdentity.MemoryAuthor author) {
+        if (author != SessionIdentity.MemoryAuthor.VERIFIED_OWNER) return Feedback.NONE;
         Feedback value = skillFeedback(input);
         return feedbackRecipient(input, value, clock.getAsLong()) != null ? value : Feedback.NONE;
     }
@@ -520,9 +524,10 @@ public final class SkillLab {
      * Resuelve lo pendiente con lo que acaba de decir Bryan. @return las decisiones del laboratorio que
      * provocó (para registrarlas y contarlas).
      */
-    public synchronized List<Decision> observe(String input) {
+    public synchronized List<Decision> observe(String input, SessionIdentity.MemoryAuthor author) {
         long now = clock.getAsLong();
-        Feedback f = skillFeedback(input);
+        Feedback f = author == SessionIdentity.MemoryAuthor.VERIFIED_OWNER
+                ? skillFeedback(input) : Feedback.NONE;
         Pending recipient = feedbackRecipient(input, f, now);
         List<Decision> out = new ArrayList<>();
         for (Pending p : new ArrayList<>(pending)) {
@@ -530,7 +535,7 @@ public final class SkillLab {
             Feedback attributed = p == recipient ? f : Feedback.NONE;
             Boolean ok = attributed == Feedback.CORRECTION ? Boolean.FALSE : attributed == Feedback.PRAISE ? Boolean.TRUE : p.provisional;
             if (ok == null) continue; // sin evidencia, no aprende
-            String verifier = attributed == Feedback.NONE ? p.verifier : "bryan";
+            String verifier = attributed == Feedback.NONE ? p.verifier : VERIFIED_OWNER_SESSION;
             Decision d = record(p.plan, ok, null, verifier, attributed == Feedback.NONE ? p.evidence : "valoración explícita: " + attributed.name());
             if (d != null) out.add(d);
         }

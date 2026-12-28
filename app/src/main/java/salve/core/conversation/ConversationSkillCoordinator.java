@@ -2,6 +2,7 @@ package salve.core.conversation;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import salve.core.identity.SessionIdentity;
 import salve.core.mind.SkillLab;
 
 /**
@@ -27,12 +28,12 @@ public final class ConversationSkillCoordinator {
     }
 
     /** Interpret feedback on the *previous* outcome, never as verified facts about the world. */
-    public synchronized SkillLab.Feedback beginTurn(String input) {
+    public synchronized SkillLab.Feedback beginTurn(String input, SessionIdentity.MemoryAuthor author) {
         turnNotes.setLength(0);
         try {
             SkillLab lab=laboratory.get();
-            SkillLab.Feedback confirmed=lab.confirmedPendingFeedback(input);
-            for (SkillLab.Decision decision : lab.observe(input))
+            SkillLab.Feedback confirmed=lab.confirmedPendingFeedback(input, author);
+            for (SkillLab.Decision decision : lab.observe(input, author))
                 recordDecision(decision);
             return confirmed;
         } catch (RuntimeException unavailable) {
