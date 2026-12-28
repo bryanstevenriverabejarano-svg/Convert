@@ -68,7 +68,7 @@ public final class ExplicitMemorySave {
     }
 
     public enum Receipt {
-        LOCAL_WITH_OUTBOX, LOCAL_ONLY, NO_ACCESS, PENDING, FAILED, INVALID, REFERENCE_ONLY;
+        LOCAL_WITH_OUTBOX, LOCAL_ONLY, NO_ACCESS, PENDING, FAILED, INVALID, REFERENCE_ONLY, PROTECTED_SCOPE;
 
         public boolean confirmed() { return this == LOCAL_WITH_OUTBOX || this == LOCAL_ONLY; }
         public String message() {
@@ -83,6 +83,8 @@ public final class ExplicitMemorySave {
                     return "Necesito una sesión del propietario verificada y fuera del modo historia para guardar esa nota. No la he guardado.";
                 case PENDING:
                     return "Solicité guardar esa nota, pero no pude confirmar el resultado a tiempo. No reintentaré el guardado automáticamente.";
+                case PROTECTED_SCOPE:
+                    return "Este texto corresponde a un área privada separada. No lo he guardado como nota general ni he confirmado una copia en pCloud.";
                 case INVALID:
                     return "Para guardar una nota, escribe «Guarda:» seguido del texto que quieres conservar (hasta 8000 caracteres). No he guardado nada.";
                 case REFERENCE_ONLY:
