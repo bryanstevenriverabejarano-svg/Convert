@@ -589,6 +589,7 @@ final class SalveStageController {
     /** Segmentos visibles de un mensaje que aún está contando (el resto espera al dibujo anterior). */
     private final java.util.Map<Long, Integer> reveal = new java.util.HashMap<>();
     private salve.sketch.SketchViewerDialog drawingViewer;
+    private IllustratedReportUi illustratedReportUi;
     private final java.util.Map<String, SketchView> sketchViews = new java.util.HashMap<>();
     private final java.util.Map<String,PublicImageCard> publicImageCards=new java.util.HashMap<>();
     private final android.os.Handler publicImageHandler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1356,7 +1357,16 @@ final class SalveStageController {
             return;
         }
         if (drawingViewer != null) drawingViewer.dismiss();
-        drawingViewer = new salve.sketch.SketchViewerDialog(activity, selected);
+        final long reportProof=isolatedPdfProof();
+        Runnable reportAction=reportProof<=0?null:()->{
+            if(isolatedPdfProof()!=reportProof){
+                android.widget.Toast.makeText(activity,"La verificación cambió; abre de nuevo el dibujo.",android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            if(illustratedReportUi==null)illustratedReportUi=new IllustratedReportUi(activity,this::isolatedPdfProof,receipt->showPdfAttachment(receipt.file));
+            illustratedReportUi.start(selected,reportProof);
+        };
+        drawingViewer = new salve.sketch.SketchViewerDialog(activity, selected,reportAction);
         final salve.sketch.SketchViewerDialog opened = drawingViewer;
         opened.setOnDismissListener(dialog -> { if (drawingViewer == opened) drawingViewer = null; });
         opened.show();
