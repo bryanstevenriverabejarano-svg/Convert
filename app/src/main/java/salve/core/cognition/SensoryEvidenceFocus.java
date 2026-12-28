@@ -178,9 +178,40 @@ public final class SensoryEvidenceFocus {
                 || containsConcept(firstBody, b) && !containsConcept(body, a);
         return oneSide ? "parece que has definido un solo concepto tras anunciar la comparacion; explica ambos y aplica los dos al mismo ejemplo cotidiano" : null;
     }
+    // Explicit, self-contained citation exercise. Reuse the controller's
+    // existing independent-source route; never isolate an ordinary recall or
+    // request to obtain the real document.
+    private static final Pattern CITATION_EXERCISE = p(
+            "^(?:salve[,: ]+)?(?:otro )?(?:ejercicio|caso|ejemplo) (?:ficticio|inventado|hipotetico|imaginario)(?: independiente)?\\s*:");
+    private static final Pattern CITATION_QUESTION = p(
+            "(?:[.!;]\\s*|¿)\\s*(?:¿\\s*)?(?:podemos|podriamos|puedo|puede|pueden|debo|deberia|debemos|deberiamos|podria|"
+            + "es (?:correcto|valido|legitimo|fiel)|seria (?:correcto|valido|fiel)|que tipo de cita|como distinguir|conviene)\\b");
+    private static final Pattern CITATION_SOURCE_STATE = p(
+            "\\b(?:solo (?:queda|tenemos|disponemos de|conservamos)|no (?:tenemos|conservamos|disponemos de|guardamos|hay)|"
+            + "tenemos|conservamos|disponemos de|se conserva|queda|existe|hay|falta|faltan) "
+            + "(?:(?:el|la|los|las|un|una|su|sus|ningun[oa]?|solo|ningunas?|ningunos?) )?"
+            + "(?:original(?:es)?|texto original|texto literal|resumen(?:es)?|parafrasis|transcripcion(?:es)?|palabras (?:exactas|literales)|grabacion(?:es)?)\\b");
+    private static final Pattern CITATION_SCOPE_OPT_OUT = p(
+            "\\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras|retoma|recupera|utiliza (?:el|la) (?:archivo|documento|registro)|"
+            + "segun lo que (?:dije|dijimos|dijiste|hablamos)|publica|manda|exporta|envia|adjunta)\\b");
+
+    private static boolean independentCitationExercise(String input) {
+        String q = FastText.foldWords(input);
+        Matcher frame = CITATION_EXERCISE.matcher(q);
+        if (!frame.find() || !EpistemicPromptFocus.citationFidelity(input) || !q.contains("?")) return false;
+        if (has(PRIOR_REFERENCE, q) || has(EXTERNAL_OR_IDENTITY, q) || has(CITATION_SCOPE_OPT_OUT, q)) return false;
+        Matcher question = CITATION_QUESTION.matcher(q);
+        if (!question.find() || question.start() <= frame.end()) return false;
+        // A declared state of the evidence must precede the question, not
+        // merely occur in the requested answer or an external reference.
+        return CITATION_SOURCE_STATE.matcher(q.substring(frame.end(), question.start())).find();
+    }
+
     /** The independent route preserves the teaching goal without pretending
      * that excluding old context guarantees a novel generated example. */
     public static String independentScopeInstruction(String input) {
+        if (independentCitationExercise(input))
+            return "Ejercicio ficticio de citas: usa sólo el enunciado actual. Decide según el estado de la fuente declarado; distingue paráfrasis y palabras exactas sin atribuir hechos a personas reales.";
         return independentTeaching(input)
                 ? "Explica la distinción de conceptos indicada en este mensaje. Explica cada concepto y aplica los dos al mismo ejemplo cotidiano nuevo. Respeta la exclusión de ejemplos anteriores."
                 : "Ejercicio ficticio independiente: usa sólo el enunciado actual. Conserva los datos explícitos, distingue resultado y conclusión, y no presupongas una observación real.";
@@ -193,7 +224,7 @@ public final class SensoryEvidenceFocus {
     public static boolean independentExercise(String input) {
         if (input == null || input.length() > 1600) return false;
         String q = FastText.foldWords(input);
-        if (independentTeaching(input)) return true;
+        if (independentTeaching(input) || independentCitationExercise(input)) return true;
         if (has(PRIOR_REFERENCE, q) || has(EXTERNAL_OR_IDENTITY, q)) return false;
         Scope s = classify(input);
         return (!s.missing.isEmpty() && has(INDEPENDENT_EXERCISE, q) && has(ONLY_SOURCE, q))
