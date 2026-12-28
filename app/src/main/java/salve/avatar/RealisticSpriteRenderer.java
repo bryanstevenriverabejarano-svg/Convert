@@ -70,6 +70,7 @@ final class RealisticSpriteRenderer {
                     // The corrected authored front is retained at its native resolution in assets.
                     // Its decoded 1024x1536 texture replaces the old logical base only when the
                     // existing rig coordinate system matches exactly. No inherited variant sees it.
+                    boolean selectedFront=false;
                     Sheet correctedFront = ready.remove("base_hd");
                     if (correctedFront != null) {
                         Sheet legacy = ready.get("base");
@@ -79,12 +80,16 @@ final class RealisticSpriteRenderer {
                                 && legacy.frames.length == 1 && correctedFront.frames.length == 1
                                 && correctedFront.anchorX == .5f) {
                             ready.put("base", correctedFront);
+                            selectedFront=true;
                             legacy.bitmap.recycle();
                         } else {
                             correctedFront.bitmap.recycle();
                         }
                     }
-                    Astral living = loadAstral(context, folder, ready.get("base"));
+                    JSONObject front=manifest.optJSONObject("base_hd");
+                    boolean v20=front!=null && AvatarFrontCalibration.applies(folder,front.optString("calibration"),
+                            front.optString("sha256"),selectedFront);
+                    Astral living = loadAstral(context, folder, ready.get("base"),v20);
                     main.post(() -> { sheets = ready; astral = living; notifyChanged(); });
                 } catch (Exception | OutOfMemoryError error) {
                     for (Sheet sheet : ready.values()) sheet.bitmap.recycle();
@@ -252,17 +257,54 @@ final class RealisticSpriteRenderer {
         }
     }
 
-    private static Astral loadAstral(Context context, String folder, Sheet base) {
+    private static Bitmap featherEyes(Bitmap source,AstralBodyRig rig) {
+        int w=rig.eyeRight-rig.eyeLeft,h=rig.eyeBottom-rig.eyeTop;
+        if(source.getWidth()!=w || source.getHeight()!=h*2)return source;
+        int[] pixels=new int[w*h*2];
+        source.getPixels(pixels,0,w,0,0,w,h*2);
+        for(int y=0;y<h*2;y++)for(int x=0;x<w;x++){
+            int i=y*w+x,a=AvatarFrontCalibration.eyeAlpha(pixels[i]>>>24,x,y%h,w,h);
+            pixels[i]=(pixels[i]&0xffffff)|(a<<24);
+        }
+        return Bitmap.createBitmap(pixels,w,h*2,Bitmap.Config.ARGB_8888);
+    }
+
+    private static Bitmap frontGlow(Bitmap source,AstralBodyRig rig) {
+        int w=source.getWidth()/2,h=source.getHeight()/2;
+        Bitmap sampled=Bitmap.createScaledBitmap(source,w,h,true);
+        try {
+            int[] pixels=new int[w*h];
+            sampled.getPixels(pixels,0,w,0,0,w,h);
+            int[] glow=AvatarFrontCalibration.glowMask(pixels,w,h,rig.eyeLeft,rig.eyeTop,rig.eyeRight,rig.eyeBottom);
+            return Bitmap.createBitmap(glow,w,h,Bitmap.Config.ARGB_8888);
+        } finally { if(sampled!=source)sampled.recycle(); }
+    }
+    private static Astral loadAstral(Context context, String folder, Sheet base,boolean frontV20) {
         if (base == null) return null;
         try (InputStream input = context.getAssets().open("avatar/" + folder + "/astral.json")) {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
             byte[] buffer = new byte[8192]; int count;
             while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            AstralBodyRig rig = AstralBodyRig.parse(bytes.toString("UTF-8"));
+            AstralBodyRig rig = AstralBodyRig.parse(bytes.toString("UTF-8"),frontV20);
             if (rig.width != base.bitmap.getWidth() || rig.height != base.bitmap.getHeight()) return null;
             Bitmap eyes = decode(context, "avatar/" + folder + "/astral_eyes.png");
-            Bitmap glow = decode(context, "avatar/" + folder + "/astral_glow.png");
-            if (eyes == null || glow == null) return null;
+            Bitmap glow = frontV20 ? null : decode(context, "avatar/" + folder + "/astral_glow.png");
+            if (eyes == null || (!frontV20 && glow == null)) {
+                if (eyes != null) eyes.recycle();
+                if (glow != null) glow.recycle();
+                return null;
+            }
+            // Keep the approved PNG and both old atlas files untouched. Only the current
+            // frontal's animation layers are aligned and calculated at load time.
+            if(frontV20) {
+                try {
+                    Bitmap adjusted=featherEyes(eyes,rig);
+                    if(adjusted!=eyes){eyes.recycle();eyes=adjusted;}
+                    glow=frontGlow(base.bitmap,rig);
+                } catch(RuntimeException | OutOfMemoryError unavailable) {
+                    Log.w("SalveSprites","No se pudieron calibrar todas las capas de V20; se omite la luz no alineada.",unavailable);
+                }
+            }
             Bitmap mouth = null;
             if (rig.mouthFrames > 0) {
                 try { mouth = decode(context, "avatar/" + folder + (rig.mouthFrames == 4 ? "/astral_mouth_b1234.png"
@@ -619,7 +661,7 @@ final class RealisticSpriteRenderer {
         }
         drawMouth(canvas, living, body, eyesClosed);
         float glow = Math.max(0, Math.min(1, body.glow));
-        if (glow > .02f) {
+        if (living.glow != null && glow > .02f) {
             glowPaint.setColorFilter(CIRCUIT);
             glowPaint.setAlpha(Math.round(glow * 210));
             canvas.drawBitmapMesh(living.glow, rig.cols, rig.rows, vertices, 0, null, 0, glowPaint);

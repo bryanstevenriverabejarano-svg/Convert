@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "identity": "Salve ÔÇö giros originales G1-G4 (28-10-2026), sin reflejar; vistas redibujadas al cuerpo de pecho cubierto (3-11-2026); ocho vistas HD de Bryan, frontal, 02 y 08 definitivos con ojos sincronizados y sin plataforma (26-12-2026); base hist├│rica y otras animaciones intactas; frontal revisado por Bryan (27-12-2026), ojos originales de su nueva imagen; base histórica preservada; seis vistas con ojos sincronizados y originales intactos; vistas nuevas de perfil y tres cuartos opuesto, anteriores conservadas como respaldo",
   "rendering": "Native Canvas 2D; generated RGBA sprites, no 3D mesh. base.png es adem├ís el cuerpo vivo (capa astral).",
   "sheets": {
@@ -783,7 +783,10 @@
     "base_hd": {
       "width": 1024,
       "height": 1536,
-      "sha256": "121e24f59ec974b5cf03fb980632de78cc1f00ef378a056e969b628f10948c29",
+      "sha256": "bda5b05690500cada804ca9ab707c7c23428123b829c3a4621fc5267a26d8d0c",
+      "calibration": "front_v20",
+      "previousSha256": "121e24f59ec974b5cf03fb980632de78cc1f00ef378a056e969b628f10948c29",
+      "previousRevision": "0be590bc9b47dfaf1374cdafc99cf990ea749a1a",
       "frames": [
         [
           0,
