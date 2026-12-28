@@ -13,6 +13,8 @@ import salve.core.text.FastText;
 public final class MemoryEvidenceRanker {
     public static final int MAX_CANDIDATES = 32;
     public static final int MAX_EXPANDED_CANDIDATES = 56;
+    /** Bound kept in the pure ranker, independent of the optional local feedback store. */
+    public static final double MAX_PRACTICE_BONUS = .08;
     public static final class Candidate {
         public final int id;
         public final String text;
@@ -28,7 +30,7 @@ public final class MemoryEvidenceRanker {
         public Candidate(int id, String text, long timestamp, double salience, double practiceBonus) {
             this.id = id; this.text = text == null ? "" : text; this.timestamp = timestamp; this.salience = salience;
             this.practiceBonus = Double.isFinite(practiceBonus)
-                    ? Math.max(0, Math.min(MemoryPractice.MAX_BONUS, practiceBonus)) : 0;
+                    ? Math.max(0, Math.min(MAX_PRACTICE_BONUS, practiceBonus)) : 0;
         }
     }
     private MemoryEvidenceRanker() {}
