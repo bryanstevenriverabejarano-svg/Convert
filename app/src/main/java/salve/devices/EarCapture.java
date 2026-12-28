@@ -7,6 +7,7 @@ import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.NoiseSuppressor;
 
 import salve.core.voice.SpeechEndpointer;
+import salve.core.voice.VoiceCaptureIndicator;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -67,6 +68,7 @@ public final class EarCapture {
 
     private static final int RATE = AudioClipRecorder.SAMPLE_RATE, FRAME = RATE / 50; // 20 ms
     private volatile boolean cancelled, finishRequested;
+    private final VoiceCaptureIndicator.Lease captureVisual = VoiceCaptureIndicator.current().open();
     private Thread thread;
     private volatile AudioRecord activeRecorder;
 
@@ -89,17 +91,18 @@ public final class EarCapture {
     }
 
     /** Stop gracefully at the next PCM frame; unlike cancel(), deliver the completed phrase. */
-    public void finishPhrase() { finishRequested = true; }
+    public void finishPhrase() { finishRequested = true; captureVisual.close(); }
 
     public void cancel() {
         cancelled = true;
+        captureVisual.close();
         AudioRecord recorder=activeRecorder;
         if(recorder!=null)try{recorder.stop();}catch(RuntimeException ignored){}
         if (thread != null) thread.interrupt();
     }
 
     private void run(Listener listener, boolean manual, Source source,android.content.Context context,boolean explicitSpeaker) {
-        captureAndDeliver(() -> captureScoped(listener,manual,source,context,explicitSpeaker), () -> cancelled, listener);
+        captureAndDeliver(() -> captureScoped(listener,manual,source,context,explicitSpeaker), () -> cancelled, listener, captureVisual);
     }
 
     interface PcmReader { int read(short[] frame); }
@@ -128,7 +131,14 @@ public final class EarCapture {
 
     /** Terminal callbacks may synchronously run inference: they must occur only after capture returns. */
     static void captureAndDeliver(Supplier<Outcome> capture, BooleanSupplier cancelled, Listener listener) {
-        Outcome outcome = capture.get();
+        captureAndDeliver(capture, cancelled, listener, null);
+    }
+
+    static void captureAndDeliver(Supplier<Outcome> capture, BooleanSupplier cancelled, Listener listener,
+                                  VoiceCaptureIndicator.Lease visual) {
+        Outcome outcome;
+        try { outcome = capture.get(); }
+        finally { if (visual != null) visual.close(); }
         if (cancelled.getAsBoolean() || outcome == null) return;
         if (outcome.wav != null) listener.onPhrase(outcome.wav);
         else if (outcome.error != null) listener.onError(outcome.error);
@@ -229,6 +239,7 @@ public final class EarCapture {
                             return recorder.read(frame, 0, frame.length);
                         },
                         () -> cancelled, () -> finishRequested, () -> {
+                            captureVisual.ready();
                             listener.onCaptureInfo(new CaptureInfo(source, effectState(sessionEcho), effectState(sessionNoise),routing(recorder,port,session)));
                             listener.onCaptureReady();
                         });
@@ -244,6 +255,7 @@ public final class EarCapture {
                 if (read <= 0) { return Outcome.error("el micrófono dejó de enviar audio"); }
                 if (!ready && !cancelled) {
                     ready=true;
+                    captureVisual.ready();
                     if(port!=null)listener.onCaptureInfo(new CaptureInfo(source,effectState(echo),effectState(noise),routing(recorder,port,null)));
                     listener.onCaptureReady();
                 }
@@ -278,6 +290,7 @@ public final class EarCapture {
         } catch (RuntimeException failure) {
             return Outcome.error("fallo del micrófono");
         } finally {
+            captureVisual.close();
             activeRecorder=null;
             try { recorder.stop(); } catch (RuntimeException ignored) { }
             try { if (echo != null) echo.release(); } catch (RuntimeException ignored) { }

@@ -187,6 +187,7 @@ public class MainActivity extends AppCompatActivity {
     
     // ===== CEREBRO Y OÍDOS =====
     private android.speech.SpeechRecognizer speechRecognizer;
+    private salve.core.voice.VoiceCaptureIndicator.Lease dictationVisual;
     private LiveVoiceSession liveVoiceSession;
     /** Lo dicho tras «Salve» con la palabra de activación; se envía como primer mensaje del modo voz. */
     private String pendingWakeRequest;
@@ -486,10 +487,14 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         intent.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         
+        final salve.core.voice.VoiceCaptureIndicator.Lease captureVisual =
+                salve.core.voice.VoiceCaptureIndicator.current().open();
+        dictationVisual = captureVisual;
         speechRecognizer.setRecognitionListener(new android.speech.RecognitionListener() {
             @Override
             public void onReadyForSpeech(Bundle params) {
                 if (speechRecognizer != recognizer) return;
+                captureVisual.ready();
                 btnEscuchar.setText(R.string.escuchando);
             }
 
@@ -508,12 +513,14 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onEndOfSpeech() {
                 if (speechRecognizer != recognizer) return;
+                captureVisual.close();
                 btnEscuchar.setText(R.string.procesando_voz);
             }
 
             @Override
             public void onError(int error) {
                 if (speechRecognizer != recognizer) return;
+                captureVisual.close();
                 Log.e("Salve/Oidos", "Error escuchando: " + error);
                 finalizarEscucha();
                 if (error != android.speech.SpeechRecognizer.ERROR_CLIENT
@@ -525,6 +532,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onResults(Bundle results) {
                 if (speechRecognizer != recognizer) return;
+                captureVisual.close();
                 ArrayList<String> matches = results.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches != null && !matches.isEmpty()) {
                     String escuchado = matches.get(0);
@@ -553,7 +561,7 @@ public class MainActivity extends AppCompatActivity {
 
         try {
             recognizer.startListening(intent);
-            Toast.makeText(this, "Salve te está escuchando…", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Preparando el microfono.", Toast.LENGTH_SHORT).show();
         } catch (RuntimeException e) {
             finalizarEscucha();
             Toast.makeText(this, "No se pudo abrir el micrófono.", Toast.LENGTH_LONG).show();
@@ -561,6 +569,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void finalizarEscucha() {
+        salve.core.voice.VoiceCaptureIndicator.Lease visual = dictationVisual;
+        dictationVisual = null;
+        if (visual != null) visual.close();
         android.speech.SpeechRecognizer previous = speechRecognizer;
         speechRecognizer = null;
         if (previous != null) previous.destroy();
