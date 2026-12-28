@@ -83,6 +83,8 @@ public final class TurnChecks {
             out.add("te pregunta por ti: contesta hablando de ti en primera persona, con algo concreto tuyo (qué haces, qué te gusta, cómo estás y por qué)");
         String focusProblem = TurnFocus.problem(input, draft);
         if (focusProblem != null) out.add(focusProblem);
+        String sensoryProblem = salve.core.cognition.SensoryEvidenceFocus.problem(input, draft);
+        if (sensoryProblem != null) out.add(sensoryProblem);
         if (claimsSaving(draft))
             out.add("dijiste que lo guardaste, pero en esta respuesta no has guardado nada: no lo afirmes; si la persona quiere guardar un cuento, "
                     + "dile que te diga «guarda ese cuento»");
