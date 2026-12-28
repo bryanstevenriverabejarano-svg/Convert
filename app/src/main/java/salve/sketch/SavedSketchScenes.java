@@ -37,7 +37,8 @@ public final class SavedSketchScenes {
             if (find(scene.key) == null) throw new IOException("La versión guardada no está disponible");
             return scene.key;
         }
-        if (!valid(scene)) throw new IOException("Dibujo temporal o no archivable");
+        if (!valid(scene) || (scene.isObservedPreview() && !scene.canPromoteOriginal()))
+            throw new IOException("Dibujo temporal o no archivable");
         byte[] bytes;
         try { bytes = JSON.toJson(new Snapshot(scene)).getBytes(StandardCharsets.UTF_8); }
         catch (RuntimeException invalid) { throw new IOException("No se pudo serializar el dibujo", invalid); }
@@ -88,7 +89,7 @@ public final class SavedSketchScenes {
     }
 
     private static boolean valid(SketchScene scene) {
-        if (scene == null || scene.key == null || isReservedKey(scene.key) || scene.isObservedPreview()
+        if (scene == null || scene.key == null || isReservedKey(scene.key) || (scene.isObservedPreview() && !scene.hasVerifiedOriginalReceipt())
                 || scene.key.length() > 120 || scene.title == null || scene.title.trim().isEmpty()
                 || scene.title.length() > 500 || !Float.isFinite(scene.width) || !Float.isFinite(scene.height)
                 || scene.width <= 0 || scene.height <= 0 || scene.width > 10000 || scene.height > 10000
