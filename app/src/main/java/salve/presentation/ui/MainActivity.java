@@ -908,10 +908,10 @@ public class MainActivity extends AppCompatActivity {
             if(!current.getAsBoolean()){closeScenePractice();return;}
             if(stageController.hasTemporaryScene())sceneHandler.postDelayed(this,250L);
         }});
-        motorConversacional.previewInteractiveScene(input,scope,current,spec->runOnUiThread(()->{
+        motorConversacional.previewInteractiveScene(input,scope,current,attempt->runOnUiThread(()->{
             if(!current.getAsBoolean()||isFinishing()||isDestroyed())return;
-            if(spec==null)stageController.temporarySceneStatus("El modelo residente no produjo una escena válida o no está listo. No se ha guardado nada.");
-            else stageController.showTemporaryScene(spec,current);
+            if(attempt==null||attempt.spec==null)stageController.temporarySceneStatus((attempt==null?"No se pudo preparar la escena local.":attempt.message())+" No se ha guardado nada.");
+            else stageController.showTemporaryScene(attempt.spec,current);
         }));
     }
 
