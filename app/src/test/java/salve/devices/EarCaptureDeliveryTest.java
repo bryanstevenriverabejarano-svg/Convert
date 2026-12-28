@@ -250,4 +250,40 @@ public class EarCaptureDeliveryTest {
         EarCapture.captureAndDeliver(() -> null, () -> true, listener(events));
         assertTrue(events.isEmpty());
     }
+
+    @Test public void terminationAlwaysFollowsDeliveryAndIsOnce() {
+        List<String> events = new ArrayList<>();
+        EarCapture.Listener listener = new EarCapture.Listener() {
+            @Override public void onSpeechStarted() {}
+            @Override public void onPhrase(byte[] wav) { events.add("infer"); }
+            @Override public void onNoSpeech() { events.add("silence"); }
+            @Override public void onError(String reason) { events.add("error"); }
+            @Override public void onCaptureTerminated() { events.add("terminated"); }
+        };
+        EarCapture.captureAndDeliver(() -> { events.add("released"); return EarCapture.Outcome.phrase(new byte[]{1,2}); },
+                () -> false, listener);
+        assertEquals(Arrays.asList("released","infer","terminated"),events);
+        events.clear();
+        try {
+            EarCapture.captureAndDeliver(() -> { throw new IllegalStateException("synthetic capture failure"); }, () -> false, listener);
+            fail("exception expected");
+        } catch (IllegalStateException expected) { assertEquals(Arrays.asList("terminated"),events); }
+    }
+
+    @Test public void cancelledUndeliveredAudioIsWipedAndTerminates() {
+        byte[] wav = {1,2,3};
+        List<String> events = new ArrayList<>();
+        EarCapture.Listener listener = new EarCapture.Listener() {
+            @Override public void onSpeechStarted() {}
+            @Override public void onPhrase(byte[] wav) { fail("late phrase"); }
+            @Override public void onNoSpeech() { fail("late callback"); }
+            @Override public void onError(String reason) { fail("late error"); }
+            @Override public void onCaptureTerminated() { events.add("terminated"); }
+        };
+        EarCapture.captureAndDeliver(() -> EarCapture.Outcome.phrase(wav), () -> true, listener);
+        assertArrayEquals(new byte[]{0,0,0},wav);
+        assertEquals(Arrays.asList("terminated"),events);
+        EarCapture.captureAndDeliver(() -> null, () -> true, listener);
+        assertEquals(Arrays.asList("terminated","terminated"),events);
+    }
 }

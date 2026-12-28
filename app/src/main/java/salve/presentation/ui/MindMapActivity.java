@@ -58,20 +58,24 @@ public final class MindMapActivity extends Activity {
     private LocalDate date;
     private MemoryExplorerRepository.Page page;
     private SpeechRecognizer recognizer;
+    private Button directVoice;
+    private MapDirectEarControls directEars;
     private VoiceCaptureIndicator.Lease captureLease;
     private MemoryExplorerQuery.Command pendingCommand;
     private final Runnable accessWatch = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
             if (!authorized()) { deny(); return; }
-            main.postDelayed(this, 1000);
+            long remaining = IdentityManager.get(MindMapActivity.this).session().verifiedAt()
+                    + salve.core.identity.SessionIdentity.VERIFICATION_TTL - System.currentTimeMillis();
+            main.postDelayed(this, Math.max(1L, Math.min(1000L, remaining)));
         }
     };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setTitle("Mapa de su mente");
-        // Do not retain private record text in saved instance state or window previews.
+        // Start protected; only a verified owner with the visible focused map can take screenshots.
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     }
 
@@ -81,6 +85,7 @@ public final class MindMapActivity extends Activity {
         resumed = true;
         if (!authorized()) { deny(); return; }
         buildView();
+        updateScreenshotProtection();
         loadGraph();
         main.post(accessWatch);
     }
@@ -91,7 +96,15 @@ public final class MindMapActivity extends Activity {
                 && identity.session().memoryVerificationStamp(System.currentTimeMillis()) == ownerStamp;
     }
 
+    private void updateScreenshotProtection() {
+        boolean secure = salve.core.memory.MapPrivateWindowPolicy.shouldSecure(authorized(), resumed,
+                hasWindowFocus(), root != null);
+        if (secure) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
     private void deny() {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         clearPrivateView();
         android.widget.Toast.makeText(this, "Verifícate como propietario y vuelve a abrir el mapa.", android.widget.Toast.LENGTH_LONG).show();
         finish();
@@ -105,11 +118,16 @@ public final class MindMapActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused && recognizer != null) {
-            stopVoice(); pendingCommand = null;
+        if (!focused) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        else updateScreenshotProtection();
+        if (!focused) {
+            boolean hadAudio = recognizer != null || (directEars != null && directEars.busy());
+            if (directEars != null) directEars.cancel();
+            if (recognizer != null) stopVoice();
+            pendingCommand = null;
             if (confirm != null) confirm.setVisibility(View.GONE);
-            if (voiceStatus != null) voiceStatus.setText("Escucha cancelada al perder el primer plano.");
-        }
+            if (hadAudio && voiceStatus != null) voiceStatus.setText("Escucha cancelada al perder el primer plano.");
+        } else if (root != null && previous != null) controls();
     }
 
     @Override protected void onDestroy() {
@@ -121,8 +139,11 @@ public final class MindMapActivity extends Activity {
 
     /** Invalidate pending work and remove visible private content before leaving the screen. */
     private void clearPrivateView() {
+        // Restore protection before any background snapshot or stale UI callback.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         generation++;
         main.removeCallbacks(accessWatch);
+        if (directEars != null) { directEars.close(); directEars = null; }
         stopVoice();
         pendingCommand = null;
         page = null; date = null; loading = false; exploring = false;
@@ -136,7 +157,7 @@ public final class MindMapActivity extends Activity {
         if (root != null) root.removeAllViews();
         root = null; panel = null; filterControls = null; filter = null; card = null; status = null;
         voiceStatus = null; graphStatus = null; graphContainer = null; scroll = null;
-        toggle = null; filterToggle = null; dateButton = null; voice = null; confirm = null; previous = null;
+        toggle = null; filterToggle = null; dateButton = null; voice = null; directVoice = null; confirm = null; previous = null;
         next = null; first = null; last = null; origin = null; search = null; reset = null;
     }
 
@@ -150,6 +171,7 @@ public final class MindMapActivity extends Activity {
                 panel.setVisibility(View.GONE);
                 filterControls.setVisibility(View.GONE);
                 toggle.setText("Explorar todos los recuerdos");
+                if (directEars != null) directEars.cancel();
                 stopVoice();
                 pendingCommand = null; confirm.setVisibility(View.GONE);
                 page = null; card.setText(""); status.setText(""); filter.setText(""); date = null; updateDateButton();
@@ -214,14 +236,21 @@ public final class MindMapActivity extends Activity {
         addEqual(nav, first); addEqual(nav, previous); addEqual(nav, next); addEqual(nav, last);
         panel.addView(nav);
         LinearLayout spoken = row();
-        voice = button("Hablar (voz local)", v -> {
+        directVoice = button("Oídos de Salve", v -> {
+            if (!authorized()) { deny(); return; }
+            if (recognizer != null || loading || directEars == null) return;
+            pendingCommand = null; confirm.setVisibility(View.GONE);
+            directEars.click();
+        });
+        voice = button("Dictado Android", v -> {
+            if (directEars != null && directEars.busy()) return;
             if (recognizer != null) {
                 try { recognizer.stopListening(); } catch (RuntimeException failed) { stopVoice(); }
             } else startVoice();
         });
         origin = button("Origen del registro", v -> request(MemoryExplorerRepository.Move.CURRENT));
-        addEqual(spoken, voice); addEqual(spoken, origin); panel.addView(spoken);
-        voiceStatus = label("Pulsa Hablar: «siguiente», «anterior», «origen» o «filtra por…».");
+        addEqual(spoken, directVoice); addEqual(spoken, voice); addEqual(spoken, origin); panel.addView(spoken);
+        voiceStatus = label("Oídos de Salve: pulsa, espera HABLA AHORA y termina. Dictado Android es una alternativa local explícita.");
         voiceStatus.setTextSize(13); panel.addView(voiceStatus);
         confirm = button("Aplicar orden reconocida", v -> {
             MemoryExplorerQuery.Command command = pendingCommand;
@@ -229,6 +258,21 @@ public final class MindMapActivity extends Activity {
             if (command != null) execute(command);
         });
         confirm.setVisibility(View.GONE); panel.addView(confirm);
+        directEars = new MapDirectEarControls(this, ownerStamp,
+                () -> authorized() && exploring && root != null && recognizer == null && !loading,
+                new MapDirectEarControls.View() {
+                    @Override public void status(String button, String message) {
+                        if (!authorized() || root == null || !exploring) return;
+                        directVoice.setText(button); voiceStatus.setText(message); controls();
+                    }
+                    @Override public void propose(salve.core.memory.MapEarCommandAdmission.Proposal proposal) {
+                        if (!authorized() || root == null || !exploring || !hasWindowFocus() || loading) return;
+                        // Gemma supplies no calibrated ASR confidence. A fresh explicit confirmation
+                        // is mandatory, even for "siguiente"; the map only accepts bounded commands.
+                        voiceStatus.setText("Oídos: " + proposal.backend + "\nEntendí: " + proposal.heard);
+                        pendingCommand = proposal.command; confirm.setVisibility(View.VISIBLE); controls();
+                    }
+                });
 
         // Only the record scrolls. Navigation and voice remain visible while reading long text.
         scroll = new ScrollView(this);
@@ -351,12 +395,14 @@ public final class MindMapActivity extends Activity {
     }
 
     private void controls() {
-        boolean ready = !loading && recognizer == null;
+        boolean directBusy = directEars != null && directEars.busy();
+        boolean ready = !loading && recognizer == null && !directBusy;
         boolean any = ready && page != null && page.row != null;
         previous.setEnabled(any && page.position > 1); first.setEnabled(any && page.position > 1);
         next.setEnabled(any && page.position < page.total); last.setEnabled(any && page.position < page.total);
         origin.setEnabled(any); search.setEnabled(ready); reset.setEnabled(ready); dateButton.setEnabled(ready);
-        voice.setEnabled(!loading); confirm.setEnabled(ready); filterToggle.setEnabled(ready);
+        voice.setEnabled(!loading && !directBusy); confirm.setEnabled(ready); filterToggle.setEnabled(ready);
+        if (directVoice != null) { directVoice.setEnabled(!loading && recognizer == null); if (!directBusy) directVoice.setText("Oídos de Salve"); }
     }
 
     private void render() {
@@ -427,6 +473,7 @@ public final class MindMapActivity extends Activity {
 
     private void startVoice() {
         if (!authorized()) { deny(); return; }
+        if (directEars != null && directEars.busy()) return;
         try { if (!voiceAvailable()) return; }
         catch (RuntimeException unavailable) { voiceStatus.setText("No pude comprobar el acceso seguro al micrófono."); return; }
         pendingCommand = null; confirm.setVisibility(View.GONE);
@@ -499,7 +546,7 @@ public final class MindMapActivity extends Activity {
             try { old.cancel(); } catch (RuntimeException ignored) {}
             try { old.destroy(); } catch (RuntimeException ignored) {}
         }
-        if (voice != null) voice.setText("Hablar (voz local)");
+        if (voice != null) voice.setText("Dictado Android");
         if (root != null && previous != null) controls();
     }
 
