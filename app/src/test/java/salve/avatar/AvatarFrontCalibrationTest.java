@@ -3,8 +3,8 @@ package salve.avatar;
 import org.junit.Test;
 import java.nio.file.*;
 import java.security.MessageDigest;
-import java.awt.image.BufferedImage;
-import javax.imageio.ImageIO;
+import java.nio.ByteBuffer;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import static org.junit.Assert.*;
@@ -31,15 +31,19 @@ public class AvatarFrontCalibrationTest {
         for(int i=2;i<=8;i++){
             String name="view_hd_0"+i;assertEquals(m.getAsJsonObject(name).get("sha256").getAsString(),hash(asset(name+".png")));
         }
-        BufferedImage im=ImageIO.read(p.toFile());
-        assertEquals(1024,im.getWidth());assertEquals(1536,im.getHeight());assertTrue(im.getColorModel().hasAlpha());
-        assertEquals(0,im.getRGB(0,0)>>>24);assertTrue((im.getRGB(512,1535)>>>24)<10);
-        int transparent=0,opaque=0;
-        for(int y=0;y<im.getHeight();y++)for(int x=0;x<im.getWidth();x++){
-            int alpha=im.getRGB(x,y)>>>24;if(alpha==0)transparent++;if(alpha>=240)opaque++;
-        }
-        assertTrue(transparent>im.getWidth()*im.getHeight()/4);
-        assertTrue(opaque>im.getWidth()*im.getHeight()/10);
+        int[] header=pngHeader(p);
+        assertArrayEquals(new int[]{1024,1536,6},header);
+        // Pixel alpha and complete PNG decoding are checked by verify_salve_sprites.py.
+    }
+    private static int[] pngHeader(Path p)throws Exception{
+        byte[] raw=Files.readAllBytes(p);
+        assertTrue(raw.length>=33);
+        ByteBuffer b=ByteBuffer.wrap(raw);
+        assertEquals(0x89504e470d0a1a0aL,b.getLong());
+        assertEquals(13,b.getInt());assertEquals(0x49484452,b.getInt());
+        int w=b.getInt(),h=b.getInt(),depth=b.get()&255,type=b.get()&255;
+        assertTrue(w>0&&h>0);assertTrue(depth>0);
+        return new int[]{w,h,type};
     }
     @Test public void calibrationGatedOnExactSelectedFront(){
         String h=AvatarFrontCalibration.SHA256;
@@ -61,12 +65,12 @@ public class AvatarFrontCalibrationTest {
         assertEquals(orig.cols,actual.cols);assertEquals(orig.rows,actual.rows);
         assertEquals(orig.depthAt(512,768),actual.depthAt(512,768),0f);
         assertEquals(440,orig.eyeLeft);assertEquals(188,orig.mouthTop);
-        BufferedImage eyes=ImageIO.read(asset("astral_eyes.png").toFile());
-        BufferedImage mouth=ImageIO.read(asset("astral_mouth_b1234.png").toFile());
-        assertEquals(actual.eyeRight-actual.eyeLeft,eyes.getWidth());
-        assertEquals((actual.eyeBottom-actual.eyeTop)*2,eyes.getHeight());
-        assertEquals(actual.mouthRight-actual.mouthLeft,mouth.getWidth());
-        assertEquals((actual.mouthBottom-actual.mouthTop)*actual.mouthFrames,mouth.getHeight());
+        int[] eyes=pngHeader(asset("astral_eyes.png"));
+        int[] mouth=pngHeader(asset("astral_mouth_b1234.png"));
+        assertEquals(actual.eyeRight-actual.eyeLeft,eyes[0]);
+        assertEquals((actual.eyeBottom-actual.eyeTop)*2,eyes[1]);
+        assertEquals(actual.mouthRight-actual.mouthLeft,mouth[0]);
+        assertEquals((actual.mouthBottom-actual.mouthTop)*actual.mouthFrames,mouth[1]);
     }
     @Test public void featherKeepsCenterAndRemovesHardEdges(){
         assertEquals(0,AvatarFrontCalibration.eyeAlpha(255,0,20,150,42));
