@@ -60,6 +60,16 @@ public final class SketchScene {
         return scene;
     }
 
+    /** A filled closed-list uses the exact validated contour and literal user color.
+     * Only the final colored scene is published as the temporary chat reference. */
+    public static SketchScene filledOriginalPreview(ShapeProgram.Result result, FilledPrimitiveComposition plan) {
+        if(plan==null||plan.fit(result)==null)return null;
+        SketchScene original=originalPreview(result);
+        if(original==null)return null;
+        SketchPaintProgram.Result paint=plan.paint(original);
+        return paintedPreview(original,paint);
+    }
+
     /** A colored copy is temporary. Its original lines and learned motif remain unchanged. */
     public static SketchScene paintedPreview(SketchScene original, SketchPaintProgram.Result result) {
         if (original == null || result == null || !result.usable()) return null;
