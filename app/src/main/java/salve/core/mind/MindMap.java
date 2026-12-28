@@ -552,7 +552,7 @@ public final class MindMap {
                 + "document.getElementById('stats').textContent+=' · texto idéntico: '+(s.grupos_texto_repetido_mostrados||0)+' grupos ('+(s.registros_texto_repetido_mostrados||0)+' mostrados), '+(s.grupos_texto_repetido_consultados||0)+' grupos ('+(s.registros_texto_repetido_consultados||0)+' consultados). Se conservan todos.';\n"
                 + "document.getElementById('stats').textContent+=' · verde: referencia explícita · discontinuo: asociación no verificada · los enlaces no prueban hechos.';\n"
                 + "const N=D.nodes.map((n,i)=>Object.assign({x:Math.cos(i*2.4)*(60+i*6),y:Math.sin(i*2.4)*(60+i*6),vx:0,vy:0},n));const idx={};N.forEach(n=>idx[n.id]=n);\n"
-                + "const E=D.edges.filter(e=>idx[e.from]&&idx[e.to]);const hide=new Set();let query='';\n"
+                + "const E=D.edges.filter(e=>idx[e.from]&&idx[e.to]);const hide=new Set();let query='',guidedMemory=null;\n"
                 + "const chips=document.getElementById('chips');Object.keys(NAME).forEach(t=>{if(!N.some(n=>n.type===t))return;const b=document.createElement('button');b.className='chip';"
                 + "b.innerHTML='<span class=dot style=background:'+COL[t]+'></span>'+NAME[t];b.onclick=()=>{hide.has(t)?hide.delete(t):hide.add(t);b.classList.toggle('off')};chips.appendChild(b)});\n"
                 + "document.getElementById('q').oninput=e=>{query=e.target.value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'')};\n"
@@ -578,7 +578,7 @@ public final class MindMap {
                 + "const ALWAYS={yo:1,persona:1,tema:1,esquema:1,concepto:1};\n"
                 + "function draw(){cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);cx.translate(W/2+ox,H/2+oy);cx.scale(scale,scale);"
                 + "cx.lineWidth=1/scale;for(const e of E){const a=idx[e.from],b=idx[e.to];if(!vis(a)||!vis(b))continue;cx.strokeStyle=(hit(a)||hit(b))?'#ffffffaa':e.provenance==='referencia_explicita'?'#8be39a99':'#2a405899';cx.setLineDash(['etiqueta_compartida','mencion_textual_no_verificada','interpretacion_esquema'].includes(e.provenance)?[5/scale,4/scale]:[]);cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke()}cx.setLineDash([]);"
-                + "for(const n of N){if(!vis(n))continue;cx.globalAlpha=query&&!hit(n)?.25:1;cx.fillStyle=COL[n.type]||'#aaa';cx.beginPath();cx.arc(n.x,n.y,r(n),0,7);cx.fill();"
+                + "for(const n of N){if(!vis(n))continue;cx.globalAlpha=query&&!hit(n)?.25:1;cx.fillStyle=COL[n.type]||'#aaa';cx.beginPath();cx.arc(n.x,n.y,r(n),0,7);cx.fill();if(n.id===guidedMemory){cx.strokeStyle='#7fd8ff';cx.lineWidth=3/scale;cx.beginPath();cx.arc(n.x,n.y,r(n)+4/scale,0,7);cx.stroke()}"
                 + "if(n.im&&n.im.complete&&n.im.naturalWidth){const q=r(n)-2;cx.save();cx.beginPath();cx.arc(n.x,n.y,q,0,7);cx.closePath();cx.clip();"
                 + "const s2=Math.min(n.im.naturalWidth,n.im.naturalHeight);cx.drawImage(n.im,(n.im.naturalWidth-s2)/2,(n.im.naturalHeight-s2)/2,s2,s2,n.x-q,n.y-q,2*q,2*q);cx.restore()}"
                 + "if(ALWAYS[n.type]||scale>1.5||hit(n)){cx.fillStyle='#dcecff';cx.font=(n.id==='yo'?14:11)/Math.max(.7,scale)+'px system-ui';cx.textAlign='center';cx.fillText(n.label.slice(0,28),n.x,n.y+r(n)+12/Math.max(.7,scale))}}cx.globalAlpha=1}\n"
@@ -597,6 +597,7 @@ public final class MindMap {
                 + "const ci=document.getElementById('ci');if(n.img){ci.src=n.img;ci.style.display='block'}else{ci.removeAttribute('src');ci.style.display='none'}"
                 + "document.getElementById('ct').textContent=n.label;document.getElementById('ck').textContent=NAME[n.type]||n.type;"
                 + "document.getElementById('cd').textContent='\\n'+n.detail+(rel.length?'\\n\\n'+rel.slice(0,12).join('\\n'):'');document.getElementById('card').style.display='block'}\n"
+                + "window.salveFocusMemory=id=>{guidedMemory=null;const n=idx['m:'+id];if(!n)return false;guidedMemory=n.id;hide.delete(n.type);touched=true;ox=-n.x*scale;oy=-n.y*scale;return true};\n"
                 + "document.getElementById('x').onclick=()=>document.getElementById('card').style.display='none';\n"
                 + "</script></body></html>";
     }
