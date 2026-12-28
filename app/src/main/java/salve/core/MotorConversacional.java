@@ -821,21 +821,21 @@ public class MotorConversacional {
                     && translation.receipts().isEmpty() && !salve.sketch.SketchProtocol.contains(translation.result.getText())
                     ? translation.result.getText() : "No he logrado traducir el texto solicitado.";
             if (answer.trim().isEmpty()) answer = "No he logrado traducir el texto solicitado.";
-            // One local recheck only when the entire long source was echoed
-            // and the requested language differs by the bounded guard. A
+            // One local recheck only when an exact source echo or unexpected script
+            // mix was detected by the bounded guards. A
             // different string is not a certificate of semantic correctness.
-            if (salve.core.conversation.LiteralTranslationEchoGuard.likelySourceEcho(literalTranslation, answer)) {
+            salve.core.conversation.TranslationQualityReview.Reason translationIssue = salve.core.conversation.TranslationQualityReview.reason(literalTranslation,answer);
+            if (translationIssue != salve.core.conversation.TranslationQualityReview.Reason.NONE) {
                 if (closed || !isVoiceContextCurrent()) return;
                 CognitiveTurn.Outcome retried = runCognitiveTurn(entrada,
-                        salve.core.conversation.LiteralTranslationEchoGuard.RETRY_CONTEXT, null,
+                        salve.core.conversation.TranslationQualityReview.retryContext(translationIssue), null,
                         entradaPorVoz, null, false, java.util.Collections.emptyList(),
                         ignored -> java.util.Collections.emptyMap());
                 if (closed || !isVoiceContextCurrent()) return;
                 String candidate = retried.result.isSuccess() && !retried.handedOff
                         && retried.receipts().isEmpty() && !salve.sketch.SketchProtocol.contains(retried.result.getText())
                         ? retried.result.getText() : "";
-                answer = candidate.trim().isEmpty()
-                        || salve.core.conversation.LiteralTranslationEchoGuard.likelySourceEcho(literalTranslation, candidate)
+                answer = !salve.core.conversation.TranslationQualityReview.resolves(literalTranslation,answer,candidate,translationIssue)
                         ? "No he logrado traducir el texto solicitado." : candidate;
             }
             conversationSession.addUser(entrada);

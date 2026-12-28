@@ -54,7 +54,8 @@ public class LiteralTranslationNaturalTest{
   String branch=motor.substring(start,end);
   assertEquals(2,branch.split("runCognitiveTurn\\(", -1).length-1);
   assertEquals(2,branch.split("ignored -> java.util.Collections.emptyMap\\(\\)", -1).length-1);
-  assertEquals(2,branch.split("likelySourceEcho\\(", -1).length-1);
+  assertEquals(1,branch.split("TranslationQualityReview.reason\\(", -1).length-1);
+  assertEquals(1,branch.split("TranslationQualityReview.resolves\\(", -1).length-1);
   assertEquals(1,branch.split("deliverResponse\\(", -1).length-1);
   assertTrue(branch.contains("if (closed || !isVoiceContextCurrent()) return;"));
  }
