@@ -90,6 +90,7 @@ public final class CoverScene {
         public final Status status;
         private final String raw;
         private ModelOutput(Status status,String raw){this.status=status;this.raw=raw;}
+        String textForValidation(){return raw;}
         public static ModelOutput text(String raw){return raw==null||raw.trim().isEmpty()?failure(Status.NO_RESPONSE):new ModelOutput(Status.READY,raw);}
         public static ModelOutput failure(Status status){if(status==null||status==Status.READY)throw new IllegalArgumentException();return new ModelOutput(status,null);}
     }
