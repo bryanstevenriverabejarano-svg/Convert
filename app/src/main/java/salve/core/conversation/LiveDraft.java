@@ -26,12 +26,21 @@ public final class LiveDraft {
     private final List<StringBuilder> parts = new ArrayList<>();
     private final UnaryOperator<String> cleaner;
     private final int maxChars;
+    /** Optional speech-only projection; offsets always refer to the unchanged visible text. */
+    public interface SpeechProjection {
+        int safeEnd(String full,int from,int end,boolean finished);
+        String project(String full,int from,int end);
+    }
+    private final SpeechProjection speechProjection;
     private String spoken = "";
     private int received;
 
-    public LiveDraft(UnaryOperator<String> cleaner, int maxChars) {
+    public LiveDraft(UnaryOperator<String> cleaner, int maxChars) { this(cleaner,maxChars,null); }
+
+    public LiveDraft(UnaryOperator<String> cleaner,int maxChars,SpeechProjection speechProjection) {
         this.cleaner = cleaner == null ? UnaryOperator.identity() : cleaner;
         this.maxChars = maxChars;
+        this.speechProjection=speechProjection;
         parts.add(new StringBuilder());
     }
 
@@ -79,7 +88,10 @@ public final class LiveDraft {
             int cut = lastBoundary(clean.substring(0, from + MAX_SPEECH_CHARS), from);
             end = cut > from ? cut : from + MAX_SPEECH_CHARS;
         }
-        String chunk = clean.substring(from, end).trim();
+        if(speechProjection!=null)end=speechProjection.safeEnd(clean,from,end,finished);
+        if(end<=from)return null;
+        String chunk=(speechProjection==null?clean.substring(from,end):speechProjection.project(clean,from,end)).trim();
+        // Keep the cursor in raw visible characters, never projected characters.
         spoken = clean.substring(0, end);
         return chunk.isEmpty() ? nextSpeechOrNull(finished) : chunk;
     }
