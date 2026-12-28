@@ -266,7 +266,7 @@ public class CognitiveToolCatalogTest {
         // no longer offers unrelated runtime telemetry.
         assertFalse(tools.containsKey("runtime.status"));
         assertTrue(tools.containsKey("memory.lookup"));
-        String priorRead = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"memory.lookup\",\"arguments\":{}}}";
+        String priorRead = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"memory.lookup\",\"arguments\":{\"query\":\"planificación\"}}}";
         CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
                 salve.core.ModelResult.success(receipts.size()==0 ? priorRead : solverReply("{}"), 0),
                 tools, () -> false, "SOLVE_CHALLENGE");
