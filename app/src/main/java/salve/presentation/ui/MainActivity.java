@@ -1252,7 +1252,12 @@ public class MainActivity extends AppCompatActivity {
             return true;
         });
 
-        btnHablar.setOnClickListener(v -> { stageController.closePanels(); abrirModoVoz(); });
+        btnHablar.setOnClickListener(v -> {
+            // An explicit press inside a live lab uses its one-shot real local ears,
+            // not the full conversation loop that closes the scene.
+            if(stageController.handleLiveObjectLabEars())return;
+            stageController.closePanels(); abrirModoVoz();
+        });
 
         btnEscuchar.setOnClickListener(v -> {
             stageController.closePanels();
