@@ -1,5 +1,7 @@
 package salve.core;
 
+import salve.core.scene.CoverScene;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -496,6 +498,55 @@ public class SalveLLM {
                 return GgufLlm.generateIsolatedPublicText(modelPath, prompt, allowed);
             }
         } catch (RuntimeException | LinkageError failed) { return null; }
+    }
+
+    /** Same read-only resident-model admission as the HTML preview, with typed scene diagnostics
+     * and correct native grammar. Never initializes, downloads, swaps or falls back to another model. */
+    synchronized CoverScene.ModelOutput generateResidentSceneText(String prompt,String grammar,java.util.function.BooleanSupplier current){
+        if(!current.getAsBoolean())return CoverScene.ModelOutput.failure(CoverScene.Status.CANCELLED);
+        if(prompt==null||prompt.length()>3200||grammar==null||grammar.isEmpty()||grammar.length()>4096)
+            return CoverScene.ModelOutput.failure(CoverScene.Status.BAD_REQUEST);
+        if(activationInProgress||isLoading())return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_BUSY);
+        if(modelPath==null||!isGguf||!LocalModelPolicy.UNCENSORED_E2B.equals(LocalModelPolicy.idForPath(modelPath)))
+            return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_INCOMPATIBLE);
+        if(!publicPreviewCool())return CoverScene.ModelOutput.failure(CoverScene.Status.HOT);
+        if(!engineInitialized||!modelAvailable||!GgufLlm.isLoaded(modelPath))
+            return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_NOT_RESIDENT);
+        if(getPendingFallbackFrom()!=null||ggufGpuUnconfirmed||ggufNpuUnconfirmed)
+            return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_UNVERIFIED);
+        ModelCatalog.RuntimeSnapshot verified=modelSnapshot;
+        if(!modelPath.equals(verified.path)||!verified.verifiedCapabilities.contains(ModelCatalog.Capability.TEXT)
+                ||loadedGgufArtifact==null||!loadedGgufArtifact.matches(ModelPreparationPolicy.Artifact.capture(modelPath)))
+            return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_UNVERIFIED);
+        try{
+            File directory=new File(appContext.getNoBackupFilesDir(),"models").getCanonicalFile();
+            if(!new File(directory,LocalModelPolicy.UNCENSORED_E2B_FILE).equals(new File(modelPath).getCanonicalFile()))
+                return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_INCOMPATIBLE);
+        }catch(java.io.IOException|RuntimeException invalid){return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_INCOMPATIBLE);}
+        ModelMemoryPolicy.Snapshot ram=DeviceModelMemory.read(appContext);
+        if(!ram.known()||ram.low||ram.available<ModelMemoryPolicy.required(LocalModelPolicy.UNCENSORED_E2B,true,ram.threshold,GgufContextPolicy.COMPACT))
+            return CoverScene.ModelOutput.failure(CoverScene.Status.LOW_MEMORY);
+        final long expires=android.os.SystemClock.elapsedRealtime()+45_000L;
+        java.util.function.BooleanSupplier allowed=()->current.getAsBoolean()&&android.os.SystemClock.elapsedRealtime()<expires&&publicPreviewCool();
+        try{
+            synchronized(GgufLlm.class){
+                if(GgufLlm.getAdapterPath()!=null)return CoverScene.ModelOutput.failure(CoverScene.Status.PERSONAL_ADAPTER);
+                if(!GgufLlm.isLoaded(modelPath))return CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_NOT_RESIDENT);
+                if(!allowed.getAsBoolean())return sceneFailure(current,expires);
+                String raw=GgufLlm.generateIsolatedSceneText(modelPath,prompt,grammar,allowed);
+                if(!allowed.getAsBoolean())return sceneFailure(current,expires);
+                return CoverScene.ModelOutput.text(raw);
+            }
+        }catch(RuntimeException|LinkageError failure){
+            return allowed.getAsBoolean()?CoverScene.ModelOutput.failure(CoverScene.Status.ERROR):sceneFailure(current,expires);
+        }
+    }
+
+    private CoverScene.ModelOutput sceneFailure(java.util.function.BooleanSupplier current,long expires){
+        if(!current.getAsBoolean())return CoverScene.ModelOutput.failure(CoverScene.Status.CANCELLED);
+        if(!publicPreviewCool())return CoverScene.ModelOutput.failure(CoverScene.Status.HOT);
+        if(android.os.SystemClock.elapsedRealtime()>=expires)return CoverScene.ModelOutput.failure(CoverScene.Status.TIMED_OUT);
+        return CoverScene.ModelOutput.failure(CoverScene.Status.ERROR);
     }
 
     private boolean publicPreviewCool() {
