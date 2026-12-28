@@ -36,29 +36,30 @@ import salve.core.identity.IdentityManager;
 import salve.core.memory.MemoryExplorerQuery;
 import salve.core.memory.MemoryExplorerRepository;
 import salve.core.memory.MemoryProvenance;
+import salve.core.memory.MemoryPractice;
 import salve.core.voice.VoiceCaptureIndicator;
 import salve.data.db.MemoriaDatabase;
 import salve.data.db.RecuerdoEntity;
 
-/** Offline map plus a bounded owner-only explorer; never imports or changes a memory. */
+/** Offline map and bounded owner-only explorer. Only explicit useful feedback writes derived local metadata. */
 public final class MindMapActivity extends Activity {
     private static final int BACKGROUND = 0xFF0B1420, INK = 0xFFDCECFF;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile long ownerStamp;
-    private volatile boolean resumed;
+    private volatile boolean resumed, focused;
     private volatile int generation;
     private LinearLayout root, panel, graphContainer, filterControls;
     private WebView web;
-    private boolean webReady, loading, exploring;
+    private boolean webReady, loading, exploring, reviewPending;
     private Button toggle, filterToggle, dateButton, voice, confirm, previous, next, first, last, origin, search, reset;
     private EditText filter;
-    private TextView status, card, graphStatus, voiceStatus;
+    private TextView status, card, graphStatus, voiceStatus, reviewStatus;
     private ScrollView scroll;
     private LocalDate date;
     private MemoryExplorerRepository.Page page;
     private SpeechRecognizer recognizer;
-    private Button directVoice;
+    private Button directVoice, useful;
     private MapDirectEarControls directEars;
     private VoiceCaptureIndicator.Lease captureLease;
     private MemoryExplorerQuery.Command pendingCommand;
@@ -83,6 +84,7 @@ public final class MindMapActivity extends Activity {
         super.onResume();
         ownerStamp = IdentityManager.get(this).session().memoryVerificationStamp(System.currentTimeMillis());
         resumed = true;
+        focused = hasWindowFocus();
         if (!authorized()) { deny(); return; }
         buildView();
         updateScreenshotProtection();
@@ -112,12 +114,14 @@ public final class MindMapActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        focused = false;
         clearPrivateView();
         super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        this.focused = focused;
         if (!focused) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         else updateScreenshotProtection();
         if (!focused) {
@@ -132,6 +136,7 @@ public final class MindMapActivity extends Activity {
 
     @Override protected void onDestroy() {
         resumed = false;
+        focused = false;
         clearPrivateView();
         worker.shutdownNow();
         super.onDestroy();
@@ -146,7 +151,7 @@ public final class MindMapActivity extends Activity {
         if (directEars != null) { directEars.close(); directEars = null; }
         stopVoice();
         pendingCommand = null;
-        page = null; date = null; loading = false; exploring = false;
+        page = null; date = null; loading = false; exploring = false; reviewPending = false;
         webReady = false;
         if (web != null) {
             web.stopLoading();
@@ -156,7 +161,7 @@ public final class MindMapActivity extends Activity {
         }
         if (root != null) root.removeAllViews();
         root = null; panel = null; filterControls = null; filter = null; card = null; status = null;
-        voiceStatus = null; graphStatus = null; graphContainer = null; scroll = null;
+        voiceStatus = null; graphStatus = null; graphContainer = null; scroll = null; reviewStatus = null; useful = null;
         toggle = null; filterToggle = null; dateButton = null; voice = null; directVoice = null; confirm = null; previous = null;
         next = null; first = null; last = null; origin = null; search = null; reset = null;
     }
@@ -175,6 +180,7 @@ public final class MindMapActivity extends Activity {
                 stopVoice();
                 pendingCommand = null; confirm.setVisibility(View.GONE);
                 page = null; card.setText(""); status.setText(""); filter.setText(""); date = null; updateDateButton();
+                reviewPending = false; reviewStatus.setText("");
                 generation++; loading = false; // any in-flight result cannot reopen the panel
                 focusGraph(-1);
             } else {
@@ -258,6 +264,10 @@ public final class MindMapActivity extends Activity {
             if (command != null) execute(command);
         });
         confirm.setVisibility(View.GONE); panel.addView(confirm);
+        useful = button("Marcar útil (piloto local)", v -> markUseful());
+        reviewStatus = label("Solo marcas explícitas, una por recuerdo cada seis horas. Aún no cambia el orden de búsqueda.");
+        reviewStatus.setTextSize(13);
+        panel.addView(useful); panel.addView(reviewStatus);
         directEars = new MapDirectEarControls(this, ownerStamp,
                 () -> authorized() && exploring && root != null && recognizer == null && !loading,
                 new MapDirectEarControls.View() {
@@ -372,6 +382,7 @@ public final class MindMapActivity extends Activity {
         }
         final int request = ++generation;
         final MemoryExplorerRepository.Page prior = page;
+        reviewPending = false; reviewStatus.setText("");
         loading = true;
         status.setText("Consultando recuerdos del móvil…");
         controls();
@@ -403,6 +414,36 @@ public final class MindMapActivity extends Activity {
         origin.setEnabled(any); search.setEnabled(ready); reset.setEnabled(ready); dateButton.setEnabled(ready);
         voice.setEnabled(!loading && !directBusy); confirm.setEnabled(ready); filterToggle.setEnabled(ready);
         if (directVoice != null) { directVoice.setEnabled(!loading && recognizer == null); if (!directBusy) directVoice.setText("Oídos de Salve"); }
+        useful.setEnabled(any && !reviewPending);
+    }
+
+    /**
+     * Positive feedback on this exact visible record, not navigation or a
+     * recognized voice phrase. No automatic reinforcement of suggestions.
+     */
+    private void markUseful() {
+        if (!authorized()) { deny(); return; }
+        if (!hasWindowFocus() || !exploring || loading || reviewPending || recognizer != null || (directEars != null && directEars.busy()) || page == null || page.row == null) return;
+        final RecuerdoEntity shown = page.row;
+        final long stamp = ownerStamp;
+        final int current = generation;
+        reviewPending = true;
+        reviewStatus.setText("Comprobando el registro local…");
+        controls();
+        worker.execute(() -> {
+            MemoryPractice.Result result;
+            try {
+                result = salve.core.MindRuntime.get(getApplicationContext())
+                        .markMemoryUseful(shown, stamp, () -> authorized() && focused && generation == current);
+            } catch (RuntimeException unavailable) { result = MemoryPractice.Result.FAILED; }
+            final MemoryPractice.Result marked = result;
+            main.post(() -> {
+                if (!authorized() || generation != current || root == null || !exploring) return;
+                reviewPending = false;
+                reviewStatus.setText(marked.message());
+                controls();
+            });
+        });
     }
 
     private void render() {

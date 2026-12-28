@@ -76,11 +76,13 @@ public final class MindRuntime {
     private volatile EmbeddingCalibration.Result similarityCalibration;
     private long lastEmbeddingAttempt;
     private final PredictionLoop prediction;
+    private final salve.core.memory.MemoryPractice memoryPractice;
 
     private MindRuntime(Context context) {
         app = context.getApplicationContext();
         memories = MemoriaDatabase.getInstance(app).recuerdoDao();
         File dir = new File(app.getNoBackupFilesDir(), "mind");
+        memoryPractice = salve.core.memory.MemoryPractice.open(new File(dir, "memory_practice_v1.bin"));
         journal = new SelfModelJournal(new MindFileStore(new File(dir, "self_model.json")), System::currentTimeMillis);
         actions = new salve.core.mind.SelfActionLog(new MindFileStore(new File(dir, "actions.json")), System::currentTimeMillis);
         lessons = new salve.core.mind.LessonBook(new MindFileStore(new File(dir, "lessons.json")), System::currentTimeMillis);
@@ -157,6 +159,38 @@ public final class MindRuntime {
                 journal.beliefs(), lessons.relevant(question, 2),
                 skills.decisions(), 900);
     }
+    /**
+     * Owner's explicit useful feedback on a displayed Room record. The map
+     * session/generation is rechecked along with the owner stamp; re-read the
+     * source rather than treating a stale card or model suggestion as evidence.
+     * Call outside the UI thread. This index lives only in noBackup and has no
+     * outbox or cloud-export path.
+     */
+    public salve.core.memory.MemoryPractice.Result markMemoryUseful(RecuerdoEntity shown,
+            long stamp, BooleanSupplier stillDisplaying) {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
+        BooleanSupplier gate = () -> stamp > 0 && stillDisplaying != null && stillDisplaying.getAsBoolean()
+                && identity.privateAccess()
+                && identity.session().memoryVerificationStamp(System.currentTimeMillis()) == stamp;
+        try {
+            if (!gate.getAsBoolean()) return salve.core.memory.MemoryPractice.Result.NO_ACCESS;
+            if (shown == null || shown.id <= 0) return salve.core.memory.MemoryPractice.Result.STALE;
+            List<RecuerdoEntity> rows = memories.porIds(Collections.singletonList(shown.id));
+            RecuerdoEntity live = rows != null && rows.size() == 1 ? rows.get(0) : null;
+            return memoryPractice.markUseful(shown, live, System.currentTimeMillis(), gate);
+        } catch (RuntimeException unavailable) {
+            return salve.core.memory.MemoryPractice.Result.FAILED;
+        }
+    }
+
+    /** Read-only pilot hook for later verified-owner ranking integration. */
+    public salve.core.memory.MemoryPractice.View memoryPracticeSnapshot() {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(app);
+        return identity.privateAccess()
+                && identity.session().memoryVerificationStamp(System.currentTimeMillis()) > 0
+                ? memoryPractice.snapshot() : null;
+    }
+
     private final salve.core.mind.Biography biography;
     private final salve.core.mind.PersonFamiliarity people;
     private final salve.core.mind.Milestones milestones;
@@ -1018,6 +1052,7 @@ public final class MindRuntime {
             boolean cleaned = actions.forgetCopies(texts, gone);
             cleaned &= lessons.forgetCopies(texts);
             cleaned &= skills.forgetCopies(texts);
+            cleaned &= memoryPractice.revoke(removedIds);
             journal.forgetSources(gone);
             for (String ref : journal.referencedSources()) if (gone.contains(ref)) return false;
             for (Integer id : removedIds) if (id != null && id > 0) vectors.remove(id);
