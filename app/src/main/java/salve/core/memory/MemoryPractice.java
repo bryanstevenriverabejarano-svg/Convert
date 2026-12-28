@@ -36,7 +36,7 @@ public final class MemoryPractice {
     public static final int MAX_REVIEWS = 4;
     public static final long MIN_GAP_MS = 6L * 60 * 60 * 1000;
     public static final long DECAY_MS = 90L * 24 * 60 * 60 * 1000;
-    public static final double MAX_BONUS = .08;
+    public static final double MAX_BONUS = MemoryEvidenceRanker.MAX_PRACTICE_BONUS;
     private static final int MAGIC = 0x53525031; // SRP1
     private static final int SALT_SIZE = 16, DIGEST_SIZE = 16;
     private static final int HEADER_BYTES = 4 + SALT_SIZE + 4;
