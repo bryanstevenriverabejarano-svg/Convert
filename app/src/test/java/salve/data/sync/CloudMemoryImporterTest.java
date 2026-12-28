@@ -11,6 +11,27 @@ import salve.data.db.*;
 import static org.junit.Assert.*;
 
 public class CloudMemoryImporterTest {
+    @Test public void explicitNoteRoundTripPreservesCommandOriginNotBiography() {
+        Store store = new Store();
+        RecuerdoEntity row = new RecuerdoEntity();
+        EpisodeOrigin origin = EpisodeOrigin.dispatch(false);
+        row.frase = "Nouclau: «El Cobre del Silencio». Ivo y su llave.";
+        row.etiquetas = new com.google.gson.Gson().toJson(salve.core.memory.ExplicitMemorySave.tags(origin));
+        row.timestamp = 3000; row.emocion = "neutral"; row.intensidad = 7;
+        String serialized = CloudMemoryImporter.serialize(row);
+        assertTrue(store.importer.ingest(serialized, 9999));
+        assertFalse(store.importer.ingest(serialized, 9999));
+        assertEquals(1, store.rows.size());
+        RecuerdoEntity restored = store.rows.get(0);
+        assertEquals(row.frase, restored.frase);
+        assertEquals(row.timestamp, restored.timestamp);
+        assertTrue(restored.etiquetas.contains(origin.idTag()));
+        assertEquals("nota_guardada_explicita", salve.core.memory.MemoryProvenance.kind(restored));
+        assertFalse(salve.core.memory.MemoryProvenance.isVerifiedOwnerDeclaration(restored));
+        assertNull(store.profile("profile:name"));
+        assertEquals("pcloud_restaurado", salve.core.memory.MemoryProvenance.storage(restored));
+    }
+
     @Test public void restoredOldHistoryIsAvailableToNewConversationAndModel() {
         Store store = new Store();
         store.importer.ingest(event("user_message", "Te conocí en Madrid", 1000), 9000);
