@@ -131,7 +131,7 @@ public final class MathGrounding {
     public static String problem(String input, String draft) {
         if (draft == null || draft.trim().isEmpty()) return null;
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
-        if(inventory!=null && (!mentions(draft,BigDecimal.valueOf(inventory.total))||falseEquation(draft)!=null))
+        if(inventory!=null && (!mentions(draft,BigDecimal.valueOf(inventory.total))||inventory.contradicts(draft)||falseEquation(draft)!=null))
             return "usa el cálculo local de grupos y retirada total: "+inventory.answer();
         WeightedUnitGrounding.Proof weighted=WeightedUnitGrounding.parse(input);
         if(weighted!=null && (!mentions(draft, BigDecimal.valueOf(weighted.total))
@@ -151,7 +151,7 @@ public final class MathGrounding {
         GroupedInventoryGrounding.Proof inventory=GroupedInventoryGrounding.parse(input);
         if(inventory!=null)return "Grupos y retirada total: "+inventory.expression()
                 +"\nTotal comprobado: "+inventory.total
-                +"\nBorrador: "+(modelDraft!=null&&mentions(modelDraft,BigDecimal.valueOf(inventory.total))
+                +"\nBorrador: "+(inventory.contradicts(modelDraft) ? "no coincide: contradice explícitamente el total comprobado" : modelDraft!=null&&mentions(modelDraft,BigDecimal.valueOf(inventory.total))
                 ?"contiene la cifra esperada (no prueba la explicación)":"no coincide con la cifra comprobada")
                 +"\nEntrega: comprobación local con ExactCalculator; sólo números del ejercicio.";
         WeightedUnitGrounding.Proof p=WeightedUnitGrounding.parse(input);
