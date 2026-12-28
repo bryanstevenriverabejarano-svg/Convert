@@ -21,6 +21,8 @@ public final class EarCapture {
         default void onCaptureReady() { }
         default void onCaptureInfo(CaptureInfo info) { }
         default void onCaptureCleanup(String info) { }
+        /** Last callback: recorder and its route have exited, including cancellation before PCM. */
+        default void onCaptureTerminated() { }
         void onSpeechStarted();
         void onPhrase(byte[] wav);
         void onNoSpeech();
@@ -148,13 +150,19 @@ public final class EarCapture {
 
     static void captureAndDeliver(Supplier<Outcome> capture, BooleanSupplier cancelled, Listener listener,
                                   VoiceCaptureIndicator.Lease visual) {
-        Outcome outcome;
-        try { outcome = capture.get(); }
-        finally { if (visual != null) visual.close(); }
-        if (cancelled.getAsBoolean() || outcome == null) return;
-        if (outcome.wav != null) listener.onPhrase(outcome.wav);
-        else if (outcome.error != null) listener.onError(outcome.error);
-        else listener.onNoSpeech();
+        try {
+            Outcome outcome;
+            try { outcome = capture.get(); }
+            finally { if (visual != null) visual.close(); }
+            if (outcome == null) return;
+            if (cancelled.getAsBoolean()) {
+                if (outcome.wav != null) java.util.Arrays.fill(outcome.wav, (byte) 0);
+                return;
+            }
+            if (outcome.wav != null) listener.onPhrase(outcome.wav);
+            else if (outcome.error != null) listener.onError(outcome.error);
+            else listener.onNoSpeech();
+        } finally { listener.onCaptureTerminated(); }
     }
 
     static final class Outcome {
