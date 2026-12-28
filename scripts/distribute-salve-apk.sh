@@ -57,6 +57,10 @@ sha="${GITHUB_SHA:?Commit missing}"
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
 short="${sha::7}"
 if [[ "$mode" == normal ]]; then
+  # A manually rerun old main workflow must not replace the current rolling release.
+  # Fail closed if GitHub cannot confirm the exact current main commit.
+  current_main=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
+  [[ "$current_main" == "$sha" ]] || { echo "main advanced or could not be verified; refusing stale normal publication" >&2; exit 1; }
   title="Salve · última versión ($short)"
   latest=(--latest --prerelease=false)
   notes="Salve normal compilada desde main ($short) el $(date -u '+%Y-%m-%d %H:%M') UTC.
