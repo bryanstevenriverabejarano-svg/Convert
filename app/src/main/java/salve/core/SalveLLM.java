@@ -613,7 +613,9 @@ public class SalveLLM {
             if (!logicExplanation) initEngineIfNeeded();
             if (contextUnconfirmed && isLiteRT) { contextGuard().loading(LiteRTLlm.getContextTokens()); confirming = true; }
             String decorated = trustedGrammar == null ? decoratePrompt(prompt, role) : prompt;
-            String identity = role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath) : ModelRuntimeInfo.context(modelPath);
+            String identity = role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath)
+                    : salve.core.cognition.SocialConversationPrompt.scoped(decorated)
+                    ? salve.core.cognition.SocialConversationPrompt.SYSTEM : ModelRuntimeInfo.context(modelPath);
             String text;
             if (trustedGrammar != null) salve.core.trace.ExecutionTrace.note("FORMATO GEOMÉTRICO", isGguf
                     ? "Gramática local de primitivas solicitadas, coordenadas generadas por el modelo."
