@@ -127,6 +127,6 @@ public class ExplicitMemorySaveTest {
         for (ExplicitMemorySave.Receipt receipt : new ExplicitMemorySave.Receipt[]{
                 ExplicitMemorySave.Receipt.FAILED, ExplicitMemorySave.Receipt.PENDING,
                 ExplicitMemorySave.Receipt.NO_ACCESS, ExplicitMemorySave.Receipt.REFERENCE_ONLY,
-                ExplicitMemorySave.Receipt.INVALID}) assertFalse(receipt.confirmed());
+                ExplicitMemorySave.Receipt.INVALID, ExplicitMemorySave.Receipt.PROTECTED_SCOPE}) assertFalse(receipt.confirmed());
     }
 }
