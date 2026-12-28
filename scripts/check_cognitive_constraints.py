@@ -57,5 +57,31 @@ def main():
     print("PASS: native media prompt ordering; only explicit WAV diagnostic uses text before audio")
 
 
+    # Generate the actual request-specific lab grammar from the application Java sources
+    # and exercise it against the same pinned native validator (not a regex substitute).
+    with tempfile.TemporaryDirectory(prefix='salve-object-lab-grammar-') as temp:
+        target = Path(temp)
+        classes = target / 'classes'
+        classes.mkdir()
+        source = root / 'app/src/main/java/salve/core/scene'
+        compiled = subprocess.run(['javac', '--release', '8', '-encoding', 'UTF-8', '-d', str(classes),
+                                   str(source / 'ObjectLab.java'), str(source / 'CoverScene.java'),
+                                   str(source / 'ObjectLabModel.java'),
+                                   str(root / 'scripts/cognitive-grammar/ObjectLabGrammarCases.java')],
+                                  capture_output=True, text=True, timeout=60)
+        assert compiled.returncode == 0, f"Object lab Java grammar fixture compilation failed: {compiled.stderr}"
+        generated = subprocess.run(['java', '-cp', str(classes), 'ObjectLabGrammarCases', str(target)],
+                                   capture_output=True, text=True, timeout=30)
+        assert generated.returncode == 0, f"Object lab grammar fixture failed: {generated.stderr}"
+        manifest = (target / 'manifest.txt').read_text(encoding='utf-8').splitlines()
+        for case in manifest:
+            grammar, sample, valid = case.split('\t')
+            native = subprocess.run([str(args.validator.resolve()), str(target / grammar), str(target / sample)],
+                                    capture_output=True, text=True, timeout=10)
+            assert native.returncode in (0, 1), f"Object lab native grammar engine failed: {sample}: {native.stderr}"
+            assert (native.returncode == 0) == (valid == 'true'), f"Object lab native GBNF mismatch: {sample}: {native.stderr}"
+        print(f"PASS: {len(manifest)} actual dynamic object-lab grammar cases validated by native llama.cpp GBNF")
+
+
 if __name__ == '__main__':
     main()

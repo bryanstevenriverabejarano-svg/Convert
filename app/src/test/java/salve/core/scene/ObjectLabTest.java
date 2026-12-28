@@ -27,6 +27,32 @@ public class ObjectLabTest {
         assertEquals(250,r.before.get(0).x);
         assertEquals(250,s.nodes().get(0).x);
     }
+    @Test public void concurrentTouchAndCommandCannotOverwriteSameRevision() throws Exception {
+        ObjectLab.Engine e=engine(BASIC);long revision=e.revision();
+        java.util.concurrent.CountDownLatch start=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            java.util.concurrent.Future<ObjectLab.Receipt> user=pool.submit(()->{
+                start.await();return e.touch(revision,ObjectLab.Gesture.DRAG,250,250,350,350);
+            });
+            java.util.concurrent.Future<ObjectLab.Receipt> model=pool.submit(()->{
+                start.await();return e.apply(revision,actions("MOVE BALL 420 420"));
+            });
+            start.countDown();
+            ObjectLab.Receipt u=user.get(5,java.util.concurrent.TimeUnit.SECONDS),m=model.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1,e.revision());assertEquals(1,e.history().size());
+            if(u.outcome==ObjectLab.Outcome.APPLIED){
+                assertEquals(ObjectLab.Outcome.STALE,m.outcome);assertEquals(350,node(e,"BALL").x);
+            }else{
+                assertEquals(ObjectLab.Outcome.STALE,u.outcome);assertEquals(ObjectLab.Outcome.APPLIED,m.outcome);
+                assertEquals(420,node(e,"BALL").x);
+            }
+            // Refresh/replan with the actual new revision rather than blindly retrying stale input.
+            assertEquals(ObjectLab.Outcome.APPLIED,e.apply(e.revision(),actions("MOVE BOX 610 260")).outcome);
+            assertEquals(2,e.revision());assertEquals(610,node(e,"BOX").x);
+        }finally{pool.shutdownNow();}
+    }
+
     @Test public void invalidBatchCannotPartlyMoveOrCreate(){
         ObjectLab.Engine e=engine(BASIC);
         assertEquals(ObjectLab.Outcome.INVALID,e.apply(0,actions("MOVE BALL 350 350","MOVE BOX 990 200")).outcome);

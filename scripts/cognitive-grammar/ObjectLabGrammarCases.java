@@ -1,0 +1,51 @@
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import salve.core.scene.ObjectLabModel;
+
+/** Exports request-specific application grammars, never hand-written approximations. */
+public final class ObjectLabGrammarCases {
+    private final Path dir;
+    private final StringBuilder manifest=new StringBuilder();
+    private ObjectLabGrammarCases(Path dir){this.dir=dir;}
+    private void write(String name,String value)throws Exception{
+        Files.write(dir.resolve(name),value.getBytes(StandardCharsets.UTF_8));
+    }
+    private void grammar(String name,String request)throws Exception{
+        String grammar=ObjectLabModel.grammar(ObjectLabModel.request(request));
+        if(grammar.isEmpty()||grammar.length()>4096)throw new AssertionError("Invalid grammar size");
+        write(name+".gbnf",grammar);
+    }
+    private void sample(String grammar,String name,String text,boolean valid)throws Exception{
+        write(name+".txt",text);manifest.append(grammar).append(".gbnf\t").append(name).append(".txt\t").append(valid).append('\n');
+    }
+    private void run()throws Exception{
+        String single="Laboratorio de objetos: 1 círculo.";
+        grammar("single",single);
+        String one="LAB1\nO A CIRCLE - BLUE 500 500 0 70 ON";
+        if(ObjectLabModel.propose(single,()->true,p->one)==null)throw new AssertionError("Valid single rejected");
+        sample("single","single_valid",one,true);
+        sample("single","single_wide",one.replace("500 500","9999 500"),false);
+        sample("single","single_zero",one.replace("0 70","0 0"),false);
+        sample("single","single_wrong_type",one.replace("CIRCLE","RECT"),false);
+        String three="Laboratorio de objetos: 1 círculo, 1 rectángulo y 1 triángulo.";
+        grammar("three",three);
+        String scene="LAB1\nO A_BOLA CIRCLE - BLUE 230 250 0 70 ON\nO B_CAJA RECT - WHITE 750 260 30 90 ON\nO C_TRI TRIANGLE - RED 260 760 -15 80 ON";
+        String rule=scene+"\nON TAP A_BOLA MOVE B_CAJA 710 350";
+        if(ObjectLabModel.propose(three,()->true,p->rule)==null)throw new AssertionError("Valid three rejected");
+        sample("three","three_valid",scene,true);
+        sample("three","three_valid_rule",rule,true);
+        sample("three","three_wrong_prefix",scene.replace("B_CAJA","A_CAJA"),false);
+        sample("three","three_wrong_region",scene.replace("750 260","230 260"),false);
+        sample("three","three_missing",scene.substring(0,scene.lastIndexOf('\n')),false);
+        String eight="Laboratorio de objetos: 4 círculos, 2 rectángulos y 2 triángulos";
+        grammar("eight",eight);
+        String max="LAB1\nO A CIRCLE - BLUE 170 170 0 50 ON\nO B CIRCLE - WHITE 500 170 0 50 ON\nO C CIRCLE - RED 830 170 0 50 ON\nO D CIRCLE - GREEN 170 500 0 50 ON\nO E RECT - GRAY 500 500 0 50 ON\nO F RECT - WHITE 830 500 0 50 ON\nO G TRIANGLE - YELLOW 170 830 0 50 ON\nO H TRIANGLE - BLUE 500 830 0 50 ON";
+        if(ObjectLabModel.propose(eight,()->true,p->max)==null)throw new AssertionError("Valid eight rejected");
+        sample("eight","eight_valid",max,true);
+        sample("eight","eight_over_scale",max.replace("0 50 ON","0 200 ON"),false);
+        write("manifest.txt",manifest.toString());
+    }
+    public static void main(String[] args)throws Exception{new ObjectLabGrammarCases(Paths.get(args[0])).run();}
+}
