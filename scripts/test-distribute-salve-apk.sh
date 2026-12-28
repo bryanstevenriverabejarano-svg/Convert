@@ -39,6 +39,9 @@ cat > bin/gh <<'SH'
 printf '%s\n' "$*" >> "$GH_LOG"
 if [[ "$1 $2" == 'release view' ]]; then
   if [[ "${EXISTING_RELEASE:-true}" == true ]]; then echo "$3"; else exit 1; fi
+elif [[ "$1" == api && "$2" == repos/sample/salve/git/ref/heads/main ]]; then
+  if [[ "${FAIL_MAIN_LOOKUP:-false}" == true ]]; then exit 1; fi
+  echo "${MOCK_MAIN_SHA:-$GITHUB_SHA}"
 fi
 SH
 chmod +x bin/gh sdk/build-tools/36.0.0/*
@@ -69,6 +72,20 @@ grep -qF 'release create salve-ultima build/distribution/normal/salve-debug-arm6
 ! grep '^release create' "$GH_LOG" | grep -q 'salve-preview-arm64.apk build/'
 ! grep -qF 'release delete' "$GH_LOG"
 
+# A stale main rerun or failed read can query main but must never mutate a release/tag.
+: > "$GH_LOG"
+if MOCK_MAIN_SHA=abcdefabcdefabcdefabcdefabcdefabcdefabcd bash "$script" normal; then
+  echo "stale main publication should fail" >&2; exit 1
+fi
+grep -qxF 'api repos/sample/salve/git/ref/heads/main --jq .object.sha' "$GH_LOG"
+[[ "$(wc -l < "$GH_LOG")" == 1 ]]
+: > "$GH_LOG"
+if FAIL_MAIN_LOOKUP=true bash "$script" normal; then
+  echo "unverified main publication should fail" >&2; exit 1
+fi
+grep -qxF 'api repos/sample/salve/git/ref/heads/main --jq .object.sha' "$GH_LOG"
+[[ "$(wc -l < "$GH_LOG")" == 1 ]]
+
 # The manual preview is local artifact only; no gh call, even if a token is available.
 : > "$GH_LOG"
 GITHUB_EVENT_NAME=workflow_dispatch SALVE_MANUAL_PREVIEW=true bash "$script" manual-preview
@@ -96,4 +113,4 @@ GITHUB_EVENT_NAME=workflow_dispatch bash "$script" hexagon-preview
 grep -qF 'release upload salve-hexagon-prueba build/distribution/hexagon-preview/salve-hexagon-arm64.apk build/distribution/hexagon-preview/SHA256SUMS.txt' "$GH_LOG"
 ! grep -E '^release (upload|edit|create|view)|^api ' "$GH_LOG" | grep -q 'salve-ultima'
 ! grep -qF 'release delete' "$GH_LOG"
-echo "PASS: normal, missing release, explicit manual preview, isolated experimental release, wrong event/ref/identity guards"
+echo "PASS: normal, missing release, stale/unverified main, explicit manual preview, isolated experimental release, wrong event/ref/identity guards"

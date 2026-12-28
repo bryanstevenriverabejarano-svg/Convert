@@ -37,11 +37,35 @@ jobs:
       run:
         shell: bash
     steps:
+      # Checkout normally takes ~20 s. A stalled transport must not consume the 80-minute
+      # publication budget. Retry this same immutable revision once, never an updated main.
       - name: Check out main
+        id: checkout_primary
+        timeout-minutes: 3
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
           persist-credentials: false
           submodules: recursive
+
+      - name: Retry the same main revision once
+        if: ${{ !cancelled() && steps.checkout_primary.outcome != 'success' }}
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Verify the exact clean main revision and pinned submodules
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          bash scripts/check-release-checkout.sh "$GITHUB_SHA"
 
       - name: Set up Java 21
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
