@@ -1,0 +1,24 @@
+# Refuerzo local de recuerdos: piloto (fase 1, revisión explícita)
+
+## Inspiración y límites
+- Roediger y Karpicke (2006), [Test-enhanced learning](https://pubmed.ncbi.nlm.nih.gov/16507066/), encontraron que practicar la recuperación de material estudiado mejoró la retención diferida de participantes humanos frente a volver a estudiarlo.
+- Zhuang et al. (publicación electrónica 2021; volumen 2022), [Nature Human Behaviour](https://doi.org/10.1038/s41562-021-01188-4) y [abstract PubMed](https://pubmed.ncbi.nlm.nih.gov/34621051/), observaron que la recuperación también puede incrementar recuerdos falsos. Por ello, repetir búsquedas o respuestas de un modelo **no** constituye una confirmación.
+
+Son analogías para diseñar una política de recuperación verificable, no una simulación biológica, entrenamiento de pesos, AGI ni evidencia de que los mismos umbrales sean óptimos para Salve.
+
+## Qué hace esta fase
+1. El propietario verificado abre Recuerdos → Mapa de su mente → Explorar todos los recuerdos. Selecciona un registro real y pulsa **Marcar útil (piloto local)**. Navegar, buscar, preguntar por origen, recibir un candidato del modelo o reconocer una orden de voz no incrementa ningún contador.
+2. El controlador comprueba nuevamente el mismo ID exacto, la fecha, texto y etiquetas de la fila Room, el sello de identidad y que la tarjeta siga en primer plano. Una fila modificada/borrada, una sesión revocada o un resultado obsoleto no permiten escribir.
+3. Guarda solo metadatos de revisión en `noBackupFilesDir/mind/memory_practice_v1.bin`: ID local, fecha de registro (acepta sin fecha), contador, último momento de confirmación y huella local salada que impide que un ID reutilizado herede el refuerzo. No conserva consulta, frase, nombre, grabación, inferencia ni copia del recuerdo. Se comprueba de nuevo la autorización antes de sustituir atómicamente el archivo. Sin red, migración Room, evento de outbox o ampliación de pCloud.
+4. Máximo 256 entradas de metadatos (archivo binario máximo **9.496 bytes**), contador hasta cuatro revisiones espaciadas al menos seis horas por recuerdo, decadencia lineal hasta cero a los 90 días. La capacidad solo elimina metadatos antiguos; las fuentes, fechas, recuerdos originales, índice vectorial y grafo no se alteran. Si un recuerdo se olvida por la ruta existente, se revocan sus metadatos derivados.
+5. Se prepara el parámetro opcional de refuerzo del ranker léxico (máximo 0,08 de saliencia): únicamente para un candidato que ya coincide con todos los grupos y términos exactos de la consulta. La cobertura, coincidencia léxica y antigüedad/recencia solicitada mandan. No incorpora nuevas filas, nunca boostea coincidencias parciales y no demuestra verdad o relevancia semántica. Los llamadores existentes reciben valor cero: **la recuperación conversacional aún NO usa los metadatos**. El mapa conserva orden, filtros y recuentos.
+
+## Validación reproducida
+- 60 pruebas JVM aprobadas con Java --release 8 y JUnit 4.13.2: 8 específicas nuevas más regresiones de búsqueda y evidencia. Caso con 257 registros sintéticos realmente escritos: 256 metadatos, 9.496 bytes, acceso a las 257 fuentes intacto; revocación elimina solo el contador.
+- 100 intentos repetidos sobre una fila falsa/obsoleta/no autorizada no escriben ningún dato; consultas en lectura tampoco. Revocar entre la preparación y el reemplazo atómico mantiene el archivo sin cambios. Al recargar se conserva una marca correcta, nunca la de un ID reutilizado con distinto contenido/procedencia.
+- La política de ranking no sacrifica memoria antigua más pertinente por candidatos parciales frecuentes. La cronología explícita tiene prioridad. Candidato sin términos queda fuera.
+- Compilación local de la interfaz Java contra Android API 36 con adaptadores de prueba; CI Android completo y prueba física pendientes. No se accedió a recuerdos reales.
+- No se midió mejora de razonamiento o recuerdo conversacional de Gemma: este PR prepara la base y permite feedback manual real.
+
+## Siguiente fase (independiente de este PR)
+Tras integrar y comprobar la ruta de guardado y la nueva ruta local de recuperación, conectar `MindRuntime.memoryPracticeSnapshot()` solo en una sesión propietaria verificada, pasando `view.bonus(row, now)` a los candidatos léxicos ya recuperados. No reforzar un ID por salir en top-k, una afirmación del modelo o una coincidencia de nombre. El refuerzo automático futuro exigiría recibo de fuente efectiva + evidencia de uso correcto/confirmación humana, no un supuesto. Evaluación A/B por casos reservados: exactitud, abstenciones, a quién se atribuye, recuerdos antiguos poco consultados, contradicciones, ruido y pCloud incompleto; si empeora un caso, no se adopta. Una consolidación durante reposo podría reorganizar exclusivamente metadatos, nunca sintetizar ni borrar originales sin reglas y evaluación distintas.
