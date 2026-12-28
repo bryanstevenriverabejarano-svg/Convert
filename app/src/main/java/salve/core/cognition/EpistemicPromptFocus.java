@@ -78,7 +78,7 @@ public final class EpistemicPromptFocus {
 
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (causalSufficiency(input) || uncontrolledComparison(input)) return true;
+        if (SensoryEvidenceFocus.relevant(input) || causalSufficiency(input) || uncontrolledComparison(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -92,6 +92,8 @@ public final class EpistemicPromptFocus {
     }
     /** Evaluate the evidence, not the strength of an earlier model statement about it. */
     public static String instruction(String input) {
+        String sensory = SensoryEvidenceFocus.instruction(input);
+        if (sensory != null) return sensory;
         if (uncontrolledComparison(input)) return "Separa la comparación observada de cualquier atribución causal. "
                 + "Si el caso declara variables no controladas, no jerarquices causas ni su efecto sin evidencia; "
                 + "explica qué control o comparación adicional permitiría distinguirlas. Reevalúa los datos, no la respuesta previa.";

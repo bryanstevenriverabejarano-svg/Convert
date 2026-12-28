@@ -244,7 +244,9 @@ public final class CognitivePrompt {
             header = PREFIX + state + "\n" + MINIMAL + CONTRACT + ROLE_ANCHOR;
         // An epistemic question can be open conversation: a compact method hint, never a
         // judgment of truth or a request for tools, sources, or another inference.
-        boolean epistemicQuestion = !textExercise && requiredAction == null && EpistemicPromptFocus.relevant(input);
+        boolean epistemicQuestion = !textExercise && !isolatedTranslation && requiredAction == null
+                && (context == null || !context.contains("MODO_HISTORIA (activo)"))
+                && EpistemicPromptFocus.relevant(input);
         if (epistemicQuestion) {
             task.addProperty("epistemic_focus", EpistemicPromptFocus.instruction(input));
             int room = maxChars - ENGINE_RESERVE - header.length() - data.toString().length() - 1;
