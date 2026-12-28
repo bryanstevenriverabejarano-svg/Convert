@@ -2632,7 +2632,8 @@ public class MotorConversacional {
                         salve.core.conversation.CreativeRequest.stripPreamble(raw), who);
                 return echoOf == null ? clean : salve.core.conversation.StoryMode.stripEcho(
                         salve.core.conversation.StoryMode.stripEcho(clean, echoOf), echoOf);
-            }, salve.core.conversation.CreativeRequest.maxCharsFor(parts));
+            }, salve.core.conversation.CreativeRequest.maxCharsFor(parts),
+                      salve.core.voice.SpeechMarkdownProjection.streaming(illustrationRequest));
             generation = voiceTurn.get();
             avatarTurnId = currentAvatarTurn();
             voiceAllowed = generation != null && liveVoiceTurn.get() == null && liveVoiceBatch.get() == null
@@ -3479,23 +3480,27 @@ public class MotorConversacional {
         boolean spokenAlready = Boolean.TRUE.equals(spokenWhileWriting.get());
         if (currentVoice && !spokenAlready) activeUtterance = null;
         boolean budgetVoiceAllowed = !privateBudget || hasOfflineVoice();
-        boolean audioQueued = !spokenAlready && currentVoice && ttsReady && !listening && tts != null && budgetVoiceAllowed
+        boolean mayQueueAudio = !spokenAlready && currentVoice && ttsReady && !listening && tts != null && budgetVoiceAllowed
                 && (owner != null || !liveVoiceChannel.isActive());
         String visibleText = texto + (privateBudget && !budgetVoiceAllowed
                 ? "\nPara escuchar esta respuesta privada, elige una voz sin conexión en Voz de Salve." : "");
-        // Publish readiness before calling speak: TTS callbacks can arrive immediately.
-        if (owner != null) toolHandler.post(() -> liveVoiceChannel.reply(owner, visibleText, audioQueued));
-        if (audioQueued) {
-            // Keep machine-readable verification in the full chat answer, but speak the
-            // human explanation and all caveats. Live voice and Android Auto still get
-            // the complete response, since their user may not have access to the full chat.
+        String speechText=null;
+        if(mayQueueAudio){
+            // Preserve the full answer for UI/history. Both the known drawing
+            // narration and ordinary speech receive presentation-only cleanup.
             boolean chatAvailable = publishUi && listener != null && owner == null;
             if (chatAvailable) {
                 try { chatAvailable = !salve.core.driving.DrivingModeManager.get(context).isActive(); }
                 catch (RuntimeException unavailable) { chatAvailable = false; }
             }
-            String speechText = salve.core.voice.ChatSpeechProjection.forRecordedDrawing(
+            String projected=salve.core.voice.ChatSpeechProjection.forRecordedDrawing(
                     texto, auditInput, chatAvailable, activeDrawingNarration.get());
+            speechText=salve.core.voice.SpeechMarkdownProjection.forSpeech(projected,auditInput);
+        }
+        final boolean audioQueued=mayQueueAudio&&speechText!=null&&!speechText.trim().isEmpty();
+        // Publish readiness before calling speak: TTS callbacks can arrive immediately.
+        if (owner != null) toolHandler.post(() -> liveVoiceChannel.reply(owner, visibleText, audioQueued));
+        if (audioQueued) {
             String utteranceId = "salve_tts_" + (++utteranceSequence);
             activeUtterance = utteranceId;
             activeUtteranceOwner = owner;
