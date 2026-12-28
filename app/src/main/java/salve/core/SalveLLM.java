@@ -1466,10 +1466,14 @@ public class SalveLLM {
         return generateAudioResult(prompt,wav,cancelled,perceptionSystem);
     }
     public salve.core.voice.EarMode.Heard hearPrepared(byte[] wav,DirectAudioReadiness.Request request,java.util.function.BooleanSupplier cancelled) {
-        if(!salve.core.voice.EarMode.hasAcousticSignal(wav))return salve.core.voice.EarMode.insufficientSignal();
+        if(request==null || request.legacyComparison() || !directAudioCaptureAllowed(request))
+            throw new IllegalStateException("Cambió el modelo, BF16 o los recursos antes de comprobar la voz.");
+        salve.core.voice.SpeechPresenceGate.Result presence=salve.core.voice.SileroSpeechPresence.assess(appContext,wav,
+                ()->cancelled.getAsBoolean() || !directAudioCaptureAllowed(request));
+        if(!presence.allowsSpeech())return salve.core.voice.EarMode.insufficientSignal().withSpeechPresence(presence);
         ModelResult result=generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled,salve.core.voice.EarMode.SYSTEM);
         if(!result.isSuccess())throw new IllegalStateException(result.getError());
-        return salve.core.voice.EarMode.parseHeard(result.getText()).withReceipt(result.getProvider());
+        return salve.core.voice.EarMode.parseHeard(result.getText()).withReceipt(result.getProvider()).withSpeechPresence(presence);
     }
     /** Opt-in synthetic legacy path: same old normal EarMode prompt and generic media path,
      * never dispatches into the conversation motor, memory or tools. */
@@ -1498,10 +1502,12 @@ public class SalveLLM {
     }
     /** Modo oídos: el modelo oye la frase de Bryan y devuelve lo que dijo y cómo lo dijo. */
     public salve.core.voice.EarMode.Heard hear(byte[] wav, java.util.function.BooleanSupplier cancelled) {
-        if(!salve.core.voice.EarMode.hasAcousticSignal(wav))return salve.core.voice.EarMode.insufficientSignal();
+        salve.core.voice.SpeechPresenceGate.Result presence=salve.core.voice.SileroSpeechPresence.assess(appContext,wav,
+                ()->cancelled.getAsBoolean() || !directAudioResourcesReady());
+        if(!presence.allowsSpeech())return salve.core.voice.EarMode.insufficientSignal().withSpeechPresence(presence);
         ModelResult result = generateAudioResult(salve.core.voice.EarMode.PROMPT, wav, cancelled,salve.core.voice.EarMode.SYSTEM);
         if (!result.isSuccess()) throw new IllegalStateException(result.getError() == null ? "No pude oírte" : result.getError());
-        return salve.core.voice.EarMode.parseHeard(result.getText());
+        return salve.core.voice.EarMode.parseHeard(result.getText()).withSpeechPresence(presence);
     }
 
     /** Conservative character budget; the runtime tokenizer remains authoritative. */

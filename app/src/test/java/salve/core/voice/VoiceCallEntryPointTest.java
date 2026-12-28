@@ -87,11 +87,11 @@ public class VoiceCallEntryPointTest {
         String voice=source("salve/presentation/ui/LiveVoiceSession.java");
         String llm=source("salve/core/SalveLLM.java");
         String motor=source("salve/core/MotorConversacional.java");
-        assertTrue(voice.contains("if(!heard.dispatchable())"));
-        assertTrue(voice.contains("apply(loop.perceptionRejected(token,timestamp))"));
-        assertTrue(voice.indexOf("if(!heard.dispatchable())")<voice.indexOf("apply(loop.recognized(token, heard.text, timestamp))"));
+        assertTrue(voice.contains("if(presence==null || !heard.dispatchable())"));
+        assertTrue(voice.contains(":loop.perceptionRejected(token,timestamp)"));
+        assertTrue(voice.indexOf("if(presence==null || !heard.dispatchable())")<voice.indexOf("apply(loop.recognized(token, heard.text, timestamp))"));
         assertTrue(motor.contains("pendingTone=heard==null || !heard.dispatchable()"));
-        assertTrue(voice.contains("motor.acceptEarTone(heard)"));
+        assertTrue(voice.contains("motor.acceptEarTone(presence==null?null:heard)"));
         assertTrue(voice.contains("Arrays.fill(wav,(byte)0)"));
         assertTrue(llm.contains("generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT,wav,request,cancelled,salve.core.voice.EarMode.SYSTEM)"));
         assertTrue(llm.contains("generatePreparedAudioResult(salve.core.voice.EarMode.ORIGINAL_PROMPT,wav,request,cancelled)"));
@@ -112,5 +112,18 @@ public class VoiceCallEntryPointTest {
         assertTrue(synthetic.contains("matched(b,bStats,c,cStats)"));
         assertTrue(synthetic.contains("Arrays.fill(original,(byte)0)"));
         assertTrue(synthetic.contains("trimCache()"));
+    }
+    @Test public void actualVoiceRunsSpeechGateBeforeGemmaButSyntheticComparisonRemainsDiagnostic()throws Exception{
+        String llm=source("salve/core/SalveLLM.java"),voice=source("salve/presentation/ui/LiveVoiceSession.java");
+        String dialog=source("salve/presentation/ui/DirectAudioProbeDialog.java");
+        String prepared=llm.substring(llm.indexOf("EarMode.Heard hearPrepared"),llm.indexOf("public synchronized ModelResult probeLegacyConversationAudio"));
+        assertTrue(prepared.contains("SileroSpeechPresence.assess(appContext,wav"));
+        assertTrue(prepared.indexOf("if(!presence.allowsSpeech())return")<prepared.indexOf("generatePreparedAudioResult(salve.core.voice.EarMode.PROMPT"));
+        assertTrue(voice.contains("SPEECH_PRESENCE_RESULT"));
+        assertTrue(voice.contains("presence==null || !heard.dispatchable()"));
+        assertTrue(dialog.contains("startSynthetic(\"\",SyntheticMode.PRESENCE_SUITE)"));
+        assertTrue(dialog.contains("runPresenceSuite(record,stopped,report)"));
+        assertTrue(dialog.contains("A/B/C se ejecuta solo por diagnóstico, sin despacho"));
+        assertTrue(dialog.contains("mode==SyntheticMode.PRESENCE_SUITE?null:SalveLLM.getInstance"));
     }
 }

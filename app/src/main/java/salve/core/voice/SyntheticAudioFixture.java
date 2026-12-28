@@ -13,7 +13,8 @@ public final class SyntheticAudioFixture {
                 "Mañana recogeré tres libros y una bufanda roja.",
                 "El tren sale a las siete y llevo una mochila verde.",
                 "La carpeta naranja está debajo del vaso azul.",
-                "Tengo siete naranjas y una taza blanca."
+                "Tengo siete naranjas y una taza blanca.",
+                "Sí.", "No.", "Hola.", "¿Qué tal?"
         };
     }
 

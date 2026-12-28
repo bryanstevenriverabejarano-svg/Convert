@@ -25,24 +25,29 @@ public final class EarMode {
     /** Lo que el modelo oyó: las palabras (para las órdenes y la conversación) y el tono. */
     public static final class Heard {
         public final String text, tone, receipt;
+        /** Null only on format/diagnostic parsing, never on a completed live audio gate. */
+        public final SpeechPresenceGate.Result speechPresence;
         /** Format validity is not proof of accurate hearing. */
         public final boolean structured;
         Heard(String text, String tone, boolean structured) {
-            this(text,tone,structured,"");
+            this(text,tone,structured,"",null);
         }
-        private Heard(String text,String tone,boolean structured,String receipt) {
-            this.text = text; this.tone = tone; this.structured = structured; this.receipt=receipt;
+        private Heard(String text,String tone,boolean structured,String receipt,SpeechPresenceGate.Result presence) {
+            this.text = text; this.tone = tone; this.structured = structured; this.receipt=receipt;this.speechPresence=presence;
         }
         /** Structured output alone is not evidence of speech. An explicitly uncertain or empty
          * perception must not enter chat, memory, or tool dispatch. No word/intent blacklist. */
         public boolean dispatchable() {
-            return structured && !text.trim().isEmpty() && text.length()<=600
+            return (speechPresence==null || speechPresence.allowsSpeech()) && structured && !text.trim().isEmpty() && text.length()<=600
                     && !text.toLowerCase(Locale.ROOT).contains("[inaudible]")
                     && text.codePoints().anyMatch(Character::isLetterOrDigit)
                     && text.codePoints().noneMatch(Character::isISOControl);
         }
         public Heard withReceipt(String evidence) {
-            return new Heard(text,tone,structured,evidence==null?"":evidence);
+            return new Heard(text,tone,structured,evidence==null?"":evidence,speechPresence);
+        }
+        public Heard withSpeechPresence(SpeechPresenceGate.Result presence) {
+            return new Heard(text,tone,structured,receipt,java.util.Objects.requireNonNull(presence));
         }
     }
 

@@ -1,0 +1,43 @@
+name: Speech presence native smoke
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/assets/speech-presence/**'
+      - 'app/src/main/java/salve/core/voice/Silero*.java'
+      - 'app/src/main/java/salve/core/voice/SpeechPresence*.java'
+      - 'app/src/main/java/salve/core/voice/SyntheticAudioFixture.java'
+      - 'app/src/main/java/salve/core/voice/DirectAudioProbe.java'
+      - 'app/src/main/java/salve/devices/AudioClipRecorder.java'
+      - 'scripts/SpeechPresenceHostCheck.java'
+      - 'scripts/test-speech-presence.sh'
+      - '.github/workflows/speech-presence.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/main/assets/speech-presence/**'
+      - 'app/src/main/java/salve/core/voice/Silero*.java'
+      - 'app/src/main/java/salve/core/voice/SpeechPresence*.java'
+      - 'app/src/main/java/salve/core/voice/SyntheticAudioFixture.java'
+      - 'app/src/main/java/salve/core/voice/DirectAudioProbe.java'
+      - 'app/src/main/java/salve/devices/AudioClipRecorder.java'
+      - 'scripts/SpeechPresenceHostCheck.java'
+      - 'scripts/test-speech-presence.sh'
+      - '.github/workflows/speech-presence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    name: CPU ONNX Java detector (no phone)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run actual Silero model and verify no-speech controls
+        run: bash scripts/test-speech-presence.sh
