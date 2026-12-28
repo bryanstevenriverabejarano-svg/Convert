@@ -213,6 +213,22 @@ public final class GgufLlm {
         }
     }
 
+    /** Dedicated resident scene format, intentionally separate from the HTML-only exercise. */
+    static synchronized String generateIsolatedSceneText(String expectedPath,String prompt,String grammar,BooleanSupplier current) {
+        if(model==0||!java.util.Objects.equals(loadedPath,expectedPath)||adapterPath!=null
+                ||grammar==null||grammar.isEmpty()||grammar.length()>4096||!current.getAsBoolean())return null;
+        final BooleanSupplier stop=cancellation(()->!current.getAsBoolean());
+        try{
+            releaseCache();
+            if(stop.getAsBoolean())return null;
+            byte[] generated=infer(model,prompt.getBytes(StandardCharsets.UTF_8),
+                "Ejercicio público temporal. Devuelve únicamente la especificación tipada de la escena solicitada. Sin explicaciones, herramientas, datos personales ni acciones externas.".getBytes(StandardCharsets.UTF_8),
+                grammar.getBytes(StandardCharsets.UTF_8),GgufContextPolicy.COMPACT,false,false,false,0L,null,stop,null);
+            if(stop.getAsBoolean()||generated==null)return null;
+            return ThinkingFilter.strip(new String(generated,StandardCharsets.UTF_8).trim());
+        }finally{releaseCache();}
+    }
+
     public static synchronized boolean isInitialized() { return model != 0; }
     public static synchronized boolean isLoaded(String expectedPath) {
         return model != 0 && expectedPath != null && expectedPath.equals(loadedPath);
