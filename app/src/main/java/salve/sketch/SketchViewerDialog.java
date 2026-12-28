@@ -219,15 +219,17 @@ public final class SketchViewerDialog extends Dialog {
             SketchAnimation animation = Sketches.animation(scene);
             if (animation != null) painter.draw(canvas, animation, 1e6f, rect, 1f, false);
             else {
-                float scale = Math.min(rect.width()/scene.width, rect.height()/scene.height);
-                canvas.translate(rect.left, rect.top);
+                SketchRenderFit.Fit fit=SketchRenderFit.fit(rect.left,rect.top,rect.right,rect.bottom,scene.width,scene.height,density,false);
+                if(fit==null){canvas.restore();return;}
+                float scale=fit.scale;
+                canvas.translate(fit.left,fit.top);
                 canvas.scale(scale, scale);
                 float unit = 1f / Math.max(1e-4f, scale);
                 fallback.setColor(0x4636C8FF);
-                fallback.setStrokeWidth(6.5f * density * unit);
+                fallback.setStrokeWidth(SketchRenderFit.GLOW_DP * density * unit);
                 for (Path line : paths) canvas.drawPath(line, fallback);
                 fallback.setColor(0xFFD8FBFF);
-                fallback.setStrokeWidth(1.7f * density * unit);
+                fallback.setStrokeWidth(SketchRenderFit.CORE_DP * density * unit);
                 for (Path line : paths) canvas.drawPath(line, fallback);
                 if (pendingFrames++ < 40) postInvalidateDelayed(150);
             }
