@@ -35,6 +35,25 @@ public class ConversationMemoryGroundingTest {
         throw new AssertionError("Missing source " + id);
     }
 
+    @Test public void explicitNoteKeepsContentAndDoesNotCertifyInterlocutorOrOriginal() {
+        Store store = new Store();
+        EpisodeOrigin origin = EpisodeOrigin.dispatch(false);
+        String note = "Nouclau y Salve hablaron de Ivo y su llave de cobre.";
+        store.record(7, 1000, note,
+                new com.google.gson.Gson().toJson(ExplicitMemorySave.tags(origin)));
+        ConversationMemoryGrounding.Result result = store.service().retrieve("Nouclau", true);
+        assertTrue(result.hasEvidence());
+        assertFalse(result.hasVerifiedPersonalSource());
+        com.google.gson.JsonObject row = citationRow(result, "recuerdos:7");
+        assertEquals("nota_guardada_explicita", row.get("naturaleza").getAsString());
+        assertEquals("nota_explicita", row.get("cita").getAsString());
+        assertTrue(row.get("alcance_nota").getAsString().contains("no acredita autores"));
+        assertFalse(row.get("autor_propietario_verificado").getAsBoolean());
+        assertFalse(row.get("original_verificado").getAsBoolean());
+        assertEquals(note, row.get("texto").getAsString());
+        assertTrue(store.service().retrieve("último recuerdo").getDirectAnswer().contains("nota conservada por petición explícita"));
+    }
+
     @Test public void verifiedOwnerRecordIsNotAutomaticallyOriginalOrCurrent() {
         Store store = new Store();
         EpisodeOrigin origin = EpisodeOrigin.dispatch(false);

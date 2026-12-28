@@ -361,6 +361,41 @@ public class MemoriaEmocional {
     }
 
     /**
+     * Explicit note: one exact Room mutation and existing pCloud outbox event. The
+     * verified owner authorized the save, not every claim/person in the supplied text.
+     * The receipt is returned only after this transaction commits.
+     */
+    salve.core.memory.ExplicitMemorySave.Receipt guardarNotaExplicita(String texto, String emocion,
+            salve.core.memory.EpisodeOrigin origin, java.util.function.BooleanSupplier autorizado) {
+        if (!salve.core.memory.ExplicitMemorySave.valid(texto))
+            return salve.core.memory.ExplicitMemorySave.Receipt.INVALID;
+        if (salve.core.memory.ExplicitMemorySave.referenceOnly(texto))
+            return salve.core.memory.ExplicitMemorySave.Receipt.REFERENCE_ONLY;
+        return salve.core.memory.ExplicitMemorySave.write(memoryWriteExecutor, autorizado, () -> {
+            Recuerdo recuerdo = new Recuerdo(texto, emocion, 7, 7,
+                    salve.core.memory.ExplicitMemorySave.tags(origin), codificador);
+            RecuerdoEntity row = crearRecuerdoEntity(recuerdo);
+            java.util.concurrent.atomic.AtomicReference<salve.core.memory.ExplicitMemorySave.Receipt> receipt =
+                    new java.util.concurrent.atomic.AtomicReference<>(salve.core.memory.ExplicitMemorySave.Receipt.NO_ACCESS);
+            database.runInTransaction(() -> {
+                if (!autorizado.getAsBoolean()) return;
+                recuerdoDao.insertRecuerdo(row);
+                if (recuerdoDao.countExactEpisode(row.timestamp, row.frase, origin.idTag(),
+                        origin.modalityTag(), origin.sourceTag()) != 1)
+                    throw new IllegalStateException("No se pudo identificar la nota recién insertada");
+                CloudSyncManager.enqueueMemory(context, row);
+                String payload = salve.data.sync.CloudMemoryImporter.serialize(row);
+                boolean outbox = database.syncEventDao().countExact(row.timestamp, payload) > 0;
+                receipt.set(outbox ? salve.core.memory.ExplicitMemorySave.Receipt.LOCAL_WITH_OUTBOX
+                        : salve.core.memory.ExplicitMemorySave.Receipt.LOCAL_ONLY);
+            });
+            // The local in-memory view must not gain a note from a failed transaction.
+            if (receipt.get().confirmed()) recuerdos.add(recuerdo);
+            return receipt.get();
+        }, 3000);
+    }
+
+    /**
      * Reemplaza un dato de perfil de la misma categoría para que una versión
      * antigua no contradiga a la más reciente durante la recuperación.
      */

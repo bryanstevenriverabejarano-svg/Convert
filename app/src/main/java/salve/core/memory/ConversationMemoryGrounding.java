@@ -334,6 +334,8 @@ public final class ConversationMemoryGrounding {
                     + (record.timestamp > 0 ? "Se registró el " + readable(record.timestamp) + "."
                     : "Su fecha de registro es desconocida.");
             if (isConfiguration(record)) answer += " Es configuración del sistema, no una vivencia compartida.";
+            else if (MemoryProvenance.kind(record).equals(ExplicitMemorySave.NOTE_TAG))
+                answer += " Es una nota conservada por petición explícita, no prueba de quién dijo cada frase ni de una vivencia compartida.";
             else if (!MemoryProvenance.isVerifiedOwnerDeclaration(record)) answer += " No confirma quién lo dijo ni una vivencia compartida.";
             answer += record.frase.trim().length() > 900
                     ? " Es un fragmento del registro conservado; no he verificado el original de la conversación."
@@ -481,7 +483,10 @@ public final class ConversationMemoryGrounding {
             // verified-owner record, or an explicit episode ID, is not that original.
             String nature = MemoryProvenance.kind(r);
             String text = query == null ? shorten(r.frase, 620) : MemoryEvidenceExcerpt.extract(r.frase, query, 620);
-            String citation = "sintesis_agente".equals(nature) ? "resumen_derivado"
+            boolean explicitNote = ExplicitMemorySave.NOTE_TAG.equals(nature);
+            String citation = explicitNote ? (r.frase != null && r.frase.trim().length() > 620
+                    ? "fragmento_nota_explicita" : "nota_explicita")
+                    : "sintesis_agente".equals(nature) ? "resumen_derivado"
                     : r.frase == null || r.frase.trim().isEmpty() ? "sin_texto"
                     : r.frase.length() > 620 ? "fragmento_registro" : "texto_registro";
             if (append("{\"fuente\":\"recuerdos:" + r.id + "\",\"tipo\":" + json(kind)
@@ -489,6 +494,8 @@ public final class ConversationMemoryGrounding {
                     + ",\"naturaleza\":" + json(nature)
                     + ",\"autor_propietario_verificado\":" + MemoryProvenance.isVerifiedOwnerDeclaration(r)
                     + ",\"cita\":" + json(citation) + ",\"original_verificado\":false,\"vigencia_verificada\":false"
+                    + (explicitNote ? ",\"alcance_nota\":\"texto guardado por petición explícita; no acredita autores, sucesos ni original completo\""
+                        : "")
                     + ",\"fecha_registro\":" + json(date(r.timestamp)) + ",\"fecha_legible\":" + json(readable(r.timestamp))
                     + (now > 0 && r.timestamp > 0 ? ",\"cuando\":" + json(MemorySalience.ago(r.timestamp, now)) : "")
                     + (r.intensidad >= 7 ? ",\"importancia\":\"alta\"" : "") + ",\"texto\":"

@@ -28,21 +28,6 @@ public class IntentRecognizer {
             java.util.regex.Pattern.compile("recu[eé]rdame lo (triste|feliz|alegre|enojado|sorprendido)");
 
 
-    /**
-     * Writing private memory is a side effect, not a topic of conversation.
-     * The previous anywhere-match on "guardar" or "=" could persist a question
-     * or hypothesis. Preserve explicit imperative commands and the existing
-     * first-person "aprendí que" shortcut, but do not infer authorization from
-     * an arbitrary mention of saving or a bare equation.
-     */
-    private static final Pattern EXPLICIT_SAVE = Pattern.compile(
-            "^(?:(?:salve|oye|por favor)\\s*[,;:]?\\s+)*"
-            + "(?:guarda|almacena|graba|anota|registra)(?:\\s*:\\s*|\\s+)(\\S[\\s\\S]*)$");
-    private static final Pattern COLON_SAVE = Pattern.compile(
-            "^(?:guardar|anotar|registrar)\\s*:\\s*(\\S[\\s\\S]*)$");
-    private static final Pattern LEARNED_THAT = Pattern.compile(
-            "^aprend[ií] que\\s+(\\S[\\s\\S]*)$");
-
     private static final Pattern EXPLICIT_MISSION = Pattern.compile(
             "^(?:(?:salve|oye|por favor)\\s*[,;:]?\\s+)*"
             + "(?:nueva misi[oó]n|añade misi[oó]n|agrega misi[oó]n)(?:\\s*:\\s*|\\s+)(\\S[\\s\\S]*)$");
@@ -93,17 +78,11 @@ public class IntentRecognizer {
         // --------------------------------------------------------
         // 1) GUARDAR_RECUERDO
         // --------------------------------------------------------
-        Matcher save = EXPLICIT_SAVE.matcher(text);
-        if (!save.matches()) save = COLON_SAVE.matcher(text);
-        if (!save.matches()) save = LEARNED_THAT.matcher(text);
-        if (save.matches()) {
-            // Only the explicit payload is stored, never incidental wording about a command.
-            String phrase = save.group(1).trim();
-            if (!phrase.isEmpty()) {
-                Intent i = new Intent(IntentType.GUARDAR_RECUERDO);
-                i.slots.put("frase", phrase);
-                return i;
-            }
+        String phrase = salve.core.memory.ExplicitMemorySave.payload(input);
+        if (phrase != null && !phrase.isEmpty()) {
+            Intent i = new Intent(IntentType.GUARDAR_RECUERDO);
+            i.slots.put("frase", phrase);
+            return i;
         }
 
         // --------------------------------------------------------

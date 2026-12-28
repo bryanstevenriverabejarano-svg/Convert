@@ -601,23 +601,25 @@ public class MotorConversacional {
                                 salve.core.memory.EpisodeOrigin origin) {
         if (origin == null || !origin.isCanonicalMemory() || !origin.matchesInput(entradaPorVoz)) throw new IllegalArgumentException("Origen de episodio inválido");
         if (closed || entrada == null || entrada.trim().isEmpty()) return;
+        final boolean literalMemoryEnvelope = salve.core.memory.ExplicitMemorySave.literalPayload(entrada) != null;
         // A source-only PDF is recognized before any parser can turn supplied data
         // into commands. This dedicated typed route never creates a canonical episode.
-        if (salve.core.reports.IsolatedReportDraft.handles(entrada)) {
+        if (!literalMemoryEnvelope && salve.core.reports.IsolatedReportDraft.handles(entrada)) {
             requestIsolatedPdf(entrada,entradaPorVoz);
             if(batch!=null)batch.complete();
             return;
         }
         // Only MainActivity's ephemeral typed preview can admit this command; never route it
         // through voice, memory retrieval or any generic agent/cloud processing.
-        if (salve.core.conversation.HtmlGuestPreview.requested(entrada)) {
+        if (!literalMemoryEnvelope && salve.core.conversation.HtmlGuestPreview.requested(entrada)) {
             if (batch != null) batch.complete();
             return;
         }
         goalAutonomy.userActivity();
-        salve.core.tasks.TaskCommand taskControl = salve.core.tasks.TaskCommand.parse(entrada);
-        Boolean globalPause = salve.core.tasks.TaskCommand.globalAutonomyPause(entrada);
-        salve.core.agent.AgentCommand agentControl = salve.core.agent.AgentCommand.parse(entrada);
+        // Delimited note payloads never flow through urgent action parsers.
+        salve.core.tasks.TaskCommand taskControl = literalMemoryEnvelope ? null : salve.core.tasks.TaskCommand.parse(entrada);
+        Boolean globalPause = literalMemoryEnvelope ? null : salve.core.tasks.TaskCommand.globalAutonomyPause(entrada);
+        salve.core.agent.AgentCommand agentControl = literalMemoryEnvelope ? null : salve.core.agent.AgentCommand.parse(entrada);
         if (agentControl != null && (agentControl.action == salve.core.agent.AgentCommand.Action.CANCEL
                 || agentControl.action == salve.core.agent.AgentCommand.Action.UNSUBSCRIBE)) {
             salve.core.tasks.ResearchTaskRuntime.CONTROLS.execute(() -> chatReadAloud.withInput(entradaPorVoz, () -> {
@@ -649,23 +651,23 @@ public class MotorConversacional {
             }));
             return;
         }
-        if (AutonomousToolRuntime.isPauseCommand(entrada)) {
+        if (!literalMemoryEnvelope && AutonomousToolRuntime.isPauseCommand(entrada)) {
             // Cancellation must be visible while the conversation executor is still solving.
             String response = autonomousTools.respond(entrada, () -> closed);
             deliverResponse(response, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
-        salve.core.sensors.SensorCommand urgentSensor = salve.core.sensors.SensorCommand.parse(entrada);
+        salve.core.sensors.SensorCommand urgentSensor = literalMemoryEnvelope ? null : salve.core.sensors.SensorCommand.parse(entrada);
         if (urgentSensor != null && urgentSensor.action == salve.core.sensors.SensorCommand.Action.STOP) {
             String response = sensorResponse(urgentSensor);
             deliverResponse(response, AvatarMotionProtocol.parse(response), false, true, true);
             return;
         }
-        boolean goalTurn = salve.core.goals.GoalAutonomy.handles(entrada) || isSensorInput(entrada)
-                || AutonomousToolRuntime.handles(entrada) || taskControl != null || agentControl != null;
+        boolean goalTurn = !literalMemoryEnvelope && (salve.core.goals.GoalAutonomy.handles(entrada) || isSensorInput(entrada)
+                || AutonomousToolRuntime.handles(entrada) || taskControl != null || agentControl != null);
         final boolean privateBudgetTurn = !goalTurn && (forcePrivateBudget || isPrivateBudgetInput(entrada));
-        if (!privateBudgetTurn) personalBudget.cancelPending();
-        String urgent = FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(entrada.trim().toLowerCase(Locale.ROOT),
+        if (!privateBudgetTurn && !literalMemoryEnvelope) personalBudget.cancelPending();
+        String urgent = literalMemoryEnvelope ? "" : FastText.collapseSpaces(FastText.stripMarks(java.text.Normalizer.normalize(entrada.trim().toLowerCase(Locale.ROOT),
                 java.text.Normalizer.Form.NFD)));
         if (urgent.equals("pausa tu autonomía") || urgent.equals("pausa tu autonomia")) {
             // The pause must not wait behind inference in this conversation executor.
@@ -791,6 +793,25 @@ public class MotorConversacional {
         // Fictional characters in an ongoing/new story are not real interlocutor declarations.
         salve.core.conversation.StoryMode.State story = storyState();
         long identityStoryTime = System.currentTimeMillis();
+        // An explicitly delimited note is inert text, even when it quotes a
+        // command, a fictional name or another speaker. Only the envelope may
+        // act. An active interactive story still cannot authorize a save.
+        String literalNote = salve.core.memory.ExplicitMemorySave.literalPayload(entrada);
+        if (literalNote != null) {
+            // Preserve the existing isolated data scopes. Never copy a budget/Vida
+            // payload into generic memories (or their cloud outbox) via this shortcut.
+            if (privateBudgetTurn || isPrivateBudgetInput(entrada) || isPrivateBudgetInput(literalNote)
+                    || vida.handles(entrada) || vida.handles(literalNote)) {
+                salve.core.memory.ExplicitMemorySave.Receipt blocked =
+                        salve.core.memory.ExplicitMemorySave.Receipt.PROTECTED_SCOPE;
+                salve.core.trace.ExecutionTrace.note("RECIBO GUARDADO EXPLÍCITO", blocked.name());
+                deliverResponse(blocked.message(), AvatarMotionProtocol.parse(""), false, true, true);
+                return;
+            }
+            boolean insideStory = story.active && identityStoryTime - story.lastAt <= salve.core.conversation.StoryMode.IDLE_MS;
+            responderGuardadoExplicito(literalNote, entrada, memoryDispatchStamp, origin, insideStory, false);
+            return;
+        }
         final boolean fictionFactQuestion = salve.core.conversation.FictionFactQuestion.matches(entrada);
         final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
                 || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada) || fictionFactQuestion;
@@ -1740,6 +1761,13 @@ public class MotorConversacional {
 
         // One immutable interpretation for the whole turn: reuse existing detectors and planners.
         IntentRecognizer.Intent intent = intentRecognizer.recognize(entrada);
+        // Existing undelimited imperative aliases retain their route, but the
+        // controller, not the LLM, delivers the actual persistence result.
+        if (!storyTurn && intent.type == IntentType.GUARDAR_RECUERDO) {
+            responderGuardadoExplicito(intent.slots.get("frase"), entrada,
+                    memoryDispatchStamp, origin, fictionalAtDispatch || otherSpeaker, true);
+            return;
+        }
         TurnObjective objective = TurnObjective.understand(
                 entrada, hasPriorContext, intent.type == IntentType.BUSCAR_WEB);
         if (!storyTurn && objective.needsClarification()
@@ -3165,7 +3193,8 @@ public class MotorConversacional {
 
     private String procesarIntencion(IntentRecognizer.Intent intent, String entrada, String emocion) {
         switch (intent.type) {
-            case GUARDAR_RECUERDO: return manejarGuardarRecuerdo(intent, emocion);
+            // Explicit memory writes are terminal controller routes above; never a model action draft.
+            case GUARDAR_RECUERDO: return null;
             case BUSCAR_RECUERDO_TEXT: return manejarBuscarTexto(intent);
             case BUSCAR_RECUERDO_EMO: return manejarBuscarEmocion(intent);
             case AGREGAR_MISION: return manejarAgregarMision(intent);
@@ -4187,15 +4216,28 @@ public class MotorConversacional {
         return answer;
     }
 
-    private String manejarGuardarRecuerdo(IntentRecognizer.Intent intent, String emocion) {
-        String frase = intent.slots.get("frase");
-        if (frase != null) {
-            memoria.guardarRecuerdo(frase, emocion, 7, Arrays.asList("importante", "declaracion_directa"));
-            return memoria.confirmarPersistenciaPendiente()
-                    ? "Recuerdo guardado en el móvil; esto no confirma que la nube haya terminado de sincronizar."
-                    : "He solicitado guardar ese recuerdo; la persistencia aún no está confirmada. No lo enviaré de nuevo automáticamente.";
-        }
-        return null;
+    private void responderGuardadoExplicito(String texto, String entrada, long stamp,
+            salve.core.memory.EpisodeOrigin origin, boolean fictional, boolean alreadyInHistory) {
+        salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+        // Capture the current ticket before switching to the ordered memory executor.
+        salve.core.voice.LiveVoiceChannel.Ticket ticket = liveVoiceTurn.get();
+        java.util.function.BooleanSupplier gate = () -> !closed
+                && (ticket == null || liveVoiceChannel.owns(ticket))
+                && !cortexSeguridad.estaEnBloqueo()
+                && identity.privateAccess()
+                && salve.core.memory.ExplicitMemorySave.authorized(
+                        identity.session(), stamp, fictional, System.currentTimeMillis());
+        turnFeatureOffer.set(null);
+        salve.core.memory.ExplicitMemorySave.Receipt receipt =
+                memoria.guardarNotaExplicita(texto, "no evaluada", origin, gate);
+        // Trace the result/UUID, never the private text. This is emitted by the
+        // controller, not generated by Gemma, and is not a pCloud upload certificate.
+        salve.core.trace.ExecutionTrace.note("RECIBO GUARDADO EXPLÍCITO",
+                receipt.name() + " | episodio_orden=" + origin.id());
+        if (receipt.confirmed()) mind().indexNewMemoriesAsync();
+        if (closed || !isVoiceContextCurrent()) return;
+        if (receipt.confirmed() && gate.getAsBoolean() && !alreadyInHistory) conversationSession.addUser(entrada);
+        deliverResponse(receipt.message(), AvatarMotionProtocol.parse(""), true, true, false);
     }
 
     private String manejarBuscarTexto(IntentRecognizer.Intent intent) {
