@@ -80,6 +80,6 @@ public class SpeechPresenceGateTest {
         StringBuilder hex=new StringBuilder();
         for(byte b:digest){hex.append(Character.forDigit((b>>>4)&15,16));hex.append(Character.forDigit(b&15,16));}
         assertEquals(SileroOnnxVad.MODEL_SHA,hex.toString());
-        assertTrue(java.nio.file.Files.readString(base.resolve("LICENSE.txt")).contains("MIT License"));
+        assertTrue(new String(java.nio.file.Files.readAllBytes(base.resolve("LICENSE.txt")),java.nio.charset.StandardCharsets.UTF_8).contains("MIT License"));
     }
 }
