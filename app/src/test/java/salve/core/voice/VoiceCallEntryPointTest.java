@@ -51,4 +51,17 @@ public class VoiceCallEntryPointTest {
         assertTrue(diagnostic.contains("if (!result.isSuccess())"));
         assertTrue(diagnostic.contains("No se activo el microfono"));
     }
+    @Test public void actualVoiceEntryUsesRetryingDeadlineAndHonestCaptureStatus()throws Exception{
+        String voice=source("salve/presentation/ui/LiveVoiceSession.java");
+        assertTrue(voice.contains("new VoiceDeadlineWatchdog(loop,"));
+        assertTrue(voice.contains("LiveVoiceSession::now, this::apply"));
+        assertTrue(voice.contains("watchdog.arm()"));
+        assertTrue(voice.contains("watchdog.cancel()"));
+        assertTrue(voice.contains("VoiceDiagnosticLog.Event.TTS_REARM_PENDING"));
+        assertTrue(voice.contains("VoiceDiagnosticLog.Event.WATCHDOG_EARLY_REARM"));
+        assertTrue(voice.contains("VoiceDiagnosticLog.Event.CAPTURE_READY"));
+        assertTrue(voice.contains("Preparando el siguiente turno; espera a Habla ahora."));
+        assertTrue(voice.contains("case COOLDOWN:"));
+        assertFalse(voice.contains("private final Runnable watchdog = () -> apply(loop.tick(now()))"));
+    }
 }
