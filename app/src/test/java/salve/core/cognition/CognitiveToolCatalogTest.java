@@ -262,9 +262,13 @@ public class CognitiveToolCatalogTest {
         AtomicInteger calls = new AtomicInteger();
         Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(GROUNDED_SCHEDULE, false, true, false,
                 (name, args) -> { calls.incrementAndGet(); return new CognitiveTurn.Receipt("checked"); });
-        String runtime = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"runtime.status\",\"arguments\":{}}}";
+        // Prior authorized read-only evidence must still block recovery. A schedule question
+        // no longer offers unrelated runtime telemetry.
+        assertFalse(tools.containsKey("runtime.status"));
+        assertTrue(tools.containsKey("memory.lookup"));
+        String priorRead = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"memory.lookup\",\"arguments\":{}}}";
         CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
-                salve.core.ModelResult.success(receipts.size()==0 ? runtime : solverReply("{}"), 0),
+                salve.core.ModelResult.success(receipts.size()==0 ? priorRead : solverReply("{}"), 0),
                 tools, () -> false, "SOLVE_CHALLENGE");
         assertEquals(1, calls.get());
         assertEquals(2, result.receipts().size());
