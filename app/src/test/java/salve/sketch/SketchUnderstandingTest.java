@@ -175,6 +175,22 @@ public class SketchUnderstandingTest {
         assertEquals(SketchRequest.Kind.NONE, parse("busca en internet el tiempo de mañana").kind);
     }
 
+    @Test public void namedNewArtifactDoesNotReplayRecentDrawing() throws Exception {
+        for (String request : new String[]{
+                "Muestrame una foto real de una iguana.",
+                "Muéstrame una fotografía del bosque otra vez.",
+                "Enséñame un PDF de anatomía.",
+                "Muestrsme tus recuerdos.",
+                "Muéstrame una ilustración nueva."}) {
+            assertEquals(request, SketchRequest.FollowUp.NONE, SketchRequest.followUp(request));
+        }
+        assertEquals(SketchRequest.Kind.NONE, parse("Muestrame una foto real de una iguana.").kind);
+        assertEquals(SketchRequest.FollowUp.SHOW, SketchRequest.followUp("Muéstramelo por favor"));
+        assertEquals(SketchRequest.FollowUp.SHOW, SketchRequest.followUp("No solo muesyrame el dibujo del vesrido"));
+        assertEquals(SketchRequest.FollowUp.SHOW, SketchRequest.followUp("Enséñame cómo quedó"));
+        assertEquals(SketchRequest.FollowUp.IMPROVE, SketchRequest.followUp("Sí dale más detalle"));
+        assertEquals(SketchRequest.FollowUp.GO, SketchRequest.followUp("Vale haslo"));
+    }
     @Test public void fixesTyposThroughHerConcept() {
         VisualConcept c = VisualConcept.parse("NOMBRE: vestido de verano\nINGLES: summer dress\nTIPO: prenda\n"
                 + "PARTES:\n- tirantes: finos arriba\n- falda: acampanada abajo", "vesrido verano");
