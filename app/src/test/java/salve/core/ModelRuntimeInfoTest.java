@@ -13,6 +13,24 @@ public class ModelRuntimeInfoTest {
         assertFalse(ModelRuntimeInfo.isStatusQuestion("Qué modelo de teléfono me recomiendas"));
         assertFalse(ModelRuntimeInfo.isStatusQuestion("Dime qué modelo usas para hacer un ejemplo de programación"));
     }
+    @Test public void pureLiveStatusVariantsUseTheExistingReceiptWithoutSwallowingOtherTasks() {
+        for (String question : new String[]{"Que modelo estas usando ahora mismo?",
+                "Cual es tu modelo activo y que backend estas usando?",
+                "Salve, ¿qué modelo de lenguaje utilizas ahora mismo?",
+                "¿Qué modelo usas y cuál es tu backend activo?",
+                "¿Qué backend estás usando actualmente?"}) {
+            assertTrue(question, ModelRuntimeInfo.isStatusQuestion(question));
+        }
+        for (String question : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
+                "Como quieres que te llame?", "Traduce: que modelo estas usando ahora mismo",
+                "Que modelo estas usando ahora mismo y dibuja una luna",
+                "Cual es tu modelo activo y abre WhatsApp",
+                "Cual es tu modelo activo y que backend usa mi ordenador?",
+                "Que modelo estas usando ahora mismo y que recuerdas de Bryan?",
+                "Imagina que modelo usas ahora mismo", "Que modelo de telefono me recomiendas"}) {
+            assertFalse(question, ModelRuntimeInfo.isStatusQuestion(question));
+        }
+    }
     @Test public void eachTurnReceivesTheCurrentModelNotTheHistoricalName() {
         String big = ModelRuntimeInfo.context("/models/Dolphin3.0-Llama3.1-8B-Q4_K_M-fd2736a.gguf");
         String small = ModelRuntimeInfo.context("/models/Dolphin3.0-Llama3.2-3B-Q4_K_M-ac6b1ee.gguf");
