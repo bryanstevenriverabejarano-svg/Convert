@@ -59,6 +59,38 @@ final class EmbeddingProbeClient {
         catch(RuntimeException e){return null;}
         finally{completed.countDown();if(bound)context.unbindService(connection);}
     }
+    /** Request only UUID/revision pairs from a current verified owner dispatch, never external paths. */
+    static Bundle visualRecall(Context context,String query,String[] ids,long[] revisions,BooleanSupplier stop) {
+        if(Looper.myLooper()==Looper.getMainLooper()||stop.getAsBoolean()
+                ||!salve.core.visual.VisualSemanticRecall.validIds(ids)||revisions==null||revisions.length!=ids.length)return null;
+        final long deadline=SystemClock.elapsedRealtime()+120_000L;
+        CountDownLatch completed=new CountDownLatch(1);AtomicReference<Bundle> result=new AtomicReference<>();
+        Messenger reply=new Messenger(new Handler(Looper.getMainLooper(),m->{
+            if(m.what==13){result.set(m.getData());completed.countDown();}return true;
+        }));
+        ServiceConnection connection=new ServiceConnection(){
+            @Override public void onServiceConnected(ComponentName name,IBinder binder){
+                if(completed.getCount()==0||SystemClock.elapsedRealtime()>=deadline||stop.getAsBoolean()){completed.countDown();return;}
+                Message request=Message.obtain(null,12);request.replyTo=reply;
+                Bundle data=new Bundle();data.putString("query",query);data.putStringArray("ids",ids);data.putLongArray("revisions",revisions);request.setData(data);
+                try{new Messenger(binder).send(request);}catch(RemoteException failure){completed.countDown();}
+            }
+            @Override public void onServiceDisconnected(ComponentName name){completed.countDown();}
+            @Override public void onBindingDied(ComponentName name){completed.countDown();}
+            @Override public void onNullBinding(ComponentName name){completed.countDown();}
+        };
+        boolean bound=false;
+        try{
+            bound=context.bindService(new Intent(context,EmbeddingGgufService.class),connection,Context.BIND_AUTO_CREATE);
+            if(!bound)return null;
+            while(!stop.getAsBoolean()&&SystemClock.elapsedRealtime()<deadline){
+                if(completed.await(100,TimeUnit.MILLISECONDS))return stop.getAsBoolean()?null:result.get();
+            }
+            return null;
+        }catch(InterruptedException e){Thread.currentThread().interrupt();return null;}
+        catch(RuntimeException e){return null;}
+        finally{completed.countDown();if(bound)context.unbindService(connection);}
+    }
     private static String runPrivate(Context context,BooleanSupplier stop,Class<?> service,int command) {
         if(Looper.myLooper()==Looper.getMainLooper())return "Ensayo no disponible en el hilo de interfaz.";
         if(stop.getAsBoolean())return "Ensayo detenido antes de iniciar.";

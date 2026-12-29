@@ -26,6 +26,18 @@ public final class EmbeddingGgufService extends Service {
         super.onCreate();worker.start();Handler background=new Handler(worker.getLooper());
         inbox=new Messenger(new Handler(Looper.getMainLooper(),m->{
             Messenger reply=m.replyTo;
+            if(m.what==12 && reply!=null && running.compareAndSet(false,true)){
+                final Bundle request=m.getData();
+                background.post(()->{
+                    Bundle result=new Bundle();
+                    try{result=visualRecall(request);}catch(Exception | LinkageError unavailable){
+                        android.util.Log.w("Salve/GgufProbe","Local visual recall unavailable");
+                    }finally{running.set(false);}
+                    Message response=Message.obtain(null,13);response.setData(result);
+                    try{reply.send(response);}catch(RemoteException gone){}
+                });
+                return true;
+            }
             if(m.what==10 && reply!=null && running.compareAndSet(false,true)){
                 final Bundle request=m.getData();
                 background.post(()->{
@@ -99,6 +111,72 @@ public final class EmbeddingGgufService extends Service {
             for(int i=0;i<ids.length;i++){guard();docs[i]=engine.vector("title: none | text: "+texts[i],this::stop);}
             guard();return salve.core.memory.PreferredRecallRank.rank(ids,q,docs);
         }
+    }
+    /** The only media read is the pre-authorised UUID/revision list of the current same-app dispatch.
+     * Each original is decoded at a bounded size, encoded and released; no image or vector is persisted.
+     * No camera, microphone, recognition of persons, cloud request or model change. */
+    private Bundle visualRecall(Bundle request)throws Exception{
+        guard();
+        Bundle result=new Bundle();
+        String query=request.getString("query");String[] ids=request.getStringArray("ids");
+        long[] revisions=request.getLongArray("revisions");
+        if(query==null||query.trim().isEmpty()||query.length()>salve.core.visual.VisualSemanticRecall.MAX_QUERY_CHARS
+                ||!salve.core.visual.VisualSemanticRecall.validIds(ids)||revisions==null||revisions.length!=ids.length
+                ||Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return result;
+        for(long revision:revisions)if(revision<1)return result;
+        File root=new File(getNoBackupFilesDir(),"embedding-probe"),model=new File(root,MODEL),projector=new File(root,PROJECTOR);
+        if(!model.isFile()||model.length()!=MODEL_BYTES||!MODEL_SHA.equals(digest(model))
+                ||!projector.isFile()||projector.length()!=PROJECTOR_BYTES||!PROJECTOR_SHA.equals(digest(projector)))return result;
+        File visualRoot=new File(getFilesDir(),"visual_memory").getCanonicalFile();
+        salve.core.visual.VisualMemoryStore store=new salve.core.visual.VisualMemoryStore(visualRoot);
+        File dsp=dsp(root);long start=SystemClock.elapsedRealtime();
+        java.util.List<salve.core.visual.VisualSemanticRecall.Hit> hits=new java.util.ArrayList<>();int scanned=0;
+        try(GgufEmbeddingProbe engine=new GgufEmbeddingProbe(model.getAbsolutePath(),dsp.getAbsolutePath(),true,512,this::stop)){
+            engine.audioProjection(projector.getAbsolutePath(),this::stop);guard();
+            float[] q=engine.vector("task: search result | query: "+query,this::stop);
+            salve.core.visual.VisualSemanticRecall.similarity(q,q); // fail closed on invalid vector
+            for(int i=0;i<ids.length;i++){
+                guard();scanned++;
+                try{
+                    salve.core.visual.VisualMemoryRecord record=store.read(ids[i]);
+                    if(record==null||record.revision!=revisions[i])continue;
+                    File image=store.imageFile(ids[i]).getCanonicalFile();
+                    if(!visualRoot.equals(image.getParentFile())||!image.isFile()||image.length()<1
+                            ||image.length()>salve.core.visual.VisualMemoryStore.MAX_IMAGE_BYTES)continue;
+                    byte[] pixels=boundedJpeg(image);guard();
+                    if(pixels==null)continue;
+                    float[] v=engine.media(pixels,false,this::stop);guard();
+                    long proof=GgufEmbeddingProbe.mediaBatches();
+                    if(proof<=0)continue; // a CPU-only/invalid result is not Hexagon evidence
+                    record=store.read(ids[i]);
+                    if(record==null||record.revision!=revisions[i])continue;
+                    hits.add(new salve.core.visual.VisualSemanticRecall.Hit(ids[i],(float)salve.core.visual.VisualSemanticRecall.similarity(q,v)));
+                }catch(IOException | IllegalArgumentException badEntry){ /* report via incomplete coverage; preserve originals */ }
+            }
+            guard();
+            java.util.List<salve.core.visual.VisualSemanticRecall.Hit> top=salve.core.visual.VisualSemanticRecall.top(hits);
+            String[] ordered=new String[top.size()];float[] scores=new float[top.size()];
+            for(int i=0;i<top.size();i++){ordered[i]=top.get(i).id;scores[i]=top.get(i).score;}
+            result.putStringArray("ids",ordered);result.putFloatArray("scores",scores);
+            result.putInt("scanned",scanned);result.putInt("htp",hits.size());
+            result.putLong("elapsed",SystemClock.elapsedRealtime()-start);
+        }
+        return result;
+    }
+    private static byte[] boundedJpeg(File image)throws IOException{
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();options.inJustDecodeBounds=true;
+        android.graphics.BitmapFactory.decodeFile(image.getAbsolutePath(),options);
+        if(options.outWidth<1||options.outHeight<1||options.outWidth>1600||options.outHeight>1600)return null;
+        int longest=Math.max(options.outWidth,options.outHeight);int sample=1;
+        while(longest/sample>512)sample*=2;
+        options.inJustDecodeBounds=false;options.inSampleSize=sample;
+        android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(image.getAbsolutePath(),options);
+        if(bitmap==null)return null;
+        try(ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,out))return null;
+            if(out.size()>524288){out.reset();if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,60,out))return null;}
+            return out.size()>0&&out.size()<=524288?out.toByteArray():null;
+        }finally{bitmap.recycle();}
     }
     private String probe(boolean profile,boolean audio,boolean joint)throws Exception{
         guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "GGUF: SM8650/Q8_0 requerido.";
