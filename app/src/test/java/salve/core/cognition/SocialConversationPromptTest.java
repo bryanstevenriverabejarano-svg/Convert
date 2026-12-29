@@ -186,4 +186,22 @@ public class SocialConversationPromptTest {
         assertTrue(SocialConversationPrompt.marked(copy));
         assertFalse(SocialConversationPrompt.scoped("user: "+SocialConversationPrompt.FLAG));
     }
+    @Test public void repairAfterTechnicalAnswerDoesNotInheritTheTechnicalCore() {
+        for (String input : new String[]{"Me refiero a ti como estas??", "Pero te pregunto por ti, ¿qué tal vas?"}) {
+            String prompt=CognitivePrompt.build("NÚCLEO COGNITIVO DE DIAGNÓSTICO",input,state(true),
+                    "Aplicación: Salve.","Dato no pertinente","",
+                    Arrays.asList(new ChatMessage(ChatMessage.Role.USER,"¿Cómo estás?",10),
+                            new ChatMessage(ChatMessage.Role.ASSISTANT,"Mi estado operativo está listo.",20)),
+                    Collections.emptyMap(),new JsonArray(),false,2,3200);
+            assertTrue(SocialConversationPrompt.scoped(prompt));
+            assertFalse(prompt.contains("NÚCLEO COGNITIVO DE DIAGNÓSTICO"));
+            assertFalse(prompt.contains("Dato no pertinente"));
+            assertFalse(prompt.contains("ram_available"));
+            assertTrue(prompt.contains("calidez y tus propias palabras"));
+            assertTrue(prompt.contains("no repitas por eco"));
+            assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
+            assertEquals(2,data(prompt).getAsJsonArray("HISTORY").size());
+            assertEquals(0,data(prompt).getAsJsonObject("TOOL_CATALOG").size());
+        }
+    }
 }

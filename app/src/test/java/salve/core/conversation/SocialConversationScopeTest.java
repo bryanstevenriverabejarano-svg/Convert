@@ -116,4 +116,24 @@ public class SocialConversationScopeTest {
         assertEquals("", SocialConversationScope.guide(null));
         assertEquals("", SocialConversationScope.guide("Dibuja un círculo azul"));
     }
+    @Test public void clarifiedPersonalCheckinsUseSocialPathWithoutSuppressingOtherRequests() {
+        for (String input : new String[] {
+                "Me refiero a ti como estas??", "Me refería a ti, ¿cómo te encuentras hoy?",
+                "Pero te pregunto por ti, ¿qué tal vas?", "Y cómo estás de verdad?",
+                "Ya estás bien?", "Hablaba de ti. ¿Cómo te sientes ahora?",
+                "Salve, quiero saber de ti, cómo estás?" }) {
+            assertTrue(input, SocialConversationScope.social(input));
+            assertFalse(input, SocialConversationScope.diagnosticsRequested(input));
+        }
+        for (String input : new String[] {
+                "Me refiero a ti como estás de RAM?", "Quiero saber de ti: ¿qué recuerdos conservas?",
+                "Me refiero a ti, cómo estás? Abre WhatsApp.",
+                "Me refiero a ti, cómo estás y qué recuerdas de Bryan?",
+                "Traduce: me refiero a ti cómo estás?",
+                "Me refiero a ti: dibuja una estrella. ¿Cómo estás?",
+                "Me refiero a ti, ¿cómo estás? Busca una fotografía de una iguana.",
+                "Me refiero a ti, ¿cómo funciona tu motor?" }) {
+            assertFalse(input, SocialConversationScope.social(input));
+        }
+    }
 }

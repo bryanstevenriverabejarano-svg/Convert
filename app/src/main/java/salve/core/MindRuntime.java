@@ -622,13 +622,11 @@ public final class MindRuntime {
                 return "Eres " + session.name() + ", " + salve.core.identity.PeopleGraph.display(session.relation())
                         + " de " + first + ", según te presentaste.";
             case PRESUMED_CREATOR:
-                return "El dispositivo tiene a " + first + " configurado como mi creador, pero no puedo confirmar quién escribe. "
-                        + "Si quieres, preséntate; una declaración no demuestra identidad.";
+                // Presentation only; a warm presumption is not verification or permission.
+                return salve.core.identity.IdentityConversationPresentation.presumedCreator(first);
             case UNCERTAIN:
-                return (session.claimedCreator() ? "Dices que eres " + first + ", pero no he podido confirmarlo. "
-                        : "No estoy segura de quién eres. ")
-                        + (identity.biometricAvailable() ? "Si eres " + first + ", di «verifícame» y confírmalo con tu huella o tu rostro."
-                        : "¿Me dices quién eres?");
+                return salve.core.identity.IdentityConversationPresentation.uncertainCreator(first,
+                        session.claimedCreator());
             default:
                 break;
         }
