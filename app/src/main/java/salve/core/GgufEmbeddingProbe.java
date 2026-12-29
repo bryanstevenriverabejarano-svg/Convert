@@ -14,6 +14,10 @@ final class GgufEmbeddingProbe implements AutoCloseable {
         if(handle==0)throw new IllegalStateException("Closed embedding handle");
         return embed(handle,text.getBytes(StandardCharsets.UTF_8),stop);
     }
+    synchronized void audioProjection(String path,BooleanSupplier stop){if(handle==0)throw new IllegalStateException("Closed embedding handle");openAudioProjection(handle,path.getBytes(StandardCharsets.UTF_8),stop);}
+    synchronized long[] audio(byte[] wav,BooleanSupplier stop){if(handle==0)throw new IllegalStateException("Closed embedding handle");return projectAudio(handle,wav,stop);}
+    private static native void openAudioProjection(long handle,byte[] path,BooleanSupplier stop);
+    private static native long[] projectAudio(long handle,byte[] wav,BooleanSupplier stop);
     static long evidenceBatches(){return batches();}
     @Override public synchronized void close(){if(handle!=0){long h=handle;handle=0;close(h);}}
     private static native long open(byte[] path,byte[] dspDir,boolean profile,BooleanSupplier stop);

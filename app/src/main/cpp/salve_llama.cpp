@@ -769,8 +769,8 @@ extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_release(JNIEnv *, jcla
 // This JNI is called exclusively from Salve's private :embedding_probe process.
 namespace {
 struct EmbeddingProbeHandle {
-    llama_model *model=nullptr; llama_context *ctx=nullptr;
-    ~EmbeddingProbeHandle(){if(ctx)llama_free(ctx);if(model)llama_model_free(model);}
+    llama_model *model=nullptr; llama_context *ctx=nullptr; mtmd_context *audio_projection=nullptr;
+    ~EmbeddingProbeHandle(){if(audio_projection)mtmd_free(audio_projection);if(ctx)llama_free(ctx);if(model)llama_model_free(model);}
 };
 std::atomic<unsigned long long> embedding_htp_batches{0};
 // Actual HTP response accounting via pinned ggml-hexagon.cpp opt_profile=1;
@@ -838,3 +838,58 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_salve_core_GgufEmbeddingProbe_embe
 }
 extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufEmbeddingProbe_batches(JNIEnv*,jclass){return static_cast<jlong>(embedding_htp_batches.load(std::memory_order_relaxed));}
 extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufEmbeddingProbe_close(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<EmbeddingProbeHandle*>(handle);}
+
+// Only the synthetic diagnostic owns this projector and the HTP profile counter.
+extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufEmbeddingProbe_openAudioProjection(
+        JNIEnv *env,jclass,jlong handle,jbyteArray path,jobject cancelled){
+    try{
+        auto *h=reinterpret_cast<EmbeddingProbeHandle*>(handle);
+        if(!h||!h->model||h->audio_projection)throw std::invalid_argument("Invalid audio projection handle");
+        Request request(env,cancelled);request.check();
+        auto htp=named_device("HTP");if(!htp)throw std::runtime_error("HTP backend not available");
+        auto p=mtmd_context_params_default();p.device=htp;p.use_gpu=true;p.n_threads=2;p.warmup=false;p.print_timings=false;
+        h->audio_projection=mtmd_init_from_file(bytes(env,path).c_str(),h->model,p);
+        if(!h->audio_projection||!mtmd_support_audio(h->audio_projection)||mtmd_get_audio_sample_rate(h->audio_projection)!=16000)
+            throw std::runtime_error("Official projector audio unavailable or incompatible");
+        request.check();
+    }catch(const Cancelled &e){error(env,"java/util/concurrent/CancellationException",e);}
+    catch(const std::exception &e){error(env,"java/lang/IllegalStateException",e);}
+}
+extern "C" JNIEXPORT jlongArray JNICALL Java_salve_core_GgufEmbeddingProbe_projectAudio(
+        JNIEnv *env,jclass,jlong handle,jbyteArray wav,jobject cancelled){
+    try{
+        auto *h=reinterpret_cast<EmbeddingProbeHandle*>(handle);if(!h||!h->audio_projection)throw std::invalid_argument("No audio projector");
+        Request request(env,cancelled);request.check();const auto media=bytes(env,wav);
+        if(media.size()!=64044)throw std::invalid_argument("Only 2s synthetic PCM WAV");
+        auto *v=h->audio_projection;
+        auto wrapped=mtmd_helper_bitmap_init_from_buf(v,reinterpret_cast<const unsigned char*>(media.data()),media.size(),false,mtmd_helper_init_opt_default());
+        std::unique_ptr<mtmd_bitmap,decltype(&mtmd_bitmap_free)> bitmap(wrapped.bitmap,mtmd_bitmap_free);
+        if(wrapped.video_ctx)mtmd_helper_video_free(wrapped.video_ctx);if(!bitmap)throw std::runtime_error("Synthetic WAV decoding failed");
+        std::unique_ptr<mtmd_input_chunks,decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(),mtmd_input_chunks_free);
+        if(!chunks)throw std::runtime_error("Chunk allocation failed");
+        const char *marker_ptr=mtmd_get_marker(v);if(!marker_ptr||!*marker_ptr)throw std::runtime_error("Missing audio marker");std::string marker=marker_ptr;mtmd_input_text input{marker.c_str(),marker.size(),false,true};
+        const mtmd_bitmap *bitmaps[]={bitmap.get()};if(mtmd_tokenize(v,chunks.get(),&input,bitmaps,1)!=0)throw std::runtime_error("Audio tokenization failed");
+        size_t rows=0;unsigned long long evidence=0;long long microseconds=0;size_t audio_chunks=0;
+        const size_t width=llama_model_n_embd_inp(h->model);if(width!=512)throw std::runtime_error("Unexpected projector width");
+        for(size_t i=0;i<mtmd_input_chunks_size(chunks.get());++i){
+            request.check();auto *chunk=mtmd_input_chunks_get(chunks.get(),i);auto type=mtmd_input_chunk_get_type(chunk);
+            if(type==MTMD_INPUT_CHUNK_TYPE_TEXT)continue;
+            if(type!=MTMD_INPUT_CHUNK_TYPE_AUDIO)throw std::runtime_error("Unexpected non-audio chunk");
+            const size_t n=mtmd_input_chunk_get_n_tokens(chunk);if(n==0||n>1024||rows+n>1024)throw std::runtime_error("Audio token budget");
+            // Do not count projector initialization, text inference, or previous samples.
+            const auto before=embedding_htp_batches.load(std::memory_order_relaxed);auto start=std::chrono::steady_clock::now();
+            int rc=mtmd_encode_chunk(v,chunk);auto end=std::chrono::steady_clock::now();
+            const auto after=embedding_htp_batches.load(std::memory_order_relaxed);
+            request.check();if(rc!=0)throw std::runtime_error("Audio projector inference failed");
+            const float *out=mtmd_get_output_embd(v);if(!out)throw std::runtime_error("Audio projector output missing");
+            double norm=0;for(size_t j=0;j<n*width;j++){if(!std::isfinite(out[j]))throw std::runtime_error("Nonfinite audio projection");norm+=double(out[j])*out[j];}
+            if(!std::isfinite(norm)||norm<=1e-12)throw std::runtime_error("Degenerate audio projection");
+            rows+=n;evidence+=after-before;microseconds+=std::chrono::duration_cast<std::chrono::microseconds>(end-start).count();audio_chunks++;
+        }
+        if(!audio_chunks||!rows)throw std::runtime_error("No audio chunks encoded");
+        jlong stats[]={static_cast<jlong>(rows),static_cast<jlong>(evidence),static_cast<jlong>(microseconds),static_cast<jlong>(width)};
+        auto result=env->NewLongArray(4);if(result)env->SetLongArrayRegion(result,0,4,stats);return result;
+    }catch(const Cancelled &e){error(env,"java/util/concurrent/CancellationException",e);}
+    catch(const std::exception &e){error(env,"java/lang/IllegalStateException",e);}
+    return nullptr;
+}
