@@ -199,7 +199,7 @@ final class ReadingDesk {
         StoryShelf.Story s = shelf().addTold(title, salve.core.reading.ToldStory.summary(text), file);
         m.memoria.guardarRecuerdo((requested ? "Por petición explícita de Bryan guardé" : "El archivo automático guardó") + " en mi repertorio el cuento «" + title + "» que le conté a Bryan" + (s.versions() > 1
                         ? " (es la versión " + s.versions() + "; las anteriores también las guardo)" : "") + ": " + s.summary,
-                "neutro", 7, java.util.Arrays.asList("cuento", "mi_cuento", requested ? "guardado_solicitado" : "archivo_automatico"));
+                "neutro", 7, java.util.Arrays.asList("cuento", "mi_cuento", "ficcion", requested ? "guardado_solicitado" : "archivo_automatico"));
         m.mind().indexNewMemoriesAsync();
         m.registrarAccion(salve.core.mind.SelfActionLog.Kind.READ, "«" + title + "»", "guardé en mi repertorio un cuento que conté");
         return s;

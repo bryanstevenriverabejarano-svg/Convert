@@ -50,6 +50,10 @@ final class BeliefEvidence {
 
     static Match classify(String statement, Episode e) {
         if (e == null || e.memoryNumber() <= 0 || !e.text.startsWith(USER)) return Match.UNCERTAIN;
+        // Stored records are still available for recall or questions; unverified authorship cannot support
+        // or contradict a factual belief merely because the declaring text matches it literally.
+        if (e.authorProvenance() == Episode.AuthorProvenance.UNVERIFIED_USER
+                || e.authorProvenance() == Episode.AuthorProvenance.OTHER) return Match.UNCERTAIN;
         String raw = e.text.substring(USER.length()).trim();
         if (raw.length() > 1400 || raw.matches("(?s).*[«»“”\"].*")) return Match.UNCERTAIN;
         String claim = Interlocutor.normalize(statement), text = Interlocutor.normalize(raw);

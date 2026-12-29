@@ -931,8 +931,48 @@ public class MotorConversacional {
             responderGuardadoExplicito(literalNote, entrada, memoryDispatchStamp, origin, insideStory, false);
             return;
         }
+        // A single, persisted context decision precedes identity, all ordinary
+        // tools and long-term retrieval. The previous story remains archived.
+        final long previousBoundary = story.contextStartAt;
+        final int previousScopeVersion = story.scopeVersion;
+        final boolean previouslyActive = story.active;
+        // A protected brief must not enter the story premise or the narrator
+        // prompt. Decide before mutating the persistent narrative state.
+        final boolean potentialStory = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime);
+        final boolean protectedStory = potentialStory
+                && (cortexSeguridad.estaEnBloqueo() || privateBudgetTurn || isPrivateBudgetInput(entrada)
+                || vida.handles(entrada)
+                || salve.core.conversation.TranslationRequest.parse(entrada) != null
+                || !salve.core.reports.WordWorkshop.brief(entrada).isEmpty()
+                || salve.core.reports.WordWorkshop.listRequested(entrada)
+                || !salve.core.reports.ExcelWorkshop.brief(entrada).isEmpty()
+                || salve.core.reports.ExcelWorkshop.listRequested(entrada)
+                || !salve.core.conversation.HtmlPageDraft.brief(entrada).isEmpty()
+                || salve.core.conversation.HtmlPageDraft.listRequested(entrada));
+        final salve.core.conversation.StoryMode.Route storyRoute;
+        if (protectedStory) {
+            salve.core.conversation.StoryMode.pause(story, identityStoryTime);
+            storyRoute = salve.core.conversation.StoryMode.Route.PAUSED;
+        } else storyRoute = salve.core.conversation.StoryMode.advance(story, entrada, identityStoryTime);
+        final boolean storyTurn = storyRoute == salve.core.conversation.StoryMode.Route.STORY;
+        if (previousBoundary != story.contextStartAt || previouslyActive != story.active) {
+            story.contextStartAt = conversationSession.beginContext(story.contextStartAt);
+            researchConversation.clear();
+            setActivePhoto(null);
+        } else conversationSession.selectContext(story.contextStartAt);
+        // Persist pause, expiration and migration as well as a live story.
+        // Old narrative state must not reactivate after restarting the app.
+        if (storyTurn || previousBoundary != story.contextStartAt || previouslyActive != story.active
+                || previousScopeVersion != story.scopeVersion) saveStory(story);
+        if (storyRoute == salve.core.conversation.StoryMode.Route.PAUSED) {
+            lastDisplayedModelOrigin = null;
+            salve.core.trace.ExecutionTrace.note("CONTEXTO", "FICCIÓN_PAUSADA · contexto de trabajo separado; recuerdos intactos.");
+            deliverResponse("Aquí estoy. He pausado la historia. Podemos hablar con normalidad; puedes retomarla cuando quieras.",
+                    AvatarMotionProtocol.parse(""), true, true, false);
+            return;
+        }
         final boolean fictionFactQuestion = salve.core.conversation.FictionFactQuestion.matches(entrada);
-        final boolean fictionalAtDispatch = salve.core.conversation.StoryMode.fictionalTurn(story, entrada, identityStoryTime)
+        final boolean fictionalAtDispatch = storyTurn
                 || TurnFocus.freshScenario(entrada) || MemoryWritePolicy.nonFactualNarrative(entrada) || fictionFactQuestion;
         final boolean otherSpeaker = !fictionalAtDispatch && mesaIdentidad.registrarIdentidadDeclarada(entrada);
         final salve.core.identity.SessionIdentity identitySession = salve.core.identity.IdentityManager.get(context).session();
@@ -947,6 +987,12 @@ public class MotorConversacional {
             if (knownName != null) creatorLabel = knownName;
         }
         turnParticipant.set(salve.core.identity.TurnDispatchContext.capture(identitySession, creatorLabel, identityStoryTime));
+        // Interactive fiction has its own generation path. Never let a fictional
+        // turn fall through to a real tool, private fact writer or cognitive retry.
+        if (storyTurn) {
+            responderHistoria(entrada, entradaPorVoz, story);
+            return;
+        }
         // Explicit delimited translations are text-only tasks. Handle before command
         // recognizers or memory retrieval so quoted source cannot request an action.
         salve.core.conversation.TranslationRequest literalTranslation =
@@ -1473,16 +1519,6 @@ public class MotorConversacional {
                 ? visualMemories.store.recall(entrada) : null;
         if (recalled != null) setActivePhoto(recalled);
         boolean hasPriorContext = conversationSession.hasPriorContext() || activePhoto != null;
-        // Historias interactivas: mientras hay una en marcha, lo que escribe Bryan es ficción.
-        if (story.active && salve.core.conversation.StoryMode.endsStory(entrada)) {
-            story.active = false;
-            saveStory(story);
-            conversationSession.addUser(entrada);
-            hablar("Cerramos aquí la historia. La guardo tal como quedó: cuando quieras, di «continuemos la historia».");
-            return;
-        }
-        final boolean storyTurn = salve.core.conversation.StoryMode.enter(story, entrada, identityStoryTime);
-        if (storyTurn) saveStory(story);
         conversationSession.addUser(entrada);
         // Keep explicit photo questions separate from autobiographical retrieval and identity shortcuts.
         if (!storyTurn && creatorSide() && !cloudPhotoOnce && activePhoto != null
@@ -1611,7 +1647,7 @@ public class MotorConversacional {
         }
         // Dibujo con epiciclos: empieza a trazar YA, mientras piensa qué decir.
         boolean narrativeFirst = storyTurn || (activePhoto == null
-                && salve.core.conversation.CreativeRequest.deferLiteralDrawing(entrada, recentAssistantReplies(2), false));
+                && salve.core.conversation.CreativeRequest.isCreativeTurn(entrada, conversationSession.snapshot()));
         String drawingContext = narrativeFirst ? "" : dibujo.prepararDibujo(entrada);
         String factualDrawing = literalDrawingReply.get();
         if (factualDrawing != null && !storyTurn) {
@@ -1936,7 +1972,7 @@ public class MotorConversacional {
                 + salve.core.reasoning.MathGrounding.promptBlock(entrada) + sketchContext;
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
-        if (storyTurn) responseContext += salve.core.conversation.StoryMode.promptBlock(story, entrada);
+
         final boolean verifiedMemoryWriter = !fictionalAtDispatch && memoryAuthor == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER
                 && salve.core.identity.IdentityManager.get(context).session().memoryAuthor(memoryDispatchStamp, storyTurn,
                         System.currentTimeMillis()) == salve.core.identity.SessionIdentity.MemoryAuthor.VERIFIED_OWNER;
@@ -2090,7 +2126,7 @@ public class MotorConversacional {
                     + "». Dile lo mismo en español, con su contenido, y si quieres explica que se te cruzó el idioma.";
         // Cuentos, poemas y escenas de historia: texto libre, sin el JSON que les cortaba el texto.
         boolean creativeTurn = activePhoto == null && !evidenceRequested
-                && (storyTurn || salve.core.conversation.CreativeRequest.isCreative(entrada, recentAssistantReplies(2)));
+                && (storyTurn || salve.core.conversation.CreativeRequest.isCreativeTurn(entrada, conversationSession.snapshot()));
         int creativeParts = storyTurn ? 1 : salve.core.conversation.CreativeRequest.parts(entrada);
         // La sesión de conversación termina en el finally del worker. Esta traza paralela
         // conserva sólo latencias y backend; no sustituye los registros de dibujo/investigación.
@@ -2099,7 +2135,12 @@ public class MotorConversacional {
         if (live != null) live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
         ModelResult creativeResult = creativeTurn ? generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live) : null;
         boolean creativeOk = creativeUsable(creativeResult);
-        if (live != null && !creativeOk) live.abandon();
+        if (live != null && !creativeOk) {
+            live.abandon();
+            deliverResponse("No pude completar el texto creativo. Puedes pedírmelo de nuevo.",
+                    AvatarMotionProtocol.parse(""), true, true, false);
+            return;
+        }
         // Preguntas difíciles (acertijos, problemas con varios datos, planes, «razona»): piensa antes de responder.
         final boolean pensar = !creativeOk && !storyTurn && salve.core.reasoning.HardQuestion.needsThinking(entrada);
         if (pensar) {
@@ -2140,15 +2181,7 @@ public class MotorConversacional {
         final boolean currentTextTask = !terminalLogic && !creativeOk && !storyTurn && activePhoto == null
                 && cognitive != null && cognitive.receipts().size() == 0
                 && TurnFocus.currentTextExercise(entrada);
-        // Red de seguridad: «Aquí tienes uno corto…» sin el texto detrás → lo escribe en texto libre.
-        if (!terminalLogic && !currentTextTask && !creativeOk && activePhoto == null && cognitive.result.isSuccess()
-                && salve.core.conversation.CreativeRequest.promisedWithoutDelivering(cognitive.result.getText())) {
-            live = new LiveWriting(creativeParts, storyTurn ? entrada : null, salve.core.conversation.CreativeRequest.requestedIllustrations(entrada), entrada);
-            live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
-            creativeResult = generarTextoCreativo(entrada, storyTurn ? story : null, creativeParts, live);
-            creativeOk = creativeUsable(creativeResult);
-            if (!creativeOk) live.abandon();
-        }
+        // A model reply cannot change the user-selected conversation mode.
         ModelResult inference = creativeOk ? creativeResult : cognitive.result;
         ModelResult displayedInference = inference;
         fallbackUsed = !inference.isSuccess();
@@ -2721,10 +2754,59 @@ public class MotorConversacional {
      * Un texto largo primero se piensa (plan interno) y después se escribe por partes: mientras
      * la voz lee una parte, el modelo ya escribe la siguiente.
      */
+    private void responderHistoria(String entrada, boolean voz,
+                                    salve.core.conversation.StoryMode.State story) {
+        lastDisplayedModelOrigin = null;
+        conversationSession.addUser(entrada, false);
+        if (closed || !isVoiceContextCurrent()) return;
+        if (llm != null && llm.isLocalOnly() && DeviceModelMemory.severeHeat(context)) {
+            deliverResponse("El móvil está demasiado caliente. La historia sigue guardada; retomamos cuando se enfríe.",
+                    AvatarMotionProtocol.parse(""), true, true, false);
+            return;
+        }
+        salve.core.trace.ExecutionTrace.note("CONTEXTO", "FICCIÓN · sin herramientas reales ni aprendizaje de hechos.");
+        estado("Imaginando la historia…");
+        salve.core.trace.ExecutionTrace.beginConversationMetrics(context);
+        LiveWriting live = new LiveWriting(1, entrada,
+                salve.core.conversation.CreativeRequest.requestedIllustrations(entrada), entrada);
+        live.englishRequested = salve.core.conversation.LanguageGuard.requestsEnglish(entrada);
+        ModelResult result = generarTextoCreativo(entrada, story, 1, live);
+        if (closed || !isVoiceContextCurrent()) { live.abandon(); return; }
+        if (!creativeUsable(result)) {
+            live.abandon();
+            deliverResponse("No pude completar esta escena. La historia anterior sigue guardada.",
+                    AvatarMotionProtocol.parse(""), true, true, false);
+            return;
+        }
+        String text = salve.core.conversation.CreativeRequest.cutTranscriptLeak(
+                salve.core.conversation.CreativeRequest.stripPreamble(result.getText()), live.listener);
+        text = salve.core.conversation.StoryMode.stripEcho(
+                salve.core.conversation.StoryMode.stripEcho(text, entrada), entrada);
+        if (text == null || text.trim().isEmpty()) {
+            live.abandon();
+            deliverResponse("No pude completar esta escena. La historia anterior sigue guardada.",
+                    AvatarMotionProtocol.parse(""), true, true, false);
+            return;
+        }
+        text = ResponseLimiter.limit(text, salve.core.conversation.CreativeRequest.MAX_CHARS);
+        salve.core.conversation.StoryMode.addBeat(story, text);
+        saveStory(story);
+        try {
+            text = salve.sketch.StoryIllustrator.annotate(text, salve.sketch.Sketches.library(context), false,
+                    salve.core.conversation.CreativeRequest.requestedIllustrations(entrada), entrada);
+        } catch (RuntimeException invalidIllustration) {
+            Log.w(TAG, "No se pudo ilustrar el relato", invalidIllustration);
+        }
+        if (!voz) lastDisplayedModelOrigin = result.responseOrigin();
+        if (live.finishSpeech()) spokenWhileWriting.set(true);
+        try { deliverResponse(text, AvatarMotionProtocol.parse(""), true, true, false); }
+        finally { spokenWhileWriting.remove(); }
+    }
+
     ModelResult generarTextoCreativo(String entrada, salve.core.conversation.StoryMode.State story,
                                              int parts, LiveWriting live) {
-        String self = "";
-        try { self = mind().selfModelForPrompt(entrada, 1100, currentParticipant()); } catch (RuntimeException ignored) { }
+        String self = story == null ? "" : "Eres Salve; estás narrando ficción, no un acontecimiento real.";
+        if (story == null) try { self = mind().selfModelForPrompt(entrada, 1100, currentParticipant()); } catch (RuntimeException ignored) { }
         String listener = live == null ? null : live.listener;
         String storyBlock = story == null ? null : salve.core.conversation.StoryMode.promptBlock(story, entrada);
         java.util.List<salve.core.conversation.ChatMessage> history = conversationSession.snapshot();
@@ -4451,7 +4533,11 @@ public class MotorConversacional {
     }
 
      void limpiarContextoConversacional() {
+        salve.core.conversation.StoryMode.State story = storyState();
+        salve.core.conversation.StoryMode.pause(story, System.currentTimeMillis());
+        saveStory(story);
         conversationSession.clear();
+        conversationSession.selectContext(story.contextStartAt);
         researchConversation.clear();
         setActivePhoto(null);
         Log.i(TAG, "Contexto conversacional de corto plazo reiniciado.");

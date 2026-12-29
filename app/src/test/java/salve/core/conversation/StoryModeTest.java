@@ -40,7 +40,7 @@ public class StoryModeTest {
 
     @Test public void keepsAShortStorySoFar() {
         StoryMode.State s = new StoryMode.State();
-        StoryMode.enter(s, "inventa una historia", 1);
+        StoryMode.enter(s, "juguemos una historia interactiva", 1);
         for (int i = 0; i < 12; i++) StoryMode.addBeat(s, "Escena número " + i + " en la que ocurre algo importante en el bosque.");
         assertEquals(StoryMode.MAX_BEATS, s.beats.size());
         assertTrue(StoryMode.promptBlock(s, "sigo").contains("HISTORIA_HASTA_AHORA: Escena número 4"));

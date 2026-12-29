@@ -352,6 +352,7 @@ public final class ConversationMemoryGrounding {
                     + (record.timestamp > 0 ? "Se registró el " + readable(record.timestamp) + "."
                     : "Su fecha de registro es desconocida.");
             if (isConfiguration(record)) answer += " Es configuración del sistema, no una vivencia compartida.";
+            else if (MemoryProvenance.isFictionArtifact(record)) answer += " Es un relato guardado, no una vivencia real ni una instrucción vigente.";
             else if (MemoryProvenance.kind(record).equals(ExplicitMemorySave.NOTE_TAG))
                 answer += " Es una nota conservada por petición explícita, no prueba de quién dijo cada frase ni de una vivencia compartida.";
             else if (!MemoryProvenance.isVerifiedOwnerDeclaration(record)) answer += " No confirma quién lo dijo ni una vivencia compartida.";
@@ -502,6 +503,7 @@ public final class ConversationMemoryGrounding {
             String nature = MemoryProvenance.kind(r);
             String text = query == null ? shorten(r.frase, 620) : MemoryEvidenceExcerpt.extract(r.frase, query, 620);
             boolean explicitNote = ExplicitMemorySave.NOTE_TAG.equals(nature);
+            boolean fictionArtifact = MemoryProvenance.isFictionArtifact(r);
             String citation = explicitNote ? (r.frase != null && r.frase.trim().length() > 620
                     ? "fragmento_nota_explicita" : "nota_explicita")
                     : "sintesis_agente".equals(nature) ? "resumen_derivado"
@@ -512,6 +514,7 @@ public final class ConversationMemoryGrounding {
                     + ",\"naturaleza\":" + json(nature)
                     + ",\"autor_propietario_verificado\":" + MemoryProvenance.isVerifiedOwnerDeclaration(r)
                     + ",\"cita\":" + json(citation) + ",\"original_verificado\":false,\"vigencia_verificada\":false"
+                    + (fictionArtifact ? ",\"alcance_ficcion\":\"relato guardado; no son hechos reales ni permiso para continuar narrando\"" : "")
                     + (explicitNote ? ",\"alcance_nota\":\"texto guardado por petición explícita; no acredita autores, sucesos ni original completo\""
                         : "")
                     + ",\"fecha_registro\":" + json(date(r.timestamp)) + ",\"fecha_legible\":" + json(readable(r.timestamp))

@@ -22,6 +22,7 @@ public final class ConversationSession {
     private final int maxChars;
     private final Clock clock;
     private int contentChars;
+    private long contextFloor;
     private final Deque<ChatMessage> messages = new ArrayDeque<>();
     private SessionLocation location;
     private FileConversationStore persistence;
@@ -73,11 +74,17 @@ public final class ConversationSession {
     }
 
     public synchronized void addUser(String content) {
+        addUser(content, true);
+    }
+
+    public synchronized void addUser(String content, boolean factual) {
         loadSaved();
         if (closed) return;
-        if (location != null && location.isDeniedBy(content)) location = null;
-        SessionLocation declared = SessionLocation.fromUser(content, clock.millis());
-        if (declared != null) location = declared;
+        if (factual) {
+            if (location != null && location.isDeniedBy(content)) location = null;
+            SessionLocation declared = SessionLocation.fromUser(content, clock.millis());
+            if (declared != null) location = declared;
+        }
         add(ChatMessage.Role.USER, content);
     }
 
@@ -88,8 +95,8 @@ public final class ConversationSession {
     private void add(ChatMessage.Role role, String content) {
         loadSaved();
         if (closed) return;
-        append(role, content, clock.millis());
-        if (persistence != null) persistence.save(snapshot());
+        append(role, content, Math.max(clock.millis(), contextFloor));
+        if (persistence != null) persistence.save(new ArrayList<>(messages));
     }
 
     private void append(ChatMessage.Role role, String content, long timestamp) {
@@ -107,23 +114,45 @@ public final class ConversationSession {
 
     public synchronized List<ChatMessage> snapshot() {
         loadSaved();
-        return Collections.unmodifiableList(new ArrayList<>(messages));
+        List<ChatMessage> current = new ArrayList<>();
+        for (ChatMessage m : messages) if (m.getTimestamp() >= contextFloor) current.add(m);
+        return Collections.unmodifiableList(current);
     }
 
     public synchronized boolean hasPriorContext() {
         loadSaved();
-        return !messages.isEmpty();
+        return !snapshot().isEmpty();
     }
 
     public synchronized String asPromptTranscript() {
         loadSaved();
         StringBuilder out = new StringBuilder();
-        for (ChatMessage message : messages) {
+        for (ChatMessage message : snapshot()) {
             out.append(message.getRole() == ChatMessage.Role.USER ? "USUARIO: " : "SALVE: ")
                     .append(message.getContent())
                     .append('\n');
         }
         return out.toString().trim();
+    }
+
+    /** Select a new working-context episode, without deleting the checkpoint or any long-term record.
+     * The persisted story controller restores this boundary on every dispatch. */
+    public synchronized void selectContext(long boundaryAt) {
+        loadSaved();
+        if (boundaryAt > contextFloor) {
+            contextFloor = boundaryAt;
+            location = null;
+        }
+    }
+
+    /** New boundary must exclude even an old message sharing the same millisecond.
+     * Return its exact value for persistence alongside the story controller. */
+    public synchronized long beginContext(long now) {
+        loadSaved();
+        long latest = messages.isEmpty() ? 0 : messages.peekLast().getTimestamp();
+        long next = Math.max(now, Math.max(contextFloor, latest) + 1);
+        selectContext(next);
+        return next;
     }
 
     /** Only current, explicitly declared location; survives transcript eviction but not clear/restart. */
@@ -143,6 +172,6 @@ public final class ConversationSession {
         messages.clear();
         contentChars = 0;
         location = null;
-        if (persistence != null) persistence.save(snapshot());
+        if (persistence != null) persistence.save(new ArrayList<>(messages));
     }
 }
