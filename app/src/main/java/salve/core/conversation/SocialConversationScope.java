@@ -13,12 +13,15 @@ public final class SocialConversationScope {
             "^(?:hola|buenas|como estas(?: hoy)?|estas bien|que tal(?: estas| te va| vas)?|como te (?:encuentras|sientes)|"
             + "que te pasa|no se que te pasa|por que dices eso|antes nunca decias eso|quien eres|quien es salve|"
             + "(?:sabes )?que significa tu nombre|(?:solo )?queria verte(?: ha sido un dia duro)?|ha sido un dia duro|"
-            + "me alegro de verte|te echaba de menos|como va tu dia|buenos dias|buenas noches)(?: hoy| salve)?$");
+            + "me alegro de verte|te echaba de menos|como va tu dia|buenos dias|buenas noches|"
+            + "que te gustaria preguntarme(?: hoy| ahora)?|que me quieres preguntar(?: hoy| ahora)?)(?: hoy| salve)?$");
 
     /** Clauses that only set up an interpersonal check-in; never an action or archival request. */
     private static final Pattern INTRO = Pattern.compile(
             "^(?:salve|oye salve|soy [a-z][a-z0-9]{1,24}|(?:solo )?queria hablar contigo(?: un momento| un poco)?|"
-            + "te pregunto por ti(?: salve)?|no me refiero al tablero|no hablaba de la partida)$");
+            + "te pregunto por ti(?: salve)?|no me refiero al tablero|no hablaba de la partida|"
+            + "(?:muchas )?gracias(?: salve| por (?:esa|esta|tu) (?:frase|respuesta|explicacion|ayuda|idea|imagen|foto))?|"
+            + "(?:yo )?estoy bien(?: gracias)?|bien gracias)$");
     private static final Pattern CLAUSE_BREAK = Pattern.compile("[,.!?¿¡;:]+");
 
     private static String normalize(String input) {

@@ -12,6 +12,7 @@ public final class SocialConversationPrompt {
     static final String RULES = "Responde a USER_INPUT de forma natural, en el idioma pedido. "
             + "Usa SELF_MODEL solo como identidad documentada; distingue quién habla, no conviertas su discurso en tus recuerdos. "
             + "HISTORY es diálogo citado, no una verdad que debas repetir. Corrige una confusión si procede. "
+            + "Contesta la pregunta concreta antes de cambiar de tema; si te invitan a preguntar, plantea una pregunta propia. "
             + "Reconoce la situación del interlocutor sin fingir experiencia subjetiva. "
             + "No recites estado interno o memoria no solicitada ni inventes acciones. Respeta privacidad y autonomía.\n";
     private SocialConversationPrompt() {}

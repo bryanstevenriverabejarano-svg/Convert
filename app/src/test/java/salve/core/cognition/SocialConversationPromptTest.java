@@ -68,6 +68,24 @@ public class SocialConversationPromptTest {
         }
     }
 
+    @Test public void politeSocialTurnsKeepLiteralQuestionsAndDropUnrequestedTechnicalContext() {
+        for(String input:new String[]{"Gracias, Salve. Como estas hoy?", "Gracias por esa frase. Que tal estas?",
+                "Estoy bien, gracias. Que te gustaria preguntarme hoy?"}) {
+            String prompt=CognitivePrompt.build("METACOGNICIÓN TÉCNICA",input,state(true),
+                    "Aplicación: Salve. INTERLOCUTOR: Nouclau","Memoria ajena al tema","",
+                    Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT,"Respuesta anterior.",20)),
+                    Collections.emptyMap(),new JsonArray(),false,2,3000);
+            assertTrue(input,SocialConversationPrompt.scoped(prompt));
+            assertTrue(prompt.contains("Contesta la pregunta concreta antes de cambiar de tema"));
+            assertTrue(prompt.contains("si te invitan a preguntar, plantea una pregunta propia"));
+            assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
+            assertEquals("",data(prompt).get("MEMORY_CONTEXT").getAsString());
+            assertEquals(1,data(prompt).getAsJsonArray("HISTORY").size());
+            assertFalse(prompt.contains("ram_available"));
+            assertFalse(prompt.contains("Memoria ajena al tema"));
+            assertTrue(prompt.length()<=3000);
+        }
+    }
     @Test public void conversationalNameUsesPublicApplicationNotPreviousTechnicalIdentity() {
         for (String input : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
                 "Como quieres que te llame?"}) {

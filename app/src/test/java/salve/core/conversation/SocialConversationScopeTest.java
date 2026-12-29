@@ -54,6 +54,20 @@ public class SocialConversationScopeTest {
             assertFalse(input, SocialConversationScope.social(input));
     }
 
+    @Test public void politeCheckinsAndInvitationsStaySocialWithoutHidingOtherTasks() {
+        for (String input : new String[]{"Gracias, Salve. Como estas hoy?",
+                "Gracias por esa frase. Que tal estas?", "Estoy bien, gracias. Que te gustaria preguntarme hoy?",
+                "Muchas gracias por tu respuesta. ¿Cómo te encuentras?", "Que me quieres preguntar ahora?"})
+            assertTrue(input, SocialConversationScope.social(input));
+        for (String input : new String[]{"Gracias por esa frase. Abre WhatsApp. Como estas?",
+                "Gracias, Salve. Que modelo estas usando ahora mismo?",
+                "Estoy bien, gracias. Recuerda lo que dije de Nuvarel. Como estas?",
+                "Gracias por la foto y busca otra. Como estas?", "Gracias por abrir el historial. Como estas?",
+                "Estoy bien, gracias. Que te gustaria preguntarme hoy y dibuja una estrella?",
+                "Gracias por esa frase", "Estoy bien, gracias",
+                "Traduce: Gracias, Salve. Como estas hoy?"})
+            assertFalse(input, SocialConversationScope.social(input));
+    }
     @Test public void nameContrastIsScopedWithoutWideningStoredIdentityOrTools() {
         for (String input : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
                 "Como quieres que te llame?", "Como puedo llamarte?"}) {
