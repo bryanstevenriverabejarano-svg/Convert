@@ -483,7 +483,9 @@ public final class CognitivePrompt {
             // Reserve the immediately preceding speaker as well as the latest reply.
             // A long response must not consume the only antecedent of a follow-up.
             int reservePrevious = 0;
-            if (recent.size() == 0 && i > 0) {
+            // Only intervene when the latest entry would already be clipped.
+            // A short complete reply is a stronger antecedent than two partial ones.
+            if (recent.size() == 0 && i > 0 && item.toString().length() + 1 > stableLeft) {
                 ChatMessage prior = history.get(i - 1);
                 JsonObject priorFrame = new JsonObject();
                 priorFrame.addProperty("role", prior.getRole().name());
