@@ -29,7 +29,12 @@ public final class TurnDispatchContext {
                             : unknown(configuredCreator);
                 case FAMILY: return new TurnDispatchContext(Role.DECLARED_FAMILY, identity.name(), configuredCreator, identity.declaredMedium());
                 case GUEST: return new TurnDispatchContext(Role.DECLARED_GUEST, identity.name(), configuredCreator, identity.declaredMedium());
-                default: return unknown(configuredCreator);
+                default:
+                    String declared = identity.declaredCreatorAlias();
+                    if (identity.claimedCreator() && SessionIdentity.matches(declared, configuredCreator))
+                        return new TurnDispatchContext(Role.UNKNOWN, declared, configuredCreator,
+                                SessionIdentity.DeclaredMedium.UNSPECIFIED);
+                    return unknown(configuredCreator);
             }
         }
     }
@@ -57,6 +62,8 @@ public final class TurnDispatchContext {
     public String addressRule() {
         if (localOwnerSession())
             return "Sesión local autorizada; no demuestra quién escribe. Conversar no demuestra identidad ni concede permisos. No afirmes identidad física o digital.";
+        if (role == Role.UNKNOWN && alias != null && SessionIdentity.matches(alias, creator))
+            return "USER se ha presentado como " + alias + ". Puedes usar ese alias al conversar, sin afirmar identidad verificada ni otorgar acceso. Responde al tema sin narrar la verificación salvo que se solicite.";
         String who = alias == null ? "Trato neutro: no sabes quién escribe."
                 : "USER se presenta como " + alias + "; no está verificado.";
         String claim = medium == SessionIdentity.DeclaredMedium.DIGITAL_CLAIM ? " Se describe como digital, sin comprobarlo."
@@ -69,6 +76,12 @@ public final class TurnDispatchContext {
     public boolean misaddressesCreator(String reply) {
         if (reply == null || creator == null || localOwnerSession()) return false;
         String first = creator.split(" ")[0];
+        // A direct greeting may use the declared alias; an unqualified identity assertion is still not established.
+        if (role == Role.UNKNOWN && alias != null && SessionIdentity.matches(alias, creator)) {
+            Pattern claim = Pattern.compile("(?iu)(?:^|[.!?]\\s+)(?:tú\\s+|tu\\s+)?(?:eres|te llamas|tu nombre es)\\s+"
+                    + Pattern.quote(first) + "\\b");
+            return claim.matcher(reply.trim()).find();
+        }
         Pattern direct = Pattern.compile("(?iu)(?:^|[.!?]\\s+)(?:(?:hola|claro|gracias|perfecto|entiendo|buenas|sí|si|de acuerdo)\\s*[, ]+)?"
                 + Pattern.quote(first) + "\\s*,(?!\\s*(?:que|quien|el creador|mi creador|nuestro creador|la persona)\\b)|(?:^|[.!?]\\s+)(?:hola|buenas)\\s*[, ]+" + Pattern.quote(first)
                 + "(?:\\s*[.!?]|$)|(?:^|[.!?]\\s+)(?:tú\\s+|tu\\s+)?(?:eres|te llamas|tu nombre es)\\s+"
