@@ -297,6 +297,30 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        salve.sketch.OutlineColorRequest outline = salve.sketch.OutlineColorRequest.parse(entrada);
+        if (outline != null) {
+            drawingNoSearch.set(true);
+            salve.core.trace.ExecutionTrace.begin(motor.context, "Color del contorno", "Edición temporal de un trazo exacto; sin red ni escritura.");
+            if (!motor.creatorSide() || !salve.core.identity.IdentityManager.get(motor.context).privateAccess())
+                return originalSketchReply("Necesito una sesión autorizada para editar ese dibujo.");
+            if (motor.closed || !motor.isVoiceContextCurrent())
+                return originalSketchReply("Se canceló el cambio de contorno.");
+            salve.sketch.SketchScene original = lastDrawnScene;
+            if (!outline.matches(original))
+                return originalSketchReply("No encuentro la versión rellena de ese dibujo en la vista temporal actual. No voy a buscar ni redibujar otro sin pedirlo.");
+            salve.sketch.SketchScene edited = outline.preview(original);
+            if (edited == null)
+                return originalSketchReply("No pude comprobar un contorno único que coincida con el relleno indicado. El dibujo sigue intacto.");
+            if (motor.closed || !motor.isVoiceContextCurrent() || !motor.creatorSide()
+                    || !salve.core.identity.IdentityManager.get(motor.context).privateAccess()
+                    || lastDrawnScene != original)
+                return originalSketchReply("Detuve la edición sin cambiar el dibujo.");
+            empezarDibujo(edited);
+            if (lastDrawnScene != edited || salve.sketch.TransientSketchPreview.resolve(edited.key) != edited)
+                return originalSketchReply("No pude mostrar la edición temporal; no afirmo que haya cambiado el dibujo.");
+            salve.core.trace.ExecutionTrace.note("CONTORNO EDITADO", "1 trazo con color opaco; relleno y coordenadas intactos; copia temporal.");
+            return originalSketchReply("Cambié solo el color del contorno principal y conservé el relleno y los demás trazos. Puedes ver la copia temporal en el chat.");
+        }
         if (salve.sketch.CompositionGeometryEvidence.explicitPrimitiveExercise(entrada)) {
             drawingNoSearch.set(true);
             if (!salve.sketch.CompositionGeometryEvidence.isClosedList(entrada))
