@@ -21,6 +21,13 @@ public class RuntimeDiagnosticScopeTest {
                 "Mi ordenador tiene 16 GB de RAM. ¿Qué significa eso?" })
             assertFalse(input,RuntimeDiagnosticScope.requested(input));
     }
+    @Test public void nameContrastIsNotTechnicalInspectionButMixedRequestsRemainTechnical() {
+        assertFalse(RuntimeDiagnosticScope.requested("Y aparte del modelo, como te llamas en esta conversacion?"));
+        assertFalse(RuntimeDiagnosticScope.requested("Como quieres que te llame?"));
+        assertFalse(RuntimeDiagnosticScope.requested("Mas alla del modelo, como puedo llamarte?"));
+        assertTrue(RuntimeDiagnosticScope.requested("Aparte del modelo, dime tu RAM y como te llamas"));
+        assertTrue(RuntimeDiagnosticScope.requested("Que modelo estas usando ahora mismo?"));
+    }
     @Test public void stateCopyPreservesOnlyTaskAndIdentity() {
         JsonObject state=new JsonObject(), participant=new JsonObject();
         state.addProperty("ram_available",1234);

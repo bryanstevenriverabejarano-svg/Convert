@@ -234,6 +234,13 @@ public final class Interlocutor {
                 + "recuerdas tu nombre|que nombre te (?:puse|di)|sabes como te llamas)");
     }
 
+    /** Pure conversational address, not a stored-name lookup or a request for engine telemetry. */
+    public static boolean asksConversationalName(String input) {
+        return normalize(input).matches("(?:salve )?(?:(?:y )?(?:aparte del modelo|mas alla del modelo|sin hablar del modelo) )?"
+                + "(?:como te llamas(?: tu)?|cual es tu nombre|como (?:quieres|prefieres) que te llame|como puedo llamarte)"
+                + "(?: en (?:esta conversacion|el chat))?(?: por favor)?");
+    }
+
     public static boolean asksAboutSelf(String input) {
         String q = normalize(input);
         return asksOwnName(input) || q.matches(".*\\b(quien eres|quien es salve|como eres|hablame de ti|"

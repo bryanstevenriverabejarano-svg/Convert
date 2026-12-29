@@ -68,6 +68,35 @@ public class SocialConversationPromptTest {
         }
     }
 
+    @Test public void conversationalNameUsesPublicApplicationNotPreviousTechnicalIdentity() {
+        for (String input : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
+                "Como quieres que te llame?"}) {
+            for (int budget : new int[]{3000, 10500}) {
+                String prompt=CognitivePrompt.build("METACOGNICIÓN TÉCNICA",input,state(true),
+                        "Aplicación: Salve. Nombre personal sin confirmar en este turno.","Recuerdo privado no disponible","",
+                        Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT,"El modelo es Gemma 4.",20)),
+                        Collections.emptyMap(),new JsonArray(),false,2,budget);
+                assertTrue(SocialConversationPrompt.scoped(prompt));
+                assertTrue(prompt.contains("NOMBRE CONVERSACIONAL: Salve es la aplicación"));
+                assertTrue(prompt.contains("el nombre del modelo es técnico, no un alias personal"));
+                assertTrue(prompt.length() <= budget);
+                assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
+                assertEquals("",data(prompt).get("MEMORY_CONTEXT").getAsString());
+                assertTrue(data(prompt).get("SELF_MODEL").getAsString().contains("Nombre personal sin confirmar"));
+                assertEquals(1,data(prompt).getAsJsonArray("HISTORY").size());
+                assertEquals(prompt,CognitivePrompt.withEngine(prompt,"Gemma confirmado",true,2048));
+            }
+        }
+        String declared=CognitivePrompt.build("", "Como quieres que te llame?", state(true),
+                "Mi nombre [recuerdo:42, declaración]: Alba","","",Collections.emptyList(),Collections.emptyMap(),
+                new JsonArray(),false,2,3200);
+        assertTrue(declared.contains("Si SELF_MODEL contiene un nombre declarado, úsalo con su procedencia"));
+        assertEquals("Mi nombre [recuerdo:42, declaración]: Alba",data(declared).get("SELF_MODEL").getAsString());
+        String actual=CognitivePrompt.build("", "Que modelo estas usando ahora mismo?", state(true),"","","",
+                Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertFalse(actual.contains("NOMBRE CONVERSACIONAL"));
+        assertTrue(actual.contains("ram_available"));
+    }
     @Test public void diagnosticsAndRecallRetainExistingEvidencePathEvenWithMistakenMarker() {
         for(String input:new String[]{"¿Estás bien de RAM?","¿Recuerdas Nuvarel?"}) {
             String prompt=CognitivePrompt.build("",input,state(true),"","Fuente autorizada",

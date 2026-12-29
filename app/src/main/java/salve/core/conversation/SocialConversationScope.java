@@ -28,11 +28,14 @@ public final class SocialConversationScope {
 
     public static boolean diagnosticsRequested(String input) {
         String q = normalize(input);
-        return TECH.matcher(q).find();
+        return !salve.core.mind.Interlocutor.asksConversationalName(input) && TECH.matcher(q).find();
     }
 
     public static boolean social(String input) {
         String q = normalize(input);
+        // A whole name question may explicitly contrast the application with its engine.
+        // Unlike a compound diagnostic or archival lookup, it needs no technical tool.
+        if (salve.core.mind.Interlocutor.asksConversationalName(input)) return true;
         if (TECH.matcher(q).find() || RECALL.matcher(q).find()) return false;
         if (SOCIAL.matcher(q).matches()) return true;
         // A multi-clause greeting may contain a name, a wish to chat or a correction of the
