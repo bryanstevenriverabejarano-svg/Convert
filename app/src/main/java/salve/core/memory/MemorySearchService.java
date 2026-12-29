@@ -60,6 +60,12 @@ public final class MemorySearchService {
     public Result search(MemorySearchQuery query, boolean personalHistory, int limit,
                          java.util.Map<String, Double> people, MemorySalience.When when,
                          Strategy strategy) {
+        return search(query, personalHistory, limit, people, when, strategy, null);
+    }
+
+    private Result search(MemorySearchQuery query, boolean personalHistory, int limit,
+                         java.util.Map<String, Double> people, MemorySalience.When when,
+                         Strategy strategy, EpisodeOrigin currentEpisode) {
         if (query == null || strategy == null || limit < 0 || limit > 4)
             throw new IllegalArgumentException("Memory result budget exceeded");
         Map<Integer, RecuerdoEntity> found = new LinkedHashMap<>();
@@ -78,7 +84,8 @@ public final class MemorySearchService {
                 List<RecuerdoEntity> rows = memories.buscarIndice(request.getKey(), personalHistory, request.getValue());
                 for (int i = 0; i < Math.min(rows.size(), request.getValue()); i++) {
                     RecuerdoEntity record = rows.get(i);
-                    if (record != null && (!personalHistory || MemoryProvenance.isPersonalCandidate(record)))
+                    if (record != null && !MemoryProvenance.isCurrentEpisode(record, currentEpisode)
+                            && (!personalHistory || MemoryProvenance.isPersonalCandidate(record)))
                         found.putIfAbsent(record.id, record);
                     if (found.size() == MAX_CANDIDATES) break;
                 }
@@ -116,7 +123,13 @@ public final class MemorySearchService {
     public Result searchWithRecovery(String input, MemorySearchQuery query,
             boolean personalHistory, int limit, java.util.Map<String, Double> people,
             MemorySalience.When when, Strategy strategy) {
-        Result original = search(query, personalHistory, limit, people, when, strategy);
+        return searchWithRecovery(input, query, personalHistory, limit, people, when, strategy, null);
+    }
+
+    Result searchWithRecovery(String input, MemorySearchQuery query, boolean personalHistory, int limit,
+            java.util.Map<String, Double> people, MemorySalience.When when, Strategy strategy,
+            EpisodeOrigin currentEpisode) {
+        Result original = search(query, personalHistory, limit, people, when, strategy, currentEpisode);
         if (!original.records.isEmpty() || limit == 0) return original;
         MemorySearchQuery focused = MemorySearchQuery.tailFocus(input, query);
         if (focused == null) return original;
@@ -132,7 +145,8 @@ public final class MemorySearchService {
                 if (rows == null) continue;
                 for (int i = 0; i < Math.min(8, rows.size()); i++) {
                     RecuerdoEntity record = rows.get(i);
-                    if (record != null && (!personalHistory || MemoryProvenance.isPersonalCandidate(record)))
+                    if (record != null && !MemoryProvenance.isCurrentEpisode(record, currentEpisode)
+                            && (!personalHistory || MemoryProvenance.isPersonalCandidate(record)))
                         found.putIfAbsent(record.id, record);
                     if (found.size() >= MAX_CANDIDATES) break;
                 }

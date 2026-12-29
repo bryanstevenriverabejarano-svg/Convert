@@ -2003,7 +2003,7 @@ public class MotorConversacional {
         String consultaMemoria = recallTurn ? salve.core.conversation.MemoryRecall.query(entrada, hilo) : entrada;
         if (recordar) estado(recallTurn && !consultaMemoria.equals(entrada)
                 ? "Buscando «" + consultaMemoria + "» en mis recuerdos…" : "Buscando en mis recuerdos…");
-        ConversationMemoryGrounding.Result evidence = recordar ? memoria.recuperarContextoConversacional(consultaMemoria, alcancePersonal) : null;
+        ConversationMemoryGrounding.Result evidence = recordar ? memoria.recuperarContextoConversacional(consultaMemoria, alcancePersonal, origin) : null;
         // After an explicit recall miss, clean conversational filler from the
         // *same* user-derived topic for one semantic second pass. This is not
         // a new memory, web query, model guess or unlimited retry. Never retry
@@ -2014,7 +2014,7 @@ public class MotorConversacional {
             salve.core.trace.ExecutionTrace.note("RECUPERACIÓN MEMORIA",
                     "Segundo intento acotado con términos del tema original; sin transmitir recuerdos a la red.");
             ConversationMemoryGrounding.Result secondEvidence =
-                    memoria.recuperarContextoConversacional(secondMemoryQuery, alcancePersonal);
+                    memoria.recuperarContextoConversacional(secondMemoryQuery, alcancePersonal, origin);
             if (secondEvidence != null && secondEvidence.hasEvidence()) {
                 evidence = secondEvidence;
                 responseContext += "\nMEMORIA_BUSQUEDA_ITERATIVA: segunda consulta local basada solo en palabras del usuario. "
