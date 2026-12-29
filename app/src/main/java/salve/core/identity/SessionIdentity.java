@@ -34,6 +34,8 @@ public final class SessionIdentity {
     private long verifiedAt;
     private long memoryVerificationEpoch;
     private boolean claimedCreator;
+    // Ephemeral conversational label only; never used by name(), authorization or profile writes.
+    private String declaredCreatorAlias;
     private DeclaredMedium declaredMedium = DeclaredMedium.UNSPECIFIED;
 
     public synchronized State state() { return state; }
@@ -50,6 +52,7 @@ public final class SessionIdentity {
             memoryVerificationEpoch++;
             state = State.VERIFIED_CREATOR;
             method = Method.BIOMETRIA;
+            declaredCreatorAlias = null;
         }
     }
 
@@ -61,12 +64,14 @@ public final class SessionIdentity {
         name = null;
         relation = null;
         claimedCreator = false;
+        declaredCreatorAlias = null;
         declaredMedium = DeclaredMedium.UNSPECIFIED;
     }
 
     /** Cancelación o fallo: si no hay verificación vigente, la identidad queda en duda. */
     public synchronized void onBiometricRejected(long now) {
         if (!verifiedRecently(now)) {
+            declaredCreatorAlias = null;
             state = State.UNCERTAIN;
             method = Method.NINGUNO;
         }
@@ -74,6 +79,7 @@ public final class SessionIdentity {
 
     /** La voz puede venir de cualquiera en la habitación: sin verificación reciente, hay duda. */
     public synchronized void onVoiceSession(long now) {
+        if (!verifiedRecently(now)) declaredCreatorAlias = null;
         if (!verifiedRecently(now) && (state == State.PRESUMED_CREATOR)) {
             state = State.UNCERTAIN;
             method = Method.NINGUNO;
@@ -95,7 +101,12 @@ public final class SessionIdentity {
         if (matches(declared, creatorName)) {
             claimedCreator = true;
             declaredMedium = DeclaredMedium.UNSPECIFIED;
-            if (state == State.VERIFIED_CREATOR && verifiedRecently(now)) return;
+            if (state == State.VERIFIED_CREATOR && verifiedRecently(now)) {
+                declaredCreatorAlias = null;
+                return;
+            }
+            // Do not store it in the authenticated name or profile, even if it matches the creator.
+            declaredCreatorAlias = declared.trim();
             if (state == State.GUEST || state == State.FAMILY || state == State.UNCERTAIN) {
                 state = State.UNCERTAIN;
                 method = Method.DECLARACION;
@@ -114,6 +125,7 @@ public final class SessionIdentity {
         verifiedAt = 0;
         memoryVerificationEpoch++;
         claimedCreator = false;
+        declaredCreatorAlias = null;
         if (family != null) for (String[] member : family) {
             if (member.length >= 2 && matches(declared, member[1])) {
                 state = State.FAMILY;
@@ -139,6 +151,7 @@ public final class SessionIdentity {
         verifiedAt = 0;
         memoryVerificationEpoch++;
         claimedCreator = false;
+        declaredCreatorAlias = null;
         state = State.GUEST;
         method = Method.DECLARACION;
         name = null;
@@ -177,6 +190,8 @@ public final class SessionIdentity {
     }
 
     public synchronized boolean claimedCreator() { return claimedCreator; }
+    /** A label directly supplied in this session. Its presence does not establish identity. */
+    public synchronized String declaredCreatorAlias() { return declaredCreatorAlias; }
 
     /** Ephemeral practice continuity only. This never supplies owner authorization. */
     public synchronized long guestPreviewStamp() {

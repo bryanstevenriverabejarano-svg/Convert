@@ -51,4 +51,61 @@ public class TurnDispatchContextTest {
         assertFalse(speaker.misaddressesCreator("Dices que eres Bryan, pero no puedo verificarlo."));
         assertFalse(speaker.misaddressesCreator("Nouclau, Bryan es el creador."));
     }
+
+    @Test public void declaredCreatorAliasIsNotVerifiedIdentityAndSurvivesTextFollowups() {
+        SessionIdentity session = new SessionIdentity();
+        long now = 100000L;
+        session.onDeclaredName("Bryan", "Bryan Steven", Collections.emptyList(), now);
+        TurnDispatchContext first = TurnDispatchContext.capture(session, "Bryan Steven", now);
+        assertEquals(TurnDispatchContext.Role.UNKNOWN, first.role());
+        assertEquals("Bryan", first.alias());
+        assertEquals("Bryan", first.toJson().get("declared_alias").getAsString());
+        assertNull(session.name());
+        assertFalse(session.privateAccess(true, now));
+        assertEquals(0L, session.memoryVerificationStamp(now));
+        assertEquals(SessionIdentity.MemoryAuthor.UNKNOWN, session.memoryAuthor(0, false, now));
+        assertTrue(first.addressRule().contains("sin afirmar identidad verificada"));
+        assertTrue(first.addressRule().contains("Responde al tema"));
+        assertFalse(first.misaddressesCreator("Hola Bryan."));
+        assertFalse(first.misaddressesCreator("Claro, Bryan, vamos a dibujar."));
+        assertTrue(first.misaddressesCreator("Eres Bryan."));
+        assertTrue(first.misaddressesCreator("Tu nombre es Bryan."));
+        assertEquals("Bryan", TurnDispatchContext.capture(session, "Bryan Steven", now+1).alias());
+    }
+
+    @Test public void guestClaimingCreatorCannotGainAccessAndNewSpeakerClearsLabel() {
+        SessionIdentity session = new SessionIdentity();
+        long now = 100000L;
+        session.onDeclaredName("Nouclau", "Bryan", Collections.emptyList(), now);
+        session.onDeclaredName("Bryan", "Bryan", Collections.emptyList(), now+1);
+        TurnDispatchContext claim = TurnDispatchContext.capture(session, "Bryan", now+1);
+        assertEquals(TurnDispatchContext.Role.UNKNOWN, claim.role());
+        assertEquals("Bryan", claim.alias());
+        assertFalse(session.privateAccess(false, now+1));
+        assertFalse(session.privateAccess(true, now+1));
+        assertEquals(0L, session.memoryVerificationStamp(now+1));
+        session.onDeclaredGuest(SessionIdentity.DeclaredMedium.UNSPECIFIED);
+        TurnDispatchContext next = TurnDispatchContext.capture(session, "Bryan", now+2);
+        assertEquals(TurnDispatchContext.Role.DECLARED_GUEST, next.role());
+        assertNull(next.alias());
+        assertTrue(next.misaddressesCreator("Hola Bryan."));
+        assertEquals("Bryan", claim.alias());
+    }
+
+    @Test public void voiceAndVerificationResetUnverifiedNameWithoutChangingAuthority() {
+        SessionIdentity session = new SessionIdentity();
+        long now = 100000L;
+        session.onDeclaredName("Bryan", "Bryan", Collections.emptyList(), now);
+        session.onVoiceSession(now+1);
+        assertNull(TurnDispatchContext.capture(session, "Bryan", now+1).alias());
+        assertFalse(session.privateAccess(true, now+1));
+        session.onDeclaredName("Bryan", "Bryan", Collections.emptyList(), now+2);
+        session.onBiometricSuccess(now+3);
+        TurnDispatchContext verified = TurnDispatchContext.capture(session, "Bryan", now+4);
+        assertEquals(TurnDispatchContext.Role.LOCAL_OWNER_SESSION, verified.role());
+        assertFalse(verified.toJson().has("declared_alias"));
+        assertTrue(session.privateAccess(true, now+4));
+        session.expire(now+SessionIdentity.VERIFICATION_TTL+4);
+        assertNull(TurnDispatchContext.capture(session, "Bryan", now+SessionIdentity.VERIFICATION_TTL+4).alias());
+    }
 }
