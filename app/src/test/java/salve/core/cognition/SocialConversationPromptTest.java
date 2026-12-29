@@ -115,6 +115,50 @@ public class SocialConversationPromptTest {
         assertFalse(actual.contains("NOMBRE CONVERSACIONAL"));
         assertTrue(actual.contains("ram_available"));
     }
+    @Test public void explicitChoiceGroundsCurrentAlternativesWithoutDiscardingDialogue() {
+        String input="Imagina un domingo tranquilo. Te parece mejor pasear al amanecer o leer junto a una ventana?";
+        java.util.List<ChatMessage> history=Arrays.asList(
+                new ChatMessage(ChatMessage.Role.USER,"Para el cuento, una brujula o una campana?",10),
+                new ChatMessage(ChatMessage.Role.ASSISTANT,"La campana.",20),
+                new ChatMessage(ChatMessage.Role.USER,input,30));
+        for (int budget : new int[]{3000,3200,10500}) {
+            String prompt=CognitivePrompt.build("METACOGNICIÓN TÉCNICA",input,state(true),
+                    "Aplicación: Salve. INTERLOCUTOR: Nouclau","Recuerdo privado no disponible","",
+                    history,Collections.emptyMap(),new JsonArray(),false,2,budget);
+            assertTrue(SocialConversationPrompt.scoped(prompt));
+            assertTrue(prompt.contains("ELECCION HIPOTETICA: si USER_INPUT nombra alternativas, usa esas, no otras de HISTORY"));
+            assertTrue(prompt.contains("pareja pertinente mas reciente de HISTORY; si no es clara, pregunta"));
+            assertTrue(prompt.contains("No te limites a reformular la pregunta"));
+            JsonObject data=data(prompt);
+            assertEquals(input,data.get("USER_INPUT").getAsString());
+            assertEquals("",data.get("MEMORY_CONTEXT").getAsString());
+            assertEquals(2,data.getAsJsonArray("HISTORY").size());
+            assertEquals(0,data.getAsJsonObject("TOOL_CATALOG").size());
+            assertFalse(prompt.contains("ram_available"));
+            assertTrue(prompt.length()<=budget);
+        }
+        String followup="En nuestro cuento, cual de esas dos opciones elegirias y por que?";
+        java.util.List<ChatMessage> recent=Arrays.asList(
+                new ChatMessage(ChatMessage.Role.USER,"Para el cuento, una brujula o una campana?",10),
+                new ChatMessage(ChatMessage.Role.ASSISTANT,"La campana.",20),
+                new ChatMessage(ChatMessage.Role.USER,"Que podria anunciar, una llegada o una despedida?",30),
+                new ChatMessage(ChatMessage.Role.ASSISTANT,"Una llegada abre una etapa; una despedida la cierra.",40));
+        String followPrompt=CognitivePrompt.build("",followup,state(true),"","","",recent,
+                Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertTrue(SocialConversationPrompt.scoped(followPrompt));
+        assertTrue(followPrompt.contains("pareja pertinente mas reciente de HISTORY; si no es clara, pregunta"));
+        assertEquals(followup,data(followPrompt).get("USER_INPUT").getAsString());
+        assertTrue(data(followPrompt).getAsJsonArray("HISTORY").toString().contains("una llegada o una despedida"));
+        String unmarked=CognitivePrompt.build("",input,state(false),"","","",history,
+                Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertFalse(SocialConversationPrompt.scoped(unmarked));
+        assertFalse(unmarked.contains("ELECCION HIPOTETICA"));
+        String mixed=CognitivePrompt.build("",input+" Abre WhatsApp.",state(true),"","","",history,
+                Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertFalse(SocialConversationPrompt.scoped(mixed));
+        assertFalse(mixed.contains("ELECCION HIPOTETICA"));
+    }
+
     @Test public void diagnosticsAndRecallRetainExistingEvidencePathEvenWithMistakenMarker() {
         for(String input:new String[]{"¿Estás bien de RAM?","¿Recuerdas Nuvarel?"}) {
             String prompt=CognitivePrompt.build("",input,state(true),"","Fuente autorizada",

@@ -24,6 +24,36 @@ public final class SocialConversationScope {
             + "(?:yo )?estoy bien(?: gracias)?|bien gracias)$");
     private static final Pattern CLAUSE_BREAK = Pattern.compile("[,.!?¿¡;:]+");
 
+    // Whole, short, explicitly hypothetical questions about an imagined choice.
+    // A real instruction, quoted text, mixed request, or factual decision is not
+    // routed as small talk. We do not decide which alternative the model picks.
+    private static final String OPTION = "[a-z][a-z0-9 ]{1,110}";
+    private static final Pattern IMAGINED_CHOICE = Pattern.compile(
+            "^(?:imagina|imaginate) un(?:a)? [a-z0-9 ]{2,85}\\. *¿?te parece mejor "
+            + OPTION + " o " + OPTION + "(?:,? y por que)?\\?$");
+    private static final Pattern CONDITIONAL_CHOICE = Pattern.compile(
+            "^si (?:pudieras|tuvieras que) (?:elegir|escoger) entre " + OPTION + " (?:o|y) " + OPTION
+            + ", *¿?(?:que|cual) (?:elegirias|escogerias|preferirias)(?: y por que)?\\?$");
+    private static final Pattern STORY_CHOICE = Pattern.compile(
+            "^si estuvieras [a-z0-9 ]{2,120}, *¿?(?:empezarias|comenzarias|terminarias) con "
+            + OPTION + " o (?:con )?" + OPTION + "\\?$");
+    private static final Pattern STORY_FOLLOWUP_CHOICE = Pattern.compile(
+            "^en (?:nuestro|nuestra|este|esta) (?:cuento|historia|relato|escena), *¿?cual de (?:esas|estas) dos opciones (?:elegirias|escogerias|preferirias)(?: y por que)?\\?$");
+    private static final Pattern NON_DIALOGUE_CHOICE = Pattern.compile(
+            "\\b(abre|busca|descarga|instala|borra|guarda|envia|manda|llama|ejecuta|compra|paga|"
+            + "muestrame|ensename|dibuja|traduce|escribe|crea|haz|consulta|comprueba|verifica|"
+            + "precio|medicamento|tratamiento|diagnostico|paciente|dosis|inversion|contrato|ley|seguridad|permiso)\\b");
+
+    /** Strict literal frame; a narrative follow-up may refer to the nearest dialogue pair. */
+    public static boolean hypotheticalChoice(String input) {
+        if (input == null || input.length() > 250 || input.matches("(?s).*[\\r\\n].*")) return false;
+        String q = FastText.foldWords(input).replaceFirst("^(?:oye )?salve[, ]+", "")
+                .replaceFirst("^¿", "");
+        if (TECH.matcher(q).find() || RECALL.matcher(q).find() || NON_DIALOGUE_CHOICE.matcher(q).find()) return false;
+        return IMAGINED_CHOICE.matcher(q).matches() || CONDITIONAL_CHOICE.matcher(q).matches()
+                || STORY_CHOICE.matcher(q).matches() || STORY_FOLLOWUP_CHOICE.matcher(q).matches();
+    }
+
     private static String normalize(String input) {
         return FastText.collapseSpaces(FastText.fold(input).replaceAll("[^a-z0-9 ]", " ")).trim()
                 .replaceFirst("^(?:salve|oye salve)\\s+", "");
@@ -40,7 +70,7 @@ public final class SocialConversationScope {
         // Unlike a compound diagnostic or archival lookup, it needs no technical tool.
         if (salve.core.mind.Interlocutor.asksConversationalName(input)) return true;
         if (TECH.matcher(q).find() || RECALL.matcher(q).find()) return false;
-        if (SOCIAL.matcher(q).matches()) return true;
+        if (SOCIAL.matcher(q).matches() || hypotheticalChoice(input)) return true;
         // A multi-clause greeting may contain a name, a wish to chat or a correction of the
         // previous topic. ALL clauses must remain interpersonal. Do not match merely because
         // an arbitrary task finishes with "¿cómo estás?".

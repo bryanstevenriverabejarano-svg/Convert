@@ -225,8 +225,10 @@ public final class CognitivePrompt {
         if (!social && fullCore != null && !fullCore.isEmpty() && fullCore.length() + turnCatalog.toString().length() + evidenceRoom < maxChars)
             rules = fullCore + "\n";
         boolean conversationalName = social && salve.core.mind.Interlocutor.asksConversationalName(input);
+        boolean conversationalChoice = social && salve.core.conversation.SocialConversationScope.hypotheticalChoice(input);
         String header = PREFIX + state + "\n" + rules + ROLE_ANCHOR
                 + (conversationalName ? "NOMBRE CONVERSACIONAL: Salve es la aplicación con la que se habla; el nombre del modelo es técnico, no un alias personal. Si SELF_MODEL contiene un nombre declarado, úsalo con su procedencia; si no, Salve es una forma pública de dirigirse a la aplicación. Responde con tus propias palabras, no repitas el modelo del historial.\n" : "");
+        if (conversationalChoice) header += "ELECCION HIPOTETICA: si USER_INPUT nombra alternativas, usa esas, no otras de HISTORY. Si se refiere a esas dos opciones, busca la pareja pertinente mas reciente de HISTORY; si no es clara, pregunta. Responde con una eleccion razonada o preferencia condicional. No te limites a reformular la pregunta ni inventes una experiencia personal.\n";
         JsonObject data = new JsonObject();
         JsonObject task = new JsonObject();
         task.addProperty("objective", "USER_INPUT");
