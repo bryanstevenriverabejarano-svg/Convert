@@ -52,6 +52,18 @@ public final class EmbeddingGgufService extends Service {
                 });
                 return true;
             }
+            if(m.what==15&&reply!=null&&running.compareAndSet(false,true)){
+                final String[] actual=m.getData().getStringArray("texts");
+                background.post(()->{
+                    String result;
+                    try{result=audioArchive(actual);}catch(Exception | LinkageError unavailable){
+                        android.util.Log.w("Salve/GgufProbe","Audio archive comparison incomplete");
+                        result="Prueba de audio de archivo no completada; sin puntuacion.";
+                    }finally{running.set(false);}
+                    Message response=Message.obtain(null,2);Bundle b=new Bundle();b.putString("result",result);response.setData(b);
+                    try{reply.send(response);}catch(RemoteException gone){}
+                });return true;
+            }
             if((m.what==4||m.what==5||m.what==8||m.what==9||m.what==14)&&reply!=null&&running.compareAndSet(false,true)){
                 boolean joint=m.what==9; boolean audio=m.what==8; boolean profile=m.what==5||audio||joint; boolean heldout=m.what==14;
                 background.post(()->{
@@ -178,6 +190,34 @@ public final class EmbeddingGgufService extends Service {
             return out.size()>0&&out.size()<=524288?out.toByteArray():null;
         }finally{bitmap.recycle();}
     }
+    /** Local archive documents are passed by the same-app verified owner route; fixture audio only. */
+    private String audioArchive(String[] actual)throws Exception{
+        guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "Prueba de audio de archivo: SM8650/Q8_0 requerido.";
+        if(actual==null||actual.length!=salve.core.evaluation.AudioArchiveRecall.COUNT)return "Prueba de audio de archivo: fuentes incompletas.";
+        for(int i=0;i<actual.length;i++)if(!salve.core.evaluation.AudioArchiveRecall.expected(i).equals(actual[i]))return "Prueba de audio de archivo: fuente no coincide.";
+        File root=new File(getNoBackupFilesDir(),"embedding-probe"),model=new File(root,MODEL),projector=new File(root,PROJECTOR);
+        if(!model.isFile()||model.length()!=MODEL_BYTES||!MODEL_SHA.equals(digest(model))||!projector.isFile()
+                ||projector.length()!=PROJECTOR_BYTES||!PROJECTOR_SHA.equals(digest(projector)))return "Prueba de audio de archivo: faltan modelos verificados.";
+        File dir=new File(root,"audio-archive-v1").getCanonicalFile();
+        final byte[][] fixture=new byte[actual.length][];
+        for(int i=0;i<fixture.length;i++){
+            guard();File f=new File(dir,salve.core.evaluation.AudioArchiveRecall.filename(i)).getCanonicalFile();
+            if(!dir.equals(f.getParentFile())||!f.isFile()||f.length()!=salve.core.evaluation.AudioArchiveRecall.bytes(i))return "Prueba de audio de archivo: faltan audios sinteticos verificados.";
+            byte[] data=java.nio.file.Files.readAllBytes(f.toPath());
+            if(data.length!=salve.core.evaluation.AudioArchiveRecall.bytes(i)||!salve.core.evaluation.AudioArchiveRecall.sha(i).equals(hash(new ByteArrayInputStream(data))))return "Prueba de audio de archivo: corpus no coincide.";
+            fixture[i]=data;
+        }
+        File dsp=dsp(root);long start=SystemClock.elapsedRealtime();long[] proof={0};int[] clips={0};
+        try(GgufEmbeddingProbe engine=new GgufEmbeddingProbe(model.getAbsolutePath(),dsp.getAbsolutePath(),true,512,this::stop)){
+            engine.audioProjection(projector.getAbsolutePath(),this::stop);guard();long load=SystemClock.elapsedRealtime()-start,trial=SystemClock.elapsedRealtime();
+            salve.core.evaluation.AudioArchiveRecall.Result m=salve.core.evaluation.AudioArchiveRecall.compare(actual,new salve.core.evaluation.AudioArchiveRecall.Encoder(){
+                public float[] text(String s)throws InterruptedException{guard();return engine.vector(s,EmbeddingGgufService.this::stop);}
+                public float[] audio(int i)throws InterruptedException{guard();float[] v=engine.media(fixture[i],true,EmbeddingGgufService.this::stop);long p=GgufEmbeddingProbe.mediaBatches();if(p<=0)throw new IllegalStateException("No HTP proof");proof[0]+=p;clips[0]++;return v;}
+            },this::stop);
+            return "Audio a recuerdos escritos locales por Hexagon: "+m.top1+"/6 primeras coincidencias; HTP "+clips[0]+"/6, lotes positivos "+proof[0]+". Tiempo ms "+(SystemClock.elapsedRealtime()-trial)+", carga ms "+load+", PSS final kB "+Debug.getPss()+", margen minimo "+String.format(Locale.ROOT,"%.4f",m.minMargin)+". Solo seis registros de prueba; sin microfono ni audio historico, sin umbral de certeza.";
+        }
+    }
+
     /** Independent synthetic sample, verified from private staging before any model input. */
     private String holdout()throws Exception{
         guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "GGUF: SM8650/Q8_0 requerido.";
