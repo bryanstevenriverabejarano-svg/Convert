@@ -15,6 +15,7 @@ final class EmbeddingProbeClient {
     static String runGguf(Context context,BooleanSupplier stop,boolean profile) {return runPrivate(context,stop,EmbeddingGgufService.class,profile?5:4);}
     static String runMultimodal(Context context,BooleanSupplier stop,boolean mixed){return runPrivate(context,stop,EmbeddingProbeService.class,mixed?7:6);}
     static String runGgufAudio(Context context,BooleanSupplier stop){return runPrivate(context,stop,EmbeddingGgufService.class,8);}
+    static String runGgufMultimodal(Context context,BooleanSupplier stop){return runPrivate(context,stop,EmbeddingGgufService.class,9);}
     private static String runPrivate(Context context,BooleanSupplier stop,Class<?> service,int command) {
         if(Looper.myLooper()==Looper.getMainLooper())return "Ensayo no disponible en el hilo de interfaz.";
         if(stop.getAsBoolean())return "Ensayo detenido antes de iniciar.";

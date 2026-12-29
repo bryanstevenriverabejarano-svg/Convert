@@ -1256,6 +1256,11 @@ public class MotorConversacional {
             return;
         }
         if (salve.core.mind.Biography.asksAge(entrada)) { hablar(mind().biographySentence()); return; }
+        if (!fictionalAtDispatch && salve.core.evaluation.MultimodalEmbeddingBenchmark.isGgufMultimodalCommand(entrada)) {
+            String report = ContextContinuityDesk.runGgufMultimodalCompare(this);
+            if (!closed && isVoiceContextCurrent()) hablar(report);
+            return;
+        }
         if (!fictionalAtDispatch && salve.core.evaluation.MultimodalEmbeddingBenchmark.isGgufAudioCommand(entrada)) {
             String report = ContextContinuityDesk.runGgufAudioCompare(this);
             if (!closed && isVoiceContextCurrent()) hablar(report);
