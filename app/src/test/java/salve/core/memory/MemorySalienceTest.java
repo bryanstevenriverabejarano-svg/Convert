@@ -26,7 +26,7 @@ public class MemorySalienceTest {
         List<RecuerdoEntity> all = Arrays.asList(rows);
         RecuerdoDao dao = (RecuerdoDao) Proxy.newProxyInstance(RecuerdoDao.class.getClassLoader(),
                 new Class<?>[]{RecuerdoDao.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("buscarIndice")) return all;
+                    if (method.getName().equals("buscarIndice") || method.getName().equals("buscarIndiceAntiguos")) return all;
                     throw new AssertionError(method.getName());
                 });
         ConversationMemoryGrounding g = new ConversationMemoryGrounding(dao, null, null);

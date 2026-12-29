@@ -10,9 +10,9 @@ import salve.data.db.RecuerdoEntity;
 /** Shared indexed retrieval for every provider. No model/network calls or persistent cache. */
 public final class MemorySearchService {
     public static final int MAX_CANDIDATES = MemoryEvidenceRanker.MAX_EXPANDED_CANDIDATES;
-    public static final int MAX_SEARCHES = 8; // six original lookups + at most two focused retries
-    /** Explicit laboratory variants only. Normal production callers always use BASELINE. */
-    public enum Strategy { BASELINE, EXACT_FAST_PATH }
+    public static final int MAX_SEARCHES = 8; // total bound across lexical, complementary and focused retry reads
+    /** BASELINE and EXACT_FAST_PATH retain the laboratory comparison. CONTEXTUAL is the live recall path. */
+    public enum Strategy { BASELINE, EXACT_FAST_PATH, CONTEXTUAL }
     private final RecuerdoDao memories;
     public MemorySearchService(RecuerdoDao memories) { this.memories = memories; }
     public static final class Result {
@@ -78,21 +78,30 @@ public final class MemorySearchService {
         }
         boolean failed = false;
         int reads = 0;
+        boolean contextual = strategy == Strategy.CONTEXTUAL;
         for (Map.Entry<String, Integer> request : requests.entrySet()) {
+            if (reads >= MAX_SEARCHES || found.size() >= MAX_CANDIDATES) break;
             reads++;
+            boolean firstLookup = reads == 1;
             try {
-                List<RecuerdoEntity> rows = memories.buscarIndice(request.getKey(), personalHistory, request.getValue());
-                for (int i = 0; i < Math.min(rows.size(), request.getValue()); i++) {
-                    RecuerdoEntity record = rows.get(i);
-                    if (record != null && !MemoryProvenance.isCurrentEpisode(record, currentEpisode)
-                            && (!personalHistory || MemoryProvenance.isPersonalCandidate(record)))
-                        found.putIfAbsent(record.id, record);
-                    if (found.size() == MAX_CANDIDATES) break;
+                List<RecuerdoEntity> rows = indexed(request.getKey(), personalHistory, request.getValue(),
+                        contextual && when == MemorySalience.When.OLD);
+                if (rows == null) throw new IllegalStateException("Index unavailable");
+                addCandidates(found, rows, request.getValue(), personalHistory, currentEpisode);
+                // Only a saturated full-topic first page warrants a complementary dated-old page.
+                // This is additional candidate admission, not a preference for old or a full corpus scan.
+                if (contextual && firstLookup && (when == null || when == MemorySalience.When.ANY)
+                        && rows != null && rows.size() >= request.getValue()
+                        && reads < MAX_SEARCHES && found.size() < MAX_CANDIDATES) {
+                    reads++;
+                    List<RecuerdoEntity> older = indexed(request.getKey(), personalHistory, 8, true);
+                    if (older == null) throw new IllegalStateException("Index unavailable");
+                    addCandidates(found, older, 8, personalHistory, currentEpisode);
                 }
             } catch (RuntimeException unavailable) { failed = true; }
             // A deliberate experiment only: skip the subsequent synonym and
             // single-term queries when exact multi-term evidence already fills
-            // the requested output budget. Normal production always checks all.
+            // the requested output budget. BASELINE always checks all eligible requests.
             if (strategy == Strategy.EXACT_FAST_PATH && !failed && limit > 0
                     && query.terms().size() >= 2 && reads == 1 && found.size() >= limit)
                 break;
@@ -119,7 +128,7 @@ public final class MemorySearchService {
         return searchWithRecovery(input, query, personalHistory, limit, people, when, Strategy.BASELINE);
     }
 
-    /** Experimental overload; the ordinary conversation path is always BASELINE. */
+    /** Laboratory overload; the controller explicitly selects CONTEXTUAL for live retrieval. */
     public Result searchWithRecovery(String input, MemorySearchQuery query,
             boolean personalHistory, int limit, java.util.Map<String, Double> people,
             MemorySalience.When when, Strategy strategy) {
@@ -137,19 +146,13 @@ public final class MemorySearchService {
         boolean failed = original.failed;
         int reads = original.indexReads;
         for (List<String> group : focused.groups()) {
+            if (reads >= MAX_SEARCHES || found.size() >= MAX_CANDIDATES) break;
             reads++;
             try {
                 // Exactly one safely quoted OR expression per term group. No raw FTS.
-                List<RecuerdoEntity> rows = memories.buscarIndice(
-                        MemorySearchQuery.expression(group), personalHistory, 8);
-                if (rows == null) continue;
-                for (int i = 0; i < Math.min(8, rows.size()); i++) {
-                    RecuerdoEntity record = rows.get(i);
-                    if (record != null && !MemoryProvenance.isCurrentEpisode(record, currentEpisode)
-                            && (!personalHistory || MemoryProvenance.isPersonalCandidate(record)))
-                        found.putIfAbsent(record.id, record);
-                    if (found.size() >= MAX_CANDIDATES) break;
-                }
+                List<RecuerdoEntity> rows = indexed(MemorySearchQuery.expression(group), personalHistory, 8,
+                        strategy == Strategy.CONTEXTUAL && when == MemorySalience.When.OLD);
+                addCandidates(found, rows, 8, personalHistory, currentEpisode);
             } catch (RuntimeException unavailable) { failed = true; }
         }
         if (found.isEmpty()) return new Result(original.records, failed,
@@ -167,5 +170,22 @@ public final class MemorySearchService {
         if (selected.isEmpty())
             return new Result(original.records, failed, original.expanded, false, query, reads);
         return new Result(selected, failed, true, true, focused, reads);
+    }
+
+    private List<RecuerdoEntity> indexed(String expression, boolean personal, int limit, boolean oldest) {
+        return oldest ? memories.buscarIndiceAntiguos(expression, personal, limit)
+                : memories.buscarIndice(expression, personal, limit);
+    }
+
+    private static void addCandidates(Map<Integer, RecuerdoEntity> found, List<RecuerdoEntity> rows,
+            int limit, boolean personal, EpisodeOrigin currentEpisode) {
+        if (rows == null) return;
+        for (int i = 0; i < Math.min(rows.size(), limit) && found.size() < MAX_CANDIDATES; i++) {
+            RecuerdoEntity record = rows.get(i);
+            if (record != null && !MemoryProvenance.isCurrentEpisode(record, currentEpisode)
+                    && (!personal || MemoryProvenance.isPersonalCandidate(record))) {
+                found.putIfAbsent(record.id, record);
+            }
+        }
     }
 }

@@ -109,6 +109,10 @@ public interface RecuerdoDao {
     @Query("SELECT recuerdos.* FROM recuerdos JOIN recuerdos_fts ON recuerdos.id = recuerdos_fts.rowid WHERE recuerdos_fts MATCH :expression AND (:personal = 0 OR (etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))) ORDER BY timestamp DESC, id DESC LIMIT :limite")
     List<RecuerdoEntity> buscarIndice(String expression, boolean personal, int limite);
 
+    /** Same authorization/source filter, but admit older dated matches before ranking. */
+    @Query("SELECT recuerdos.* FROM recuerdos JOIN recuerdos_fts ON recuerdos.id = recuerdos_fts.rowid WHERE recuerdos_fts MATCH :expression AND (:personal = 0 OR (etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))) ORDER BY CASE WHEN timestamp > 0 THEN 0 ELSE 1 END, timestamp ASC, id ASC LIMIT :limite")
+    List<RecuerdoEntity> buscarIndiceAntiguos(String expression, boolean personal, int limite);
+
     @Transaction
     default void reemplazarPorEtiqueta(String etiqueta, RecuerdoEntity recuerdo) {
         eliminarPorEtiqueta(etiqueta);
