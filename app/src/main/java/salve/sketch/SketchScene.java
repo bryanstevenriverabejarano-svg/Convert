@@ -15,6 +15,8 @@ public final class SketchScene {
     public final List<float[]> strokes;
     public final List<SketchLibrary.Motif> motifs;
     public final List<SketchPaintProgram.Region> paintRegions;
+    /** Optional opaque ARGB override for a stroke; null/zero keeps the original style. */
+    private final int[] strokeColorOverrides;
     /** Partes en orden de trazado (siempre al menos una que cubre todo). */
     public final List<SketchLibrary.Part> parts;
 
@@ -26,7 +28,14 @@ public final class SketchScene {
     private SketchScene(String key, String title, float width, float height, List<float[]> strokes,
                         List<SketchLibrary.Motif> motifs, List<SketchLibrary.Part> parts,
                         List<SketchPaintProgram.Region> paint) {
+        this(key,title,width,height,strokes,motifs,parts,paint,null);
+    }
+
+    private SketchScene(String key, String title, float width, float height, List<float[]> strokes,
+                        List<SketchLibrary.Motif> motifs, List<SketchLibrary.Part> parts,
+                        List<SketchPaintProgram.Region> paint, int[] colors) {
         this.paintRegions = Collections.unmodifiableList(new ArrayList<>(paint));
+        this.strokeColorOverrides = colors == null ? null : colors.clone();
         this.key = key; this.title = title; this.width = width; this.height = height;
         this.parts = parts == null || parts.isEmpty()
                 ? Collections.singletonList(new SketchLibrary.Part(title, "", 0, strokes.size()))
@@ -77,6 +86,35 @@ public final class SketchScene {
         for (float[] s : original.strokes) strokes.add(s.clone());
         SketchScene scene = new SketchScene(TransientSketchPreview.newKey(), original.title + " (coloreado)",
                 original.width, original.height, strokes, original.motifs, original.parts, result.regions);
+        TransientSketchPreview.remember(scene);
+        return scene;
+    }
+
+    /** Read color for a source stroke without mutating its geometry or the default palette. */
+    public int strokeColor(int index,int fallback) {
+        if(strokeColorOverrides==null||strokeColorOverrides.length!=strokes.size()
+                ||index<0||index>=strokeColorOverrides.length)return fallback;
+        int color=strokeColorOverrides[index];
+        return (color>>>24)==255?color:fallback;
+    }
+
+    boolean hasStrokeColors() {
+        return strokeColorOverrides!=null;
+    }
+
+    /** Detached, temporary copy. OutlineColorRequest has proven the unique boundary. */
+    static SketchScene outlinePreview(SketchScene original,int index,int argb) {
+        if(original==null||!original.isObservedPreview()
+                ||TransientSketchPreview.resolve(original.key)!=original||index<0
+                ||index>=original.strokes.size()||(argb>>>24)!=255)return null;
+        List<float[]> copy=new ArrayList<>();
+        for(float[] stroke:original.strokes)copy.add(stroke.clone());
+        int[] colors=original.strokeColorOverrides==null?new int[copy.size()]:original.strokeColorOverrides.clone();
+        if(colors.length!=copy.size())return null;
+        colors[index]=argb;
+        String title=original.title.endsWith(" (contorno editado)")?original.title:original.title+" (contorno editado)";
+        SketchScene scene=new SketchScene(TransientSketchPreview.newKey(),title,original.width,original.height,
+                copy,original.motifs,original.parts,original.paintRegions,colors);
         TransientSketchPreview.remember(scene);
         return scene;
     }

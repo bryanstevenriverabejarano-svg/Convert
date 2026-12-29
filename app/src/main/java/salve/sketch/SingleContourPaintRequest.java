@@ -40,7 +40,7 @@ public final class SingleContourPaintRequest {
     private static String normalize(String s){return java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD)
             .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).trim().replaceAll("\\s+"," ");}
 
-    private static int color(String word){
+    static int color(String word){
         switch(word){
             case "rojo":return 0xFFFF0000;case "amarillo":return 0xFFFFFF00;case "azul":return 0xFF0000FF;
             case "verde":return 0xFF008000;case "naranja":return 0xFFFFA500;

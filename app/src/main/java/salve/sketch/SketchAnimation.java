@@ -19,6 +19,7 @@ public final class SketchAnimation {
         this.scene = scene;
         List<FourierStroke> list = new ArrayList<>();
         List<Integer> partOf = new ArrayList<>();
+        List<Integer> sourceOf = new ArrayList<>();
         float[] sceneWeight = StrokeWeight.weights(scene.strokes, scene.isSelfPortrait());
         List<Float> weights = new ArrayList<>();
         float total = 0;
@@ -28,11 +29,15 @@ public final class SketchAnimation {
             if (f.length < 1f) continue;
             list.add(f);
             partOf.add(partIndex(scene, k));
+            sourceOf.add(k);
             weights.add(sceneWeight[k]);
             total += f.length;
         }
         strokePart = new int[partOf.size()];
-        for (int i = 0; i < strokePart.length; i++) strokePart[i] = partOf.get(i);
+        sourceStroke = new int[sourceOf.size()];
+        for (int i = 0; i < strokePart.length; i++) {
+            strokePart[i] = partOf.get(i); sourceStroke[i] = sourceOf.get(i);
+        }
         weight = new float[weights.size()];
         for (int i = 0; i < weight.length; i++) weight[i] = weights.get(i);
         if (list.isEmpty()) throw new IllegalArgumentException("Escena sin trazos");
@@ -51,7 +56,9 @@ public final class SketchAnimation {
         duration = t;
     }
 
-    private final int[] strokePart;
+    private final int[] strokePart, sourceStroke;
+    /** Map rendered strokes back to their exact source even when a degenerate stroke was skipped. */
+    public int sourceStrokeIndex(int index) { return index >= 0 && index < sourceStroke.length ? sourceStroke[index] : -1; }
     private final float[] weight;
 
     /** Grosor relativo del trazo i (contorno más grueso, detalles más finos). */

@@ -61,10 +61,7 @@ public final class SketchPainter {
         arm.setStrokeWidth(1f * density * unit);
         int a = Math.round(255 * Math.max(0, Math.min(1, alpha)));
         boolean colored = !scene.paintRegions.isEmpty();
-        glow.setColor(colored ? 0xFFB8E8FF : 0xFF36C8FF);
-        core.setColor(colored ? 0xFF15202A : 0xFFD8FBFF);
-        glow.setAlpha(a * 70 / 255);
-        core.setAlpha(a);
+        strokePalette(scene,-1,colored,a);
         if (colored) {
             // Flat color is separate from Fourier paths and never changes the original lines.
             fill.setStyle(Paint.Style.FILL);
@@ -83,11 +80,13 @@ public final class SketchPainter {
         int current = animation.strokeAt(seconds);
         for (int i = 0; i < Math.min(current, done.length); i++) {
             weigh(animation.weight(i), unit);
+            strokePalette(scene,animation.sourceStrokeIndex(i),colored,a);
             canvas.drawPath(done[i], glow);
             canvas.drawPath(done[i], core);
         }
         if (current < animation.strokes.size()) {
             weigh(animation.weight(current), unit);
+            strokePalette(scene,animation.sourceStrokeIndex(current),colored,a);
             FourierStroke stroke = animation.strokes.get(current);
             float progress = animation.progress(current, seconds);
             float[] pts = stroke.points();
@@ -121,6 +120,13 @@ public final class SketchPainter {
         canvas.restore();
     }
 
+    private void strokePalette(SketchScene scene,int index,boolean colored,int alpha) {
+        int override=scene.strokeColor(index,0);
+        glow.setColor(override!=0?override:(colored?0xFFB8E8FF:0xFF36C8FF));
+        core.setColor(override!=0?override:(colored?0xFF15202A:0xFFD8FBFF));
+        glow.setAlpha(alpha*70/255);
+        core.setAlpha(alpha);
+    }
     /** El contorno con más cuerpo y los detalles más finos. */
     private void weigh(float w, float unit) {
         glow.setStrokeWidth(SketchRenderFit.GLOW_DP * density * unit * w);

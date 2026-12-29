@@ -94,7 +94,7 @@ public final class SavedSketchScenes {
                 || scene.width <= 0 || scene.height <= 0 || scene.width > 10000 || scene.height > 10000
                 || scene.strokes == null || scene.strokes.isEmpty() || scene.strokes.size() > 2000
                 || scene.motifs == null || scene.motifs.isEmpty() || scene.motifs.size() > SketchScene.MAX_MOTIFS
-                || scene.parts == null || scene.paintRegions == null) return false;
+                || scene.parts == null || scene.paintRegions == null || scene.hasStrokeColors()) return false;
         int points = 0;
         for (float[] stroke : scene.strokes) {
             if (!coordinates(stroke, 4)) return false;
