@@ -553,7 +553,32 @@ public class MemoriaEmocional {
                         practice = salve.core.MindRuntime.get(context).memoryPracticeSnapshot();
                 } catch (RuntimeException unavailable) { /* retrieval remains functional without the optional view */ }
             }
-            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal, currentEpisode, practice);
+            // Only a verified, current dispatch may send existing candidates to the same-app local ranker.
+            ConversationMemoryGrounding.PreferredRanker preferred = null;
+            if (currentEpisode != null && dispatchStamp > 0) {
+                preferred = (q, candidates) -> {
+                    java.util.function.BooleanSupplier stop = () -> {
+                        try {
+                            salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+                            return !identity.privateAccess()
+                                    || identity.session().memoryVerificationStamp(System.currentTimeMillis()) != dispatchStamp
+                                    || !ContextContinuityDesk.resourcesReady(context)
+                                    || (GgufLlm.isInitialized() && GgufLlm.usesNpu());
+                        } catch (RuntimeException unavailable) { return true; }
+                    };
+                    if(stop.getAsBoolean()||q==null||q.length()>salve.core.memory.PreferredRecallRank.MAX_CHARS)return null;
+                    int[] ids=new int[candidates.size()];String[] texts=new String[candidates.size()];
+                    for(int i=0;i<candidates.size();i++){
+                        RecuerdoEntity candidate=candidates.get(i);
+                        if(candidate==null||candidate.frase==null||candidate.frase.length()>salve.core.memory.PreferredRecallRank.MAX_CHARS)return null;
+                        ids[i]=candidate.id;texts[i]=candidate.frase;
+                    }
+                    int[] rank=EmbeddingProbeClient.rankGguf(context,q,ids,texts,stop);
+                    if(rank!=null&&!stop.getAsBoolean())Log.i(TAG,"Preferred recall: GGUF local rank available");
+                    return stop.getAsBoolean()?null:rank;
+                };
+            }
+            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal, currentEpisode, practice, preferred);
             if (alcancePersonal || ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
                 if (CloudSyncManager.isEnabled(context)) salve.data.sync.SyncWorker.enqueueWhenOnline(context);
                 return result.withCloudStatus(CloudSyncManager.memoryStatus(context), CloudSyncManager.memoryRestoreComplete(context));

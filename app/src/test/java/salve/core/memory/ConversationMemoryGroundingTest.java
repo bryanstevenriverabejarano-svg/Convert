@@ -582,6 +582,31 @@ public class ConversationMemoryGroundingTest {
         assertFalse(result.getDataContext().contains("Dato del usuario actual"));
     }
 
+    @Test public void preferredRankerSeesOnlyExistingEligiblePriorSources() {
+        Store store=new Store();
+        EpisodeOrigin active=EpisodeOrigin.dispatch(true);
+        store.record(1,1000,"Registro anterior", "[]");
+        store.record(2,1000,"Otra fuente anterior", "[]");
+        store.record(3,2000,"Current episode", new com.google.gson.Gson().toJson(active.tags(Collections.emptyList())));
+        store.record(4,1000,"Public research", "[\"investigacion_publica\"]");
+        ConversationMemoryGrounding svc=store.service();
+        svc.setSemanticRecall((q, limit)->java.util.Arrays.asList(1,2,3,4,99));
+        ConversationMemoryGrounding.Result base=svc.retrieve("astronomia",true,active);
+        java.util.concurrent.atomic.AtomicInteger called=new java.util.concurrent.atomic.AtomicInteger();
+        ConversationMemoryGrounding.Result preferred=svc.retrieve("astronomia",true,active,null,(q, candidates)->{
+            called.incrementAndGet();
+            assertEquals(2,candidates.size());
+            assertEquals(1,candidates.get(0).id);
+            assertEquals(2,candidates.get(1).id);
+            return new int[]{2,1};
+        });
+        assertEquals(1,called.get());
+        assertEquals(java.util.Arrays.asList(2,1),preferred.emittedMemoryIdsForEvaluation());
+        assertEquals(java.util.Arrays.asList(1,2),base.emittedMemoryIdsForEvaluation());
+        assertFalse(preferred.hasVerifiedPersonalSource());
+        ConversationMemoryGrounding.Result invalid=svc.retrieve("astronomia",true,active,null,(q,candidates)->new int[]{99,1});
+        assertEquals(base.emittedMemoryIdsForEvaluation(),invalid.emittedMemoryIdsForEvaluation());
+    }
     @Test public void activeEpisodeOnlyDoesNotBecomeHistoricalEvidence() {
         Store store = new Store();
         EpisodeOrigin active = EpisodeOrigin.dispatch(false);

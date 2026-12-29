@@ -124,6 +124,10 @@ public final class ConversationMemoryGrounding {
         List<Integer> nearestMemoryIds(String query, int limit) throws Exception;
     }
 
+    /** Optional verified-dispatch ranker for already authorized and resolved candidates only. */
+    public interface PreferredRanker {
+        int[] rank(String query, List<RecuerdoEntity> candidates) throws Exception;
+    }
     private static final int SEMANTIC_CANDIDATES = 8;
     private volatile SemanticRecall semantic;
 
@@ -183,6 +187,11 @@ public final class ConversationMemoryGrounding {
     /** Optional local review view, provided only for a currently verified conversation dispatch. */
     public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode,
             MemoryPractice.View practice) {
+        return retrieve(input, personalScope, currentEpisode, practice, null);
+    }
+
+    public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode,
+            MemoryPractice.View practice, PreferredRanker preferred) {
         final long now = clock.getAsLong();
         Evidence.now = now;
         int chronological = simpleChronology(input);
@@ -220,7 +229,7 @@ public final class ConversationMemoryGrounding {
                         MemorySearchService.Strategy.CONTEXTUAL, currentEpisode, practice, now);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
-        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode);
+        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode, preferred);
         // Los que solo encontró por significado también pasan por la amígdala y el tiempo: entre
         // dos recuerdos que dicen casi lo mismo, la fecha y lo que le importó deciden.
         ordered = reorderBySalience(ordered, search.records, weights, when);
@@ -253,7 +262,8 @@ public final class ConversationMemoryGrounding {
      * falla o no existe, devuelve la lista léxica sin cambios.
      */
     private List<RecuerdoEntity> fuseSemantic(String input, List<RecuerdoEntity> lexical, boolean personal,
-                                              List<RecuerdoEntity> semanticOnly, EpisodeOrigin currentEpisode) {
+                                              List<RecuerdoEntity> semanticOnly, EpisodeOrigin currentEpisode,
+                                              PreferredRanker preferred) {
         SemanticRecall recall = semantic;
         if (recall == null) return lexical;
         List<Integer> semanticIds;
@@ -280,6 +290,13 @@ public final class ConversationMemoryGrounding {
         }
         List<Integer> available = new ArrayList<>();
         for (Integer id : semanticIds) if (byId.containsKey(id)) available.add(id);
+        // Preserve the lexical rank and provenance. GGUF may only rerank the existing semantic IDs.
+        if (preferred != null && available.size() >= 2 && available.size() <= PreferredRecallRank.MAX) {
+            List<RecuerdoEntity> candidates=new ArrayList<>();
+            for(Integer id:available)candidates.add(byId.get(id));
+            try { available=PreferredRecallRank.accept(available,preferred.rank(input,candidates)); }
+            catch(Exception unavailableRank) { /* E5 remains a valid fallback */ }
+        }
         List<RecuerdoEntity> fused = new ArrayList<>();
         for (Integer id : HybridFusion.rrf(MAX_RECORDS, lexicalIds, available)) {
             RecuerdoEntity r = byId.get(id);
