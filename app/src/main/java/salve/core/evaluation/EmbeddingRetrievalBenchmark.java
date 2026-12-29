@@ -12,6 +12,8 @@ public final class EmbeddingRetrievalBenchmark {
     public static boolean isNpuCommand(String input) {
         return input!=null && input.length()<=80 && (input.trim().equalsIgnoreCase("Comparar embeddings Qualcomm") || input.trim().equalsIgnoreCase("Comparar embeddings Qualcomm."));
     }
+    public static boolean isGgufCommand(String input) {return input!=null&&input.length()<=80&&(input.trim().equalsIgnoreCase("Comparar embeddings GGUF")||input.trim().equalsIgnoreCase("Comparar embeddings GGUF."));}
+    public static boolean isGgufProfileCommand(String input) {return input!=null&&input.length()<=80&&(input.trim().equalsIgnoreCase("Comparar embeddings GGUF perfil")||input.trim().equalsIgnoreCase("Comparar embeddings GGUF perfil."));}
     public interface Encoder {
         float[] query(String text) throws Exception;
         float[] passage(String text) throws Exception;

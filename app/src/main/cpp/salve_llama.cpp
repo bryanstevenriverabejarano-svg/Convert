@@ -764,3 +764,77 @@ extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufLlm_release(JNIEnv *, jcla
     npu_active = false;
     llama_model_free(reinterpret_cast<llama_model *>(handle));
 }
+
+// Embedding-only diagnostic: isolated from conversation and adapters.
+// This JNI is called exclusively from Salve's private :embedding_probe process.
+namespace {
+struct EmbeddingProbeHandle {
+    llama_model *model=nullptr; llama_context *ctx=nullptr;
+    ~EmbeddingProbeHandle(){if(ctx)llama_free(ctx);if(model)llama_model_free(model);}
+};
+std::atomic<unsigned long long> embedding_htp_batches{0};
+// Actual HTP response accounting via pinned ggml-hexagon.cpp opt_profile=1;
+// do not equate mere backend selection to execution. Do not retain input/log text.
+void embedding_probe_log(enum ggml_log_level,const char *text,void*){
+    if(!text)return;
+    std::string s(text);auto p=s.find("profile-op OPBATCH|");
+    if(p==std::string::npos||s.find("ggml-hex:")==std::string::npos)return;
+    auto c=s.find(" cycles ",p); if(c==std::string::npos)return;
+    if(std::strtoull(s.c_str()+c+8,nullptr,10)>0)embedding_htp_batches.fetch_add(1,std::memory_order_relaxed);
+}
+}
+extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufEmbeddingProbe_open(
+        JNIEnv *env,jclass,jbyteArray path,jbyteArray dspDir,jboolean profile,jobject cancelled){
+    try{
+        Request request(env,cancelled); request.check();
+        embedding_htp_batches.store(0,std::memory_order_relaxed);
+        setenv("GGML_HEXAGON_PROFILE", profile?"1":"0",1);
+        ggml_log_set(embedding_probe_log,nullptr); llama_log_set(embedding_probe_log,nullptr);
+        load_backends(true,false,std::string(),bytes(env,dspDir));
+        auto htp=named_device("HTP");if(!htp)throw std::runtime_error("HTP backend not available");
+        ggml_backend_dev_t devices[]={htp,nullptr};
+        auto mp=llama_model_default_params();mp.devices=devices;mp.n_gpu_layers=999;
+        mp.load_mode=LLAMA_LOAD_MODE_MMAP;mp.progress_callback=Request::progress;mp.progress_callback_user_data=&request;
+        auto ret=std::make_unique<EmbeddingProbeHandle>();
+        ret->model=llama_model_load_from_file(bytes(env,path).c_str(),mp);
+        request.check();if(!ret->model||llama_model_n_embd_out(ret->model)!=768)throw std::runtime_error("Unsupported embedding model");
+        auto cp=llama_context_default_params();cp.n_ctx=256;cp.n_batch=256;cp.n_ubatch=256;
+        cp.n_threads=2;cp.n_threads_batch=2;cp.embeddings=true;
+        cp.pooling_type=LLAMA_POOLING_TYPE_MEAN;cp.attention_type=LLAMA_ATTENTION_TYPE_NON_CAUSAL;
+        ret->ctx=llama_init_from_model(ret->model,cp);if(!ret->ctx)throw std::runtime_error("Embedding context failed");
+        if(llama_pooling_type(ret->ctx)!=LLAMA_POOLING_TYPE_MEAN||llama_get_causal_attn(ret->ctx))throw std::runtime_error("Incorrect embedding graph");
+        llama_synchronize(ret->ctx);embedding_htp_batches.store(0,std::memory_order_relaxed);
+        request.check();return reinterpret_cast<jlong>(ret.release());
+    }catch(const Cancelled &e){error(env,"java/util/concurrent/CancellationException",e);}
+    catch(const std::exception &e){error(env,"java/lang/IllegalStateException",e);}
+    return 0;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_salve_core_GgufEmbeddingProbe_embed(
+        JNIEnv *env,jclass,jlong handle,jbyteArray input,jobject cancelled){
+    try{
+        auto *h=reinterpret_cast<EmbeddingProbeHandle*>(handle);if(!h||!h->ctx)throw std::invalid_argument("No embedding handle");
+        Request request(env,cancelled);request.check();
+        const auto text=bytes(env,input);const auto *vocab=llama_model_get_vocab(h->model);
+        llama_token tokens[256];int n=llama_tokenize(vocab,text.c_str(),static_cast<int>(text.size()),tokens,256,true,false);
+        if(n<=0||n>256)throw std::invalid_argument("Input outside diagnostic token budget");
+        if(auto mem=llama_get_memory(h->ctx))llama_memory_clear(mem,true);
+        llama_batch batch=llama_batch_init(n,0,1);
+        struct BatchGuard{llama_batch b;~BatchGuard(){llama_batch_free(b);}} bg{batch};
+        batch.n_tokens=n;
+        for(int i=0;i<n;++i){batch.token[i]=tokens[i];batch.pos[i]=i;batch.n_seq_id[i]=1;batch.seq_id[i][0]=0;batch.logits[i]=true;}
+        llama_set_abort_callback(h->ctx,Request::abort,&request);
+        struct CallbackGuard{llama_context *ctx;~CallbackGuard(){llama_set_abort_callback(ctx,nullptr,nullptr);}} cg{h->ctx};
+        int rc=llama_model_has_encoder(h->model)?llama_encode(h->ctx,batch):llama_decode(h->ctx,batch);
+        request.check();if(rc!=0)throw std::runtime_error("Embedding inference failed");
+        const float *out=llama_get_embeddings_seq(h->ctx,0);if(!out)throw std::runtime_error("No pooled embedding");
+        float normalized[768];double norm=0;
+        for(int i=0;i<768;++i){if(!std::isfinite(out[i]))throw std::runtime_error("Nonfinite embedding");norm+=double(out[i])*out[i];}
+        if(!std::isfinite(norm)||norm<=1e-12)throw std::runtime_error("Degenerate embedding");
+        for(int i=0;i<768;++i)normalized[i]=out[i]/std::sqrt(norm);
+        auto result=env->NewFloatArray(768);if(result)env->SetFloatArrayRegion(result,0,768,normalized);return result;
+    }catch(const Cancelled &e){error(env,"java/util/concurrent/CancellationException",e);}
+    catch(const std::exception &e){error(env,"java/lang/IllegalStateException",e);}
+    return nullptr;
+}
+extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufEmbeddingProbe_batches(JNIEnv*,jclass){return static_cast<jlong>(embedding_htp_batches.load(std::memory_order_relaxed));}
+extern "C" JNIEXPORT void JNICALL Java_salve_core_GgufEmbeddingProbe_close(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<EmbeddingProbeHandle*>(handle);}

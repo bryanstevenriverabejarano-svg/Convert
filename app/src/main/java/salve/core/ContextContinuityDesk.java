@@ -70,7 +70,10 @@ final class ContextContinuityDesk {
     }
 
     static String runEmbeddingCompare(MotorConversacional motor) {return runEmbeddingCompare(motor,false);}
-    static String runEmbeddingCompare(MotorConversacional motor,boolean npu) {
+    static String runEmbeddingCompare(MotorConversacional motor,boolean npu) {return runEmbeddingCompare(motor,npu?1:0);}
+    static String runGgufCompare(MotorConversacional motor,boolean profile) {return runEmbeddingCompare(motor,profile?3:2);}
+    private static String runEmbeddingCompare(MotorConversacional motor,int mode) {
+        final boolean npu=mode!=0;
         SalveLLM llm=motor.llm;
         if(llm==null||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()
                 ||llm.activeModelPath()==null||!foreground(motor)||!resourcesReady(motor.context))
@@ -93,7 +96,7 @@ final class ContextContinuityDesk {
                     public float[] passage(String text)throws Exception{return e5.passage(text);}
                 },stop);
             if(stop.getAsBoolean())return "Comparacion detenida; no se completaron ambos ensayos.";
-            String candidate=EmbeddingProbeClient.run(motor.context,stop,npu);
+            String candidate=mode>=2?EmbeddingProbeClient.runGguf(motor.context,stop,mode==3):EmbeddingProbeClient.run(motor.context,stop,npu);
             return "Comparacion sintetica 16 consultas (12 positivas, 4 negativas; 6 distintas de calibracion).\nE5: "
                 +baseline.summary()+"\n"+String.join("\n",baseline.rows)+"\n\n"+candidate
                 +"\nNo se han sustituido los embeddings ni se ha consultado ningun recuerdo real. No prueba rendimiento general; el backend NPU requiere evidencia nativa.";

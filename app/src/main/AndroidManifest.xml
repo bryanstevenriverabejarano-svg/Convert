@@ -90,6 +90,7 @@
 
         <!-- Private, isolated native embedding benchmark; no launch outside Salve. -->
         <service android:name="salve.core.EmbeddingProbeService" android:process=":embedding_probe" android:exported="false" />
+        <service android:name="salve.core.EmbeddingGgufService" android:process=":embedding_gguf" android:exported="false" />
 
         <!-- Voz neuronal de Salve: su propio motor de texto a voz (sherpa-onnx, sin internet). -->
         <service

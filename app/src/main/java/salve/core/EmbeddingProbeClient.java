@@ -11,7 +11,9 @@ import java.util.function.BooleanSupplier;
 final class EmbeddingProbeClient {
     private EmbeddingProbeClient() {}
     static String run(Context context,BooleanSupplier stop) {return run(context,stop,false);}
-    static String run(Context context,BooleanSupplier stop,boolean npu) {
+    static String run(Context context,BooleanSupplier stop,boolean npu) {return runPrivate(context,stop,EmbeddingProbeService.class,npu?3:1);}
+    static String runGguf(Context context,BooleanSupplier stop,boolean profile) {return runPrivate(context,stop,EmbeddingGgufService.class,profile?5:4);}
+    private static String runPrivate(Context context,BooleanSupplier stop,Class<?> service,int command) {
         if(Looper.myLooper()==Looper.getMainLooper())return "Ensayo no disponible en el hilo de interfaz.";
         if(stop.getAsBoolean())return "Ensayo detenido antes de iniciar.";
         CountDownLatch completed=new CountDownLatch(1);
@@ -23,7 +25,7 @@ final class EmbeddingProbeClient {
         ServiceConnection connection=new ServiceConnection(){
             @Override public void onServiceConnected(ComponentName name,IBinder binder){
                 if(completed.getCount()==0)return;
-                Message request=Message.obtain(null,npu?3:1);request.replyTo=reply;
+                Message request=Message.obtain(null,command);request.replyTo=reply;
                 try{new Messenger(binder).send(request);}catch(RemoteException failed){completed.countDown();}
             }
             @Override public void onServiceDisconnected(ComponentName name){completed.countDown();}
@@ -32,7 +34,7 @@ final class EmbeddingProbeClient {
         };
         boolean bound=false;
         try{
-            bound=context.bindService(new Intent(context,EmbeddingProbeService.class),connection,Context.BIND_AUTO_CREATE);
+            bound=context.bindService(new Intent(context,service),connection,Context.BIND_AUTO_CREATE);
             if(!bound)return "No pude iniciar el proceso privado de diagnostico.";
             while(!stop.getAsBoolean()&&!completed.await(250,TimeUnit.MILLISECONDS)) { }
             if(stop.getAsBoolean())return "EmbeddingGemma 2: ensayo detenido; no se cuenta como resultado.";
