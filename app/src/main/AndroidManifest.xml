@@ -88,6 +88,9 @@
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
 
+        <!-- Private, isolated native embedding benchmark; no launch outside Salve. -->
+        <service android:name="salve.core.EmbeddingProbeService" android:process=":embedding_probe" android:exported="false" />
+
         <!-- Voz neuronal de Salve: su propio motor de texto a voz (sherpa-onnx, sin internet). -->
         <service
             android:name="salve.services.NeuralTtsService"
