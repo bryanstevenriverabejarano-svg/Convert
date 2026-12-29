@@ -128,4 +128,21 @@ public class SelfKnowledgeTest {
         assertEquals(SelfModel.DEFAULT_NARRATIVE, journal.narrative());
         assertEquals("Propuesta antigua.", journal.pendingNarrative().text);
     }
+    @Test public void discoveryDoesNotTreatAnUnsourcedPreviousIdentityAsEvidence() {
+        MemoryStore store = new MemoryStore();
+        store.json = "{\"schema\":1,\"narrative\":\"Me apasiona pintar montañas.\"}";
+        AtomicLong now = new AtomicLong(1000000);
+        SelfModelJournal journal = new SelfModelJournal(store, now::get);
+        SelfActionLog log = new SelfActionLog(new MemoryStore(), now::get);
+        log.record(SelfActionLog.Kind.DRAW, "un árbol", "tracé su contorno");
+        AtomicReference<String> sent = new AtomicReference<>();
+        new SelfDiscoveryCycle(journal, log, prompt -> { sent.set(prompt); return "{}"; }, true)
+                .run(null, () -> false);
+        assertNotNull(sent.get());
+        assertFalse(sent.get().contains("Me apasiona pintar montañas."));
+        assertTrue(sent.get().contains("acciones:a1"));
+        assertTrue(sent.get().contains("tracé su contorno"));
+        assertEquals("Me apasiona pintar montañas.", journal.narrative());
+        assertNull(journal.sourcedNarrative());
+    }
 }

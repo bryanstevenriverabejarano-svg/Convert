@@ -49,7 +49,15 @@ class SocialConversationScopeIntegration(unittest.TestCase):
     def test_self_model_retains_identity_not_unrelated_reflections(self):
         src=read("app/src/main/java/salve/core/MindRuntime.java")
         self.assertIn("StringBuilder out = new StringBuilder(head);",src)
-        self.assertIn("Interlocutor.asksAboutSelf(input) && !salve.core.conversation.SocialConversationScope.social(input)",src)
+        gate=src.split("static boolean includeOwnHistory(",1)[1].split("public String selfModelForPrompt(",1)[0]
+        self.assertIn("privateAccess && Interlocutor.asksAboutSelf(input)",gate)
+        self.assertIn("!salve.core.conversation.SocialConversationScope.social(input)",gate)
+        self.assertIn("|| Interlocutor.asksAutobiographicalIdentity(input)",gate)
+        self.assertIn("if (includeOwnHistory(input, privateAccess))",src)
+        self.assertIn("!Interlocutor.asksAutobiographicalIdentity(input)",src)
+        tests=read("app/src/test/java/salve/core/MindRuntimeSelfModelTest.java")
+        self.assertIn("selfHistorySurvivesNaturalIdentityQuestionsButNotOrdinaryGreetings",tests)
+        self.assertIn("MindRuntime.includeOwnHistory(q, false)",tests)
         self.assertIn("if (!salve.core.conversation.SocialConversationScope.social(input)) out.append(journal.caution(input));",src)
         self.assertIn("journal.forConversation",src)
 

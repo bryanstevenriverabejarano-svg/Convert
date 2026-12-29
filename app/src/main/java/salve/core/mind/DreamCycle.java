@@ -77,7 +77,7 @@ public final class DreamCycle {
 
     String prompt(List<Episode> batch) {
         JsonObject data = new JsonObject();
-        data.addProperty("narrative", journal.narrative());
+        data.addProperty("narrative", journal.sourcedNarrative());
         JsonArray beliefs = new JsonArray();
         List<SelfModel.Belief> current = journal.beliefs();
         current.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -b.confidence));

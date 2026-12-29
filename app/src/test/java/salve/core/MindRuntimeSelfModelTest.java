@@ -35,4 +35,13 @@ public class MindRuntimeSelfModelTest {
     @Test public void shortCapabilitiesStayShort() {
         assertTrue(MindRuntime.CAPABILITIES_SHORT.length() < 450);
     }
+    @Test public void selfHistorySurvivesNaturalIdentityQuestionsButNotOrdinaryGreetings() {
+        for (String q : new String[]{"¿Quién eres?", "Salve, ¿quién eres?", "¿Quién es Salve?", "Cuéntame sobre ti misma"}) {
+            assertTrue(q, MindRuntime.includeOwnHistory(q, true));
+            assertFalse(q, MindRuntime.includeOwnHistory(q, false));
+        }
+        for (String q : new String[]{"¿Cómo estás?", "Me refiero a ti como estas??", "¿Quién soy yo?", "¿Qué te gustaría preguntarme hoy?"}) {
+            assertFalse(q, MindRuntime.includeOwnHistory(q, true));
+        }
+    }
 }

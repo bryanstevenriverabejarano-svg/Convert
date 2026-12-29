@@ -241,6 +241,11 @@ public final class Interlocutor {
                 + "(?: en (?:esta conversacion|el chat))?(?: por favor)?");
     }
 
+    /** A direct question about the system's own life/history, not the speaker's identity or a greeting. */
+    public static boolean asksAutobiographicalIdentity(String input) {
+        return normalize(input).matches("(?:(?:oye )?salve )?(?:quien eres(?: tu)?|quien es salve)(?: de verdad| realmente)?(?: salve)?");
+    }
+
     public static boolean asksAboutSelf(String input) {
         String q = normalize(input);
         return asksOwnName(input) || q.matches(".*\\b(quien eres|quien es salve|como eres|hablame de ti|"

@@ -202,6 +202,9 @@ public class SelfModelJournalTest {
         SelfModelJournal restored = MindTestSupport.journal(store, clock);
         assertEquals("He aprendido a ilustrar cuentos.", restored.narrative());
         assertTrue(restored.forConversation(400, null).contains("sin fuentes verificables"));
+        assertFalse(restored.forConversation(400, null).contains("He aprendido a ilustrar cuentos."));
+        assertNull(restored.sourcedNarrative());
+        assertEquals("He aprendido a ilustrar cuentos.", restored.narrative());
     }
 
     @Test public void personalContextExcludesUserBeliefsAndPendingProposals() {
@@ -231,5 +234,14 @@ public class SelfModelJournalTest {
         assertEquals(SelfModel.DEFAULT_NARRATIVE, restored.narrative());
         assertFalse(restored.restorePreviousNarrative().contains("árbol"));
         assertFalse(store.content.contains("Ilustré") || store.content.contains("árbol"));
+    }
+    @Test public void personalNarrativeWithSourcesRemainsAvailableToConversationAndDiscovery() {
+        assertNull(journal.sourcedNarrative());
+        journal.apply(new MindPatch("autodescubrimiento").narrative("He explorado formas y colores.", "Tres experiencias",
+                list("acciones:a4", "acciones:a5", "recuerdos:22")));
+        assertNotNull(journal.adoptPendingNarrativeAutonomously(3));
+        assertEquals("He explorado formas y colores.", journal.sourcedNarrative());
+        assertTrue(journal.forConversation(500, null).contains("He explorado formas y colores."));
+        assertTrue(journal.forConversation(500, null).contains("acciones:a4"));
     }
 }
