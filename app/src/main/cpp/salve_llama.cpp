@@ -4,6 +4,7 @@
 #include "mtmd.h"
 #include "mtmd-helper.h"
 #include "salve_media_prompt.h"
+#include "salve_embedding_wav.h"
 #include <cstdlib>
 #include <algorithm>
 #include <atomic>
@@ -901,7 +902,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_salve_core_GgufEmbeddingProbe_embe
     try{
         auto *h=reinterpret_cast<EmbeddingProbeHandle*>(handle);if(!h||!h->model||!h->ctx||!h->audio_projection)throw std::invalid_argument("No media handle");
         Request request(env,cancelled);request.check();const auto media=bytes(env,input);auto *v=h->audio_projection;
-        if(media.empty()||media.size()>524288||(audio&&media.size()!=64044))throw std::invalid_argument("Synthetic media size");
+        if(media.empty()||media.size()>524288||(audio&&!salve_embedding_wav::valid(media)))throw std::invalid_argument("Invalid bounded media or PCM16 WAV");
         if(!audio&&!mtmd_support_vision(v))throw std::runtime_error("Vision projector unavailable");
         if(mtmd_decode_use_mrope(v)||llama_get_causal_attn(h->ctx)||llama_pooling_type(h->ctx)!=LLAMA_POOLING_TYPE_MEAN)throw std::runtime_error("Unsupported joint attention layout");
         auto wrapped=mtmd_helper_bitmap_init_from_buf(v,reinterpret_cast<const unsigned char*>(media.data()),media.size(),false,mtmd_helper_init_opt_default());

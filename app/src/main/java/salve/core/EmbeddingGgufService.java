@@ -52,11 +52,11 @@ public final class EmbeddingGgufService extends Service {
                 });
                 return true;
             }
-            if((m.what==4||m.what==5||m.what==8||m.what==9)&&reply!=null&&running.compareAndSet(false,true)){
-                boolean joint=m.what==9; boolean audio=m.what==8; boolean profile=m.what==5||audio||joint;
+            if((m.what==4||m.what==5||m.what==8||m.what==9||m.what==14)&&reply!=null&&running.compareAndSet(false,true)){
+                boolean joint=m.what==9; boolean audio=m.what==8; boolean profile=m.what==5||audio||joint; boolean heldout=m.what==14;
                 background.post(()->{
                     String result;
-                    try{result=probe(profile,audio,joint);}catch(InterruptedException stopped){result="GGUF: ensayo detenido por recursos o cancelacion.";}
+                    try{result=heldout?holdout():probe(profile,audio,joint);}catch(InterruptedException stopped){result="GGUF: ensayo detenido por recursos o cancelacion.";}
                     catch(Exception | LinkageError unavailable){android.util.Log.w("Salve/GgufProbe","Private benchmark failed",unavailable);result="GGUF: ensayo no completado; no se ha probado NPU.";}
                     finally{running.set(false);}
                     Message response=Message.obtain(null,2);Bundle b=new Bundle();b.putString("result",result);response.setData(b);
@@ -177,6 +177,31 @@ public final class EmbeddingGgufService extends Service {
             if(out.size()>524288){out.reset();if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,60,out))return null;}
             return out.size()>0&&out.size()<=524288?out.toByteArray():null;
         }finally{bitmap.recycle();}
+    }
+    /** Independent synthetic sample, verified from private staging before any model input. */
+    private String holdout()throws Exception{
+        guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "GGUF: SM8650/Q8_0 requerido.";
+        File root=new File(getNoBackupFilesDir(),"embedding-probe"),model=new File(root,MODEL),projector=new File(root,PROJECTOR);
+        if(!model.isFile()||model.length()!=MODEL_BYTES||!MODEL_SHA.equals(digest(model))||!projector.isFile()
+                ||projector.length()!=PROJECTOR_BYTES||!PROJECTOR_SHA.equals(digest(projector)))return "GGUF: faltan modelos verificados.";
+        File dir=new File(root,"heldout-v1").getCanonicalFile();
+        final byte[][] fixture=new byte[salve.core.evaluation.MultimodalHoldout.COUNT][];
+        for(int i=0;i<fixture.length;i++){
+            guard();File f=new File(dir,salve.core.evaluation.MultimodalHoldout.filename(i)).getCanonicalFile();
+            if(!dir.equals(f.getParentFile())||!f.isFile()||f.length()!=salve.core.evaluation.MultimodalHoldout.bytes(i))return "GGUF: corpus independiente incompleto.";
+            byte[] data=java.nio.file.Files.readAllBytes(f.toPath());
+            if(data.length!=salve.core.evaluation.MultimodalHoldout.bytes(i)||!salve.core.evaluation.MultimodalHoldout.sha(i).equals(hash(new ByteArrayInputStream(data))))return "GGUF: corpus independiente no coincide.";
+            fixture[i]=data;
+        }
+        File dsp=dsp(root);long start=SystemClock.elapsedRealtime();long[] proof=new long[2];int[] clips=new int[2];
+        try(GgufEmbeddingProbe engine=new GgufEmbeddingProbe(model.getAbsolutePath(),dsp.getAbsolutePath(),true,512,this::stop)){
+            engine.audioProjection(projector.getAbsolutePath(),this::stop);guard();long load=SystemClock.elapsedRealtime()-start,trial=SystemClock.elapsedRealtime();
+            salve.core.evaluation.MultimodalHoldout.Result m=salve.core.evaluation.MultimodalHoldout.run(new salve.core.evaluation.MultimodalHoldout.Encoder(){
+                public float[] text(String s)throws InterruptedException{guard();return engine.vector(s,EmbeddingGgufService.this::stop);}
+                public float[] media(int id)throws InterruptedException{guard();boolean a=salve.core.evaluation.MultimodalHoldout.audio(id);float[] v=engine.media(fixture[id],a,EmbeddingGgufService.this::stop);long p=GgufEmbeddingProbe.mediaBatches();if(p<=0)throw new IllegalStateException("No positive HTP media projection");proof[a?1:0]+=p;clips[a?1:0]++;return v;}
+            },this::stop);
+            return "GGUF multimodal independiente: "+m.summary()+" HTP imagen "+clips[0]+"/6 y habla "+clips[1]+"/6; lotes positivos "+proof[0]+"/"+proof[1]+". Tiempo ms "+(SystemClock.elapsedRealtime()-trial)+", carga ms "+load+", PSS final kB "+Debug.getPss()+". Cuatro consultas negativas muestran maximo y margen; sin umbral calibrado. Solo corpus sintetico, no microfono ni recuerdos reales.\n"+String.join("\n",m.rows);
+        }
     }
     private String probe(boolean profile,boolean audio,boolean joint)throws Exception{
         guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "GGUF: SM8650/Q8_0 requerido.";
