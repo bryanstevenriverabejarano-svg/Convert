@@ -480,17 +480,34 @@ public final class CognitivePrompt {
             item.addProperty("role", message.getRole().name());
             item.addProperty("at", message.getTimestamp());
             item.addProperty("content", message.getContent());
-            boolean truncated = item.toString().length() + 1 > stableLeft;
+            // Reserve the immediately preceding speaker as well as the latest reply.
+            // A long response must not consume the only antecedent of a follow-up.
+            int reservePrevious = 0;
+            if (recent.size() == 0 && i > 0) {
+                ChatMessage prior = history.get(i - 1);
+                JsonObject priorFrame = new JsonObject();
+                priorFrame.addProperty("role", prior.getRole().name());
+                priorFrame.addProperty("at", prior.getTimestamp());
+                priorFrame.addProperty("content", prior.getContent());
+                int desired = Math.min(420, priorFrame.toString().length() + 1);
+                priorFrame.addProperty("content", "");
+                int minimum = priorFrame.toString().length() + 33;
+                JsonObject currentFrame = item.deepCopy(); currentFrame.addProperty("content", "");
+                int keepCurrent = currentFrame.toString().length() + 33;
+                if (stableLeft >= minimum + keepCurrent)
+                    reservePrevious = Math.min(desired, Math.min(stableLeft - keepCurrent, Math.max(minimum, stableLeft / 2)));
+            }
+            int entryBudget = stableLeft - reservePrevious;
+            boolean truncated = item.toString().length() + 1 > entryBudget;
             if (truncated) {
-                // An oversized latest reply must not erase all conversational context.
                 item.addProperty("content", "");
-                int contentBudget = stableLeft - item.toString().length() - 1;
+                int contentBudget = entryBudget - item.toString().length() - 1;
                 if (contentBudget < 32) break;
                 put(item, "content", message.getContent(), contentBudget);
             }
             stableLeft -= item.toString().length() + 1;
             JsonArray next = new JsonArray(); next.add(item); next.addAll(recent); recent = next;
-            if (truncated) break;
+            if (truncated && reservePrevious == 0) break;
         }
         data.add("HISTORY", recent);
         remaining -= stableStart - stableLeft;
