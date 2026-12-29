@@ -38,6 +38,50 @@ public final class PublicVisualResearch {
                 &&q.matches(".*\\b(?:muestra|muestrame|ensena|ensename|pon|pega|adjunta|incluye|trae|busca|real|reales)\\b.*");
     }
 
+    private static final java.util.regex.Pattern PHOTO_ONLY = java.util.regex.Pattern.compile(
+            "^(?:(?:salve|por favor)[, ]+)*(?:(?:muestrame|muestra|ensename|ensena|adjunta|buscame|busca(?: en internet)?) +)?"
+            + "(?:una? )?(?:foto|fotografia|imagen)(?: real| publica)? (?:de|del) [a-z0-9][a-z0-9 -]{1,100}[.!?]?$");
+    private static final java.util.regex.Pattern OTHER_OBJECTIVE = java.util.regex.Pattern.compile(
+            "\\b(y|ademas|tambien|explica|describe|analiza|compara|investiga|pregunta|que|como|cuanto|"
+            + "guarda|guardar|recuerda|recordar|borra|no|sin|mi|mis|nuestro|nuestra|privad[oa])\\b");
+
+    /** Presentation only. Never change research, authorization or explicit save based on this. */
+    public static boolean displayOnly(String question) {
+        if (question == null || question.length() > 200 || question.contains("://")
+                || question.indexOf('\n') >= 0 || question.indexOf('\r') >= 0
+                || requested(question) || !displayRequested(question)) return false;
+        String q=ResearchIntent.normalized(question);
+        return PHOTO_ONLY.matcher(q).matches() && !OTHER_OBJECTIVE.matcher(q).find();
+    }
+
+    public enum Failure { NOT_FOUND, CANCELLED, NO_DECODE, ANALYSIS_CANCELLED, UNAVAILABLE }
+
+    /** Controller observation from decoding/preview registration, not a model's preceding text report. */
+    public static final class ImageDelivery {
+        private final String fullSuffix, concise;
+        private ImageDelivery(String fullSuffix,String concise){this.fullSuffix=fullSuffix;this.concise=concise;}
+        public static ImageDelivery failure(String prefix,boolean announce,Failure failure) {
+            String suffix, answer;
+            switch(failure){
+                case NOT_FOUND: suffix="no encontré una imagen relevante en las páginas consultadas.";answer="No encontré una imagen relevante en las páginas consultadas.";break;
+                case CANCELLED: suffix="cancelado.";answer="La recuperación de la imagen se canceló.";break;
+                case NO_DECODE: suffix="no pude decodificar la imagen de forma segura.";answer="Encontré una imagen candidata, pero no pude decodificarla de forma segura.";break;
+                case ANALYSIS_CANCELLED: suffix="análisis cancelado.";answer="El análisis visual se canceló.";break;
+                default: suffix="no pude recuperar o decodificar una imagen pública dentro de los límites seguros.";answer="No pude recuperar o decodificar una imagen pública dentro de los límites seguros.";
+            }
+            return new ImageDelivery(announce?prefix+suffix:"",answer);
+        }
+        public static ImageDelivery recovered(String fullSuffix,PublicWebImage.Raster raster,boolean previewReady) {
+            if(raster==null)throw new IllegalArgumentException("No raster evidence");
+            String answer="He recuperado una imagen pública relacionada según su fuente. "
+                    +(previewReady?"He preparado su vista temporal. ":"No pude preparar su vista temporal; enlace recuperado: "+raster.imageUrl+". ")
+                    +"\nFuente: "+raster.pageUrl;
+            return new ImageDelivery(fullSuffix,answer);
+        }
+        /** In a pure display turn replace the text-only analysis; mixed turns keep it intact. */
+        public String combine(String precedingText,boolean photoOnly){return photoOnly?concise:precedingText+fullSuffix;}
+    }
+
     /** Presentation instructions are not search subjects. Preserve explicit visual analysis and URLs. */
     public static String evidenceQuestion(String question){
         if(question==null||question.contains("://")||requested(question)||!displayRequested(question))return question;

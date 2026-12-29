@@ -56,6 +56,50 @@ public class PublicImagePreviewPolicyTest {
         conversation.route("Hola",Collections.emptyList());
         assertEquals(ResearchConversation.Kind.NONE,conversation.route("Guarda esta imagen",Collections.emptyList()).kind);
     }
+    @Test public void photoOnlyRequiresAWholeDisplayRequestNotOtherResearchOrSave(){
+        for(String q:new String[]{"Muéstrame una foto real de una iguana.",
+                "Enséñame una foto de un glaciar", "Muestra una imagen pública del océano", "una foto real de un girasol"})
+            assertTrue(q,PublicVisualResearch.displayOnly(q));
+        ResearchConversation conversation=new ResearchConversation();
+        ResearchConversation.Route route=conversation.route("Busca en internet una foto real de una iguana",Collections.emptyList());
+        assertEquals(ResearchConversation.Kind.SEARCH,route.kind);
+        assertTrue(route.question,PublicVisualResearch.displayOnly(route.question));
+        for(String q:new String[]{"Qué es una iguana y enséñame una foto real", "Muestra una foto real de una iguana y describe sus colores",
+                "Analiza una imagen pública de un glaciar", "Muestra una foto real de mi hermano", "No muestres una foto real de una iguana",
+                "Muestra una foto real de una iguana y guarda esta imagen", "Muestra una foto real de una iguana. Explica qué come.",
+                "Muestra una foto real de https://example.org/a.jpg", "Traduce: muéstrame una foto real de un glaciar", "Información del glaciar con una foto"})
+            assertFalse(q,PublicVisualResearch.displayOnly(q));
+    }
+    @Test public void actualRecoveryReplacesOnlyPureTextButNeverClaimsVisualObservationOrRenderedCard(){
+        byte[] bytes=new byte[12];bytes[0]=(byte)255;bytes[1]=(byte)216;bytes[2]=(byte)255;
+        PublicWebImage.Raster raster=new PublicWebImage.Raster("https://example.org/iguana","https://example.org/iguana.jpg","image/jpeg",bytes);
+        String preceding="El texto de la página no proporciona una imagen directamente.";
+        String suffix="\nImagen pública: imagen recuperada.\nFuente: https://example.org/iguana";
+        PublicVisualResearch.ImageDelivery ready=PublicVisualResearch.ImageDelivery.recovered(suffix,raster,true);
+        String compact=ready.combine(preceding,true);
+        assertTrue(compact.contains("He preparado su vista temporal"));
+        assertTrue(compact.contains(raster.pageUrl));
+        assertFalse(compact.contains(preceding));
+        assertFalse(compact.contains("he visto"));
+        assertFalse(compact.contains("mostrada"));
+        assertFalse(compact.contains(raster.imageUrl));
+        assertEquals(preceding+suffix,ready.combine(preceding,false));
+        String link=PublicVisualResearch.ImageDelivery.recovered(suffix,raster,false).combine(preceding,true);
+        assertTrue(link.contains("No pude preparar su vista temporal"));
+        assertTrue(link.contains(raster.imageUrl));
+        assertFalse(link.contains("He preparado su vista temporal"));
+        for(PublicVisualResearch.Failure failure:PublicVisualResearch.Failure.values()){
+            PublicVisualResearch.ImageDelivery missing=PublicVisualResearch.ImageDelivery.failure("\nImagen pública: ",false,failure);
+            String failureOnly=missing.combine(preceding,true);
+            assertFalse(failureOnly.contains("He recuperado"));
+            assertFalse(failureOnly.contains("He preparado"));
+            assertFalse(failureOnly.contains(preceding));
+            assertEquals(preceding,missing.combine(preceding,false));
+        }
+        PublicVisualResearch.ImageDelivery explicit=PublicVisualResearch.ImageDelivery.failure("\nImagen pública: ",true,PublicVisualResearch.Failure.NOT_FOUND);
+        assertEquals(preceding+"\nImagen pública: no encontré una imagen relevante en las páginas consultadas.",explicit.combine(preceding,false));
+    }
+
     @Test public void ordinaryDisplayRequiresValidatedRelevantSourceAndRespectsNoPhoto(){
         WikipediaResearchClient.Page relevant=new WikipediaResearchClient.Page("https://example.org/iguana","La iguana es un reptil",200,300,"Iguana");
         relevant.images.addAll(PublicWebImage.extract("<img src='/iguana.jpg' alt='Iguana verde'>", relevant.url));
