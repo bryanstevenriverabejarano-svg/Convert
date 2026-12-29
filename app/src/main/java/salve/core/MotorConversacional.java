@@ -1284,6 +1284,30 @@ public class MotorConversacional {
             }
             return;
         }
+        // A bare reference to the drawing just displayed must not silently open the archive.
+        if (salve.core.mind.Milestones.deicticDrawingDisplay(entrada)) {
+            if (!creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                hablar("Necesito que verifiques tu identidad para mostrar ese dibujo.");
+                return;
+            }
+            salve.sketch.SketchScene current = dibujo.ultimoDibujoParaHito();
+            boolean adjacent = current != null && !current.isObservedPreview()
+                    && salve.core.mind.Milestones.adjacentDrawingDisplay(conversationSession.snapshot(),
+                    current.title, dibujo.ultimoDibujoEn(), System.currentTimeMillis());
+            if (closed || !isVoiceContextCurrent()) return;
+            if (!creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess()) {
+                hablar("La sesión ha cambiado; no mostraré el dibujo.");
+                return;
+            }
+            conversationSession.addUser(entrada);
+            if (!adjacent) {
+                hablar("¿Te refieres al dibujo que acabamos de mostrar o a uno guardado? Dime cuál.");
+                return;
+            }
+            dibujo.empezarDibujo(current);
+            hablar("Aquí tienes el dibujo que acabamos de mostrar.");
+            return;
+        }
         if (salve.core.mind.Milestones.asksToShowDrawing(entrada)) {
             if (!creatorSide() || !salve.core.identity.IdentityManager.get(context).privateAccess()) {
                 hablar("Necesito que verifiques tu identidad para mostrar tus dibujos guardados.");
