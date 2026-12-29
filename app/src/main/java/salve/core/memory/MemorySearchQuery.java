@@ -16,6 +16,7 @@ public final class MemorySearchQuery {
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[\\p{L}0-9]+");
 
     public static final int MAX_TERMS = 4;
+    public static final int MAX_CONTEXT_TERMS = 6;
     private static final Set<String> NOISE = new LinkedHashSet<>(Arrays.asList(
             "cual", "cuales", "recuerda", "recuerdo", "recuerdos", "recuerdas", "memoria", "memorias",
             "nodos", "nodo", "grafo", "primer", "primero", "ultimo", "ultima", "guardado", "guardados",
@@ -36,8 +37,11 @@ public final class MemorySearchQuery {
 
     private final List<String> terms;
     private final List<List<String>> groups;
-    private MemorySearchQuery(List<String> terms) {
-        this.terms = Collections.unmodifiableList(terms);
+    private final List<String> anchors;
+    private MemorySearchQuery(List<String> terms) { this(terms, Collections.emptyList()); }
+    private MemorySearchQuery(List<String> terms,List<String> anchors) {
+        this.terms = Collections.unmodifiableList(new ArrayList<>(terms));
+        this.anchors = Collections.unmodifiableList(new ArrayList<>(anchors));
         this.groups = new ArrayList<>();
         for (String term : terms) {
             LinkedHashSet<String> group = new LinkedHashSet<>();
@@ -56,6 +60,34 @@ public final class MemorySearchQuery {
         }
         return new MemorySearchQuery(terms);
     }
+    /** Live retrieval uses bounded explicit subject cues before frequent conversational words.
+     * Capitalization is a hint, not identity or a requirement: lowercase terms remain eligible. */
+    public static MemorySearchQuery contextual(String input) {
+        String bounded=input==null?"":input.substring(0,Math.min(input.length(),4096));
+        List<String> all=new ArrayList<>();
+        for(String t:MemoryQueryTerms.extract(bounded,24)){
+            String f=normalize(t);if(!NOISE.contains(f)&&!all.contains(f))all.add(f);
+        }
+        List<String> anchors=new ArrayList<>();
+        java.util.regex.Matcher m=REGEX_1.matcher(java.text.Normalizer.normalize(bounded,java.text.Normalizer.Form.NFC));
+        int word=0;
+        while(m.find()&&anchors.size()<2){
+            String t=m.group(),f=normalize(t);
+            if(word++>0&&t.length()>=3&&Character.isUpperCase(t.codePointAt(0))&&all.contains(f)
+                    &&!anchors.contains(f)&&!Arrays.asList("and","not","near","or").contains(f))anchors.add(f);
+        }
+        LinkedHashSet<String> selected=new LinkedHashSet<>(anchors);
+        if(all.size()<=MAX_CONTEXT_TERMS)selected.addAll(all);
+        else{
+            // Retain early and late cues on long lowercase queries, rather than only the lead-in.
+            for(String t:all){if(selected.size()>=MAX_CONTEXT_TERMS-2)break;selected.add(t);}
+            for(int i=Math.max(0,all.size()-3);i<all.size()&&selected.size()<MAX_CONTEXT_TERMS;i++)selected.add(all.get(i));
+            for(String t:all){if(selected.size()>=MAX_CONTEXT_TERMS)break;selected.add(t);}
+        }
+        return new MemorySearchQuery(new ArrayList<>(selected),anchors);
+    }
+    public List<String> anchors(){return anchors;}
+
     /**
      * Second-pass topic hint for a long conversational question when the first
      * indexed retrieval did not find any evidence. Do not re-submit raw user

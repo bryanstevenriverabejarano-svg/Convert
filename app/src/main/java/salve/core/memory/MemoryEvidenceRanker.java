@@ -57,7 +57,7 @@ public final class MemoryEvidenceRanker {
             for (List<String> group : query.groups())
                 for (String term : group) if (words.contains(term)) { groups++; break; }
             for (String term : query.terms()) if (words.contains(term)) exact++;
-            unique.add(new Scored(candidate, groups, exact));
+            unique.add(new Scored(candidate, groups, exact, words));
         }
         Comparator<Scored> order = Comparator.<Scored>comparingInt(c -> c.groups).reversed()
                 .thenComparing(Comparator.comparingInt((Scored c) -> c.exact).reversed());
@@ -75,9 +75,23 @@ public final class MemoryEvidenceRanker {
                 .thenComparing(Comparator.comparingLong((Scored c) -> c.record.timestamp).reversed())
                 .thenComparingInt(c -> c.record.id));
         List<Integer> result = new ArrayList<>();
+        // Reserve at most one candidate for each explicit subject, if it exists.
+        // A stored question is useful history, but prefer a statement to answer a named-topic query.
+        Set<String> covered=new HashSet<>();
+        for(String anchor:query.anchors()){
+            if(result.size()>=limit||covered.contains(anchor))continue;
+            Scored fallback=null,chosen=null;
+            for(Scored c:unique){
+                if(c.groups<=0||!c.words.contains(anchor)||result.contains(c.record.id))continue;
+                if(fallback==null)fallback=c;
+                if(!isQuestion(c.record.text)){chosen=c;break;}
+            }
+            if(chosen==null)chosen=fallback;
+            if(chosen!=null){result.add(chosen.record.id);for(String t:query.anchors())if(chosen.words.contains(t))covered.add(t);}
+        }
         for (Scored candidate : unique) {
             if (result.size() == limit) break;
-            if (candidate.groups > 0) result.add(candidate.record.id);
+            if (candidate.groups > 0 && !result.contains(candidate.record.id)) result.add(candidate.record.id);
         }
         return result;
     }
@@ -90,7 +104,14 @@ public final class MemoryEvidenceRanker {
     private static final class Scored {
         final Candidate record;
         final int groups, exact;
-        Scored(Candidate record, int groups, int exact) { this.record = record; this.groups = groups; this.exact = exact; }
+        final Set<String> words;
+        Scored(Candidate record, int groups, int exact, Set<String> words) { this.record = record; this.groups = groups; this.exact = exact; this.words=words; }
+    }
+
+    static boolean isQuestion(String text){
+        if(text==null)return false;
+        String s=normalize(text).trim();
+        return text.indexOf('?')>=0||s.matches("^(?:compara|dime|recuerdas|sabes|what|which|who|compare)\\b.*");
     }
 
     /** Coverage first, recency only as a tie breaker. Keeps contradictory evidence distinct. */

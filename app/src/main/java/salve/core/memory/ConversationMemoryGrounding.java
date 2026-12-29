@@ -220,7 +220,7 @@ public final class ConversationMemoryGrounding {
             out.note("UBICACION_ACTUAL: consulta el contexto temporal; la memoria histórica no prueba dónde está ahora el usuario.");
             return out.result(null);
         }
-        MemorySearchQuery query = MemorySearchQuery.parse(input);
+        MemorySearchQuery query = MemorySearchQuery.contextual(input);
         boolean personal = personalScope || REGEX_4.matcher(normalized).matches();
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
@@ -229,7 +229,7 @@ public final class ConversationMemoryGrounding {
                         MemorySearchService.Strategy.CONTEXTUAL, currentEpisode, practice, now);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
-        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode, preferred);
+        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode, preferred,query);
         // Los que solo encontró por significado también pasan por la amígdala y el tiempo: entre
         // dos recuerdos que dicen casi lo mismo, la fecha y lo que le importó deciden.
         ordered = reorderBySalience(ordered, search.records, weights, when);
@@ -263,7 +263,7 @@ public final class ConversationMemoryGrounding {
      */
     private List<RecuerdoEntity> fuseSemantic(String input, List<RecuerdoEntity> lexical, boolean personal,
                                               List<RecuerdoEntity> semanticOnly, EpisodeOrigin currentEpisode,
-                                              PreferredRanker preferred) {
+                                              PreferredRanker preferred,MemorySearchQuery query) {
         SemanticRecall recall = semantic;
         if (recall == null) return lexical;
         List<Integer> semanticIds;
@@ -303,6 +303,23 @@ public final class ConversationMemoryGrounding {
             if (r == null) continue;
             fused.add(r);
             if (!lexicalIds.contains(id)) semanticOnly.add(r);
+        }
+        // Keep named-subject slots from the lexical pass, then retain the normal semantic fusion.
+        // This is admission to the response context, not a truth or relevance guarantee.
+        if(!query.anchors().isEmpty()&&!fused.isEmpty()){
+            List<RecuerdoEntity> kept=new ArrayList<>();Set<Integer> used=new HashSet<>();Set<String> covered=new HashSet<>();
+            for(String anchor:query.anchors()){
+                if(covered.contains(anchor))continue;
+                for(RecuerdoEntity r:lexical){
+                    if(used.contains(r.id))continue;
+                    Set<String> words=new HashSet<>(Arrays.asList(normalize(r.frase==null?"":r.frase).split("[^\\p{L}0-9]+")));
+                    if(!words.contains(anchor))continue;
+                    kept.add(r);used.add(r.id);for(String t:query.anchors())if(words.contains(t))covered.add(t);break;
+                }
+            }
+            for(RecuerdoEntity r:fused){if(kept.size()>=MAX_RECORDS)break;if(used.add(r.id))kept.add(r);}
+            for(RecuerdoEntity r:lexical){if(kept.size()>=MAX_RECORDS)break;if(used.add(r.id))kept.add(r);}
+            return Collections.unmodifiableList(kept);
         }
         return fused.isEmpty() ? lexical : Collections.unmodifiableList(fused);
     }
