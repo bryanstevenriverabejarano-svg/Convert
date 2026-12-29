@@ -23,7 +23,7 @@ public class AudioArchiveRecallTest {
     @Test public void sourceRouteKeepsOriginalVerifiedGate()throws Exception{
         java.nio.file.Path p=java.nio.file.Paths.get("src/main/java/salve/core/MotorConversacional.java");
         if(!java.nio.file.Files.exists(p))p=java.nio.file.Paths.get("app/src/main/java/salve/core/MotorConversacional.java");
-        String s=java.nio.file.Files.readString(p);
+        String s=new String(java.nio.file.Files.readAllBytes(p), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(s.contains("audioArchiveRequested = !literalMemoryEnvelope"));
         assertTrue(s.indexOf("AudioArchiveRecall.isCommand(entrada)")<s.indexOf("IsolatedReportDraft.handles"));
         assertTrue(s.contains("(visualRequested || audioArchiveRequested) && (topic == null || entradaPorVoz)"));
