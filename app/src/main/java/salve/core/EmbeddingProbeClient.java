@@ -10,7 +10,8 @@ import java.util.function.BooleanSupplier;
 /** Bind only to our private diagnostic process. A native crash is an incomplete trial, not a result. */
 final class EmbeddingProbeClient {
     private EmbeddingProbeClient() {}
-    static String run(Context context,BooleanSupplier stop) {
+    static String run(Context context,BooleanSupplier stop) {return run(context,stop,false);}
+    static String run(Context context,BooleanSupplier stop,boolean npu) {
         if(Looper.myLooper()==Looper.getMainLooper())return "Ensayo no disponible en el hilo de interfaz.";
         if(stop.getAsBoolean())return "Ensayo detenido antes de iniciar.";
         CountDownLatch completed=new CountDownLatch(1);
@@ -22,7 +23,7 @@ final class EmbeddingProbeClient {
         ServiceConnection connection=new ServiceConnection(){
             @Override public void onServiceConnected(ComponentName name,IBinder binder){
                 if(completed.getCount()==0)return;
-                Message request=Message.obtain(null,1);request.replyTo=reply;
+                Message request=Message.obtain(null,npu?3:1);request.replyTo=reply;
                 try{new Messenger(binder).send(request);}catch(RemoteException failed){completed.countDown();}
             }
             @Override public void onServiceDisconnected(ComponentName name){completed.countDown();}

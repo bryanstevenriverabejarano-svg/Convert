@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Private, separate native diagnostic process. No real memories, downloads, or model replacement. */
 public final class EmbeddingProbeService extends Service {
-    private static final int RUN=1, RESULT=2;
+    private static final int RUN=1, RESULT=2, RUN_NPU=3;
     private static final String MODEL="embeddinggemma-2-text-270m.litertlm";
     private static final long MODEL_BYTES=164626432L;
     private static final String MODEL_SHA="2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb";
@@ -28,12 +28,13 @@ public final class EmbeddingProbeService extends Service {
         super.onCreate();worker.start();workerHandler=new Handler(worker.getLooper());
         inbox=new Messenger(new Handler(Looper.getMainLooper(),message->{
             Messenger reply=message.replyTo;
-            if(message.what==RUN&&reply!=null&&running.compareAndSet(false,true)){
+            if((message.what==RUN||message.what==RUN_NPU)&&reply!=null&&running.compareAndSet(false,true)){
+                final boolean npu=message.what==RUN_NPU;
                 workerHandler.post(()->{
                     String result;
-                    try{result=probe();}
+                    try{result=probe(npu);}
                     catch(InterruptedException stopped){result="EmbeddingGemma 2: ensayo detenido por recursos o cancelacion.";}
-                    catch(Exception | LinkageError unavailable){result="EmbeddingGemma 2: ensayo no completado; motor o artefacto no disponible.";}
+                    catch(Exception | LinkageError unavailable){android.util.Log.w("Salve/EmbeddingProbe", "Private diagnostic failed",unavailable);result="EmbeddingGemma 2: ensayo no completado; motor o artefacto no disponible.";}
                     finally{running.set(false);}
                     Message response=Message.obtain(null,RESULT);Bundle b=new Bundle();b.putString("result",result);response.setData(b);
                     try{reply.send(response);}catch(RemoteException gone){ }
@@ -47,18 +48,36 @@ public final class EmbeddingProbeService extends Service {
     @Override public void onDestroy(){cancelled.set(true);worker.quitSafely();super.onDestroy();}
     private boolean stop(){return cancelled.get()||!ContextContinuityDesk.resourcesReady(this);}
     private void guard()throws InterruptedException{if(stop())throw new InterruptedException();}
-    private String probe()throws Exception{
-        guard();File model=new File(getNoBackupFilesDir(),"embedding-probe/"+MODEL);
-        if(!model.isFile()||model.length()!=MODEL_BYTES)return "EmbeddingGemma 2: falta el archivo oficial 270M CPU verificado.";
+    private boolean verified(File file,long size,String sha)throws Exception{
+        if(!file.isFile()||file.length()!=size)return false;
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        try(InputStream input=new FileInputStream(model)){
+        try(InputStream input=new FileInputStream(file)){
             byte[] buffer=new byte[64*1024];int chunks=0,n;
             while((n=input.read(buffer))>=0){if((chunks++&63)==0)guard();digest.update(buffer,0,n);}
         }
         StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-        if(!MODEL_SHA.contentEquals(hash))return "EmbeddingGemma 2: archivo no coincide con su SHA256 oficial.";
-        guard();long ram=Debug.getPss(),start=SystemClock.elapsedRealtime();
-        EmbeddingEngine engine=new EmbeddingEngine(new EmbeddingEngineConfig(model.getAbsolutePath(),new Backend.CPU(2,null),null,null,null,null,256));
+        return sha.contentEquals(hash);
+    }
+    private String probe(boolean npu)throws Exception{
+        guard();File root=new File(getNoBackupFilesDir(),"embedding-probe");
+        File model=new File(root,npu?EmbeddingNpuArtifacts.MODEL:MODEL);
+        if(!verified(model,npu?EmbeddingNpuArtifacts.MODEL_BYTES:MODEL_BYTES,npu?EmbeddingNpuArtifacts.MODEL_SHA:MODEL_SHA))
+            return "EmbeddingGemma 2: falta el artefacto oficial 270M verificado para este backend.";
+        final Backend backend; final String previousAdsp=npu?android.system.Os.getenv("ADSP_LIBRARY_PATH"):null;
+        if(npu){
+            if(Build.VERSION.SDK_INT<31||!EmbeddingNpuArtifacts.supportsSoc(Build.SOC_MODEL))
+                return "Ensayo Qualcomm solo compatible con el SM8650 verificado.";
+            File libs=new File(root,EmbeddingNpuArtifacts.DIRECTORY);
+            for(EmbeddingNpuArtifacts.Artifact a:EmbeddingNpuArtifacts.FILES){
+                if(!verified(new File(libs,a.name),a.bytes,a.sha))return "Falta biblioteca o aviso Qualcomm verificado: "+a.name;
+            }
+            // Process-local DSP search path. Never modifies system settings, other app processes, or the main Salve engine.
+            android.system.Os.setenv("ADSP_LIBRARY_PATH",libs.getAbsolutePath(),true);
+            backend=new Backend.NPU(libs.getAbsolutePath());
+            android.util.Log.i("Salve/EmbeddingProbe","Starting private 270M Qualcomm NPU diagnostic; no fallback.");
+        }else backend=new Backend.CPU(2,null);
+        try { guard();long ram=Debug.getPss(),start=SystemClock.elapsedRealtime();
+        EmbeddingEngine engine=new EmbeddingEngine(new EmbeddingEngineConfig(model.getAbsolutePath(),backend,null,null,null,null,256));
         try{
             engine.initialize();long init=SystemClock.elapsedRealtime()-start,loadedPss=Debug.getPss();guard();
             EmbeddingOptions options=new EmbeddingOptions(Boolean.TRUE,null,768);
@@ -73,7 +92,8 @@ public final class EmbeddingProbeService extends Service {
                 public float[] passage(String text)throws InterruptedException{return vector("title: none | text: "+text.trim());}
             },this::stop);
             long endPss=Debug.getPss();
-            return "EmbeddingGemma 2 270M CPU (768 dimensiones): "+result.summary()+"\nCarga ms: "+init+"; PSS kB antes/cargado/final: "+ram+"/"+loadedPss+"/"+endPss+".\n"+String.join("\n",result.rows);
+            return "EmbeddingGemma 2 270M "+(npu?"Qualcomm NPU solicitada (ejecucion pendiente de evidencia nativa)":"CPU")+" (768 dimensiones): "+result.summary()+"\nCarga ms: "+init+"; PSS kB antes/cargado/final: "+ram+"/"+loadedPss+"/"+endPss+".\n"+String.join("\n",result.rows);
         }finally{if(engine.isInitialized())engine.close();}
+        }finally{if(npu){if(previousAdsp==null)android.system.Os.unsetenv("ADSP_LIBRARY_PATH");else android.system.Os.setenv("ADSP_LIBRARY_PATH",previousAdsp,true);}}
     }
 }
