@@ -14,6 +14,11 @@ public final class VisualSemanticRecall {
     private static final String PREFIX = "busca en mis recuerdos visuales:";
     private VisualSemanticRecall() {}
 
+    /** Reserve even malformed explicit commands so they cannot fall through to generic recall. */
+    public static boolean requested(String input) {
+        return input != null && input.trim().toLowerCase(Locale.ROOT).startsWith(PREFIX);
+    }
+
     public static String query(String input) {
         if (input == null || input.length() > PREFIX.length() + MAX_QUERY_CHARS + 4) return null;
         String s = input.trim();

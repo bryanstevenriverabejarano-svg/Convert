@@ -612,8 +612,10 @@ public class MotorConversacional {
         // learned action, a task parser, or the ordinary memory-writing turn.
         salve.core.memory.LocalMemoryInspection.Request localMemory =
                 literalMemoryEnvelope ? null : salve.core.memory.LocalMemoryInspection.parse(entrada);
-        if (localMemory != null) {
-            encolarConsultaLocal(localMemory, entrada, entradaPorVoz, ticket, batch);
+        final boolean visualMemoryRequested = !literalMemoryEnvelope
+                && salve.core.visual.VisualSemanticRecall.requested(entrada);
+        if (visualMemoryRequested || localMemory != null) {
+            encolarConsultaLocal(localMemory, visualMemoryRequested, entrada, entradaPorVoz, ticket, batch);
             return;
         }
         // A source-only PDF is recognized before any parser can turn supplied data
@@ -756,7 +758,7 @@ public class MotorConversacional {
      * No generic intent/tool handler, model, conversational checkpoint, cloud
      * scheduling, durable memory write or graph update is called from this route.
      */
-    private void encolarConsultaLocal(salve.core.memory.LocalMemoryInspection.Request request,
+    private void encolarConsultaLocal(salve.core.memory.LocalMemoryInspection.Request request, boolean visualRequested,
             String entrada, boolean entradaPorVoz, salve.core.voice.LiveVoiceChannel.Ticket ticket,
             salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch) {
         final salve.core.identity.SessionIdentity identity =
@@ -792,8 +794,16 @@ public class MotorConversacional {
                     salve.core.trace.ExecutionTrace.begin(context, "Memoria · consulta local",
                             "Lectura acotada; sin texto de la consulta ni recuerdos privados en el registro.");
                     // The already isolated Vida/budget stores are not generic memory sources.
-                    if (isPrivateBudgetInput(entrada) || isPrivateBudgetInput(request.topic)
-                            || vida.handles(entrada) || vida.handles(request.topic)) {
+                    String topic = visualRequested ? salve.core.visual.VisualSemanticRecall.query(entrada) : request.topic;
+                    if (visualRequested && (topic == null || entradaPorVoz)) {
+                        if (!closed && isVoiceContextCurrent()) deliverResponse(entradaPorVoz
+                                ? "Confirma por escrito la consulta de fotos guardadas."
+                                : "Escribe busca en mis recuerdos visuales: seguido de una descripcion breve.",
+                                AvatarMotionProtocol.parse(""),false,true,true);
+                        return;
+                    }
+                    if (isPrivateBudgetInput(entrada) || isPrivateBudgetInput(topic)
+                            || vida.handles(entrada) || vida.handles(topic)) {
                         salve.core.trace.ExecutionTrace.note("MEMORIA_LOCAL", "PROTECTED_SCOPE · sin lectura ni escritura");
                         if (!closed && isVoiceContextCurrent())
                             deliverResponse("Esa consulta pertenece a un ámbito privado separado; no la busco en recuerdos generales.",
@@ -806,8 +816,7 @@ public class MotorConversacional {
                             storyState(), "", System.currentTimeMillis());
                     final java.util.concurrent.atomic.AtomicReference<String> gateReason =
                             new java.util.concurrent.atomic.AtomicReference<>("NOT_CHECKED");
-                    salve.core.memory.LocalMemoryInspection.Outcome outcome =
-                            salve.core.memory.LocalMemoryInspection.read(request, () -> {
+                    final java.util.function.BooleanSupplier ownerGate = () -> {
                                 if (closed || !isVoiceContextCurrent()) {
                                     gateReason.set("TURN_INACTIVE"); return false;
                                 }
@@ -825,7 +834,16 @@ public class MotorConversacional {
                                     gateReason.set("PRIVATE_ACCESS_CLOSED"); return false;
                                 }
                                 return true;
-                            }, memoria::recuperarContextoLocal);
+                            };
+                    if (visualRequested) {
+                        String result = ownerGate.getAsBoolean() ? VisualSemanticDesk.retrieve(this,topic,stamp,ownerGate)
+                                : "Para consultar mis fotos guardadas necesito una sesion autorizada fuera del juego.";
+                        if (!ownerGate.getAsBoolean())result="Busqueda visual detenida: la autorizacion ya no esta disponible.";
+                        salve.core.trace.ExecutionTrace.note("MEMORIA_VISUAL_LOCAL", "Consulta visual explicita; sin texto ni valores privados en el registro.");
+                        if (!closed && isVoiceContextCurrent()) deliverResponse(result,AvatarMotionProtocol.parse(""),false,true,true);
+                        return;
+                    }
+                    salve.core.memory.LocalMemoryInspection.Outcome outcome = salve.core.memory.LocalMemoryInspection.read(request, ownerGate, memoria::recuperarContextoLocal);
                     if (outcome.status == salve.core.memory.LocalMemoryInspection.Status.DENIED)
                         salve.core.trace.ExecutionTrace.note("MEMORIA_LOCAL_AUTORIZACION", gateReason.get());
                     if (outcome.evidence != null)
@@ -1256,16 +1274,6 @@ public class MotorConversacional {
             return;
         }
         if (salve.core.mind.Biography.asksAge(entrada)) { hablar(mind().biographySentence()); return; }
-        String visualRecallQuery = salve.core.visual.VisualSemanticRecall.query(entrada);
-        if (!fictionalAtDispatch && visualRecallQuery != null) {
-            String result = entradaPorVoz ? "Confirma por escrito la consulta de fotos guardadas."
-                    : VisualSemanticDesk.retrieve(this,visualRecallQuery,memoryDispatchStamp);
-            if (memoryDispatchStamp <= 0 || !salve.core.identity.IdentityManager.get(context).privateAccess()
-                    || identitySession.memoryVerificationStamp(System.currentTimeMillis()) != memoryDispatchStamp)
-                result = "Para consultar mis fotos guardadas necesito una sesion autorizada.";
-            if (!closed && isVoiceContextCurrent()) deliverResponse(result,AvatarMotionProtocol.parse(""),false,true,true);
-            return;
-        }
         if (!fictionalAtDispatch && salve.core.evaluation.MultimodalEmbeddingBenchmark.isGgufMultimodalCommand(entrada)) {
             String report = ContextContinuityDesk.runGgufMultimodalCompare(this);
             if (!closed && isVoiceContextCurrent()) hablar(report);
