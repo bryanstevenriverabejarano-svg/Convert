@@ -22,6 +22,15 @@ public final class SocialConversationScope {
             + "te pregunto por ti(?: salve)?|no me refiero al tablero|no hablaba de la partida|"
             + "(?:muchas )?gracias(?: salve| por (?:esa|esta|tu) (?:frase|respuesta|explicacion|ayuda|idea|imagen|foto))?|"
             + "(?:yo )?estoy bien(?: gracias)?|bien gracias)$");
+    // A check-in can follow a clarification of the addressee, with or without punctuation.
+    // These are grammatical frames, not canned responses. All other clauses still pass the
+    // existing recall, technical, and mixed-action checks before a social route is selected.
+    private static final String CHECK_IN = "(?:como (?:estas|te encuentras|te sientes|te va|vas)|que tal(?: estas| te va| vas)?|(?:ya )?estas bien)(?: (?:hoy|ahora|de verdad))?";
+    private static final String PERSONAL_LEAD = "(?:(?:me refiero|me referia) a ti|(?:hablo|hablaba) de ti|(?:te pregunto|te preguntaba) por ti|quiero saber de ti)";
+    private static final Pattern PERSONAL_CHECK_IN = Pattern.compile(
+            "^(?:(?:pero|y|entonces|ahora) )?(?:" + PERSONAL_LEAD + "(?: salve)? )?" + CHECK_IN + "(?: salve)?$");
+    private static final Pattern PERSONAL_INTRO = Pattern.compile("^(?:(?:pero|y|entonces|ahora) )?" + PERSONAL_LEAD + "(?: salve)?$");
+
     private static final Pattern CLAUSE_BREAK = Pattern.compile("[,.!?¿¡;:]+");
 
     // Whole, short, explicitly hypothetical questions about an imagined choice.
@@ -70,7 +79,7 @@ public final class SocialConversationScope {
         // Unlike a compound diagnostic or archival lookup, it needs no technical tool.
         if (salve.core.mind.Interlocutor.asksConversationalName(input)) return true;
         if (TECH.matcher(q).find() || RECALL.matcher(q).find()) return false;
-        if (SOCIAL.matcher(q).matches() || hypotheticalChoice(input)) return true;
+        if (SOCIAL.matcher(q).matches() || PERSONAL_CHECK_IN.matcher(q).matches() || hypotheticalChoice(input)) return true;
         // A multi-clause greeting may contain a name, a wish to chat or a correction of the
         // previous topic. ALL clauses must remain interpersonal. Do not match merely because
         // an arbitrary task finishes with "¿cómo estás?".
@@ -79,8 +88,8 @@ public final class SocialConversationScope {
         for (String clause : CLAUSE_BREAK.split(FastText.fold(input))) {
             String part = normalize(clause);
             if (part.isEmpty()) continue;
-            if (SOCIAL.matcher(part).matches()) { actualCheckin = true; continue; }
-            if (!INTRO.matcher(part).matches()) return false;
+            if (SOCIAL.matcher(part).matches() || PERSONAL_CHECK_IN.matcher(part).matches()) { actualCheckin = true; continue; }
+            if (!INTRO.matcher(part).matches() && !PERSONAL_INTRO.matcher(part).matches()) return false;
         }
         return actualCheckin;
     }
