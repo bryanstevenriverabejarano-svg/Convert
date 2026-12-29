@@ -394,7 +394,7 @@ public final class MindRuntime {
                 if (!salve.core.conversation.SocialConversationScope.social(input)) out.append(journal.caution(input));
             }
             if (privateAccess && Interlocutor.asksAboutSelf(input) && !salve.core.conversation.SocialConversationScope.social(input)) {
-                out.append("El motor de inferencia puede cambiar. Para mi identidad uso el nombre declarado y la historia con fuentes.\n");
+                out.append("Para mi identidad uso el nombre declarado y la historia con fuentes.\n");
                 out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
                 out.append("\nMI_HISTORIA: ").append(biographySentence()).append('\n');
                 if (!milestones.all().isEmpty()) out.append(milestones.forPrompt(2)).append('\n');

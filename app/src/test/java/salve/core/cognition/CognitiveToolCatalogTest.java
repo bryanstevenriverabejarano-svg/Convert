@@ -22,7 +22,7 @@ public class CognitiveToolCatalogTest {
                 "sincroniza tus recuerdos", false, false, false, NO_OP);
         assertFalse(guest.containsKey("memory.lookup"));
         assertFalse(guest.containsKey("cloud.sync"));
-        assertTrue(guest.containsKey("runtime.status"));
+        assertFalse(guest.containsKey("runtime.status"));
         assertTrue(guest.containsKey("web.search"));
         Map<String, CognitiveTurn.Tool> creator = CognitiveToolCatalog.build(
                 "sincroniza tus recuerdos", false, true, false, NO_OP);
@@ -30,6 +30,15 @@ public class CognitiveToolCatalogTest {
         assertTrue(creator.containsKey("cloud.sync"));
     }
 
+    @Test public void runtimeTelemetryOfferedOnlyForActualOperationalRequest() {
+        for (String input : new String[]{"Hola", "¿Qué es la NPU?", "¿Cómo podemos aprender mejor?",
+                "Busca en tus recuerdos Nuvarel", "Dibuja una figura"})
+            assertFalse(input,CognitiveToolCatalog.build(input,false,true,false,NO_OP).containsKey("runtime.status"));
+        for (String input : new String[]{"¿Cuánta RAM tienes disponible?", "Muéstrame tu estado operativo"}) {
+            assertTrue(input,CognitiveToolCatalog.build(input,false,true,false,NO_OP).containsKey("runtime.status"));
+            assertTrue(input,CognitiveToolCatalog.build(input,false,false,false,NO_OP).containsKey("runtime.status"));
+        }
+    }
     @Test public void cloudNeverAppearsWithoutExplicitSyncIntent() {
         Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(
                 "¿Cómo te encuentras?", false, true, false, NO_OP);
@@ -253,9 +262,13 @@ public class CognitiveToolCatalogTest {
         AtomicInteger calls = new AtomicInteger();
         Map<String, CognitiveTurn.Tool> tools = CognitiveToolCatalog.build(GROUNDED_SCHEDULE, false, true, false,
                 (name, args) -> { calls.incrementAndGet(); return new CognitiveTurn.Receipt("checked"); });
-        String runtime = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"runtime.status\",\"arguments\":{}}}";
+        // Prior authorized read-only evidence must still block recovery. A schedule question
+        // no longer offers unrelated runtime telemetry.
+        assertFalse(tools.containsKey("runtime.status"));
+        assertTrue(tools.containsKey("memory.lookup"));
+        String priorRead = "{\"mode\":\"tool\",\"message\":null,\"action\":{\"name\":\"memory.lookup\",\"arguments\":{\"query\":\"planificación\"}}}";
         CognitiveTurn.Outcome result = CognitiveTurn.run((receipts, repair, left) ->
-                salve.core.ModelResult.success(receipts.size()==0 ? runtime : solverReply("{}"), 0),
+                salve.core.ModelResult.success(receipts.size()==0 ? priorRead : solverReply("{}"), 0),
                 tools, () -> false, "SOLVE_CHALLENGE");
         assertEquals(1, calls.get());
         assertEquals(2, result.receipts().size());

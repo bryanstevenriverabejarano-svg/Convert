@@ -151,6 +151,8 @@ final class CognitiveToolExecutor {
                 return new CognitiveTurn.Receipt(salve.core.schema.ConceptStore.reasoning(c));
             }
             case "runtime.status": {
+                if (!salve.core.cognition.RuntimeDiagnosticScope.requested(input))
+                    throw new IllegalArgumentException("La consulta actual no solicita un diagnóstico operativo.");
                 ModelResult last = m.lastConversationResult;
                 return new CognitiveTurn.Receipt(m.mesaMente.cognitiveState() + "\n" + m.getModelStatusDescription()
                         + (last == null ? "" : "\nÚltima inferencia: " + last.getStatus()
