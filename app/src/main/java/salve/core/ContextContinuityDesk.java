@@ -14,7 +14,9 @@ import salve.core.evaluation.ContextContinuityExperiment;
 final class ContextContinuityDesk {
     private ContextContinuityDesk() {}
 
-    static String run(MotorConversacional motor) {
+    static String run(MotorConversacional motor) { return run(motor, false); }
+
+    static String run(MotorConversacional motor, boolean associative) {
         SalveLLM llm = motor.llm;
         if (llm == null || llm.isLoading() || !llm.isLocalOnly() || llm.isDistributedEnabled()
                 || llm.activeModelPath() == null)
@@ -30,16 +32,19 @@ final class ContextContinuityDesk {
                 || !Objects.equals(modelPath, llm.activeModelPath())
                 || SystemClock.elapsedRealtime() - started > 240_000L
                 || !resourcesReady(motor.context);
-        motor.estado("Experimento de contexto: cuatro casos sintéticos, dos estrategias; sin tocar recuerdos.");
-        ContextContinuityExperiment.Report report = ContextContinuityExperiment.run(
-                ContextContinuityExperiment.fixtures(), prompt -> {
+        motor.estado(associative ? "Experimento asociativo: seis casos sintéticos; sin tocar recuerdos."
+                : "Experimento de contexto: cuatro casos sintéticos, dos estrategias; sin tocar recuerdos.");
+        ContextContinuityExperiment.Model generator = prompt -> {
                     if (stop.getAsBoolean())
                         return ModelResult.failure(ModelResult.Status.CANCELLED, "Pausa experimental", 0L);
                     if (prompt.length() > llm.getConversationPromptBudgetChars())
                         return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Presupuesto insuficiente", 0L);
                     return llm.generateResult(prompt, SalveLLM.Role.SISTEMA);
-                }, stop);
-        return report.summary();
+                };
+        if (associative)
+            return salve.core.evaluation.AssociativeContextReplay.run(
+                    salve.core.evaluation.AssociativeContextReplay.fixtures(), generator, stop).summary();
+        return ContextContinuityExperiment.run(ContextContinuityExperiment.fixtures(), generator, stop).summary();
     }
 
     private static boolean foreground(MotorConversacional motor) {
