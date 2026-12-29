@@ -248,6 +248,12 @@ public final class SketchRequest {
     private static final Pattern MORE = Pattern.compile(
             "\\b(mas detalle|mas detallado|detallalo|mejoralo|mejorala|hazlo mejor|otra vez|de nuevo|intentalo)\\b");
     private static final String[] SHOW_WORDS = {"muestrame", "muestramelo", "muestramela", "ensename", "ensenamelo", "ensenamela"};
+    // Fuzzy spelling of a display verb is not evidence that the object is the last drawing.
+    // A named different artifact (photo, report, memory...) must keep its own route.
+    private static final Pattern SHOW_DRAWING_TARGET = Pattern.compile(
+            "^(?:(?:el|ese|este|tu|mi|la|esa|esta|los|esos|estos) )?(?:dibujo|boceto|ilustracion|trazado|trazos)\\b.*$");
+    private static final Pattern SHOW_ELLIPTICAL = Pattern.compile(
+            "^(?:(?:lo|la|los|las|como quedo|como queda|como va|el resultado|otra vez|de nuevo|por favor|porfa|ahora|ya)(?: |$))*$");
 
     /**
      * Respuestas cortas que, justo después de hablar de un dibujo, siguen pidiéndolo: «vale, hazlo»,
@@ -258,10 +264,20 @@ public final class SketchRequest {
         if (input != null && REGEX_1.matcher(input.trim()).matches()) return FollowUp.SHOW;
         if (t.isEmpty() || t.length() > 160) return FollowUp.NONE;
         if (SketchTalk.interpretationQuestion(input)) return FollowUp.NONE;
+        boolean explicitShow = SHOW.matcher(t).find();
+        boolean fuzzyShow = false, drawingShow = false;
+        String[] words = t.split(" ");
+        for (int i = 0; i < words.length; i++) for (String target : SHOW_WORDS) {
+            String w = words[i];
+            if (Math.abs(w.length() - target.length()) > 2 || w.length() < 7 || distance(w, target) > 2) continue;
+            fuzzyShow = true;
+            String tail = String.join(" ", Arrays.copyOfRange(words, i + 1, words.length));
+            drawingShow |= SHOW_DRAWING_TARGET.matcher(tail).matches() || SHOW_ELLIPTICAL.matcher(tail).matches();
+        }
+        // A new explicit target must win over the older drawing, even when the user says "otra vez".
+        if (fuzzyShow && !drawingShow && !explicitShow) return FollowUp.NONE;
         if (MORE.matcher(t).find()) return FollowUp.IMPROVE;
-        if (SHOW.matcher(t).find()) return FollowUp.SHOW;
-        for (String w : t.split(" ")) for (String target : SHOW_WORDS)
-            if (Math.abs(w.length() - target.length()) <= 2 && w.length() >= 7 && distance(w, target) <= 2) return FollowUp.SHOW;
+        if (explicitShow || drawingShow) return FollowUp.SHOW;
         if (t.length() <= 30 && GO.matcher(t).matches()) return FollowUp.GO;
         return FollowUp.NONE;
     }
