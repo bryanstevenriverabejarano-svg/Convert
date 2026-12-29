@@ -70,14 +70,17 @@ public class SocialConversationScopeTest {
     }
     @Test public void nameContrastIsScopedWithoutWideningStoredIdentityOrTools() {
         for (String input : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
-                "Como quieres que te llame?", "Como puedo llamarte?"}) {
+                "Como quieres que te llame?", "Como puedo llamarte?", "Que nombre prefieres que use contigo?",
+                "¿Con qué nombre quieres que te llame?", "¿Cómo te gustaría que te llamara?"}) {
             assertTrue(input, SocialConversationScope.social(input));
             assertFalse(input, SocialConversationScope.diagnosticsRequested(input));
             assertFalse(input, salve.core.mind.Interlocutor.asksOwnName(input));
         }
         for (String input : new String[]{"Aparte del modelo, dime tu RAM y como te llamas",
                 "Como quieres que te llame y muestra una foto", "Traduce: como quieres que te llame",
-                "Recuerdas tu nombre", "Que modelo estas usando ahora mismo?"})
+                "Recuerdas tu nombre", "Que modelo estas usando ahora mismo?",
+                "Que nombre prefieres que use contigo y abre WhatsApp", "Que nombre prefieres que use conmigo?",
+                "Que nombre prefieres que use contigo y recuerda mi nombre", "Que nombre te puse?"})
             assertFalse(input, SocialConversationScope.social(input));
     }
     @Test public void explicitHypotheticalChoiceUsesCurrentConversation() {

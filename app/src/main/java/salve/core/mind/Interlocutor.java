@@ -237,7 +237,7 @@ public final class Interlocutor {
     /** Pure conversational address, not a stored-name lookup or a request for engine telemetry. */
     public static boolean asksConversationalName(String input) {
         return normalize(input).matches("(?:salve )?(?:(?:y )?(?:aparte del modelo|mas alla del modelo|sin hablar del modelo) )?"
-                + "(?:como te llamas(?: tu)?|cual es tu nombre|como (?:quieres|prefieres) que te llame|como puedo llamarte)"
+                + "(?:como te llamas(?: tu)?|cual es tu nombre|como (?:quieres|prefieres) que te llame|como puedo llamarte|que nombre (?:quieres|prefieres) que (?:use contigo|utilice contigo|te llame)|con que nombre (?:quieres|prefieres) que te llame|como (?:te gustaria) que te llamara)"
                 + "(?: en (?:esta conversacion|el chat))?(?: por favor)?");
     }
 
