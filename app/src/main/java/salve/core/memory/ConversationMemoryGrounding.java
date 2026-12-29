@@ -173,9 +173,13 @@ public final class ConversationMemoryGrounding {
     public Result retrieve(String input) { return retrieve(input, isPersonalHistoryQuery(input)); }
     /** Scope is resolved from the original message before any topic rewrite. */
     public Result retrieve(String input, boolean personalScope) {
+        return retrieve(input, personalScope, null);
+    }
+    /** Current user text stays in USER_INPUT; archived evidence excludes the exact same dispatch. */
+    public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode) {
         Evidence.now = clock.getAsLong();
         int chronological = simpleChronology(input);
-        if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"));
+        if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"), currentEpisode);
         String normalized = normalize(input);
         Set<String> categories = profileCategories(normalized);
         Evidence out = new Evidence(maxChars);
@@ -186,6 +190,7 @@ public final class ConversationMemoryGrounding {
                 try {
                     RecuerdoEntity record = memories.ultimoPorEtiqueta("profile:" + category);
                     if (record == null) out.note("PERFIL_NO_ENCONTRADO: " + category + ". No lo reconstruyas desde el grafo.");
+                    else if (MemoryProvenance.isCurrentEpisode(record, currentEpisode)) out.note("PERFIL_DEL_TURNO_ACTUAL: usa USER_INPUT; no lo presentes como recuerdo anterior.");
                     else if (!MemoryProvenance.isPersonalCandidate(record)) out.note("PERFIL_SIN_FUENTE_PERSONAL: " + category);
                     else out.memory(record, "perfil:" + category);
                 } catch (RuntimeException e) { out.error(); }
@@ -204,10 +209,10 @@ public final class ConversationMemoryGrounding {
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
         MemorySearchService.Result search = new MemorySearchService(memories)
-                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when);
+                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when, MemorySearchService.Strategy.BASELINE, currentEpisode);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
-        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly);
+        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode);
         // Los que solo encontró por significado también pasan por la amígdala y el tiempo: entre
         // dos recuerdos que dicen casi lo mismo, la fecha y lo que le importó deciden.
         ordered = reorderBySalience(ordered, search.records, weights, when);
@@ -240,7 +245,7 @@ public final class ConversationMemoryGrounding {
      * falla o no existe, devuelve la lista léxica sin cambios.
      */
     private List<RecuerdoEntity> fuseSemantic(String input, List<RecuerdoEntity> lexical, boolean personal,
-                                              List<RecuerdoEntity> semanticOnly) {
+                                              List<RecuerdoEntity> semanticOnly, EpisodeOrigin currentEpisode) {
         SemanticRecall recall = semantic;
         if (recall == null) return lexical;
         List<Integer> semanticIds;
@@ -259,7 +264,8 @@ public final class ConversationMemoryGrounding {
             try {
                 List<RecuerdoEntity> rows = memories.porIds(missing);
                 if (rows != null) for (RecuerdoEntity r : rows)
-                    if (r != null && (!personal || MemoryProvenance.isPersonalCandidate(r))) byId.put(r.id, r);
+                    if (r != null && !MemoryProvenance.isCurrentEpisode(r, currentEpisode)
+                            && (!personal || MemoryProvenance.isPersonalCandidate(r))) byId.put(r.id, r);
             } catch (RuntimeException unavailable) {
                 return lexical;
             }
@@ -310,7 +316,7 @@ public final class ConversationMemoryGrounding {
         return Collections.unmodifiableList(out);
     }
 
-    private Result chronology(int direction, boolean shared) {
+    private Result chronology(int direction, boolean shared, EpisodeOrigin currentEpisode) {
         Evidence out = new Evidence(maxChars);
         String qualifier = direction < 0 ? "más antiguo" : "más reciente";
         try {
@@ -321,6 +327,10 @@ public final class ConversationMemoryGrounding {
                         : "MEMORIA_VACIA: no hay registros guardados en la tabla recuerdos.");
                 return out.result(shared ? "No recuperé un registro compartido en la memoria disponible."
                         : "Todavía no tengo recuerdos guardados en mi memoria persistente.");
+            }
+            if (MemoryProvenance.isCurrentEpisode(record, currentEpisode)) {
+                out.note("REGISTRO_DEL_TURNO_ACTUAL: no constituye un recuerdo anterior; no se ha consultado otra entrada cronológica.");
+                return out.result(null);
             }
             out.memory(record, direction < 0 ? "primer_registro" : "ultimo_registro");
             out.note("Orden por timestamp de registro e id. Es el registro conservado " + qualifier

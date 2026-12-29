@@ -10,6 +10,11 @@ import salve.data.db.RecuerdoEntity;
 public final class MemoryProvenance {
     private MemoryProvenance() { }
     public static boolean hasTag(RecuerdoEntity record, String tag) { return tags(record).contains(tag); }
+    /** The current dispatch is present in USER_INPUT, never a prior recalled episode.
+     * Exact provenance only: equal wording, matching dates and legacy records are not proof. */
+    public static boolean isCurrentEpisode(RecuerdoEntity record, EpisodeOrigin current) {
+        return current != null && hasTag(record, current.idTag());
+    }
     public static String kind(RecuerdoEntity record) {
         Set<String> tags = tags(record);
         if (tags.contains(ExplicitMemorySave.NOTE_TAG)) return ExplicitMemorySave.NOTE_TAG;

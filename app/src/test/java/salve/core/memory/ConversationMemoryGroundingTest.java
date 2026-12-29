@@ -554,6 +554,57 @@ public class ConversationMemoryGroundingTest {
         }
     }
 
+    @Test public void activeEpisodeIsNotHistoricalEvenWhenEarlierWordsMatch() {
+        Store store = new Store();
+        EpisodeOrigin previous = EpisodeOrigin.dispatch(false);
+        EpisodeOrigin active = EpisodeOrigin.dispatch(false);
+        String sameText = "Telescopio compartido";
+        store.record(1, 1000, sameText, new com.google.gson.Gson().toJson(previous.tags(Collections.emptyList())));
+        store.record(2, 2000, sameText, new com.google.gson.Gson().toJson(active.tags(Collections.emptyList())));
+        ConversationMemoryGrounding.Result result = store.service().retrieve("telescopio", true, active);
+        assertTrue(result.hasEvidence());
+        assertEquals(Collections.singletonList(1), result.emittedMemoryIdsForEvaluation());
+        // Later dispatch may find the saved record. Nothing has been removed.
+        assertEquals(2, store.records.size());
+        assertTrue(store.service().retrieve("telescopio", true, EpisodeOrigin.dispatch(false))
+                .emittedMemoryIdsForEvaluation().contains(2));
+    }
+
+    @Test public void activeEpisodeExcludedFromSemanticFusionButLegacyRecordsRemain() {
+        Store store = new Store();
+        EpisodeOrigin active = EpisodeOrigin.dispatch(true);
+        store.record(1, 1000, "Registro antiguo sin etiqueta de origen", "[]");
+        store.record(2, 2000, "Dato del usuario actual", new com.google.gson.Gson().toJson(active.tags(Collections.emptyList())));
+        ConversationMemoryGrounding svc = store.service();
+        svc.setSemanticRecall((q, limit) -> java.util.Arrays.asList(2, 1));
+        ConversationMemoryGrounding.Result result = svc.retrieve("astronomia", true, active);
+        assertEquals(Collections.singletonList(1), result.emittedMemoryIdsForEvaluation());
+        assertFalse(result.getDataContext().contains("Dato del usuario actual"));
+    }
+
+    @Test public void activeEpisodeOnlyDoesNotBecomeHistoricalEvidence() {
+        Store store = new Store();
+        EpisodeOrigin active = EpisodeOrigin.dispatch(false);
+        store.record(2, 2000, "Telescopio actual", new com.google.gson.Gson().toJson(active.tags(Collections.emptyList())));
+        ConversationMemoryGrounding.Result result = store.service().retrieve("telescopio", true, active);
+        assertFalse(result.hasEvidence());
+        assertTrue(result.emittedMemoryIdsForEvaluation().isEmpty());
+        assertFalse(result.getDataContext().contains("Telescopio actual"));
+    }
+
+    @Test public void currentProfileAndChronologyAreNotClaimedAsEarlierEvents() {
+        Store store = new Store();
+        EpisodeOrigin active = EpisodeOrigin.dispatch(false);
+        store.record(3, 3000, "Mi nombre es Ada", new com.google.gson.Gson().toJson(
+                active.tags(java.util.Arrays.asList("profile:name", "hecho_usuario", "autor_propietario_verificado"))));
+        ConversationMemoryGrounding svc = store.service();
+        assertFalse(svc.retrieve("cual es mi nombre", true, active).hasEvidence());
+        ConversationMemoryGrounding.Result chronology=svc.retrieve("ultimo recuerdo", true, active);
+        assertFalse(chronology.hasEvidence());
+        assertNull(chronology.getDirectAnswer());
+        assertTrue(svc.retrieve("cual es mi nombre", true).hasEvidence());
+    }
+
     private static final class Store {
         final List<RecuerdoEntity> records = new ArrayList<>();
         final List<KnowledgeNodeEntity> graph = new ArrayList<>();
