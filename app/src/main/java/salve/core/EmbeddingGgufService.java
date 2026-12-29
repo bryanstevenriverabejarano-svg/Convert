@@ -26,6 +26,20 @@ public final class EmbeddingGgufService extends Service {
         super.onCreate();worker.start();Handler background=new Handler(worker.getLooper());
         inbox=new Messenger(new Handler(Looper.getMainLooper(),m->{
             Messenger reply=m.replyTo;
+            if(m.what==10 && reply!=null && running.compareAndSet(false,true)){
+                final Bundle request=m.getData();
+                background.post(()->{
+                    int[] order=null;
+                    try{order=rank(request);}catch(Exception | LinkageError unavailable){
+                        android.util.Log.w("Salve/GgufProbe","Preferred local recall unavailable");
+                    }finally{running.set(false);}
+                    Message response=Message.obtain(null,11); Bundle data=new Bundle();
+                    if(order!=null)data.putIntArray("order",order);
+                    response.setData(data);
+                    try{reply.send(response);}catch(RemoteException gone){}
+                });
+                return true;
+            }
             if((m.what==4||m.what==5||m.what==8||m.what==9)&&reply!=null&&running.compareAndSet(false,true)){
                 boolean joint=m.what==9; boolean audio=m.what==8; boolean profile=m.what==5||audio||joint;
                 background.post(()->{
@@ -66,6 +80,25 @@ public final class EmbeddingGgufService extends Service {
             if(tmp.length()<4096||!expected.equals(digest(tmp)))throw new IOException("DSP digest mismatch");
             if(!tmp.renameTo(target))throw new IOException("Diagnostic DSP file");return dir;
         }finally{if(tmp.isFile())tmp.delete();}
+    }
+    /** Local bounded second-stage ranking. No database or persisted vector from this service. */
+    private int[] rank(Bundle request)throws Exception{
+        guard();
+        if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return null;
+        final String query=request.getString("query");
+        final int[] ids=request.getIntArray("ids");final String[] texts=request.getStringArray("texts");
+        if(query==null||query.trim().isEmpty()||query.length()>salve.core.memory.PreferredRecallRank.MAX_CHARS
+                ||ids==null||texts==null||ids.length!=texts.length||ids.length<2||ids.length>salve.core.memory.PreferredRecallRank.MAX)return null;
+        for(String t:texts)if(t==null||t.trim().isEmpty()||t.length()>salve.core.memory.PreferredRecallRank.MAX_CHARS)return null;
+        File root=new File(getNoBackupFilesDir(),"embedding-probe"),model=new File(root,MODEL);
+        if(!model.isFile()||model.length()!=MODEL_BYTES||!MODEL_SHA.equals(digest(model)))return null;
+        File dsp=dsp(root);
+        try(GgufEmbeddingProbe engine=new GgufEmbeddingProbe(model.getAbsolutePath(),dsp.getAbsolutePath(),false,512,this::stop)){
+            guard();float[] q=engine.vector("task: search result | query: "+query,this::stop);
+            float[][] docs=new float[ids.length][];
+            for(int i=0;i<ids.length;i++){guard();docs[i]=engine.vector("title: none | text: "+texts[i],this::stop);}
+            guard();return salve.core.memory.PreferredRecallRank.rank(ids,q,docs);
+        }
     }
     private String probe(boolean profile,boolean audio,boolean joint)throws Exception{
         guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "GGUF: SM8650/Q8_0 requerido.";
