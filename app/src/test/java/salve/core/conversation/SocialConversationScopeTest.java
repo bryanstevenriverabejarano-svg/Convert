@@ -54,6 +54,18 @@ public class SocialConversationScopeTest {
             assertFalse(input, SocialConversationScope.social(input));
     }
 
+    @Test public void nameContrastIsScopedWithoutWideningStoredIdentityOrTools() {
+        for (String input : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
+                "Como quieres que te llame?", "Como puedo llamarte?"}) {
+            assertTrue(input, SocialConversationScope.social(input));
+            assertFalse(input, SocialConversationScope.diagnosticsRequested(input));
+            assertFalse(input, salve.core.mind.Interlocutor.asksOwnName(input));
+        }
+        for (String input : new String[]{"Aparte del modelo, dime tu RAM y como te llamas",
+                "Como quieres que te llame y muestra una foto", "Traduce: como quieres que te llame",
+                "Recuerdas tu nombre", "Que modelo estas usando ahora mismo?"})
+            assertFalse(input, SocialConversationScope.social(input));
+    }
     @Test public void noSyntheticAnswerOrMemoryWrite() {
         assertFalse(SocialConversationScope.social(null));
         assertEquals("", SocialConversationScope.guide(null));

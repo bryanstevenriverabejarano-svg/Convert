@@ -19,7 +19,7 @@ public final class RuntimeDiagnosticScope {
     public static boolean requested(String input) {
         String q = FastText.collapseSpaces(FastText.fold(input).replaceAll("[^a-z0-9 ]", " ")).trim()
                 .replaceFirst("^(?:salve|oye salve)\\s+", "");
-        if (INERT.matcher(q).matches()) return false;
+        if (INERT.matcher(q).matches() || salve.core.mind.Interlocutor.asksConversationalName(input)) return false;
         return SHORT.matcher(q).matches() || (METRIC.matcher(q).find() && CURRENT.matcher(q).find() && REQUEST.matcher(q).find());
     }
 
