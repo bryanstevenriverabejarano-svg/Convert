@@ -32,6 +32,7 @@ public final class SelfActionLog {
     }
 
     public enum Kind {
+        RESEARCH_CHOICE("elegir una pregunta de investigacion"),
         TRY_REWRITE("revisar un borrador"), EXPLORE("investigar una pregunta"),
         LINK("descubrir un enlace"), PLAY("elegir un reto"), STOP("dejar una vía"),
         DRAW("dibujar"), LEARN_PHOTO("aprender de una foto"), LEARN_HAND("aprender de un dibujo a mano"),

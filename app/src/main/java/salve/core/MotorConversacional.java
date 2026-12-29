@@ -501,6 +501,7 @@ public class MotorConversacional {
             new ThreadLocal<>();
     private final ThreadLocal<salve.core.identity.TurnDispatchContext> turnParticipant = new ThreadLocal<>();
     private final ThreadLocal<Long> reportOwnerStamp = new ThreadLocal<>();
+    private final ThreadLocal<Boolean> curiosityChoiceUsed = new ThreadLocal<>();
 
     /** Report authority must be from this turn; never infer it from a speaker alias or re-authentication. */
     boolean reportOwnerAuthorized() {
@@ -722,6 +723,7 @@ public class MotorConversacional {
                     avatarTurn.set(turn);
                 }
                 goalAutonomy.beginUserTurn();
+                curiosityChoiceUsed.remove();
                 auditTurnInput.set(entrada);
                 try {
                     procesarEntradaInterna(entrada, entradaPorVoz, privateBudgetTurn, memoryDispatchStamp, origin);
@@ -737,6 +739,7 @@ public class MotorConversacional {
                     deliveryEvidence.remove();
                     turnParticipant.remove();
                     reportOwnerStamp.remove();
+                    curiosityChoiceUsed.remove();
                     literalDrawingReply.remove(); literalDrawingTurn.remove();
                     literalDrawingNarration.remove(); activeDrawingNarration.remove();
                     dibujo.clearTurnDrawingPolicy();
@@ -3142,9 +3145,27 @@ public class MotorConversacional {
             catalogPromptBudget = Math.min(catalogPromptBudget, 6000);
         Map<String, CognitiveTurn.Tool> offered = cognitiveTools(input, photoAnalysis, evidenceHistory,
                 !photoAnalysis && toolOverride == null && historyOverride == null);
+        // A new capability is optional, only on the current verified typed conversational turn.
+        // The assistant chooses a public question; a previous suggestion is context, not authority.
+        if (!voice && !photoAnalysis && activePhoto == null && toolOverride == null && historyOverride == null
+                && reportOwnerAuthorized() && !Boolean.TRUE.equals(curiosityChoiceUsed.get())
+                && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"))
+                && salve.core.cognition.CuriosityFollowThrough.offered(input, evidenceHistory, System.currentTimeMillis())) {
+            offered.put(salve.core.cognition.CuriosityFollowThrough.TOOL,
+                    new CognitiveTurn.Tool(salve.core.cognition.CuriosityFollowThrough.DESCRIPTION, args -> {
+                salve.core.cognition.CognitiveReply.fields(args, "question");
+                if (!reportOwnerAuthorized() || closed || !isVoiceContextCurrent()
+                        || Boolean.TRUE.equals(curiosityChoiceUsed.get()))
+                    return new CognitiveTurn.Receipt("ELECCION_NO_EJECUTADA: turno terminado, duplicado o sin autorizacion.");
+                curiosityChoiceUsed.set(true); // also across the controller's semantic review/retry
+                return mesaInvestigacion.herramientaCuriosidadElegida(
+                        salve.core.cognition.CognitiveReply.string(args, "question"));
+            }));
+        }
         Map<String, CognitiveTurn.Tool> ranked = objective == null
                 ? CognitivePrompt.prioritize(offered, input)
                 : objective.rankAuthorized(offered);
+        ranked = salve.core.cognition.CuriosityFollowThrough.prioritize(ranked);
         Map<String, CognitiveTurn.Tool> catalog = CognitivePrompt.limitTools(ranked, catalogPromptBudget);
         Map<String, CognitiveTurn.Tool> candidateTools = toolOverride == null ? catalog : toolOverride.apply(catalog);
         // Same requirement for microphone, car voice and typed messages. If the
