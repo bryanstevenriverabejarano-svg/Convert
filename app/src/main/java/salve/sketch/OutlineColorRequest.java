@@ -43,9 +43,7 @@ public final class OutlineColorRequest {
     public boolean matches(SketchScene scene) {
         if(scene==null||scene.motifs.size()!=1||!scene.isObservedPreview()
                 ||TransientSketchPreview.resolve(scene.key)!=scene||scene.paintRegions.size()!=1)return false;
-        String title=SketchPaintProgram.clean(scene.title)
-                .replaceFirst(" \\(contorno editado\\)$","").replaceFirst(" \\(coloreado\\)$","");
-        return subject.equals(title);
+        return subject.equals(SketchScene.editSubject(scene.title));
     }
 
     /** Match the literal fill polygon to exactly one existing closed stroke.

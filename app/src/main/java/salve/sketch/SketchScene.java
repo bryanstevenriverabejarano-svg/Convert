@@ -79,13 +79,20 @@ public final class SketchScene {
         return paintedPreview(original,paint);
     }
 
+    /** Display suffixes describe edits, not changes to the underlying named subject. */
+    static String editSubject(String title) {
+        return SketchPaintProgram.clean(title).replaceFirst("(?: \\((?:coloreado|contorno editado)\\))+$", "");
+    }
+
     /** A colored copy is temporary. Its original lines and learned motif remain unchanged. */
     public static SketchScene paintedPreview(SketchScene original, SketchPaintProgram.Result result) {
         if (original == null || result == null || !result.usable()) return null;
         List<float[]> strokes = new ArrayList<>();
         for (float[] s : original.strokes) strokes.add(s.clone());
-        SketchScene scene = new SketchScene(TransientSketchPreview.newKey(), original.title + " (coloreado)",
-                original.width, original.height, strokes, original.motifs, original.parts, result.regions);
+        String title = original.title.endsWith(" (coloreado)") || original.title.endsWith(" (contorno editado)")
+                ? original.title : original.title + " (coloreado)";
+        SketchScene scene = new SketchScene(TransientSketchPreview.newKey(), title,
+                original.width, original.height, strokes, original.motifs, original.parts, result.regions, original.strokeColorOverrides);
         TransientSketchPreview.remember(scene);
         return scene;
     }
