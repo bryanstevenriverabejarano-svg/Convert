@@ -47,6 +47,28 @@ final class ContextContinuityDesk {
         return ContextContinuityExperiment.run(ContextContinuityExperiment.fixtures(), generator, stop).summary();
     }
 
+    static String runHybrid(MotorConversacional motor) {
+        SalveLLM llm=motor.llm;
+        if(llm==null||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()
+                ||llm.activeModelPath()==null||!foreground(motor)||!resourcesReady(motor.context))
+            return "Necesito el modelo local activo, chat en primer plano y recursos suficientes para el ensayo semántico.";
+        MindRuntime mind=motor.existingMindForReplay();
+        salve.core.evaluation.HybridContextReplay.Embedder embedder=mind==null?null:mind.experimentalContextEmbedder();
+        if(embedder==null)return "El modelo semántico E5 no está calibrado y disponible; no inicio una descarga ni uso recuerdos reales.";
+        final String path=llm.activeModelPath();
+        final long started=SystemClock.elapsedRealtime();
+        final java.util.function.BooleanSupplier stop=()->motor.closed||!motor.isVoiceContextCurrent()||!foreground(motor)
+                ||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()||!Objects.equals(path,llm.activeModelPath())
+                ||SystemClock.elapsedRealtime()-started>240_000L||!resourcesReady(motor.context);
+        motor.estado("Experimento semántico E5: seis casos sintéticos; sin tocar recuerdos.");
+        return salve.core.evaluation.HybridContextReplay.run(salve.core.evaluation.HybridContextReplay.fixtures(),embedder,prompt->{
+            if(stop.getAsBoolean())return ModelResult.failure(ModelResult.Status.CANCELLED,"Pausa experimental",0);
+            if(prompt.length()>llm.getConversationPromptBudgetChars())
+                return ModelResult.failure(ModelResult.Status.UNAVAILABLE,"Presupuesto insuficiente",0);
+            return llm.generateResult(prompt,SalveLLM.Role.CONTEXT_REPLAY);
+        },stop).summary();
+    }
+
     private static boolean foreground(MotorConversacional motor) {
         synchronized (motor) { return !motor.closed && motor.conversationForeground; }
     }

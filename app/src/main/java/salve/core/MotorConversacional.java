@@ -380,6 +380,7 @@ public class MotorConversacional {
         if (value == null) mindRuntime = value = MindRuntime.get(context);
         return value;
     }
+    MindRuntime existingMindForReplay() { return mindRuntime; }
     final AutonomousToolRuntime autonomousTools;
     volatile PendingToolAction pendingToolAction;
     final android.os.Handler toolHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1255,6 +1256,11 @@ public class MotorConversacional {
             return;
         }
         if (salve.core.mind.Biography.asksAge(entrada)) { hablar(mind().biographySentence()); return; }
+        if (!fictionalAtDispatch && salve.core.evaluation.HybridContextReplay.isCommand(entrada)) {
+            String report = ContextContinuityDesk.runHybrid(this);
+            if (!closed && isVoiceContextCurrent()) hablar(report);
+            return;
+        }
         if (!fictionalAtDispatch && salve.core.evaluation.AssociativeContextReplay.isCommand(entrada)) {
             String report = ContextContinuityDesk.run(this, true);
             if (!closed && isVoiceContextCurrent()) hablar(report);
