@@ -31,6 +31,58 @@ final class GroupedInventoryGrounding {
             +" (?<removed>"+COUNT_TOKEN+")(?: (?<removedUnit>"+LABEL_TOKEN+"))?"
             +"(?:(?<total> en total| del total)|(?<each> de cada (?:una|uno)| en cada (?:una|uno)))?[,.;] ¿?cuant[oa]s(?: (?<asked>"+LABEL_TOKEN+"))? quedan[?]"
             +"(?: (?<explain>"+EXPLANATION+")[.]?)?$");
+    // A first-person gift is an aggregate removal unless explicitly qualified.
+    // The full question must identify the remaining item; grammatical agreement
+    // can disambiguate a single omitted object only when it excludes the group.
+    // Kept separate from older removal grammars that deliberately abstain.
+    private static final Pattern GIFT=Pattern.compile("^(?:salve[,:]? )?(?:si )?tengo (?<groups>"+COUNT_TOKEN+") (?<groupLabel>"+LABEL_TOKEN+")"
+            +" con (?<per>"+COUNT_TOKEN+") (?<unit>"+LABEL_TOKEN+") cada (?<groupGender>una|uno)"
+            +" y regalo (?<removed>"+COUNT_TOKEN+")(?: (?<removedUnit>"+LABEL_TOKEN+"))?"
+            +"(?: en total)?[,.;] ¿?cuant(?<askedGender>os|as)(?: (?<asked>(?!me\\b)"+LABEL_TOKEN+"))? (?:me )?quedan[?]$");
+
+    // Conservative number agreement for a named singular unit only: no stemming
+    // arbitrary nouns and no synonym guessing. The plural must be present in input.
+    private static boolean singularOf(String singular,String plural){
+        if(singular==null||singular.equals(plural))return false;
+        if(singular.endsWith("z"))return (singular.substring(0,singular.length()-1)+"ces").equals(plural);
+        if(singular.matches(".*[aeiou]$"))return (singular+"s").equals(plural);
+        if(singular.matches(".*[lrndj]$"))return (singular+"es").equals(plural);
+        return false;
+    }
+
+    private static Proof parseGift(String input){
+        Matcher m=GIFT.matcher(FastText.foldWords(input));
+        if(!m.matches())return null;
+        String unit=m.group("unit"), group=m.group("groupLabel");
+        String removedUnit=m.group("removedUnit"),asked=m.group("asked");
+        if(group.equals(unit)||singularOf(group,unit)||singularOf(unit,group))return null;
+        long groups=count(m.group("groups")),perGroup=count(m.group("per")),removed=count(m.group("removed"));
+        if(groups<=0||perGroup<0||removed<=0)return null;
+        boolean groupFeminine=m.group("groupGender").equals("una");
+        boolean askedFeminine=m.group("askedGender").equals("as");
+        // When the question does not name its target, don't guess between group
+        // and item if grammatical agreement still allows the group.
+        if(asked!=null&&!unit.equals(asked))return null;
+        if(asked==null&&groupFeminine==askedFeminine)return null;
+        if(removedUnit==null){
+            String pronoun=m.group("removed");
+            if(removed!=1||!(pronoun.equals("uno")||pronoun.equals("una"))
+                    ||groupFeminine==pronoun.equals("una")||askedFeminine!=pronoun.equals("una"))return null;
+        }else{
+            if(group.equals(removedUnit)||singularOf(removedUnit,group))return null;
+            if(!unit.equals(removedUnit)&&!(removed==1&&singularOf(removedUnit,unit)))return null;
+        }
+        ExactCalculator.Result check=ExactCalculator.evaluate(groups+"*"+perGroup+"-"+removed);
+        if(check==null)return null;
+        try{
+            long total=check.value.longValueExact();
+            if(total<0||total+removed!=groups*perGroup)return null;
+            // Do not set inferredUnit/inferredTotal flags: their explanation is
+            // specifically for the unrelated impossible-group-count rule.
+            return new Proof(groups,perGroup,removed,total,unit,false,false,false,false,removedUnit==null);
+        }catch(ArithmeticException invalid){return null;}
+    }
+
     private static final Pattern FINAL_CLAIM=Pattern.compile("(?:^|[.!?;] )"
             +"(?:(?:por tanto|al final|en total),? )?(?:quedan|nos quedan|quedarian|restan|sobran|(?:el )?resultado(?: final)? (?:es|seria)) "
             +COUNT+"(?: "+LABEL+")?(?=[.!?;,:]|$)");
@@ -111,7 +163,7 @@ final class GroupedInventoryGrounding {
         final long groups,perGroup,removed,total;
         final String item;
         final boolean explain,inferredUnit,inferredTotal;
-        final boolean perGroupRemoval;
+        final boolean perGroupRemoval,giftAgreement;
         Proof(long groups,long perGroup,long removed,long total,String item){
             this(groups,perGroup,removed,total,item,false,false,false,false);
         }
@@ -120,8 +172,11 @@ final class GroupedInventoryGrounding {
             this(groups,perGroup,removed,total,item,explain,inferredUnit,inferredTotal,false);
         }
         Proof(long groups,long perGroup,long removed,long total,String item,boolean explain,boolean inferredUnit,boolean inferredTotal,boolean perGroupRemoval){
+            this(groups,perGroup,removed,total,item,explain,inferredUnit,inferredTotal,perGroupRemoval,false);
+        }
+        Proof(long groups,long perGroup,long removed,long total,String item,boolean explain,boolean inferredUnit,boolean inferredTotal,boolean perGroupRemoval,boolean giftAgreement){
             this.groups=groups;this.perGroup=perGroup;this.removed=removed;this.total=total;this.item=item;
-            this.explain=explain;this.inferredUnit=inferredUnit;this.inferredTotal=inferredTotal;this.perGroupRemoval=perGroupRemoval;
+            this.explain=explain;this.inferredUnit=inferredUnit;this.inferredTotal=inferredTotal;this.perGroupRemoval=perGroupRemoval;this.giftAgreement=giftAgreement;
         }
         String expression(){return perGroupRemoval ? groups+" \u00d7 ("+perGroup+" - "+removed+")" : groups+" \u00d7 "+perGroup+" \u2212 "+removed;}
         String answer(){
@@ -129,6 +184,7 @@ final class GroupedInventoryGrounding {
             if(inferredUnit && inferredTotal) result+=" La pérdida supera tanto el número de grupos como la cantidad de cada grupo, de modo que se interpreta como elementos del total.";
             else if(inferredUnit) result+=" La pérdida supera el número de grupos, de modo que se interpreta como elementos del total.";
             else if(inferredTotal) result+=" La pérdida supera la cantidad de cada grupo, por lo que corresponde al total.";
+            if(giftAgreement) result+=" La concordancia del pronombre y la pregunta excluye que se regale un grupo.";
             if(perGroupRemoval && explain) result+=" Primero se resta lo retirado de cada grupo y después se multiplica por el número de grupos.";
             else if(explain) result+=" Primero se multiplica el número de grupos por la cantidad de cada uno. Para comprobar, suma lo que queda y lo retirado: "+total+" + "+removed+" = "+(groups*perGroup)+", el total inicial.";
             return result;
@@ -149,7 +205,7 @@ final class GroupedInventoryGrounding {
     static Proof parse(String input){
         if(input==null||input.length()>350)return null;
         Matcher m=TASK.matcher(FastText.foldWords(input));
-        if(!m.matches())return parseExtended(input);
+        if(!m.matches()){ Proof existing=parseExtended(input);return existing!=null?existing:parseGift(input); }
         String unit=m.group(4),removedUnit=m.group(6),asked=m.group(7);
         if(m.group(2).equals(unit)||!unit.equals(removedUnit)||(asked!=null&&!unit.equals(asked)))return null;
         long groups=count(m.group(1)),perGroup=count(m.group(3)),removed=count(m.group(5));
