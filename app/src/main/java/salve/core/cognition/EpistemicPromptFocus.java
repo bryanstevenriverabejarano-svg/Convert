@@ -76,6 +76,37 @@ public final class EpistemicPromptFocus {
                 && CAUSAL_EFFECT.matcher(q).find() && SUFFICIENCY_ASK.matcher(q).find();
     }
 
+    // Conversational comparisons can be epistemic without technical vocabulary.
+    // Require an explicit observed contrast, concurrent variation, or matched
+    // condition plus a question evaluating the evidence or a future outcome.
+    private static final Pattern OBSERVED_CONTRAST = Pattern.compile(
+            "\\b(?:observo|observamos|vemos|veo|observaste|observan)\\b[^.!?]{1,130}\\b(?:mas|menos)\\b[^.!?]{1,100}\\b(?:que|frente a)\\b");
+    private static final Pattern COVARY = Pattern.compile(
+            "\\b(?:cambian|varian|aumentan|disminuyen|se modifican) (?:a la vez|simultaneamente|junt[oa]s|al mismo tiempo)\\b");
+    private static final Pattern MATCHED_CONTRAST = Pattern.compile(
+            "\\b(?:mism[oa]s?|igual(?:es)?)\\b[^.!?]{1,90}\\bpero\\b[^.!?]{1,90}\\b(?:distint[oa]s?|diferente(?:s)?|mas|menos)\\b");
+    private static final Pattern CONTRAST_JUDGMENT = Pattern.compile(
+            "\\b(?:que (?:dato|datos|medicion|mediciones|prueba|pruebas) (?:falt\\p{L}*|necesit\\p{L}*)"
+            + "|que (?:podria|podriamos|puedo|podemos) concluir|(?:sabes|sabemos|podemos saber) cual|"
+            + "(?:que|cual) (?:resultado|efecto) (?:tendria|habria|se observaria)|"
+            + "(?:puedo|podemos) (?:asegurar|concluir|afirmar|demostrar|inferir))\\b");
+
+    static boolean experimentalContrast(String input) {
+        String q = FastText.foldWords(input);
+        return q.length() <= 1200 && REQUEST.matcher(q).find()
+                && !DIRECT_OPERATION.matcher(q).find()
+                && CONTRAST_JUDGMENT.matcher(q).find()
+                && (OBSERVED_CONTRAST.matcher(q).find()
+                    || COVARY.matcher(q).find() || MATCHED_CONTRAST.matcher(q).find());
+    }
+
+    private static String experimentalContrastInstruction() {
+        return "Distingue lo observado de una predicción aún no medida. Una diferencia observada no identifica por sí sola "
+                + "la causa cuando varían varios factores. Controlar un factor no prueba que todos los demás sean iguales. "
+                + "Si el caso no da el resultado, no inventes su dirección ni magnitud: formula una hipótesis condicional, "
+                + "di qué falta medir y qué comparación permitiría distinguir las explicaciones. Responde la pregunta concreta.";
+    }
+
     // Citation fidelity is an evidence question, not an instruction to open or
     // save documents. Both available and absent originals must be considered.
     private static final Pattern QUOTATION = Pattern.compile(
@@ -149,7 +180,7 @@ public final class EpistemicPromptFocus {
 
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (memorySourceProvenance(input) || SensoryEvidenceFocus.relevant(input) || citationFidelity(input) || causalSufficiency(input) || uncontrolledComparison(input)) return true;
+        if (memorySourceProvenance(input) || SensoryEvidenceFocus.relevant(input) || citationFidelity(input) || causalSufficiency(input) || uncontrolledComparison(input) || experimentalContrast(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
                 && (LIMIT.matcher(q).find() || CONFLICT.matcher(q).find()))
@@ -169,6 +200,7 @@ public final class EpistemicPromptFocus {
         if (uncontrolledComparison(input)) return "Separa la comparación observada de cualquier atribución causal. "
                 + "Si el caso declara variables no controladas, no jerarquices causas ni su efecto sin evidencia; "
                 + "explica qué control o comparación adicional permitiría distinguirlas. Reevalúa los datos, no la respuesta previa.";
+        if (experimentalContrast(input)) return experimentalContrastInstruction();
         if (citationFidelity(input)) return "Distingue cita literal y resumen o paráfrasis: las palabras exactas requieren el original verificable. "
                 + "Si sólo existe una síntesis, atribúyela como tal, sin presentarla como palabras textuales. "
                 + "Si el texto literal está disponible, respeta sus límites y atribución. Responde la pregunta y comprueba que tu conclusión concuerda con tu explicación.";
