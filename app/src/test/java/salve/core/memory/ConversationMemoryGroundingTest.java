@@ -451,7 +451,7 @@ public class ConversationMemoryGroundingTest {
         assertTrue(context.length() <= 512);
     }
 
-    @Test public void longQuestionSecondPassIsExplicitlyCandidateNotConfirmedLifeHistory() {
+    @Test public void lateNamedAnchorIsExplicitlyCandidateNotConfirmedLifeHistory() {
         Store store = new Store();
         store.record(11, 1000, "Proyecto Orion: sensores y diagnóstico de fallos",
                 "[\"hecho_usuario\"]");
@@ -459,8 +459,8 @@ public class ConversationMemoryGroundingTest {
         ConversationMemoryGrounding.Result result = store.service().retrieve(question);
         assertTrue(result.hasEvidence());
         assertTrue(result.getContext().contains("recuerdos:11"));
-        assertTrue(result.getContext().contains("candidato_segunda_busqueda"));
-        assertTrue(result.getContext().contains("SEGUNDA_BUSQUEDA"));
+        assertTrue(result.getContext().contains("candidato_ancla_contextual"));
+        assertTrue(result.getContext().contains("COINCIDENCIA_POR_ANCLA"));
         assertTrue(result.getContext().contains("no son prueba") || result.getContext().contains("No son prueba"));
         assertTrue(store.lexicalReads <= MemorySearchService.MAX_SEARCHES);
         assertTrue(result.getContext().length() <= 3200);

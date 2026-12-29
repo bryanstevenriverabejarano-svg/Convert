@@ -233,11 +233,21 @@ public final class ConversationMemoryGrounding {
         // Los que solo encontró por significado también pasan por la amígdala y el tiempo: entre
         // dos recuerdos que dicen casi lo mismo, la fecha y lo que le importó deciden.
         ordered = reorderBySalience(ordered, search.records, weights, when);
+        Set<String> lateAnchors=new HashSet<>(query.anchors());
+        lateAnchors.removeAll(MemorySearchQuery.parse(input).terms());
+        boolean anchorCandidate=false;
         for (RecuerdoEntity record : ordered) {
             if (semanticOnly.contains(record)) out.memory(record, "recuerdo_por_significado");
-            else out.memory(record, search.recovered ? "candidato_segunda_busqueda" : "recuerdo",
-                    search.evidenceQuery == null ? query : search.evidenceQuery);
+            else {
+                Set<String> words=new HashSet<>(Arrays.asList(normalize(record.frase==null?"":record.frase).split("[^\\p{L}0-9]+")));
+                boolean lateAnchor=!search.recovered&&!Collections.disjoint(lateAnchors,words);
+                anchorCandidate|=lateAnchor;
+                out.memory(record, search.recovered ? "candidato_segunda_busqueda" : lateAnchor ? "candidato_ancla_contextual" : "recuerdo",
+                        search.evidenceQuery == null ? query : search.evidenceQuery);
+            }
         }
+        if(anchorCandidate) out.note("COINCIDENCIA_POR_ANCLA: se recuperaron candidatos por nombres que antes quedaban fuera de la consulta. "
+                + "No son prueba automática de que la experiencia ocurrió; verifica el tema, la persona, fecha y negaciones.");
         if (personal) out.note("ALCANCE_PERSONAL: registros sin autor verificado son candidatos históricos, no hechos sobre Bryan. "
                 + "Si citas uno, di que el registro dice eso, sin confirmar quién lo dijo ni que ocurrió.");
         if (!semanticOnly.isEmpty()) out.note(
@@ -251,7 +261,7 @@ public final class ConversationMemoryGrounding {
         else if (search.expanded && !search.records.isEmpty()) out.note(
                 "BUSQUEDA_AMPLIADA: se probaron variantes de vocabulario; confirma su pertinencia con el registro recuperado.");
         // The graph has no reliable authorship/deletion lineage. Never use it to reconstruct personal history.
-        if (!personal) retrieveGraph(query.terms(), out);
+        if (!personal) retrieveGraph(query.terms().subList(0, Math.min(MemorySearchQuery.MAX_TERMS, query.terms().size())), out);
         if (!out.evidence && REGEX_5.matcher(normalized).matches()) {
             out.note("SIN_COINCIDENCIAS: no se recuperó evidencia pertinente; no significa que toda la memoria esté vacía.");
         }
