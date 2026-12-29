@@ -685,6 +685,17 @@ public final class SelfModelJournal {
         }
     }
 
+    /**
+     * Read-only evidence view for identity discovery. A legacy unsourced description remains in
+     * the journal and history, but does not become a premise from mere repetition.
+     */
+    public synchronized String sourcedNarrative() {
+        if (loadFailure != null || state.narrativeSources.isEmpty()
+                || SelfModel.DEFAULT_NARRATIVE.equals(state.narrative)
+                || disputedNarrative() || SelfActionLog.claimsEngineAsIdentity(state.narrative)) return null;
+        return state.narrative;
+    }
+
     /** Solo evidencia propia para una pregunta autobiográfica. No recitar el diario completo. */
     public synchronized String forConversation(int budget, List<Episode> actions) {
         if (budget < 80) return "";
@@ -703,9 +714,9 @@ public final class SelfModelJournal {
         own.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -weight(b, now)));
         if (!SelfModel.DEFAULT_NARRATIVE.equals(state.narrative) && !disputedNarrative()
                 && !SelfActionLog.claimsEngineAsIdentity(state.narrative)) {
-            String label = state.narrativeSources.isEmpty() ? "Descripción previa sin fuentes verificables"
-                    : "Interpretación revisable " + limit(state.narrativeSources, 3);
-            String line = label + ": " + state.narrative + "\n";
+            String line = state.narrativeSources.isEmpty()
+                    ? "Descripción previa sin fuentes verificables (conservada en el diario).\n"
+                    : "Interpretación revisable " + limit(state.narrativeSources, 3) + ": " + state.narrative + "\n";
             if (out.length() + line.length() <= budget) out.append(line);
         }
         for (SelfModel.Belief b : own) {

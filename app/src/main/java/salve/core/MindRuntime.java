@@ -368,6 +368,14 @@ public final class MindRuntime {
         return selfModelForPrompt(input, maxChars, null);
     }
 
+    /** Natural dialogue can ask about identity without requesting technical inspection.
+     * Keep access checks separate from the question's conversational style. */
+    static boolean includeOwnHistory(String input, boolean privateAccess) {
+        return privateAccess && Interlocutor.asksAboutSelf(input)
+                && (!salve.core.conversation.SocialConversationScope.social(input)
+                    || Interlocutor.asksAutobiographicalIdentity(input));
+    }
+
     public String selfModelForPrompt(String input, int maxChars, salve.core.identity.TurnDispatchContext participant) {
         if (maxChars <= 0) return "";
         try {
@@ -384,17 +392,17 @@ public final class MindRuntime {
                     + "\nINTERLOCUTOR: " + address.addressRule() + "\n";
             StringBuilder out = new StringBuilder(head);
             if (privateAccess) {
-                if (address.localOwnerSession()) {
+                if (address.localOwnerSession() && !Interlocutor.asksAutobiographicalIdentity(input)) {
                     String family = peopleGraph().familyFor(session.state(), session.name());
                     if (!family.isEmpty()) out.append(family).append('\n');
                 }
                 Interlocutor.Known profile = interlocutor();
-                if (address.localOwnerSession() && profile.givenNames != null) out.append("Nombres de pila del interlocutor: ")
+                if (address.localOwnerSession() && !Interlocutor.asksAutobiographicalIdentity(input) && profile.givenNames != null) out.append("Nombres de pila del interlocutor: ")
                         .append(profile.givenNames).append(". Ambos son suyos. Un homónimo puede ser otra persona.\n");
                 if (!salve.core.conversation.SocialConversationScope.social(input)) out.append(journal.caution(input));
             }
-            if (privateAccess && Interlocutor.asksAboutSelf(input) && !salve.core.conversation.SocialConversationScope.social(input)) {
-                out.append("Para mi identidad uso el nombre declarado y la historia con fuentes.\n");
+            if (includeOwnHistory(input, privateAccess)) {
+                out.append("Mi historia: interpretaciones revisables, no etiquetas impuestas.\n");
                 out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
                 out.append("\nMI_HISTORIA: ").append(biographySentence()).append('\n');
                 if (!milestones.all().isEmpty()) out.append(milestones.forPrompt(2)).append('\n');

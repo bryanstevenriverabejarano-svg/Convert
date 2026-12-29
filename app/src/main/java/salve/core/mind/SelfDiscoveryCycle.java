@@ -123,7 +123,7 @@ public final class SelfDiscoveryCycle {
 
     private String prompt(List<Episode> acts, List<Episode> memories, List<SelfModel.Belief> beliefs) {
         JsonObject data = new JsonObject();
-        data.addProperty("narrative", journal.narrative());
+        data.addProperty("narrative", journal.sourcedNarrative());
         JsonArray b = new JsonArray();
         for (SelfModel.Belief belief : beliefs) {
             JsonObject o = new JsonObject();

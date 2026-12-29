@@ -204,4 +204,20 @@ public class SocialConversationPromptTest {
             assertEquals(0,data(prompt).getAsJsonObject("TOOL_CATALOG").size());
         }
     }
+    @Test public void naturalIdentityQuestionUsesSourcedSelfModelInsteadOfImposedIdentity() {
+        String input = "¿Quién eres?";
+        String self = "Aplicación: Salve.\nInterpretación revisable [acciones:a4, acciones:a5, recuerdos:22]: He explorado formas y colores.";
+        for (int budget : new int[]{3200,10500}) {
+            String prompt = CognitivePrompt.build("NÚCLEO COGNITIVO DE DIAGNÓSTICO",input,state(true),
+                    self,"Recuerdo privado ajeno al tema","",Collections.emptyList(),Collections.emptyMap(),
+                    new JsonArray(),false,2,budget);
+            assertTrue(SocialConversationPrompt.scoped(prompt));
+            assertTrue(data(prompt).get("SELF_MODEL").getAsString().contains("He explorado formas y colores."));
+            assertTrue(data(prompt).get("SELF_MODEL").getAsString().contains("acciones:a4"));
+            assertFalse(prompt.contains("NÚCLEO COGNITIVO DE DIAGNÓSTICO"));
+            assertFalse(prompt.contains("Recuerdo privado ajeno al tema"));
+            assertEquals(0,data(prompt).getAsJsonObject("TOOL_CATALOG").size());
+            assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
+        }
+    }
 }
