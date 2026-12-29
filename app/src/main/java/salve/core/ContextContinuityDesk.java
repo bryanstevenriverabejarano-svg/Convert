@@ -1,0 +1,67 @@
+package salve.core;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import java.util.Objects;
+import salve.core.evaluation.ContextContinuityExperiment;
+
+/** Explicit foreground-only synthetic exam; never receives live history or real memory. */
+final class ContextContinuityDesk {
+    private ContextContinuityDesk() {}
+
+    static String run(MotorConversacional motor) {
+        SalveLLM llm = motor.llm;
+        if (llm == null || llm.isLoading() || !llm.isLocalOnly() || llm.isDistributedEnabled()
+                || llm.activeModelPath() == null)
+            return "Necesito el modelo local activo, sin cambiarlo ni usar la nube, para hacer el experimento.";
+        final String modelPath = llm.activeModelPath();
+        if (!foreground(motor)) return "Abre mi chat para ejecutar el experimento en primer plano.";
+        if (!resourcesReady(motor.context))
+            return "No inicio el experimento ahora: necesito batería suficiente, RAM disponible y buena temperatura.";
+        final long started = SystemClock.elapsedRealtime();
+        final java.util.function.BooleanSupplier stop = () ->
+                motor.closed || !motor.isVoiceContextCurrent() || !foreground(motor) || llm.isLoading()
+                || !llm.isLocalOnly() || llm.isDistributedEnabled()
+                || !Objects.equals(modelPath, llm.activeModelPath())
+                || SystemClock.elapsedRealtime() - started > 240_000L
+                || !resourcesReady(motor.context);
+        motor.estado("Experimento de contexto: cuatro casos sintéticos, dos estrategias; sin tocar recuerdos.");
+        ContextContinuityExperiment.Report report = ContextContinuityExperiment.run(
+                ContextContinuityExperiment.fixtures(), prompt -> {
+                    if (stop.getAsBoolean())
+                        return ModelResult.failure(ModelResult.Status.CANCELLED, "Pausa experimental", 0L);
+                    if (prompt.length() > llm.getConversationPromptBudgetChars())
+                        return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Presupuesto insuficiente", 0L);
+                    return llm.generateResult(prompt, SalveLLM.Role.SISTEMA);
+                }, stop);
+        return report.summary();
+    }
+
+    private static boolean foreground(MotorConversacional motor) {
+        synchronized (motor) { return !motor.closed && motor.conversationForeground; }
+    }
+
+    static boolean resourcesReady(Context context) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (power == null || power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE)
+                    return false;
+            }
+            ModelMemoryPolicy.Snapshot ram = DeviceModelMemory.read(context);
+            if (!ram.known() || ram.low || ram.available < 1024L * 1024L * 1024L) return false;
+            Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) return false;
+            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            int temperature = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+            return level >= 0 && scale > 0 && (long) level * 100 >= (long) scale * 20
+                    && temperature >= 0 && temperature <= 420;
+        } catch (RuntimeException unavailable) { return false; }
+    }
+}
