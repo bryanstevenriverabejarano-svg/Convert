@@ -1256,6 +1256,16 @@ public class MotorConversacional {
             return;
         }
         if (salve.core.mind.Biography.asksAge(entrada)) { hablar(mind().biographySentence()); return; }
+        String visualRecallQuery = salve.core.visual.VisualSemanticRecall.query(entrada);
+        if (!fictionalAtDispatch && visualRecallQuery != null) {
+            String result = entradaPorVoz ? "Confirma por escrito la consulta de fotos guardadas."
+                    : VisualSemanticDesk.retrieve(this,visualRecallQuery,memoryDispatchStamp);
+            if (memoryDispatchStamp <= 0 || !salve.core.identity.IdentityManager.get(context).privateAccess()
+                    || identitySession.memoryVerificationStamp(System.currentTimeMillis()) != memoryDispatchStamp)
+                result = "Para consultar mis fotos guardadas necesito una sesion autorizada.";
+            if (!closed && isVoiceContextCurrent()) deliverResponse(result,AvatarMotionProtocol.parse(""),false,true,true);
+            return;
+        }
         if (!fictionalAtDispatch && salve.core.evaluation.MultimodalEmbeddingBenchmark.isGgufMultimodalCommand(entrada)) {
             String report = ContextContinuityDesk.runGgufMultimodalCompare(this);
             if (!closed && isVoiceContextCurrent()) hablar(report);
