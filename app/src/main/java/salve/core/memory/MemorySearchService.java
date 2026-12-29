@@ -60,12 +60,13 @@ public final class MemorySearchService {
     public Result search(MemorySearchQuery query, boolean personalHistory, int limit,
                          java.util.Map<String, Double> people, MemorySalience.When when,
                          Strategy strategy) {
-        return search(query, personalHistory, limit, people, when, strategy, null);
+        return search(query, personalHistory, limit, people, when, strategy, null, null, 0L);
     }
 
     private Result search(MemorySearchQuery query, boolean personalHistory, int limit,
                          java.util.Map<String, Double> people, MemorySalience.When when,
-                         Strategy strategy, EpisodeOrigin currentEpisode) {
+                         Strategy strategy, EpisodeOrigin currentEpisode,
+                         MemoryPractice.View practice, long now) {
         if (query == null || strategy == null || limit < 0 || limit > 4)
             throw new IllegalArgumentException("Memory result budget exceeded");
         Map<Integer, RecuerdoEntity> found = new LinkedHashMap<>();
@@ -108,8 +109,7 @@ public final class MemorySearchService {
         }
         List<MemoryEvidenceRanker.Candidate> candidates = new ArrayList<>();
         for (RecuerdoEntity record : found.values())
-            candidates.add(new MemoryEvidenceRanker.Candidate(record.id, record.frase, record.timestamp,
-                    MemorySalience.score(record.frase, record.intensidad, people)));
+            candidates.add(candidate(record, people, contextual ? practice : null, now));
         List<RecuerdoEntity> selected = new ArrayList<>();
         for (Integer id : MemoryEvidenceRanker.rankExpanded(candidates, query, limit, when == null ? MemorySalience.When.ANY : when))
             selected.add(found.get(id));
@@ -138,7 +138,14 @@ public final class MemorySearchService {
     Result searchWithRecovery(String input, MemorySearchQuery query, boolean personalHistory, int limit,
             java.util.Map<String, Double> people, MemorySalience.When when, Strategy strategy,
             EpisodeOrigin currentEpisode) {
-        Result original = search(query, personalHistory, limit, people, when, strategy, currentEpisode);
+        return searchWithRecovery(input, query, personalHistory, limit, people, when, strategy, currentEpisode, null, 0L);
+    }
+
+    /** A read-only view captured under the current verified dispatch, never a model-generated mark. */
+    Result searchWithRecovery(String input, MemorySearchQuery query, boolean personalHistory, int limit,
+            java.util.Map<String, Double> people, MemorySalience.When when, Strategy strategy,
+            EpisodeOrigin currentEpisode, MemoryPractice.View practice, long now) {
+        Result original = search(query, personalHistory, limit, people, when, strategy, currentEpisode, practice, now);
         if (!original.records.isEmpty() || limit == 0) return original;
         MemorySearchQuery focused = MemorySearchQuery.tailFocus(input, query);
         if (focused == null) return original;
@@ -159,8 +166,7 @@ public final class MemorySearchService {
                 original.expanded, false, query, reads);
         List<MemoryEvidenceRanker.Candidate> candidates = new ArrayList<>();
         for (RecuerdoEntity record : found.values())
-            candidates.add(new MemoryEvidenceRanker.Candidate(record.id, record.frase,
-                    record.timestamp, MemorySalience.score(record.frase, record.intensidad, people)));
+            candidates.add(candidate(record, people, strategy == Strategy.CONTEXTUAL ? practice : null, now));
         List<RecuerdoEntity> selected = new ArrayList<>();
         for (Integer id : MemoryEvidenceRanker.rankExpanded(candidates, focused,
                 limit, when == null ? MemorySalience.When.ANY : when)) {
@@ -175,6 +181,17 @@ public final class MemorySearchService {
     private List<RecuerdoEntity> indexed(String expression, boolean personal, int limit, boolean oldest) {
         return oldest ? memories.buscarIndiceAntiguos(expression, personal, limit)
                 : memories.buscarIndice(expression, personal, limit);
+    }
+
+    private static MemoryEvidenceRanker.Candidate candidate(RecuerdoEntity record,
+            java.util.Map<String, Double> people, MemoryPractice.View practice, long now) {
+        double bonus = 0;
+        if (practice != null) {
+            try { bonus = practice.bonus(record, now); }
+            catch (RuntimeException unavailable) { /* fallback to unreinforced ranking */ }
+        }
+        return new MemoryEvidenceRanker.Candidate(record.id, record.frase, record.timestamp,
+                MemorySalience.score(record.frase, record.intensidad, people), bonus);
     }
 
     private static void addCandidates(Map<Integer, RecuerdoEntity> found, List<RecuerdoEntity> rows,

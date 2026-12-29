@@ -100,7 +100,7 @@ public final class MemoryPractice {
         MARKED, TOO_SOON, NO_ACCESS, STALE, FAILED;
         public String message() {
             switch (this) {
-                case MARKED: return "Guardé la marca «útil» en este móvil para el piloto. Aún no cambia el orden de búsqueda. No modifiqué el recuerdo ni sincronizo la marca.";
+                case MARKED: return "Guardé la marca «útil» en este móvil. Puede ayudar a desempatar coincidencias equivalentes cuando estés verificado. No modifiqué el recuerdo ni sincronizo la marca.";
                 case TOO_SOON: return "Ya registré una revisión reciente de este recuerdo; no se acumula por repetir el botón.";
                 case NO_ACCESS: return "Necesito una sesión verificada y este recuerdo abierto para marcarlo. No registré una revisión.";
                 case STALE: return "El registro ha cambiado o no está disponible. Actualiza la búsqueda antes de marcarlo.";

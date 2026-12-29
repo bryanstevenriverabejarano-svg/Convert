@@ -177,7 +177,14 @@ public final class ConversationMemoryGrounding {
     }
     /** Current user text stays in USER_INPUT; archived evidence excludes the exact same dispatch. */
     public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode) {
-        Evidence.now = clock.getAsLong();
+        return retrieve(input, personalScope, currentEpisode, null);
+    }
+
+    /** Optional local review view, provided only for a currently verified conversation dispatch. */
+    public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode,
+            MemoryPractice.View practice) {
+        final long now = clock.getAsLong();
+        Evidence.now = now;
         int chronological = simpleChronology(input);
         if (chronological != 0) return chronology(chronological, normalize(input).contains("conmigo") || normalize(input).contains("juntos"), currentEpisode);
         String normalized = normalize(input);
@@ -209,7 +216,8 @@ public final class ConversationMemoryGrounding {
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
         MemorySearchService.Result search = new MemorySearchService(memories)
-                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when, MemorySearchService.Strategy.CONTEXTUAL, currentEpisode);
+                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when,
+                        MemorySearchService.Strategy.CONTEXTUAL, currentEpisode, practice, now);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
         List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode);

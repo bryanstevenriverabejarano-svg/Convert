@@ -536,9 +536,24 @@ public class MemoriaEmocional {
 
     public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta, boolean alcancePersonal,
             salve.core.memory.EpisodeOrigin currentEpisode) {
+        return recuperarContextoConversacional(consulta, alcancePersonal, currentEpisode, 0L);
+    }
+
+    /** Review metadata never authorizes or acquires new memory; only the same verified dispatch may use it. */
+    public ConversationMemoryGrounding.Result recuperarContextoConversacional(String consulta, boolean alcancePersonal,
+            salve.core.memory.EpisodeOrigin currentEpisode, long dispatchStamp) {
         try {
             memoryWriteExecutor.awaitReady(3, TimeUnit.SECONDS);
-            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal, currentEpisode);
+            salve.core.memory.MemoryPractice.View practice = null;
+            if (currentEpisode != null && dispatchStamp > 0) {
+                try {
+                    salve.core.identity.IdentityManager identity = salve.core.identity.IdentityManager.get(context);
+                    if (identity.privateAccess()
+                            && identity.session().memoryVerificationStamp(System.currentTimeMillis()) == dispatchStamp)
+                        practice = salve.core.MindRuntime.get(context).memoryPracticeSnapshot();
+                } catch (RuntimeException unavailable) { /* retrieval remains functional without the optional view */ }
+            }
+            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal, currentEpisode, practice);
             if (alcancePersonal || ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
                 if (CloudSyncManager.isEnabled(context)) salve.data.sync.SyncWorker.enqueueWhenOnline(context);
                 return result.withCloudStatus(CloudSyncManager.memoryStatus(context), CloudSyncManager.memoryRestoreComplete(context));
