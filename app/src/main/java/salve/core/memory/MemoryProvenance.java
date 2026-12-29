@@ -25,13 +25,20 @@ public final class MemoryProvenance {
             return "declaracion_usuario";
         return "registro_sin_autoria_confirmada";
     }
+    /** Exact stored provenance, never guess fiction from a word in the record's text. */
+    public static boolean isFictionArtifact(RecuerdoEntity record) {
+        return isFictionArtifact(tags(record));
+    }
+    private static boolean isFictionArtifact(Set<String> tags) {
+        return tags.contains("ficcion") || (tags.contains("cuento") && tags.contains("mi_cuento"));
+    }
     /** A user utterance is not proof of the verified owner. This marker is reserved for
      * an identity-aware writer; existing rows are deliberately not upgraded. */
     public static boolean isVerifiedOwnerDeclaration(RecuerdoEntity record) {
         Set<String> tags = tags(record);
         return "declaracion_usuario".equals(kind(record)) && tags.contains("hecho_usuario")
                 && tags.contains("autor_propietario_verificado") && !tags.contains("autor_desconocido")
-                && !tags.contains("autor_invitado") && !tags.contains("ficcion");
+                && !tags.contains("autor_invitado") && !isFictionArtifact(tags);
     }
     public static boolean isPersonalCandidate(RecuerdoEntity record) {
         String kind = kind(record);

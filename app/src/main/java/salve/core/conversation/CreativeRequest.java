@@ -66,6 +66,32 @@ public final class CreativeRequest {
         return false;
     }
 
+    /** The user's request, not the model's previous promise, owns the creative route.
+     * A short nudge is permitted only while the nearest genuine creative request is
+     * still pending; an unrelated new user turn ends that continuation. */
+    public static boolean isCreativeTurn(String input, List<ChatMessage> history) {
+        if (isCreative(input, java.util.Collections.emptyList())) return true;
+        if (history == null || history.isEmpty()) return false;
+        int i = history.size() - 1;
+        ChatMessage last = history.get(i);
+        if (last.getRole() == ChatMessage.Role.USER && input != null
+                && input.trim().equals(last.getContent().trim())) i--;
+        java.util.ArrayList<String> replies = new java.util.ArrayList<>();
+        int scanned = 0;
+        for (; i >= 0 && scanned++ < 6; i--) {
+            ChatMessage m = history.get(i);
+            if (m.getRole() == ChatMessage.Role.ASSISTANT) {
+                if (replies.size() < 2) replies.add(m.getContent());
+            } else {
+                if (isCreative(m.getContent(), java.util.Collections.emptyList()))
+                    return isCreative(input, replies);
+                String bare = REGEX_1.matcher(normalize(m.getContent())).replaceAll("").trim();
+                if (!NUDGE.matcher(bare).matches() && !bare.isEmpty()) return false;
+            }
+        }
+        return false;
+    }
+
     /** Narration owns its turn; a later invitation to draw scenes does not turn it into a single sketch. */
     public static boolean deferLiteralDrawing(String input, List<String> recentReplies, boolean interactiveStory) {
         return interactiveStory || isCreative(input, recentReplies);

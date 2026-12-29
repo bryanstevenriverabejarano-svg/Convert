@@ -1507,10 +1507,8 @@ public final class MindRuntime {
     }
 
     private static void addEpisode(List<Episode> out, RecuerdoEntity r) {
-        if (r == null || r.frase == null || r.frase.trim().isEmpty()) return;
-        String kind = MemoryProvenance.kind(r);
-        if ("configuracion_sistema".equals(kind)) return;
-        out.add(new Episode(Episode.memoryId(r.id), "[" + kind + "] " + r.frase, r.timestamp));
+        Episode episode = Episode.fromStoredMemory(r);
+        if (episode != null) out.add(episode);
     }
 
     private BooleanSupplier combined(BooleanSupplier stopped) {

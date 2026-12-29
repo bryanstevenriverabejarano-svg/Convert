@@ -107,6 +107,7 @@ public final class DreamCycle {
             JsonObject o = new JsonObject();
             o.addProperty("id", e.id);
             o.addProperty("at", e.at);
+            o.addProperty("author_provenance", e.authorProvenance().name());
             String text = MindJson.clean(e.text);
             o.addProperty("text", text.length() <= MAX_EPISODE_CHARS ? text : text.substring(0, MAX_EPISODE_CHARS) + "…");
             experiences.add(o);
@@ -118,6 +119,7 @@ public final class DreamCycle {
                 + "- Extrae como máximo 5 creencias útiles y duraderas (preferencias, hechos, patrones de Bryan; aprendizajes de Salve; hechos del mundo). "
                 + "No repitas trivialidades ni conviertas una sola frase en un rasgo general.\n"
                 + "- Cada creencia debe citar en sources los id de experiences que la apoyan. Sin fuente, no hay creencia.\n"
+                + "- author_provenance distingue una declaración de propietario verificado de una declaración sin autor confirmado. UNVERIFIED_USER y OTHER (incluidos relatos) no confirman hechos personales ni contradicciones; pueden inspirar preguntas. VERIFIED_OWNER identifica procedencia, no demuestra que la declaración sea cierta.\n"
                 + "- confidence entre 0 y 1: baja si la evidencia es indirecta.\n"
                 + "- about: \"bryan\", \"salve\" o \"mundo\". Sobre Salve, describe capacidades, hábitos o aprendizajes observables; "
                 + "no afirmes ni niegues experiencia subjetiva.\n"

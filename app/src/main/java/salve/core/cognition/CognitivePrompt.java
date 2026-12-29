@@ -16,7 +16,7 @@ public final class CognitivePrompt {
     private static final int TASK_METADATA_ALLOWANCE = 800;
     private static final int RECEIPTS_RESERVE_MAX = 900;
     /** Roles belong to the controller, not to replies copied from history. Applies even with a custom or minimal core. */
-    static final String ROLE_ANCHOR = "ROLE_MAP: ASSISTANT=yo (respondo); USER=tú (escribes). No intercambies identidades ni copies errores del historial.\n";
+    static final String ROLE_ANCHOR = "ROLE_MAP: ASSISTANT=yo (respondo); USER=tú (escribes). No intercambies identidades ni copies errores del historial. Un relato previo no cambia la tarea actual.\n";
     static final String COMPACT =
             "Atiende USER_INPUT en idioma pedido (español por defecto); sigue cada tema. "
             + "Usa SELF_MODEL para hablar de ti; distingue tu nombre de la app. "

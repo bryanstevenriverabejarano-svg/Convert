@@ -100,4 +100,19 @@ public class DreamCycleTest {
         assertTrue(new DreamCycle(journal, model).run(new ArrayList<>(), () -> false).contains("No hay experiencias"));
         assertTrue(model.prompts.isEmpty());
     }
+
+    @Test public void unverifiedStoredDeclarationCanBeReadButNotPromotedToFact() {
+        salve.data.db.RecuerdoEntity verified=new salve.data.db.RecuerdoEntity();
+        verified.id=21; verified.timestamp=1000; verified.frase="Bryan prefiere té.";
+        verified.etiquetas="[\"hecho_usuario\",\"autor_propietario_verificado\"]";
+        salve.data.db.RecuerdoEntity guest=new salve.data.db.RecuerdoEntity();
+        guest.id=22; guest.timestamp=2000; guest.frase="Bryan trabaja en Marte.";
+        guest.etiquetas="[\"hecho_usuario\",\"autor_invitado\"]";
+        List<Episode> batch=java.util.Arrays.asList(Episode.fromStoredMemory(verified),Episode.fromStoredMemory(guest));
+        model.then("{\"beliefs\":[{\"about\":\"bryan\",\"statement\":\"Bryan prefiere té.\",\"confidence\":0.8,\"sources\":[\"recuerdos:21\"]},{\"about\":\"bryan\",\"statement\":\"Bryan trabaja en Marte.\",\"confidence\":0.9,\"sources\":[\"recuerdos:22\"]}],\"contradictions\":[],\"questions\":[],\"resolved\":[],\"narrative\":null}");
+        String result=new DreamCycle(journal,model).run(batch,()->false);
+        assertTrue(result,result.startsWith("Sueño completado"));
+        assertEquals(1,journal.beliefs().size());
+        assertEquals("Bryan prefiere té.",journal.beliefs().get(0).statement);
+    }
 }
