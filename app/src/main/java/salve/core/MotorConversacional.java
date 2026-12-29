@@ -204,6 +204,7 @@ public class MotorConversacional {
     private final VoiceTurnGate voiceTurnGate = new VoiceTurnGate();
     private long utteranceSequence;
     private volatile String activeUtterance;
+    private Runnable typedSpeechProbe;
     private final salve.core.voice.LiveVoiceChannel liveVoiceChannel = new salve.core.voice.LiveVoiceChannel();
     final ThreadLocal<salve.core.voice.LiveVoiceChannel.Ticket> liveVoiceTurn = new ThreadLocal<>();
     private final ThreadLocal<salve.core.voice.VoiceReplyBatch<PendingVoiceResponse>> liveVoiceBatch = new ThreadLocal<>();
@@ -3670,7 +3671,8 @@ public class MotorConversacional {
             if (session != null) AvatarMotionController.get().speechPending(session, turn, utteranceId);
             int speechResult;
             boolean routed=routeSpeech(owner);
-            try { speechResult = routed ? tts.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            final TextToSpeech speechEngine=tts;
+            try { speechResult = routed && speechEngine != null ? speechEngine.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     : TextToSpeech.ERROR; }
             catch (RuntimeException unavailable) { speechResult = TextToSpeech.ERROR; }
             if (speechResult == TextToSpeech.ERROR) {
@@ -3686,6 +3688,7 @@ public class MotorConversacional {
                 Log.w(TAG, "Falló la síntesis de voz; la respuesta sigue disponible en pantalla");
             } else {
                 salve.core.voice.VoicePlaybackJournal.event(utteranceId, "ENQUEUE_ACCEPTED", speechResult);
+                if(owner==null && record && publishUi) monitorTypedSpeech(speechEngine,utteranceId,speechText.length());
                 if (owner != null) toolHandler.post(() -> liveVoiceChannel.diagnostic(owner,
                         salve.core.voice.VoiceDiagnosticLog.Event.TTS_ENQUEUE_OK, TextToSpeech.SUCCESS));
             }
@@ -4024,6 +4027,7 @@ public class MotorConversacional {
 
     /** Called under this motor's lock before the corresponding visual turn can start. */
     private long beginVoiceTurn() {
+        cancelTypedSpeechMonitor();
         long generation = voiceTurnGate.beginTurn();
         String previous = activeUtterance;
         if (previous != null) salve.core.voice.VoicePlaybackJournal.event(previous, "APP_NEW_TURN_STOP", 0);
@@ -4124,6 +4128,48 @@ public class MotorConversacional {
         try { if (am != null) am.abandonAudioFocusRequest(request); } catch (RuntimeException ignored) { }
     }
 
+    /**
+     * The isolated service can die or a terminal callback can be lost. Never
+     * claim playback completed from isSpeaking alone. Only an owned typed
+     * reply, after a generous length-adjusted deadline and two idle samples,
+     * can be marked unconfirmed. This does not stop audio, replay text,
+     * change the selected voice, or interfere with a live session.
+     */
+    private synchronized void monitorTypedSpeech(TextToSpeech engine,String utteranceId,int chars) {
+        cancelTypedSpeechMonitor();
+        if(engine==null||utteranceId==null)return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        salve.core.voice.TypedSpeechDeadline deadline=new salve.core.voice.TypedSpeechDeadline(chars,now);
+        Runnable probe=new Runnable() {
+            @Override public void run() {
+                synchronized(MotorConversacional.this) {
+                    if(typedSpeechProbe!=this)return;
+                    if(closed||listening||tts!=engine||!utteranceId.equals(activeUtterance)
+                            ||activeUtteranceOwner!=null||liveVoiceChannel.isActive()||!streamUtterances.isEmpty()) { typedSpeechProbe=null;return; }
+                    salve.core.voice.TypedSpeechDeadline.State state;
+                    try { state=engine.isSpeaking()?salve.core.voice.TypedSpeechDeadline.State.SPEAKING
+                            :salve.core.voice.TypedSpeechDeadline.State.IDLE; }
+                    catch(RuntimeException unavailable) { state=salve.core.voice.TypedSpeechDeadline.State.UNKNOWN; }
+                    long current=android.os.SystemClock.elapsedRealtime();
+                    if(deadline.observe(current,state)) {
+                        typedSpeechProbe=null;
+                        salve.core.voice.VoicePlaybackJournal.finishTypedUnconfirmed(utteranceId);
+                        finishSpeech(utteranceId,false,null,0);
+                        return;
+                    }
+                    toolHandler.postDelayed(this,Math.max(salve.core.voice.TypedSpeechDeadline.PROBE_MS,deadline.delay(current)));
+                }
+            }
+        };
+        typedSpeechProbe=probe;
+        toolHandler.postDelayed(probe,deadline.delay(now));
+    }
+
+    private synchronized void cancelTypedSpeechMonitor() {
+        if(typedSpeechProbe!=null)toolHandler.removeCallbacks(typedSpeechProbe);
+        typedSpeechProbe=null;
+    }
+
     private void finishSpeech(String utteranceId, boolean completed,
                               salve.core.voice.VoiceDiagnosticLog.Event reason, long detail) {
         scheduleCarFocusRelease();
@@ -4154,6 +4200,7 @@ public class MotorConversacional {
                 if (!utteranceId.equals(activeUtterance)) return;
                 owner = activeUtteranceOwner;
                 if (event >= 2) {
+                    cancelTypedSpeechMonitor();
                     activeUtterance = null;
                     activeUtteranceOwner = null;
                 }
@@ -4175,6 +4222,7 @@ public class MotorConversacional {
         voiceTurnGate.listening(value);
         if (value) {
             goalAutonomy.userActivity();
+            cancelTypedSpeechMonitor();
             if (activeUtterance != null)
                 salve.core.voice.VoicePlaybackJournal.event(activeUtterance, "APP_LISTEN_STOP", 0);
             activeUtterance = null;
@@ -4261,6 +4309,7 @@ public class MotorConversacional {
         activeUtteranceOwner = null;
         sensores.detenerSesion();
         avatarDesignTool.close();
+        cancelTypedSpeechMonitor();
         voiceTurnGate.close();
         activeUtterance = null;
         AvatarMotionController.Session session = avatarSession;

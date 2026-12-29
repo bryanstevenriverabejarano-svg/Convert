@@ -9,7 +9,7 @@ public class SalveApplication extends Application {
     private boolean mainProcess;
 
     /** Android 26/27 fallback reads the current process name, never another app. */
-    private static String processName() {
+    static String processName() {
         if (android.os.Build.VERSION.SDK_INT >= 28) return Application.getProcessName();
         try (java.io.InputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
             java.io.ByteArrayOutputStream name = new java.io.ByteArrayOutputStream();

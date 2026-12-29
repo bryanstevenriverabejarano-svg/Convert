@@ -113,7 +113,9 @@ public class SpeechMarkdownProjectionTest {
         String motor=source("salve/core/MotorConversacional.java"),draft=source("salve/core/conversation/LiveDraft.java");
         assertTrue(motor.contains("SpeechMarkdownProjection.streaming(illustrationRequest)"));
         assertTrue(motor.contains("speechText=salve.core.voice.SpeechMarkdownProjection.forSpeech(projected,auditInput)"));
-        assertTrue(motor.contains("tts.speak(speechText, TextToSpeech.QUEUE_FLUSH"));
+        assertTrue(motor.contains("final TextToSpeech speechEngine=tts;"));
+        assertTrue(motor.contains("speechEngine.speak(speechText, TextToSpeech.QUEUE_FLUSH"));
+        assertTrue(motor.contains("monitorTypedSpeech(speechEngine,utteranceId,speechText.length())"));
         assertTrue(motor.contains("String visibleText = texto +"));
         assertTrue(motor.contains("tts.speak(text, TextToSpeech.QUEUE_ADD"));
         assertTrue(draft.contains("speechProjection.project(clean,from,end)"));
