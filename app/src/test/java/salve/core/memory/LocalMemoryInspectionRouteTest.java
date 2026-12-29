@@ -64,8 +64,13 @@ public class LocalMemoryInspectionRouteTest {
         assertTrue(local.contains("IdentityManager.get(context).session(),"));
         assertTrue(local.contains("IdentityManager.get(context).privateAccess()"));
         assertTrue(local.contains("if (cortexSeguridad.estaEnBloqueo())"));
-        assertTrue(local.contains("isPrivateBudgetInput(request.topic)"));
-        assertTrue(local.contains("vida.handles(request.topic)"));
+        assertTrue(local.contains("VisualSemanticRecall.query(entrada) : request.topic"));
+        assertTrue(local.contains("isPrivateBudgetInput(entrada) || isPrivateBudgetInput(topic)"));
+        assertTrue(local.contains("vida.handles(entrada) || vida.handles(topic)"));
+        assertTrue(local.indexOf("isPrivateBudgetInput(topic)") < local.indexOf("VisualSemanticDesk.retrieve("));
+        assertTrue(local.indexOf("vida.handles(topic)") < local.indexOf("VisualSemanticDesk.retrieve("));
+        assertTrue(local.contains("ownerGate.getAsBoolean() ? VisualSemanticDesk.retrieve(this,topic,stamp,ownerGate)"));
+        assertTrue(local.contains("if (!ownerGate.getAsBoolean())result="));
         assertTrue(local.contains("memoria::recuperarContextoLocal"));
         assertTrue(local.contains("ConversationOutcomeEvidence.memory"));
         assertTrue(local.contains("SketchProtocol.literalText("));

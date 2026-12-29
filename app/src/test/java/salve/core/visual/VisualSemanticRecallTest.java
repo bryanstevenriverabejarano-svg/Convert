@@ -15,6 +15,15 @@ public class VisualSemanticRecallTest {
         assertNull(VisualSemanticRecall.query("Busca en mis recuerdos visuales: uno\ndos"));
         assertNull(VisualSemanticRecall.query("Busca en mis recuerdos visuales: "+"a".repeat(241)));
     }
+    @Test public void explicitVisualDispatchReservedEvenWhenGenericMemoryParserMatches(){
+        String s="Busca en mis recuerdos visuales: un objeto geometrico";
+        assertTrue(salve.core.memory.LocalMemoryInspection.handles(s)); // UI must still keep it local-only
+        assertTrue(VisualSemanticRecall.requested(s));
+        assertTrue(VisualSemanticRecall.requested("Busca en mis recuerdos visuales:"));
+        assertNull(VisualSemanticRecall.query("Busca en mis recuerdos visuales:"));
+        assertFalse(VisualSemanticRecall.requested("Busca en mis recuerdos el objeto geometrico"));
+        assertFalse(VisualSemanticRecall.requested("Guarda literalmente: busca en mis recuerdos visuales: un objeto"));
+    }
     @Test public void validatesUuidOnlyAndBounds(){
         assertTrue(VisualSemanticRecall.validIds(new String[]{id(1),id(2)}));
         assertFalse(VisualSemanticRecall.validIds(new String[]{id(1),id(1)}));

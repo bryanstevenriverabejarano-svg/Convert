@@ -12,9 +12,9 @@ import salve.core.visual.VisualSemanticRecall;
 /** Explicit verified local visual-recall experiment, using existing archived originals and UUIDs. */
 final class VisualSemanticDesk {
     private VisualSemanticDesk() {}
-    static String retrieve(MotorConversacional motor,String query,long stamp) {
+    static String retrieve(MotorConversacional motor,String query,long stamp,BooleanSupplier ownerGate) {
         final IdentityManager identity=IdentityManager.get(motor.context);
-        BooleanSupplier authorised=()->stamp>0 && identity.privateAccess()
+        BooleanSupplier authorised=()->ownerGate.getAsBoolean() && stamp>0 && identity.privateAccess()
                 && identity.session().memoryVerificationStamp(System.currentTimeMillis())==stamp;
         if(!authorised.getAsBoolean())return "Para buscar en mis fotos guardadas necesito una sesion autorizada.";
         BooleanSupplier stop=()->{
