@@ -773,6 +773,7 @@ struct EmbeddingProbeHandle {
     ~EmbeddingProbeHandle(){if(audio_projection)mtmd_free(audio_projection);if(ctx)llama_free(ctx);if(model)llama_model_free(model);}
 };
 std::atomic<unsigned long long> embedding_htp_batches{0};
+std::atomic<unsigned long long> embedding_media_batches{0};
 // Actual HTP response accounting via pinned ggml-hexagon.cpp opt_profile=1;
 // do not equate mere backend selection to execution. Do not retain input/log text.
 void embedding_probe_log(enum ggml_log_level,const char *text,void*){
@@ -784,7 +785,7 @@ void embedding_probe_log(enum ggml_log_level,const char *text,void*){
 }
 }
 extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufEmbeddingProbe_open(
-        JNIEnv *env,jclass,jbyteArray path,jbyteArray dspDir,jboolean profile,jobject cancelled){
+        JNIEnv *env,jclass,jbyteArray path,jbyteArray dspDir,jboolean profile,jint contextTokens,jobject cancelled){
     try{
         Request request(env,cancelled); request.check();
         embedding_htp_batches.store(0,std::memory_order_relaxed);
@@ -798,7 +799,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufEmbeddingProbe_open(
         auto ret=std::make_unique<EmbeddingProbeHandle>();
         ret->model=llama_model_load_from_file(bytes(env,path).c_str(),mp);
         request.check();if(!ret->model||llama_model_n_embd_out(ret->model)!=768)throw std::runtime_error("Unsupported embedding model");
-        auto cp=llama_context_default_params();cp.n_ctx=256;cp.n_batch=256;cp.n_ubatch=256;
+        if(contextTokens!=256&&contextTokens!=512)throw std::invalid_argument("Invalid diagnostic context");
+        auto cp=llama_context_default_params();cp.n_ctx=contextTokens;cp.n_batch=contextTokens;cp.n_ubatch=contextTokens;
         cp.n_threads=2;cp.n_threads_batch=2;cp.embeddings=true;
         cp.pooling_type=LLAMA_POOLING_TYPE_MEAN;cp.attention_type=LLAMA_ATTENTION_TYPE_NON_CAUSAL;
         ret->ctx=llama_init_from_model(ret->model,cp);if(!ret->ctx)throw std::runtime_error("Embedding context failed");
@@ -893,3 +895,49 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_salve_core_GgufEmbeddingProbe_proje
     catch(const std::exception &e){error(env,"java/lang/IllegalStateException",e);}
     return nullptr;
 }
+// The full multimodal prompt must be encoded in one noncausal batch; do not pool separate chunks.
+extern "C" JNIEXPORT jfloatArray JNICALL Java_salve_core_GgufEmbeddingProbe_embedMedia(
+        JNIEnv *env,jclass,jlong handle,jbyteArray input,jboolean audio,jobject cancelled){
+    try{
+        auto *h=reinterpret_cast<EmbeddingProbeHandle*>(handle);if(!h||!h->model||!h->ctx||!h->audio_projection)throw std::invalid_argument("No media handle");
+        Request request(env,cancelled);request.check();const auto media=bytes(env,input);auto *v=h->audio_projection;
+        if(media.empty()||media.size()>524288||(audio&&media.size()!=64044))throw std::invalid_argument("Synthetic media size");
+        if(!audio&&!mtmd_support_vision(v))throw std::runtime_error("Vision projector unavailable");
+        if(mtmd_decode_use_mrope(v)||llama_get_causal_attn(h->ctx)||llama_pooling_type(h->ctx)!=LLAMA_POOLING_TYPE_MEAN)throw std::runtime_error("Unsupported joint attention layout");
+        auto wrapped=mtmd_helper_bitmap_init_from_buf(v,reinterpret_cast<const unsigned char*>(media.data()),media.size(),false,mtmd_helper_init_opt_default());
+        std::unique_ptr<mtmd_bitmap,decltype(&mtmd_bitmap_free)> bitmap(wrapped.bitmap,mtmd_bitmap_free);
+        if(wrapped.video_ctx)mtmd_helper_video_free(wrapped.video_ctx);if(!bitmap)throw std::runtime_error("Synthetic media decoding failed");
+        std::unique_ptr<mtmd_input_chunks,decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(),mtmd_input_chunks_free);
+        if(!chunks)throw std::runtime_error("Chunk allocation failed");
+        const char *marker_ptr=mtmd_get_marker(v);if(!marker_ptr||!*marker_ptr)throw std::runtime_error("Missing media marker");std::string marker=marker_ptr;
+        mtmd_input_text text{marker.c_str(),marker.size(),true,true};const mtmd_bitmap *bitmaps[]={bitmap.get()};
+        if(mtmd_tokenize(v,chunks.get(),&text,bitmaps,1)!=0)throw std::runtime_error("Media tokenization failed");
+        if(auto mem=llama_get_memory(h->ctx))llama_memory_clear(mem,true);
+        std::unique_ptr<llama_batch_ext,decltype(&llama_batch_ext_free)> batch(llama_batch_ext_init(h->ctx),llama_batch_ext_free);if(!batch)throw std::runtime_error("Mixed batch allocation failed");
+        std::vector<std::vector<float>> outputs;outputs.reserve(mtmd_input_chunks_size(chunks.get()));
+        llama_pos pos=0;size_t rows=0;uint64_t media_proof=0;const size_t width=llama_model_n_embd_inp(h->model);if(width!=512)throw std::runtime_error("Unexpected projector width");
+        const auto append=[&](int32_t idx){if(idx<0||pos>=512||!llama_batch_ext_set_pos(batch.get(),idx,&pos)||!llama_batch_ext_set_output_embd(batch.get(),idx,true))throw std::runtime_error("Mixed batch capacity or position");++pos;};
+        for(size_t i=0;i<mtmd_input_chunks_size(chunks.get());++i){
+            request.check();auto *chunk=mtmd_input_chunks_get(chunks.get(),i);auto type=mtmd_input_chunk_get_type(chunk);
+            if(type==MTMD_INPUT_CHUNK_TYPE_TEXT){size_t n=0;const auto *tokens=mtmd_input_chunk_get_tokens_text(chunk,&n);if(n&&!tokens)throw std::runtime_error("Text chunk missing");for(size_t j=0;j<n;++j)append(llama_batch_ext_add_token(batch.get(),0,tokens[j]));continue;}
+            if(type!=(audio?MTMD_INPUT_CHUNK_TYPE_AUDIO:MTMD_INPUT_CHUNK_TYPE_IMAGE))throw std::runtime_error("Unexpected media type");
+            const size_t n=mtmd_input_chunk_get_n_tokens(chunk);if(!n||n>512||size_t(pos)+n>512)throw std::runtime_error("Media token budget");
+            const auto before=embedding_htp_batches.load(std::memory_order_relaxed);int rc=mtmd_encode_chunk(v,chunk);const auto after=embedding_htp_batches.load(std::memory_order_relaxed);
+            request.check();if(rc!=0)throw std::runtime_error("Media projector failed");const float *out=mtmd_get_output_embd(v);if(!out)throw std::runtime_error("Media output missing");
+            double norm=0;for(size_t j=0;j<n*width;j++){if(!std::isfinite(out[j]))throw std::runtime_error("Nonfinite media projection");norm+=double(out[j])*out[j];}if(!std::isfinite(norm)||norm<=1e-12)throw std::runtime_error("Degenerate media projection");
+            outputs.emplace_back(out,out+n*width);const auto & data=outputs.back();for(size_t j=0;j<n;j++){llama_embd row{data.data()+j*width,1,width};append(llama_batch_ext_add_embd(batch.get(),0,row));}rows+=n;media_proof+=after-before;
+        }
+        if(!rows||pos<=0||pos>512)throw std::runtime_error("No media rows");
+        llama_set_abort_callback(h->ctx,Request::abort,&request);
+        struct Guard{llama_context *ctx;~Guard(){llama_set_abort_callback(ctx,nullptr,nullptr);}} guard{h->ctx};
+        int rc=llama_process(h->ctx,llama_model_has_encoder(h->model)?LLAMA_PROCESS_TYPE_ENCODE:LLAMA_PROCESS_TYPE_DECODE,batch.get());
+        request.check();if(rc!=0)throw std::runtime_error("Joint embedding inference failed");llama_synchronize(h->ctx);
+        const float *out=llama_get_embeddings_seq(h->ctx,0);if(!out)throw std::runtime_error("No joint pooled embedding");float normalized[768];double norm=0;
+        for(int i=0;i<768;i++){if(!std::isfinite(out[i]))throw std::runtime_error("Nonfinite joint embedding");norm+=double(out[i])*out[i];}if(!std::isfinite(norm)||norm<=1e-12)throw std::runtime_error("Degenerate joint embedding");
+        for(int i=0;i<768;i++)normalized[i]=out[i]/std::sqrt(norm);embedding_media_batches.store(media_proof,std::memory_order_relaxed);
+        auto result=env->NewFloatArray(768);if(result)env->SetFloatArrayRegion(result,0,768,normalized);return result;
+    }catch(const Cancelled &e){error(env,"java/util/concurrent/CancellationException",e);}
+    catch(const std::exception &e){error(env,"java/lang/IllegalStateException",e);}
+    return nullptr;
+}
+extern "C" JNIEXPORT jlong JNICALL Java_salve_core_GgufEmbeddingProbe_mediaBatches(JNIEnv*,jclass){return static_cast<jlong>(embedding_media_batches.load(std::memory_order_relaxed));}
