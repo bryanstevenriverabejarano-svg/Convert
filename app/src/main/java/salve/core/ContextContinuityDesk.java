@@ -72,15 +72,16 @@ final class ContextContinuityDesk {
     static String runEmbeddingCompare(MotorConversacional motor) {return runEmbeddingCompare(motor,false);}
     static String runEmbeddingCompare(MotorConversacional motor,boolean npu) {return runEmbeddingCompare(motor,npu?1:0);}
     static String runGgufCompare(MotorConversacional motor,boolean profile) {return runEmbeddingCompare(motor,profile?3:2);}
+    static String runMultimodalCompare(MotorConversacional motor){return runEmbeddingCompare(motor,4);}
     private static String runEmbeddingCompare(MotorConversacional motor,int mode) {
         final boolean npu=mode!=0;
         SalveLLM llm=motor.llm;
         if(llm==null||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()
                 ||llm.activeModelPath()==null||!foreground(motor)||!resourcesReady(motor.context))
             return "Necesito el modelo local activo, chat en primer plano y recursos suficientes para comparar embeddings.";
-        MindRuntime mind=motor.existingMindForReplay();
+        MindRuntime mind=mode==4?null:motor.existingMindForReplay();
         salve.core.evaluation.HybridContextReplay.Embedder e5=mind==null?null:mind.experimentalContextEmbedder();
-        if(e5==null)return "E5 no esta calibrado y disponible; no inicio una descarga ni uso recuerdos reales.";
+        if(mode!=4&&e5==null)return "E5 no esta calibrado y disponible; no inicio una descarga ni uso recuerdos reales.";
         final String path=llm.activeModelPath();
         final long started=SystemClock.elapsedRealtime();
         final java.util.function.BooleanSupplier stop=()->motor.closed||!motor.isVoiceContextCurrent()||!foreground(motor)
@@ -88,6 +89,7 @@ final class ContextContinuityDesk {
                 ||SystemClock.elapsedRealtime()-started>180_000L||!resourcesReady(motor.context)
                 ||(npu&&GgufLlm.isInitialized()&&GgufLlm.usesNpu());
         if(npu&&GgufLlm.isInitialized()&&GgufLlm.usesNpu())return "Para evitar dos motores NPU simultaneos necesito la conversacion sin modelo NPU cargado.";
+        if(mode==4){motor.estado("Ensayo multimodal 740M: solo imagenes y sonidos sinteticos.");return EmbeddingProbeClient.runMultimodal(motor.context,stop);}
         motor.estado("Comparando E5 y EmbeddingGemma 2: corpus sintetico, sin tocar recuerdos.");
         try {
             salve.core.evaluation.EmbeddingRetrievalBenchmark.Report baseline=salve.core.evaluation.EmbeddingRetrievalBenchmark.run(

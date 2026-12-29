@@ -9,6 +9,9 @@ final class EmbeddingNpuArtifacts {
     static final String MODEL="embeddinggemma-2-text-270m_Qualcomm_SM8650.litertlm";
     static final long MODEL_BYTES=207798272L;
     static final String MODEL_SHA="7dabcb17eed982d6de4435aaf29cc56147a627f6ab20a1e37aadd7af5399457b";
+    static final String MULTIMODAL_MODEL="embeddinggemma-2-740m_Qualcomm_SM8650.litertlm";
+    static final long MULTIMODAL_BYTES=562659328L;
+    static final String MULTIMODAL_SHA="3b8a18c6d043b8132c4eda45611296e1ae455ada82cda8b591ec0ca141e041c5";
     static boolean supportsSoc(String soc){return soc!=null&&(soc.equalsIgnoreCase("SM8650")||soc.toUpperCase(Locale.ROOT).startsWith("SM8650-"));}
     static final class Artifact {
         final String name,sha;final long bytes;

@@ -1,0 +1,15 @@
+package salve.core.evaluation;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import java.nio.*;
+import java.util.concurrent.atomic.AtomicInteger;
+public class MultimodalEmbeddingBenchmarkTest {
+    private static float[] unit(int i){float[] v=new float[768];v[i]=1;return v;}
+    @Test public void exactRouteOnly(){assertTrue(MultimodalEmbeddingBenchmark.isCommand("Comparar embeddings 740M"));assertTrue(MultimodalEmbeddingBenchmark.isCommand("  comparar embeddings 740m. "));assertFalse(MultimodalEmbeddingBenchmark.isCommand("Que es comparar embeddings 740M"));assertFalse(MultimodalEmbeddingBenchmark.isCommand("Comparar embeddings GGUF"));assertFalse(MultimodalEmbeddingBenchmark.isCommand(null));}
+    @Test public void bothDirectionsAndModalities()throws Exception {AtomicInteger text=new AtomicInteger();MultimodalEmbeddingBenchmark.Result r=MultimodalEmbeddingBenchmark.run(new MultimodalEmbeddingBenchmark.Encoder(){public float[] text(String s){return unit(text.getAndIncrement()%8);}public float[] media(int id){return unit(id);}},()->false);assertEquals(4,r.imageToText);assertEquals(4,r.audioToText);assertEquals(4,r.textToImage);assertEquals(4,r.textToAudio);assertEquals(16,text.get());assertEquals(16,r.rows.size());}
+    @Test public void tiedVectorsNeverCount()throws Exception {MultimodalEmbeddingBenchmark.Result r=MultimodalEmbeddingBenchmark.run(new MultimodalEmbeddingBenchmark.Encoder(){public float[] text(String s){return unit(0);}public float[] media(int id){return unit(0);}},()->false);assertEquals(0,r.imageToText+r.audioToText+r.textToImage+r.textToAudio);}
+    @Test(expected=IllegalArgumentException.class) public void rejectsBrokenDimension()throws Exception {MultimodalEmbeddingBenchmark.run(new MultimodalEmbeddingBenchmark.Encoder(){public float[] text(String s){return new float[2];}public float[] media(int id){return unit(id);}},()->false);}
+    @Test(expected=IllegalArgumentException.class) public void rejectsNonFinite()throws Exception {MultimodalEmbeddingBenchmark.run(new MultimodalEmbeddingBenchmark.Encoder(){public float[] text(String s){float[] v=unit(0);v[1]=Float.NaN;return v;}public float[] media(int id){return unit(id);}},()->false);}
+    @Test(expected=InterruptedException.class) public void pausesBeforeAnyInput()throws Exception {MultimodalEmbeddingBenchmark.run(new MultimodalEmbeddingBenchmark.Encoder(){public float[] text(String s){throw new AssertionError();}public float[] media(int id){throw new AssertionError();}},()->true);}
+    @Test public void wavHeaderAndDistinctDeterminism(){byte[] x=MultimodalEmbeddingBenchmark.audioWav(4);assertEquals(64044,x.length);ByteBuffer b=ByteBuffer.wrap(x).order(ByteOrder.LITTLE_ENDIAN);assertEquals(64036,b.getInt(4));assertEquals(1,b.getShort(22));assertEquals(16000,b.getInt(24));assertEquals(16,b.getShort(34));assertEquals(64000,b.getInt(40));for(int i=4;i<8;i++){assertArrayEquals(MultimodalEmbeddingBenchmark.audioWav(i),MultimodalEmbeddingBenchmark.audioWav(i));for(int j=i+1;j<8;j++)assertFalse(java.util.Arrays.equals(MultimodalEmbeddingBenchmark.audioWav(i),MultimodalEmbeddingBenchmark.audioWav(j)));}}
+}
