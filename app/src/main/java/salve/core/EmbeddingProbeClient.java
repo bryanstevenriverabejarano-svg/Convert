@@ -92,7 +92,14 @@ final class EmbeddingProbeClient {
         catch(RuntimeException e){return null;}
         finally{completed.countDown();if(bound)context.unbindService(connection);}
     }
-    private static String runPrivate(Context context,BooleanSupplier stop,Class<?> service,int command) {
+    static String runAudioArchive(Context context,String[] actual,BooleanSupplier stop){
+        Bundle request=new Bundle();request.putStringArray("texts",actual);
+        return runPrivate(context,stop,EmbeddingGgufService.class,15,request);
+    }
+    private static String runPrivate(Context context,BooleanSupplier stop,Class<?> service,int command){
+        return runPrivate(context,stop,service,command,null);
+    }
+    private static String runPrivate(Context context,BooleanSupplier stop,Class<?> service,int command,Bundle payload) {
         if(Looper.myLooper()==Looper.getMainLooper())return "Ensayo no disponible en el hilo de interfaz.";
         if(stop.getAsBoolean())return "Ensayo detenido antes de iniciar.";
         CountDownLatch completed=new CountDownLatch(1);
@@ -104,7 +111,7 @@ final class EmbeddingProbeClient {
         ServiceConnection connection=new ServiceConnection(){
             @Override public void onServiceConnected(ComponentName name,IBinder binder){
                 if(completed.getCount()==0)return;
-                Message request=Message.obtain(null,command);request.replyTo=reply;
+                Message request=Message.obtain(null,command);request.replyTo=reply;if(payload!=null)request.setData(payload);
                 try{new Messenger(binder).send(request);}catch(RemoteException failed){completed.countDown();}
             }
             @Override public void onServiceDisconnected(ComponentName name){completed.countDown();}

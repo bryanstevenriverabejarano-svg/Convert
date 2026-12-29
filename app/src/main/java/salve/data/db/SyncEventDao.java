@@ -22,6 +22,10 @@ public interface SyncEventDao {
     @Query("SELECT * FROM sync_events WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
     List<SyncEventEntity> pageAfter(long afterId, int limit);
 
+    /** Bounded local diagnostic read of an exact known synthetic statement and time window. */
+    @Query("SELECT * FROM sync_events WHERE createdAt BETWEEN :from AND :to AND instr(payload, :literal) > 0 ORDER BY id ASC LIMIT 17")
+    List<SyncEventEntity> exactDiagnosticWindow(String literal, long from, long to);
+
     /** Kept for explicit maintenance; cloud synchronization does not delete successful entries. */
     @Delete
     void delete(SyncEventEntity e);

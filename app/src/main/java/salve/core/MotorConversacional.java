@@ -614,8 +614,10 @@ public class MotorConversacional {
                 literalMemoryEnvelope ? null : salve.core.memory.LocalMemoryInspection.parse(entrada);
         final boolean visualMemoryRequested = !literalMemoryEnvelope
                 && salve.core.visual.VisualSemanticRecall.requested(entrada);
-        if (visualMemoryRequested || localMemory != null) {
-            encolarConsultaLocal(localMemory, visualMemoryRequested, entrada, entradaPorVoz, ticket, batch);
+        final boolean audioArchiveRequested = !literalMemoryEnvelope
+                && salve.core.evaluation.AudioArchiveRecall.isCommand(entrada);
+        if (visualMemoryRequested || audioArchiveRequested || localMemory != null) {
+            encolarConsultaLocal(localMemory, visualMemoryRequested, audioArchiveRequested, entrada, entradaPorVoz, ticket, batch);
             return;
         }
         // A source-only PDF is recognized before any parser can turn supplied data
@@ -758,7 +760,7 @@ public class MotorConversacional {
      * No generic intent/tool handler, model, conversational checkpoint, cloud
      * scheduling, durable memory write or graph update is called from this route.
      */
-    private void encolarConsultaLocal(salve.core.memory.LocalMemoryInspection.Request request, boolean visualRequested,
+    private void encolarConsultaLocal(salve.core.memory.LocalMemoryInspection.Request request, boolean visualRequested, boolean audioArchiveRequested,
             String entrada, boolean entradaPorVoz, salve.core.voice.LiveVoiceChannel.Ticket ticket,
             salve.core.voice.VoiceReplyBatch<PendingVoiceResponse> batch) {
         final salve.core.identity.SessionIdentity identity =
@@ -794,10 +796,14 @@ public class MotorConversacional {
                     salve.core.trace.ExecutionTrace.begin(context, "Memoria · consulta local",
                             "Lectura acotada; sin texto de la consulta ni recuerdos privados en el registro.");
                     // The already isolated Vida/budget stores are not generic memory sources.
+                    if (audioArchiveRequested && request == null) {
+                        if (!closed && isVoiceContextCurrent()) deliverResponse("No pude reconocer la solicitud local de audio.",AvatarMotionProtocol.parse(""),false,true,true);
+                        return;
+                    }
                     String topic = visualRequested ? salve.core.visual.VisualSemanticRecall.query(entrada) : request.topic;
-                    if (visualRequested && (topic == null || entradaPorVoz)) {
+                    if ((visualRequested || audioArchiveRequested) && (topic == null || entradaPorVoz)) {
                         if (!closed && isVoiceContextCurrent()) deliverResponse(entradaPorVoz
-                                ? "Confirma por escrito la consulta de fotos guardadas."
+                                ? "Confirma por escrito la consulta del archivo guardado."
                                 : "Escribe busca en mis recuerdos visuales: seguido de una descripcion breve.",
                                 AvatarMotionProtocol.parse(""),false,true,true);
                         return;
@@ -835,6 +841,14 @@ public class MotorConversacional {
                                 }
                                 return true;
                             };
+                    if (audioArchiveRequested) {
+                        String result = ownerGate.getAsBoolean() ? AudioArchiveDesk.retrieve(this,stamp,ownerGate)
+                                : "Para probar el archivo de audio necesito una sesion autorizada fuera del juego.";
+                        if(!ownerGate.getAsBoolean())result="Prueba de audio de archivo detenida: la autorizacion ya no esta disponible.";
+                        salve.core.trace.ExecutionTrace.note("MEMORIA_AUDIO_LOCAL", "Prueba de seis fuentes escritas conocidas; sin texto ni valores privados en el registro.");
+                        if(!closed&&isVoiceContextCurrent())deliverResponse(result,AvatarMotionProtocol.parse(""),false,true,true);
+                        return;
+                    }
                     if (visualRequested) {
                         String result = ownerGate.getAsBoolean() ? VisualSemanticDesk.retrieve(this,topic,stamp,ownerGate)
                                 : "Para consultar mis fotos guardadas necesito una sesion autorizada fuera del juego.";
