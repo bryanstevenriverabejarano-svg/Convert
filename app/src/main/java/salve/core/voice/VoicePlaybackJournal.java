@@ -33,10 +33,12 @@ public final class VoicePlaybackJournal {
         final ExecutionJournal journal;
         final String id;
         final long started;
-        Task(ExecutionJournal journal, String id, long started) {
+        final boolean neural;
+        Task(ExecutionJournal journal, String id, long started, boolean neural) {
             this.journal = journal;
             this.id = id;
             this.started = started;
+            this.neural = neural;
         }
     }
 
@@ -60,7 +62,7 @@ public final class VoicePlaybackJournal {
             String id = journal.begin("Voz · " + category,
                     "Eventos reales del sintetizador; sin audio ni texto de la conversación.");
             if (id == null) return;
-            Task previous = TASKS.put(key, new Task(journal, id, start));
+            Task previous = TASKS.put(key, new Task(journal, id, start, neural));
             if (previous != null) previous.journal.finish(previous.id, "SUSTITUIDA");
             journal.append(id, "INICIO", "chars=" + textChars);
         });
@@ -83,6 +85,44 @@ public final class VoicePlaybackJournal {
         IO.execute(() -> {
             Task task = TASKS.remove(key);
             if (task != null) task.journal.finish(task.id, state);
+        });
+    }
+
+    /**
+     * Called solely from the isolated native watchdog thread before restarting
+     * its process. Bounded journal flush; no speech text, no success receipt,
+     * and a late success callback cannot overwrite a recorded timeout.
+     */
+    public static boolean finishNeuralTimeout(String key,long elapsedMs) {
+        if(!safeKey(key)||elapsedMs<0)return false;
+        try {
+            return IO.submit(() -> {
+                Task task=TASKS.get(key);
+                if(task==null||!task.neural)return false;
+                TASKS.remove(key);
+                task.journal.append(task.id,"AUDIO","elapsed_ms="+Math.max(0,SystemClock.elapsedRealtime()-task.started)
+                        +" event=PIECE_TIMEOUT code="+elapsedMs);
+                task.journal.finish(task.id,"ERROR_TIEMPO_AGOTADO");
+                return true;
+            }).get(3,TimeUnit.SECONDS);
+        } catch(InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch(java.util.concurrent.ExecutionException|java.util.concurrent.TimeoutException unavailable) {
+            return false;
+        }
+    }
+
+    /** Called only for an accepted, owned typed reply after confirmed engine idle. */
+    public static void finishTypedUnconfirmed(String key) {
+        if(!safeKey(key)||!key.startsWith("salve_tts_"))return;
+        IO.execute(() -> {
+            Task task=TASKS.get(key);
+            if(task==null||task.neural)return;
+            TASKS.remove(key);
+            task.journal.append(task.id,"AUDIO","elapsed_ms="+Math.max(0,SystemClock.elapsedRealtime()-task.started)
+                    +" event=IDLE_WITHOUT_TERMINAL code=0");
+            task.journal.finish(task.id,"SIN_CONFIRMACION_TERMINAL");
         });
     }
 

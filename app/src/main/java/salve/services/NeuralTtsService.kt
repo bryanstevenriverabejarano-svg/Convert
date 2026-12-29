@@ -8,10 +8,14 @@ import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
 import android.util.Log
 import salve.core.voice.NeuralVoice
+import salve.core.voice.NeuralPieceDeadline
+import salve.core.voice.NeuralTtsProcess
 import salve.core.voice.SpeechSentences
 import salve.core.voice.VoicePlaybackJournal
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Motor de texto a voz propio de Salve con su voz neuronal. Salve crea su TextToSpeech con este
@@ -51,8 +55,59 @@ class NeuralTtsService : TextToSpeechService() {
         currentTrace?.let { VoicePlaybackJournal.event(it, "ENGINE_STOP_REQUESTED", 0) }
     }
 
+    /**
+     * Native generate is synchronous and cannot be safely freed from another
+     * thread. A lost native call must never start another. Only the exact
+     * dedicated :neural_tts process can be restarted, never Salve's main process.
+     * Each bounded piece has its own lease; long text can finish normally.
+     */
+    private fun synthesizeBounded(trace: String, piece: String, speed: Float): FloatArray {
+        val start = android.os.SystemClock.elapsedRealtime()
+        val lease = nativeDeadline.begin(start)
+            ?: throw IllegalStateException("Motor neuronal ocupado o agotado")
+        val timer = object : Runnable {
+            override fun run() {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val remaining = nativeDeadline.remaining(lease, now)
+                if (remaining < 0L) return
+                if (remaining > 0L) {
+                    nativeWatchdog.schedule(this, remaining, TimeUnit.MILLISECONDS)
+                    return
+                }
+                // Refuse to terminate an unknown process or the main application.
+                if (!NeuralTtsProcess.isNeural(packageName, SalveApplication.processName())) {
+                    Log.e(TAG, "Recuperación neuronal no disponible fuera del proceso aislado")
+                    return
+                }
+                if (!nativeDeadline.expire(lease, now)) return
+                // The lease remains poisoned even if the native call returns now.
+                // Do not call Android's SynthesisCallback or release ONNX here.
+                try {
+                    if (!VoicePlaybackJournal.finishNeuralTimeout(trace, now - start))
+                        Log.e(TAG, "No se pudo confirmar el registro del tiempo agotado")
+                } finally {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }
+            }
+        }
+        val pending = nativeWatchdog.schedule(timer, NeuralPieceDeadline.TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        var completed = false
+        val audio = try {
+            NeuralVoice.synthesize(this, piece, speed)
+        } finally {
+            completed = nativeDeadline.complete(lease)
+            pending.cancel(false)
+        }
+        if (!completed) throw IllegalStateException("Tiempo de síntesis neuronal agotado")
+        return audio
+    }
+
     override fun onSynthesizeText(request: SynthesisRequest?, callback: SynthesisCallback?) {
         if (request == null || callback == null) return
+        if (nativeDeadline.poisoned()) {
+            callback.error(TextToSpeech.ERROR_SYNTHESIS)
+            return
+        }
         val text = request.charSequenceText?.toString().orEmpty()
         val trace = "neural_" + android.os.Process.myPid() + "_" + utteranceCounter.incrementAndGet()
         currentTrace = trace
@@ -96,7 +151,7 @@ class NeuralTtsService : TextToSpeechService() {
                 for (piece in SpeechSentences.split(text)) {
                     if (stopped) break
                     VoicePlaybackJournal.event(trace, "PIECE_STARTED", piecesDone.toLong())
-                    val audio = NeuralVoice.synthesize(this, piece.text, speed)
+                    val audio = synthesizeBounded(trace, piece.text, speed)
                     if (stopped) break
                     callback.rangeStart(frames, piece.start, piece.end)
                     val pcm = NeuralVoice.toPcm16(audio)
@@ -125,6 +180,13 @@ class NeuralTtsService : TextToSpeechService() {
                 failure = e
             }
             when {
+                nativeDeadline.poisoned() -> {
+                    // The watchdog owns the terminal journal record. If the
+                    // native call did return before process shutdown, report
+                    // error on this synthesis thread, but never emit its PCM.
+                    try { callback.error(TextToSpeech.ERROR_SYNTHESIS) }
+                    catch (ignored: RuntimeException) { }
+                }
                 stopped -> {
                     VoicePlaybackJournal.event(trace, "SYNTH_INTERRUPTED", piecesDone.toLong())
                     VoicePlaybackJournal.finish(trace, "INTERRUMPIDA")
@@ -166,5 +228,11 @@ class NeuralTtsService : TextToSpeechService() {
         } catch (ignored: RuntimeException) { }
     }
 
-    private companion object { const val TAG = "NeuralTtsService" }
+    private companion object {
+        const val TAG = "NeuralTtsService"
+        val nativeDeadline = NeuralPieceDeadline()
+        val nativeWatchdog = ScheduledThreadPoolExecutor(1) { job ->
+            Thread(job, "salve-neural-deadline").apply { isDaemon = true }
+        }.apply { removeOnCancelPolicy = true }
+    }
 }

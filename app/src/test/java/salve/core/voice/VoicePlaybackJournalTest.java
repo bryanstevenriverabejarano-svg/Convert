@@ -33,6 +33,48 @@ public class VoicePlaybackJournalTest {
         assertTrue(transcript.contains("chars=432"));
     }
 
+    @Test public void nativeTimeoutIsTerminalAndRejectsLateSuccess() throws Exception {
+        Application context = RuntimeEnvironment.getApplication();
+        ExecutionTrace.neuralJournal(context).clear();
+        VoicePlaybackJournal.beginNeural(context,"neural_301","síntesis neuronal",52);
+        VoicePlaybackJournal.event("neural_301","PIECE_STARTED",0);
+        assertTrue(VoicePlaybackJournal.finishNeuralTimeout("neural_301",120_000));
+        VoicePlaybackJournal.event("neural_301","CALLBACK_DONE",0);
+        VoicePlaybackJournal.finish("neural_301","COMPLETADA");
+        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
+        ExecutionJournal.Task task=ExecutionTrace.neuralJournal(context).recent().get(0);
+        assertEquals("ERROR_TIEMPO_AGOTADO",task.status);
+        assertTrue(ExecutionJournal.transcript(task).contains("PIECE_TIMEOUT"));
+        assertFalse(ExecutionJournal.transcript(task).contains("CALLBACK_DONE"));
+        assertFalse(VoicePlaybackJournal.finishNeuralTimeout("neural_301",120_001));
+    }
+
+    @Test public void nativeTimeoutCannotTerminateMainPlayback() throws Exception {
+        Application context = RuntimeEnvironment.getApplication();
+        ExecutionTrace.journal(context).clear();
+        VoicePlaybackJournal.begin(context,"salve_tts_302","respuesta del chat",52);
+        assertFalse(VoicePlaybackJournal.finishNeuralTimeout("salve_tts_302",120_000));
+        VoicePlaybackJournal.finish("salve_tts_302","COMPLETADA");
+        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
+        assertEquals("COMPLETADA",ExecutionTrace.journal(context).recent().get(0).status);
+    }
+
+    @Test public void idleWithoutTerminalDoesNotPretendSuccessOrOverwriteActualDone() throws Exception {
+        Application context = RuntimeEnvironment.getApplication();
+        ExecutionTrace.journal(context).clear();
+        VoicePlaybackJournal.begin(context,"salve_tts_303","respuesta del chat",52);
+        VoicePlaybackJournal.event("salve_tts_303","TTS_STARTED",0);
+        VoicePlaybackJournal.finishTypedUnconfirmed("salve_tts_303");
+        VoicePlaybackJournal.finish("salve_tts_303","COMPLETADA");
+        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
+        assertEquals("SIN_CONFIRMACION_TERMINAL",ExecutionTrace.journal(context).recent().get(0).status);
+        VoicePlaybackJournal.begin(context,"salve_tts_304","respuesta del chat",52);
+        VoicePlaybackJournal.finish("salve_tts_304","COMPLETADA");
+        VoicePlaybackJournal.finishTypedUnconfirmed("salve_tts_304");
+        assertTrue(VoicePlaybackJournal.awaitIdleForTests());
+        assertEquals("COMPLETADA",ExecutionTrace.journal(context).recent().get(0).status);
+    }
+
     @Test public void rejectsUnstructuredDataSoNoSpeechTextCanBeLogged() throws Exception {
         Application context = RuntimeEnvironment.getApplication();
         ExecutionTrace.journal(context).clear();
