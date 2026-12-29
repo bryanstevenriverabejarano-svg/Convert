@@ -9,6 +9,9 @@ public final class EmbeddingRetrievalBenchmark {
     public static boolean isCommand(String input) {
         return input!=null && input.length()<=80 && (input.trim().equalsIgnoreCase("Comparar embeddings") || input.trim().equalsIgnoreCase("Comparar embeddings."));
     }
+    public static boolean isNpuCommand(String input) {
+        return input!=null && input.length()<=80 && (input.trim().equalsIgnoreCase("Comparar embeddings Qualcomm") || input.trim().equalsIgnoreCase("Comparar embeddings Qualcomm."));
+    }
     public interface Encoder {
         float[] query(String text) throws Exception;
         float[] passage(String text) throws Exception;

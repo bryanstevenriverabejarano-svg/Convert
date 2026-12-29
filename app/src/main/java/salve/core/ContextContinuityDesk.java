@@ -69,7 +69,8 @@ final class ContextContinuityDesk {
         },stop).summary();
     }
 
-    static String runEmbeddingCompare(MotorConversacional motor) {
+    static String runEmbeddingCompare(MotorConversacional motor) {return runEmbeddingCompare(motor,false);}
+    static String runEmbeddingCompare(MotorConversacional motor,boolean npu) {
         SalveLLM llm=motor.llm;
         if(llm==null||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()
                 ||llm.activeModelPath()==null||!foreground(motor)||!resourcesReady(motor.context))
@@ -81,7 +82,9 @@ final class ContextContinuityDesk {
         final long started=SystemClock.elapsedRealtime();
         final java.util.function.BooleanSupplier stop=()->motor.closed||!motor.isVoiceContextCurrent()||!foreground(motor)
                 ||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()||!Objects.equals(path,llm.activeModelPath())
-                ||SystemClock.elapsedRealtime()-started>180_000L||!resourcesReady(motor.context);
+                ||SystemClock.elapsedRealtime()-started>180_000L||!resourcesReady(motor.context)
+                ||(npu&&GgufLlm.isInitialized()&&GgufLlm.usesNpu());
+        if(npu&&GgufLlm.isInitialized()&&GgufLlm.usesNpu())return "Para evitar dos motores NPU simultaneos necesito la conversacion sin modelo NPU cargado.";
         motor.estado("Comparando E5 y EmbeddingGemma 2: corpus sintetico, sin tocar recuerdos.");
         try {
             salve.core.evaluation.EmbeddingRetrievalBenchmark.Report baseline=salve.core.evaluation.EmbeddingRetrievalBenchmark.run(
@@ -90,10 +93,10 @@ final class ContextContinuityDesk {
                     public float[] passage(String text)throws Exception{return e5.passage(text);}
                 },stop);
             if(stop.getAsBoolean())return "Comparacion detenida; no se completaron ambos ensayos.";
-            String candidate=EmbeddingProbeClient.run(motor.context,stop);
+            String candidate=EmbeddingProbeClient.run(motor.context,stop,npu);
             return "Comparacion sintetica 16 consultas (12 positivas, 4 negativas; 6 distintas de calibracion).\nE5: "
                 +baseline.summary()+"\n"+String.join("\n",baseline.rows)+"\n\n"+candidate
-                +"\nNo se han sustituido los embeddings ni se ha consultado ningun recuerdo real. No prueba rendimiento general ni NPU.";
+                +"\nNo se han sustituido los embeddings ni se ha consultado ningun recuerdo real. No prueba rendimiento general; el backend NPU requiere evidencia nativa.";
         } catch(InterruptedException stopped){Thread.currentThread().interrupt();return "Comparacion detenida por recursos o cancelacion.";}
         catch(Exception unavailable){return "E5 no completo la prueba, no comparo resultados incompletos.";}
     }
