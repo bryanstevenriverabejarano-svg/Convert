@@ -88,7 +88,7 @@ public class SocialConversationPromptTest {
     }
     @Test public void conversationalNameUsesPublicApplicationNotPreviousTechnicalIdentity() {
         for (String input : new String[]{"Y aparte del modelo, como te llamas en esta conversacion?",
-                "Como quieres que te llame?"}) {
+                "Como quieres que te llame?", "Que nombre prefieres que use contigo?", "Como prefieres que te llame?"}) {
             for (int budget : new int[]{3000, 10500}) {
                 String prompt=CognitivePrompt.build("METACOGNICIÓN TÉCNICA",input,state(true),
                         "Aplicación: Salve. Nombre personal sin confirmar en este turno.","Recuerdo privado no disponible","",
@@ -97,6 +97,7 @@ public class SocialConversationPromptTest {
                 assertTrue(SocialConversationPrompt.scoped(prompt));
                 assertTrue(prompt.contains("NOMBRE CONVERSACIONAL: Salve es la aplicación"));
                 assertTrue(prompt.contains("el nombre del modelo es técnico, no un alias personal"));
+                assertTrue(prompt.contains("USER pregunta cómo dirigirse a ASSISTANT (a ti), no cómo debes llamar a USER"));
                 assertTrue(prompt.length() <= budget);
                 assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
                 assertEquals("",data(prompt).get("MEMORY_CONTEXT").getAsString());
