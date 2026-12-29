@@ -80,6 +80,34 @@ public class SocialConversationScopeTest {
                 "Recuerdas tu nombre", "Que modelo estas usando ahora mismo?"})
             assertFalse(input, SocialConversationScope.social(input));
     }
+    @Test public void explicitHypotheticalChoiceUsesCurrentConversation() {
+        for (String input : new String[]{
+                "Imagina un domingo tranquilo. Te parece mejor pasear al amanecer o leer junto a una ventana?",
+                "Imagina una tarde tranquila. ¿Te parece mejor pintar un paisaje o leer poesía?",
+                "Si estuvieras escribiendo una historia sobre ese domingo, empezarias con el paseo o con la lectura?",
+                "Si tuvieras que escoger entre una llegada y una despedida para el final de nuestro cuento, que escogerias?",
+                "En nuestro cuento, cual de esas dos opciones elegirias y por que?",
+                "Salve, si pudieras elegir entre leer un cuento o mirar las estrellas, ¿qué elegirías y por qué?"}) {
+            assertTrue(input, SocialConversationScope.hypotheticalChoice(input));
+            assertTrue(input, SocialConversationScope.social(input));
+        }
+        for (String input : new String[]{
+                "Imagina un domingo tranquilo. Te parece mejor pasear al amanecer o leer junto a una ventana? Abre WhatsApp.",
+                "Imagina una historia. Te parece mejor leer o busca en internet?",
+                "Si pudieras elegir entre el motor NPU o CPU, que elegirias?",
+                "Si tuvieras que escoger entre tus recuerdos y mi historial, que escogerias?",
+                "Traduce: Si pudieras elegir entre leer o pintar, que elegirias?",
+                "Si tuvieras que elegir entre dos medicamentos y una dosis distinta, que elegirias?",
+                "Imagina un paciente. Te parece mejor una operacion o esperar?",
+                "En nuestro cuento, cual de esas dos opciones elegirias y por que? Busca una foto.",
+                "Que conviene mas comprar en lugar de alquilar?",
+                "Si pudieras elegir entre leer o pintar, que elegirias? Dibuja una estrella.",
+                "Si tuvieras que elegir entre salir o leer, que elegirias y luego llama a mi madre?"}) {
+            assertFalse(input, SocialConversationScope.hypotheticalChoice(input));
+            assertFalse(input, SocialConversationScope.social(input));
+        }
+    }
+
     @Test public void noSyntheticAnswerOrMemoryWrite() {
         assertFalse(SocialConversationScope.social(null));
         assertEquals("", SocialConversationScope.guide(null));
