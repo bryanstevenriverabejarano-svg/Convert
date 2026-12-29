@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Private, separate native diagnostic process. No real memories, downloads, or model replacement. */
 public final class EmbeddingProbeService extends Service {
-    private static final int RUN=1, RESULT=2, RUN_NPU=3;
+    private static final int RUN=1, RESULT=2, RUN_NPU=3, RUN_MULTIMODAL=6;
     private static final String MODEL="embeddinggemma-2-text-270m.litertlm";
     private static final long MODEL_BYTES=164626432L;
     private static final String MODEL_SHA="2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb";
@@ -28,11 +28,11 @@ public final class EmbeddingProbeService extends Service {
         super.onCreate();worker.start();workerHandler=new Handler(worker.getLooper());
         inbox=new Messenger(new Handler(Looper.getMainLooper(),message->{
             Messenger reply=message.replyTo;
-            if((message.what==RUN||message.what==RUN_NPU)&&reply!=null&&running.compareAndSet(false,true)){
-                final boolean npu=message.what==RUN_NPU;
+            if((message.what==RUN||message.what==RUN_NPU||message.what==RUN_MULTIMODAL)&&reply!=null&&running.compareAndSet(false,true)){
+                final boolean multimodal=message.what==RUN_MULTIMODAL; final boolean npu=message.what==RUN_NPU||multimodal;
                 workerHandler.post(()->{
                     String result;
-                    try{result=probe(npu);}
+                    try{result=probe(npu,multimodal);}
                     catch(InterruptedException stopped){result="EmbeddingGemma 2: ensayo detenido por recursos o cancelacion.";}
                     catch(Exception | LinkageError unavailable){android.util.Log.w("Salve/EmbeddingProbe", "Private diagnostic failed",unavailable);result="EmbeddingGemma 2: ensayo no completado; motor o artefacto no disponible.";}
                     finally{running.set(false);}
@@ -58,11 +58,11 @@ public final class EmbeddingProbeService extends Service {
         StringBuilder hash=new StringBuilder();for(byte b:digest.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
         return sha.contentEquals(hash);
     }
-    private String probe(boolean npu)throws Exception{
+    private String probe(boolean npu,boolean multimodal)throws Exception{
         guard();File root=new File(getNoBackupFilesDir(),"embedding-probe");
-        File model=new File(root,npu?EmbeddingNpuArtifacts.MODEL:MODEL);
-        if(!verified(model,npu?EmbeddingNpuArtifacts.MODEL_BYTES:MODEL_BYTES,npu?EmbeddingNpuArtifacts.MODEL_SHA:MODEL_SHA))
-            return "EmbeddingGemma 2: falta el artefacto oficial 270M verificado para este backend.";
+        File model=new File(root,multimodal?EmbeddingNpuArtifacts.MULTIMODAL_MODEL:npu?EmbeddingNpuArtifacts.MODEL:MODEL);
+        if(!verified(model,multimodal?EmbeddingNpuArtifacts.MULTIMODAL_BYTES:npu?EmbeddingNpuArtifacts.MODEL_BYTES:MODEL_BYTES,multimodal?EmbeddingNpuArtifacts.MULTIMODAL_SHA:npu?EmbeddingNpuArtifacts.MODEL_SHA:MODEL_SHA))
+            return "EmbeddingGemma 2: falta el artefacto oficial verificado para este backend.";
         final Backend backend; final String previousAdsp=npu?android.system.Os.getenv("ADSP_LIBRARY_PATH"):null;
         if(npu){
             if(Build.VERSION.SDK_INT<31||!EmbeddingNpuArtifacts.supportsSoc(Build.SOC_MODEL))
@@ -74,13 +74,21 @@ public final class EmbeddingProbeService extends Service {
             // Process-local DSP search path. Never modifies system settings, other app processes, or the main Salve engine.
             android.system.Os.setenv("ADSP_LIBRARY_PATH",libs.getAbsolutePath(),true);
             backend=new Backend.NPU(libs.getAbsolutePath());
-            android.util.Log.i("Salve/EmbeddingProbe","Starting private 270M Qualcomm NPU diagnostic; no fallback.");
+            android.util.Log.i("Salve/EmbeddingProbe","Starting private Qualcomm NPU diagnostic; no fallback.");
         }else backend=new Backend.CPU(2,null);
         try { guard();long ram=Debug.getPss(),start=SystemClock.elapsedRealtime();
-        EmbeddingEngine engine=new EmbeddingEngine(new EmbeddingEngineConfig(model.getAbsolutePath(),backend,null,null,null,null,256));
+        EmbeddingEngine engine=new EmbeddingEngine(new EmbeddingEngineConfig(model.getAbsolutePath(),backend,multimodal?backend:null,multimodal?backend:null,null,null,multimodal?1024:256));
         try{
             engine.initialize();long init=SystemClock.elapsedRealtime()-start,loadedPss=Debug.getPss();guard();
             EmbeddingOptions options=new EmbeddingOptions(Boolean.TRUE,null,768);
+            if(multimodal){
+                long trial=SystemClock.elapsedRealtime();
+                salve.core.evaluation.MultimodalEmbeddingBenchmark.Result m=salve.core.evaluation.MultimodalEmbeddingBenchmark.run(new salve.core.evaluation.MultimodalEmbeddingBenchmark.Encoder(){
+                    public float[] text(String s)throws InterruptedException{guard();return engine.computeEmbedding(Collections.singletonList(new InputData.Text(s)),options).getEmbedding();}
+                    public float[] media(int id)throws InterruptedException{guard();InputData item=id<4?new InputData.Image(EmbeddingMultimodalFixtures.image(id)):new InputData.Audio(salve.core.evaluation.MultimodalEmbeddingBenchmark.audioWav(id));return engine.computeEmbedding(Collections.singletonList(item),options).getEmbedding();}
+                },this::stop);
+                return "EmbeddingGemma 2 740M Qualcomm (NPU solicitada para texto, vision y audio; evidencia nativa pendiente). Ocho documentos, cuatro imagenes PNG y cuatro sonidos WAV sinteticos, 24 embeddings. "+m.summary()+" Tiempo ms: "+(SystemClock.elapsedRealtime()-trial)+"; carga ms: "+init+"; PSS kB antes/cargado/final: "+ram+"/"+loadedPss+"/"+Debug.getPss()+". Sin umbral calibrado. Sin recuerdos reales, camara ni microfono.\n"+String.join("\n",m.rows);
+            }
             EmbeddingRetrievalBenchmark.Report result=EmbeddingRetrievalBenchmark.run(new EmbeddingRetrievalBenchmark.Encoder(){
                 private float[] vector(String text)throws InterruptedException{
                     guard();float[] v=engine.computeEmbedding(Collections.singletonList(new InputData.Text(text)),options).getEmbedding();
