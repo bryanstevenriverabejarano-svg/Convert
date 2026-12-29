@@ -3,6 +3,13 @@ import org.junit.Test;
 import java.util.*;
 import static org.junit.Assert.*;
 public class EmbeddingRetrievalBenchmarkTest {
+ @Test public void ggufCommandsAreExactAndSeparate(){
+   assertTrue(EmbeddingRetrievalBenchmark.isGgufCommand("Comparar embeddings GGUF"));
+   assertTrue(EmbeddingRetrievalBenchmark.isGgufProfileCommand("Comparar embeddings GGUF perfil"));
+   assertFalse(EmbeddingRetrievalBenchmark.isGgufCommand("Comparar embeddings GGUF perfil"));
+   assertFalse(EmbeddingRetrievalBenchmark.isGgufProfileCommand("Comparar embeddings Qualcomm"));
+   assertFalse(EmbeddingRetrievalBenchmark.isGgufCommand("Comparar embeddings GGUF y guarda"));
+ }
  @Test public void commandIsExplicit(){assertTrue(EmbeddingRetrievalBenchmark.isCommand("Comparar embeddings"));assertFalse(EmbeddingRetrievalBenchmark.isCommand("Que son embeddings?"));assertFalse(EmbeddingRetrievalBenchmark.isCommand("Comparar embeddings y guarda recuerdos"));}
  @Test public void rankAndNegativeAreDistinct(){
    List<float[]> docs=Arrays.asList(new float[]{1,0},new float[]{0,1});
