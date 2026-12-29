@@ -170,6 +170,24 @@ public final class Milestones {
                 || REGEX_6.matcher(t).matches());
     }
 
+    /** A bare deictic display is a reference to the current dialogue, not an archive lookup. */
+    public static boolean deicticDrawingDisplay(String input) {
+        if (input == null || input.length() > 100 || input.matches("(?s).*[\r\n\"«»“”‘’].*")) return false;
+        return normalize(input).matches(REQUEST_PREFIX
+                + "(?:muestrame|ensename|vuelve a mostrarme|vuelve a ensenarme|puedes mostrarme|puedes ensenarme) (?:ese|este) dibujo(?: por favor| porfa)?");
+    }
+
+    /** Require the adjacent, controller-recorded display note and a live scene timestamp. */
+    public static boolean adjacentDrawingDisplay(List<salve.core.conversation.ChatMessage> history,
+                                                String title, long drawnAt, long now) {
+        if (history == null || history.isEmpty() || title == null || title.isEmpty() || drawnAt <= 0
+                || now < drawnAt || now - drawnAt > 5 * 60_000L || title.contains(";") || title.contains("]")) return false;
+        salve.core.conversation.ChatMessage previous = history.get(history.size() - 1);
+        return previous.getRole() == salve.core.conversation.ChatMessage.Role.ASSISTANT
+                && previous.getTimestamp() >= drawnAt && previous.getTimestamp() <= now
+                && previous.getContent().endsWith(" [dibujo mostrado: " + title + "]");
+    }
+
     /** «Enséñame tu primer dibujo de escena», «muéstrame tus dibujos guardados», «tus hitos»… */
     public static boolean asksToShowDrawing(String input) {
         String t = normalize(input);

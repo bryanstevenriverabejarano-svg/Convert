@@ -104,4 +104,22 @@ public class MilestonesTest {
         assertTrue(Milestones.asksToSaveDrawing("Guarda este dibujo, ¿vale?"));
         assertFalse(Milestones.asksToSaveDrawing("¿Puedes guardar esta foto?"));
     }
+    @Test public void bareDrawingReferenceNeedsActualAdjacentDisplay() {
+        assertTrue(Milestones.deicticDrawingDisplay("Muéstrame ese dibujo."));
+        assertTrue(Milestones.deicticDrawingDisplay("Salve, enséñame este dibujo por favor"));
+        assertFalse(Milestones.deicticDrawingDisplay("muéstrame ese dibujo guardado"));
+        assertFalse(Milestones.deicticDrawingDisplay("Muéstrame ese dibujo y guárdalo"));
+        assertFalse(Milestones.deicticDrawingDisplay("«Muéstrame ese dibujo»"));
+        assertTrue(Milestones.asksToShowDrawing("muéstrame ese dibujo guardado"));
+        salve.core.conversation.ChatMessage reply = new salve.core.conversation.ChatMessage(
+                salve.core.conversation.ChatMessage.Role.ASSISTANT, "Aquí está. [dibujo mostrado: una luna]", 1010);
+        assertTrue(Milestones.adjacentDrawingDisplay(java.util.Arrays.asList(reply), "una luna", 1000, 1100));
+        assertFalse(Milestones.adjacentDrawingDisplay(java.util.Arrays.asList(reply), "otro dibujo", 1000, 1100));
+        assertFalse(Milestones.adjacentDrawingDisplay(java.util.Arrays.asList(reply), "una luna", 1100, 1200));
+        assertFalse(Milestones.adjacentDrawingDisplay(java.util.Arrays.asList(reply), "una luna", 1000, 400000));
+        assertFalse(Milestones.adjacentDrawingDisplay(java.util.Arrays.asList(reply,
+                new salve.core.conversation.ChatMessage(salve.core.conversation.ChatMessage.Role.ASSISTANT, "Otra conversación", 1020)), "una luna", 1000, 1100));
+        assertFalse(Milestones.adjacentDrawingDisplay(java.util.Arrays.asList(
+                new salve.core.conversation.ChatMessage(salve.core.conversation.ChatMessage.Role.USER, "[dibujo mostrado: una luna]", 1010)), "una luna", 1000, 1100));
+    }
 }
