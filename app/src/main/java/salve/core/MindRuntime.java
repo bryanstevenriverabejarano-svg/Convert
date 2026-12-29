@@ -826,6 +826,27 @@ public final class MindRuntime {
     // ── Memoria por significado ─────────────────────────────────────────────────
 
     /** Consulta fuera de la UI; prepara/calibra en segundo plano y nunca descarga durante la inferencia. */
+    /** Read-only synthetic experiment adapter: never load/calibrate on demand, query memory IDs,
+     * schedule indexing, or write embeddings. Native engine still enforces its RAM guard. */
+    salve.core.evaluation.HybridContextReplay.Embedder experimentalContextEmbedder() {
+        final EmbeddingsIndex index=embeddings;
+        final EmbeddingCalibration.Result ready=calibration;
+        if(index==null||ready==null||!ready.passed)return null;
+        return new salve.core.evaluation.HybridContextReplay.Embedder() {
+            private void ensureCurrent() {
+                if(embeddings!=index||calibration!=ready||!ready.passed)
+                    throw new IllegalStateException("Calibración experimental ya no disponible");
+            }
+            @Override public float[] query(String synthetic) throws Exception {
+                ensureCurrent();float[] v=index.embedQuery(synthetic);ensureCurrent();return v;
+            }
+            @Override public float[] passage(String synthetic) throws Exception {
+                ensureCurrent();float[] v=index.embedPassage(synthetic);ensureCurrent();return v;
+            }
+            @Override public double threshold() { return ready.threshold; }
+        };
+    }
+
     public ConversationMemoryGrounding.SemanticRecall semanticRecall() {
         return (query, limit) -> {
             EmbeddingsIndex index = embeddings;

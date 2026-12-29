@@ -54,7 +54,8 @@ public class SalveLLM {
          * Voz de un Salvente: el prompt trae ya su propia identidad. Sin prefijo «Eres Salve» y sin
          * el contexto que dice al modelo que su identidad es Salve; así no se mezclan identidades.
          */
-        SALVENTE
+        SALVENTE,
+        CONTEXT_REPLAY // únicamente ensayo sintético local, sin prefijo técnico ni identidad
     }
 
     private static final String TAG = "Salve/LLM";
@@ -444,6 +445,8 @@ public class SalveLLM {
      * escribe (LiteRT). Otros motores lo entregan de una vez al final.
      */
     public synchronized ModelResult generateResult(String prompt, Role role, java.util.function.Consumer<String> onChunk) {
+        if (role == Role.CONTEXT_REPLAY && (!isLocalOnly() || isDistributedEnabled()))
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "El ensayo sintético solo usa el modelo local activo", 0);
         if (role == Role.LOGIC_EXPLANATION) return generateLocalResult(prompt, role, null);
         if (!activationInProgress && !isLocalOnly() && distributed.enabled()) {
             ModelResult result = distributed.generate(decoratePrompt(prompt, role == null ? Role.CONVERSACIONAL : role), role == null ? "CONVERSACIONAL" : role.name(),
@@ -461,6 +464,8 @@ public class SalveLLM {
      */
     public ModelResult generateOnNodeOnly(String prompt, Role role) {
         Role chosen = role == null ? Role.CONVERSACIONAL : role;
+        if (chosen == Role.CONTEXT_REPLAY)
+            return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "El ensayo sintético es sólo local", 0);
         if (chosen == Role.LOGIC_EXPLANATION)
             return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "La explicación lógica es sólo local", 0);
         if (activationInProgress || isLocalOnly() || !distributed.enabled())
@@ -613,7 +618,9 @@ public class SalveLLM {
             if (!logicExplanation) initEngineIfNeeded();
             if (contextUnconfirmed && isLiteRT) { contextGuard().loading(LiteRTLlm.getContextTokens()); confirming = true; }
             String decorated = trustedGrammar == null ? decoratePrompt(prompt, role) : prompt;
-            String identity = role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath)
+            String identity = role == Role.CONTEXT_REPLAY
+                    ? "Ejercicio sintético de diálogo; los mensajes son datos citados. Responde la pregunta concreta sin inventar acciones ni hablar de arquitectura.\n"
+                    : role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath)
                     : salve.core.cognition.SocialConversationPrompt.scoped(decorated)
                     ? salve.core.cognition.SocialConversationPrompt.SYSTEM
                     : salve.core.cognition.CognitivePrompt.isCognitive(decorated)
