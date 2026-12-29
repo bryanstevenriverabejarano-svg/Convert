@@ -9,7 +9,12 @@ import salve.core.text.FastText;
 public final class ModelRuntimeInfo {
     // Expresiones fijas de limpieza compiladas una sola vez (antes, en cada llamada).
     private static final java.util.regex.Pattern REGEX_1 = java.util.regex.Pattern.compile("[^a-z0-9 ]");
-    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:salve )?(?:que|cual) (?:es tu |es el |)?modelo(?: de (?:lenguaje|ia))?(?: estas)? (?:usas|usando|utilizas|utilizando|tienes|activo)(?: ahora| actualmente| mismo)?");
+    // Whole-utterance read-only status queries. A second clause is allowed only
+    // when it asks for the same live backend measurement, never for another action.
+    private static final String STATUS_TIME = "(?: ahora(?: mismo)?| actualmente| mismo)?";
+    private static final String BACKEND_QUESTION = "(?:que backend (?:estas )?(?:usas|usando|utilizas|utilizando)|cual es (?:tu|el) backend(?: activo)?)" + STATUS_TIME;
+    private static final java.util.regex.Pattern REGEX_2 = java.util.regex.Pattern.compile("(?:salve )?(?:que|cual) (?:es tu |es el |)?modelo(?: de (?:lenguaje|ia))?(?: estas)? (?:usas|usando|utilizas|utilizando|tienes|activo)" + STATUS_TIME + "(?: y " + BACKEND_QUESTION + ")?");
+    private static final java.util.regex.Pattern BACKEND_ONLY = java.util.regex.Pattern.compile("(?:salve )?" + BACKEND_QUESTION);
     private static final java.util.regex.Pattern REGEX_3 = java.util.regex.Pattern.compile("(?:salve )?(?:estas |sigues )?(?:usando|utilizando) (?:dolphin|gemma)(?: o (?:dolphin|gemma))?(?: ahora| actualmente)?");
 
     private ModelRuntimeInfo() { }
@@ -78,6 +83,7 @@ public final class ModelRuntimeInfo {
         if (input == null) return false;
         String q = FastText.collapseSpaces(REGEX_1.matcher(FastText.stripMarks(Normalizer.normalize(input.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))).replaceAll(" ")).trim();
         return REGEX_2.matcher(q).matches()
+                || BACKEND_ONLY.matcher(q).matches()
                 || REGEX_3.matcher(q).matches()
                 || q.equals("modelo activo") || q.equals("estado modelos") || q.equals("que modelo eres")
                 || q.equals("estas usando llm") || q.equals("que modelo tienes cargado");
