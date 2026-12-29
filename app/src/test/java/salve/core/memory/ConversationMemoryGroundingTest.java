@@ -623,12 +623,15 @@ public class ConversationMemoryGroundingTest {
                         case "ultimoPorEtiqueta": return records.stream().filter(r -> r.etiquetas != null
                                 && r.etiquetas.contains("\"" + args[0] + "\"")).max(order).orElse(null);
                         case "porIds": return records.stream().filter(r -> ((java.util.List<?>) args[0]).contains(r.id)).collect(Collectors.toList());
+                        case "buscarIndiceAntiguos":
                         case "buscarIndice":
                             lexicalReads++;
                             // This fake covers ordinary AND terms only; Room tests cover real FTS and expansion.
                             String[] terms = ((String) args[0]).replace("\"", "").split(" ");
                             return records.stream().filter(r -> java.util.Arrays.stream(terms).allMatch(t -> contains(r.frase, t)))
-                                    .sorted(order.reversed()).limit((Integer) args[2]).collect(Collectors.toList());
+                                    .sorted(method.getName().equals("buscarIndiceAntiguos")
+                                            ? Comparator.comparingLong((RecuerdoEntity r) -> r.timestamp > 0 ? r.timestamp : Long.MAX_VALUE).thenComparingInt(r -> r.id)
+                                            : order.reversed()).limit((Integer) args[2]).collect(Collectors.toList());
                         default: throw new UnsupportedOperationException(method.getName());
                     }
                 });

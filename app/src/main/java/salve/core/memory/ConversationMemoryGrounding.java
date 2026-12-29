@@ -209,7 +209,7 @@ public final class ConversationMemoryGrounding {
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
         MemorySearchService.Result search = new MemorySearchService(memories)
-                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when, MemorySearchService.Strategy.BASELINE, currentEpisode);
+                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when, MemorySearchService.Strategy.CONTEXTUAL, currentEpisode);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
         List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode);

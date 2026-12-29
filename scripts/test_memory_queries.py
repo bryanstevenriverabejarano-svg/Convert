@@ -35,6 +35,24 @@ class MemoryQuerySqlTest(unittest.TestCase):
     def records(self, *rows):
         self.db.executemany("INSERT INTO recuerdos VALUES (?, ?, ?, ?)", rows)
 
+    def test_oldest_index_window_retains_personal_scope_and_dated_order(self):
+        self.db.execute("CREATE VIRTUAL TABLE recuerdos_fts USING fts4(frase)")
+        rows = [(1, "cobre antiguo", "[]", 1), (2, "cobre público", '["fuentes_externas"]', 2),
+                (3, "cobre sin fecha", "[]", 0)]
+        rows += [(i, f"cobre reciente {i}", "[]", i) for i in range(4, 65)]
+        self.records(*rows)
+        self.db.executemany("INSERT INTO recuerdos_fts(rowid, frase) VALUES (?, ?)",
+                            [(r[0], r[1]) for r in rows])
+        args = {"expression": '"cobre"', "personal": 1, "limite": 8}
+        old = self.db.execute(query("RecuerdoDao", "buscarIndiceAntiguos"), args).fetchall()
+        recent = self.db.execute(query("RecuerdoDao", "buscarIndice"), args).fetchall()
+        self.assertEqual(1, old[0][0])
+        self.assertEqual(64, recent[0][0])
+        self.assertNotIn(2, [row[0] for row in old])
+        self.assertNotIn(3, [row[0] for row in old])
+        self.assertEqual(8, len(old))
+        self.assertEqual(8, len(recent))
+
     def test_chronology_and_recent_search_use_timestamp_then_id(self):
         self.records((9, "proyecto último", "[]", 3000), (2, "proyecto primero", "[]", 1000),
                      (1, "proyecto intermedio", "[]", 2000), (3, "proyecto empate", "[]", 1000))
