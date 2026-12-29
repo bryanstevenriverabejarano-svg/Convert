@@ -23,6 +23,40 @@ public class MemoryPracticeTest {
         return r;
     }
 
+    @Test public void reviewedLexicalTieBreakIsLiveOnlyAndDoesNotMutateMemory() throws Exception {
+        RecuerdoEntity older = row(1, 1000, "cobre llave");
+        RecuerdoEntity newer = row(2, 2000, "cobre llave");
+        MemoryPractice p = MemoryPractice.open(new File(folder.getRoot(), "ranking.bin"));
+        assertEquals(MemoryPractice.Result.MARKED, p.markUseful(older, older, NOW, () -> true));
+        List<RecuerdoEntity> rows = Arrays.asList(newer, older);
+        salve.data.db.RecuerdoDao dao = (salve.data.db.RecuerdoDao) java.lang.reflect.Proxy.newProxyInstance(
+                salve.data.db.RecuerdoDao.class.getClassLoader(), new Class<?>[]{salve.data.db.RecuerdoDao.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("buscarIndice") || method.getName().equals("buscarIndiceAntiguos")) return rows;
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        MemorySearchService service = new MemorySearchService(dao);
+        String input = "cobre llave";
+        MemorySearchQuery query = MemorySearchQuery.parse(input);
+        EpisodeOrigin current = EpisodeOrigin.dispatch(false);
+        MemoryPractice.View view = p.snapshot();
+        assertEquals(2, service.searchWithRecovery(input, query, true, 4, null, MemorySalience.When.ANY,
+                MemorySearchService.Strategy.CONTEXTUAL, current).records.get(0).id);
+        assertEquals(1, service.searchWithRecovery(input, query, true, 4, null, MemorySalience.When.ANY,
+                MemorySearchService.Strategy.CONTEXTUAL, current, view, NOW).records.get(0).id);
+        assertEquals(2, service.searchWithRecovery(input, query, true, 4, null, MemorySalience.When.ANY,
+                MemorySearchService.Strategy.BASELINE, current, view, NOW).records.get(0).id);
+        assertEquals(2, service.searchWithRecovery(input, query, true, 4, null, MemorySalience.When.RECENT,
+                MemorySearchService.Strategy.CONTEXTUAL, current, view, NOW).records.get(0).id);
+        assertEquals(2, service.searchWithRecovery(input, query, true, 4, null, MemorySalience.When.ANY,
+                MemorySearchService.Strategy.CONTEXTUAL, current, view, NOW + MemoryPractice.DECAY_MS).records.get(0).id);
+        older.etiquetas = "[\"nota_actualizada\"]";
+        assertEquals(2, service.searchWithRecovery(input, query, true, 4, null, MemorySalience.When.ANY,
+                MemorySearchService.Strategy.CONTEXTUAL, current, view, NOW).records.get(0).id);
+        assertEquals("cobre llave", older.frase);
+        assertEquals(1, p.snapshot().size());
+    }
+
     @Test public void searchReadsAndFalseOrStaleMatchesDoNotCreateMetadata() throws Exception {
         File file = new File(folder.getRoot(), "practice.bin");
         MemoryPractice p = MemoryPractice.open(file);
