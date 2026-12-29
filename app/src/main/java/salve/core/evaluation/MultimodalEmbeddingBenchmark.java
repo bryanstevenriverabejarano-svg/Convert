@@ -8,6 +8,7 @@ import java.util.function.BooleanSupplier;
 public final class MultimodalEmbeddingBenchmark {
     private MultimodalEmbeddingBenchmark(){}
     public static boolean isCommand(String s){return s!=null&&s.length()<=80&&(s.trim().equalsIgnoreCase("Comparar embeddings 740M")||s.trim().equalsIgnoreCase("Comparar embeddings 740M."));}
+    public static boolean isMixedCommand(String s){return s!=null&&s.length()<=80&&(s.trim().equalsIgnoreCase("Comparar embeddings 740M mixto")||s.trim().equalsIgnoreCase("Comparar embeddings 740M mixto."));}
     public static final int COUNT=8, DIMS=768;
     private static final String[] DOC={"Un circulo rojo sobre fondo blanco.","Un cuadrado azul sobre fondo blanco.","Un triangulo amarillo sobre fondo blanco.","Una estrella verde sobre fondo blanco.","Una senal continua de tono grave.","Tres golpes secos separados.","Una sirena de tono ascendente.","Un ruido blanco continuo parecido a un siseo."};
     private static final String[] QUERY={"Figura redonda carmesi","Blue square","Figura triangular amarilla","Green star","A steady low pitched tone","Tres golpes de sonido corto","A rising pitch siren","Siseo de ruido aleatorio sostenido"};
