@@ -44,6 +44,47 @@ public class EpistemicPromptFocusTest {
         }
     }
 
+    @Test public void actualAndNewExperimentalContrastsDistinguishPredictionFromEvidence() {
+        for (String request : new String[]{
+                "Si observo mas iguanas al sol que a la sombra, puedo asegurar que se orientan por el sol o solo que prefieren el calor?",
+                "Pero luz y temperatura cambian a la vez. Que dato faltaria para distinguir las dos explicaciones?",
+                "Y si comparo dos lugares con la misma temperatura pero distinta luz, que podria concluir si las iguanas prefieren uno?",
+                "Si ahora ambas plantas reciben la misma agua, pero una tiene mas luz, sabes cual crecera mas?",
+                "Dos recipientes reciben la misma cantidad de mezcla pero diferente temperatura. ¿Sabemos cuál obtendrá mayor rendimiento?",
+                "Veo más gotas sobre la superficie lisa que sobre la rugosa. ¿Puedo concluir que es por la forma?",
+                "El espacio y la ventilación varían al mismo tiempo. ¿Qué mediciones necesitamos para distinguirlos?"
+        }) {
+            assertTrue(request, EpistemicPromptFocus.experimentalContrast(request));
+            assertTrue(request, EpistemicPromptFocus.relevant(request));
+            String hint = EpistemicPromptFocus.instruction(request);
+            assertTrue(request, hint.contains("no inventes su dirección"));
+            assertTrue(request, hint.contains("Controlar un factor no prueba"));
+            assertFalse(hint.contains("iguanas"));
+            assertFalse(hint.contains("plantas"));
+        }
+    }
+
+    @Test public void contrastHintDoesNotInterfereWithOrdinaryChoicesOrOperations() {
+        for (String request : new String[]{
+                "Tenemos la misma camiseta pero distinto color, ¿cuál prefieres?",
+                "¿Sabes cuál es tu nombre?",
+                "Dibuja dos círculos con la misma forma pero distinto color.",
+                "Traduce: Si observo mas gotas que ayer, puedo asegurar que llueve?",
+                "Busca dos sitios con la misma temperatura pero distinta luz, ¿qué podría concluir?",
+                "Inventa un cuento en que dos plantas tienen la misma agua pero distinta luz, ¿sabes cuál crecerá?"
+        }) assertFalse(request, EpistemicPromptFocus.experimentalContrast(request));
+    }
+
+    @Test public void experimentalContrastReachesBoundedPromptWithoutNewTool() {
+        String q = "Si ahora ambas plantas reciben la misma agua, pero una tiene mas luz, sabes cual crecera mas?";
+        String built = CognitivePrompt.build("", q, new JsonObject(), "Yo soy Salve.", "", "",
+                Collections.emptyList(), Collections.emptyMap(), new JsonArray(), false, 2, 3000);
+        JsonObject task = data(built).getAsJsonObject("TASK_STATE");
+        assertTrue(task.get("epistemic_focus").getAsString().contains("no inventes su dirección"));
+        assertFalse(task.has("required_action"));
+        assertEquals(0, data(built).getAsJsonObject("TOOL_CATALOG").size());
+    }
+
     private static JsonObject data(String prompt) {
         return salve.core.autonomy.AutonomousToolCommand.parseObject(prompt.substring(prompt.lastIndexOf('\n') + 1));
     }
