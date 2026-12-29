@@ -69,6 +69,35 @@ final class ContextContinuityDesk {
         },stop).summary();
     }
 
+    static String runEmbeddingCompare(MotorConversacional motor) {
+        SalveLLM llm=motor.llm;
+        if(llm==null||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()
+                ||llm.activeModelPath()==null||!foreground(motor)||!resourcesReady(motor.context))
+            return "Necesito el modelo local activo, chat en primer plano y recursos suficientes para comparar embeddings.";
+        MindRuntime mind=motor.existingMindForReplay();
+        salve.core.evaluation.HybridContextReplay.Embedder e5=mind==null?null:mind.experimentalContextEmbedder();
+        if(e5==null)return "E5 no esta calibrado y disponible; no inicio una descarga ni uso recuerdos reales.";
+        final String path=llm.activeModelPath();
+        final long started=SystemClock.elapsedRealtime();
+        final java.util.function.BooleanSupplier stop=()->motor.closed||!motor.isVoiceContextCurrent()||!foreground(motor)
+                ||llm.isLoading()||!llm.isLocalOnly()||llm.isDistributedEnabled()||!Objects.equals(path,llm.activeModelPath())
+                ||SystemClock.elapsedRealtime()-started>180_000L||!resourcesReady(motor.context);
+        motor.estado("Comparando E5 y EmbeddingGemma 2: corpus sintetico, sin tocar recuerdos.");
+        try {
+            salve.core.evaluation.EmbeddingRetrievalBenchmark.Report baseline=salve.core.evaluation.EmbeddingRetrievalBenchmark.run(
+                new salve.core.evaluation.EmbeddingRetrievalBenchmark.Encoder(){
+                    public float[] query(String text)throws Exception{return e5.query(text);}
+                    public float[] passage(String text)throws Exception{return e5.passage(text);}
+                },stop);
+            if(stop.getAsBoolean())return "Comparacion detenida; no se completaron ambos ensayos.";
+            String candidate=EmbeddingProbeClient.run(motor.context,stop);
+            return "Comparacion sintetica 16 consultas (12 positivas, 4 negativas; 6 distintas de calibracion).\nE5: "
+                +baseline.summary()+"\n"+String.join("\n",baseline.rows)+"\n\n"+candidate
+                +"\nNo se han sustituido los embeddings ni se ha consultado ningun recuerdo real. No prueba rendimiento general ni NPU.";
+        } catch(InterruptedException stopped){Thread.currentThread().interrupt();return "Comparacion detenida por recursos o cancelacion.";}
+        catch(Exception unavailable){return "E5 no completo la prueba, no comparo resultados incompletos.";}
+    }
+
     private static boolean foreground(MotorConversacional motor) {
         synchronized (motor) { return !motor.closed && motor.conversationForeground; }
     }
