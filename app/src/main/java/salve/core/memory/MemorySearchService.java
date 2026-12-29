@@ -89,9 +89,12 @@ public final class MemorySearchService {
                         contextual && when == MemorySalience.When.OLD);
                 if (rows == null) throw new IllegalStateException("Index unavailable");
                 addCandidates(found, rows, request.getValue(), personalHistory, currentEpisode);
-                // Only a saturated full-topic first page warrants a complementary dated-old page.
+                // A saturated full-topic or explicit subject page warrants a complementary dated-old page.
                 // This is additional candidate admission, not a preference for old or a full corpus scan.
-                if (contextual && firstLookup && (when == null || when == MemorySalience.When.ANY)
+                boolean subjectLookup=false;
+                if(contextual)for(String anchor:query.anchors())
+                    if(request.getKey().equals(MemorySearchQuery.expression(java.util.Collections.singletonList(anchor))))subjectLookup=true;
+                if (contextual && (firstLookup||subjectLookup) && (when == null || when == MemorySalience.When.ANY)
                         && rows != null && rows.size() >= request.getValue()
                         && reads < MAX_SEARCHES && found.size() < MAX_CANDIDATES) {
                     reads++;

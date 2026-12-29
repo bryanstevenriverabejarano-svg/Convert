@@ -220,7 +220,7 @@ public final class ConversationMemoryGrounding {
             out.note("UBICACION_ACTUAL: consulta el contexto temporal; la memoria histórica no prueba dónde está ahora el usuario.");
             return out.result(null);
         }
-        MemorySearchQuery query = MemorySearchQuery.parse(input);
+        MemorySearchQuery query = MemorySearchQuery.contextual(input);
         boolean personal = personalScope || REGEX_4.matcher(normalized).matches();
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
@@ -229,15 +229,25 @@ public final class ConversationMemoryGrounding {
                         MemorySearchService.Strategy.CONTEXTUAL, currentEpisode, practice, now);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
-        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode, preferred);
+        List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode, preferred,query);
         // Los que solo encontró por significado también pasan por la amígdala y el tiempo: entre
         // dos recuerdos que dicen casi lo mismo, la fecha y lo que le importó deciden.
         ordered = reorderBySalience(ordered, search.records, weights, when);
+        Set<String> lateAnchors=new HashSet<>(query.anchors());
+        lateAnchors.removeAll(MemorySearchQuery.parse(input).terms());
+        boolean anchorCandidate=false;
         for (RecuerdoEntity record : ordered) {
             if (semanticOnly.contains(record)) out.memory(record, "recuerdo_por_significado");
-            else out.memory(record, search.recovered ? "candidato_segunda_busqueda" : "recuerdo",
-                    search.evidenceQuery == null ? query : search.evidenceQuery);
+            else {
+                Set<String> words=new HashSet<>(Arrays.asList(normalize(record.frase==null?"":record.frase).split("[^\\p{L}0-9]+")));
+                boolean lateAnchor=!search.recovered&&!Collections.disjoint(lateAnchors,words);
+                anchorCandidate|=lateAnchor;
+                out.memory(record, search.recovered ? "candidato_segunda_busqueda" : lateAnchor ? "candidato_ancla_contextual" : "recuerdo",
+                        search.evidenceQuery == null ? query : search.evidenceQuery);
+            }
         }
+        if(anchorCandidate) out.note("COINCIDENCIA_POR_ANCLA: se recuperaron candidatos por nombres que antes quedaban fuera de la consulta. "
+                + "No son prueba automática de que la experiencia ocurrió; verifica el tema, la persona, fecha y negaciones.");
         if (personal) out.note("ALCANCE_PERSONAL: registros sin autor verificado son candidatos históricos, no hechos sobre Bryan. "
                 + "Si citas uno, di que el registro dice eso, sin confirmar quién lo dijo ni que ocurrió.");
         if (!semanticOnly.isEmpty()) out.note(
@@ -251,7 +261,7 @@ public final class ConversationMemoryGrounding {
         else if (search.expanded && !search.records.isEmpty()) out.note(
                 "BUSQUEDA_AMPLIADA: se probaron variantes de vocabulario; confirma su pertinencia con el registro recuperado.");
         // The graph has no reliable authorship/deletion lineage. Never use it to reconstruct personal history.
-        if (!personal) retrieveGraph(query.terms(), out);
+        if (!personal) retrieveGraph(query.terms().subList(0, Math.min(MemorySearchQuery.MAX_TERMS, query.terms().size())), out);
         if (!out.evidence && REGEX_5.matcher(normalized).matches()) {
             out.note("SIN_COINCIDENCIAS: no se recuperó evidencia pertinente; no significa que toda la memoria esté vacía.");
         }
@@ -263,7 +273,7 @@ public final class ConversationMemoryGrounding {
      */
     private List<RecuerdoEntity> fuseSemantic(String input, List<RecuerdoEntity> lexical, boolean personal,
                                               List<RecuerdoEntity> semanticOnly, EpisodeOrigin currentEpisode,
-                                              PreferredRanker preferred) {
+                                              PreferredRanker preferred,MemorySearchQuery query) {
         SemanticRecall recall = semantic;
         if (recall == null) return lexical;
         List<Integer> semanticIds;
@@ -303,6 +313,23 @@ public final class ConversationMemoryGrounding {
             if (r == null) continue;
             fused.add(r);
             if (!lexicalIds.contains(id)) semanticOnly.add(r);
+        }
+        // Keep named-subject slots from the lexical pass, then retain the normal semantic fusion.
+        // This is admission to the response context, not a truth or relevance guarantee.
+        if(!query.anchors().isEmpty()&&!fused.isEmpty()){
+            List<RecuerdoEntity> kept=new ArrayList<>();Set<Integer> used=new HashSet<>();Set<String> covered=new HashSet<>();
+            for(String anchor:query.anchors()){
+                if(covered.contains(anchor))continue;
+                for(RecuerdoEntity r:lexical){
+                    if(used.contains(r.id))continue;
+                    Set<String> words=new HashSet<>(Arrays.asList(normalize(r.frase==null?"":r.frase).split("[^\\p{L}0-9]+")));
+                    if(!words.contains(anchor))continue;
+                    kept.add(r);used.add(r.id);for(String t:query.anchors())if(words.contains(t))covered.add(t);break;
+                }
+            }
+            for(RecuerdoEntity r:fused){if(kept.size()>=MAX_RECORDS)break;if(used.add(r.id))kept.add(r);}
+            for(RecuerdoEntity r:lexical){if(kept.size()>=MAX_RECORDS)break;if(used.add(r.id))kept.add(r);}
+            return Collections.unmodifiableList(kept);
         }
         return fused.isEmpty() ? lexical : Collections.unmodifiableList(fused);
     }
