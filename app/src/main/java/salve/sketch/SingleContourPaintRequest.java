@@ -51,14 +51,14 @@ public final class SingleContourPaintRequest {
     }
 
     public boolean matches(SketchScene scene){
-        return scene!=null && scene.motifs.size()==1 && subject.equals(SketchPaintProgram.clean(scene.title))
+        return scene!=null && scene.motifs.size()==1 && subject.equals(scene.isObservedPreview()?SketchScene.editSubject(scene.title):SketchPaintProgram.clean(scene.title))
                 && (!scene.isObservedPreview()||TransientSketchPreview.resolve(scene.key)==scene);
     }
 
     /** Fill the principal non-self-intersecting closed contour only. For multiple
      * comparably sized closed regions, uncertainty wins; no manual choice is invented. */
     public SketchScene preview(SketchScene scene){
-        if(!matches(scene)||scene.width<=0||scene.height<=0||!scene.paintRegions.isEmpty()
+        if(!matches(scene)||!Float.isFinite(scene.width)||!Float.isFinite(scene.height)||scene.width<=0||scene.height<=0||scene.paintRegions.size()>1
                 ||scene.strokes.size()>20)return null;
         float[] best=null;
         double max=0,second=0;
@@ -80,6 +80,15 @@ public final class SingleContourPaintRequest {
             if(a>max){second=max;max=a;best=region;}else second=Math.max(second,a);
         }
         if(best==null||max<.03||second*4>=max)return null;
+        // A recolor is allowed only if the existing fill is exactly the validated principal polygon.
+        if(!scene.paintRegions.isEmpty()){
+            if(!scene.isObservedPreview()||TransientSketchPreview.resolve(scene.key)!=scene)return null;
+            SketchPaintProgram.Region existing=scene.paintRegions.get(0);
+            if(existing==null)return null;
+            float[] previous=existing.points();
+            if(previous.length!=best.length)return null;
+            for(int i=0;i<best.length;i++)if(!Float.isFinite(previous[i])||Math.abs(previous[i]-best[i])>1e-6f)return null;
+        }
         return SketchScene.paintedPreview(scene,new SketchPaintProgram.Result(
                 Collections.singletonList(new SketchPaintProgram.Region(argb,best)),0));
     }
