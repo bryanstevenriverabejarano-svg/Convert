@@ -439,6 +439,28 @@ public class MotorConversacional {
         return motor == null || motor.closed ? null : motor;
     }
 
+    /** Public visual gallery: a foreground button asks the resident model to select a temporary cue.
+     * Uses the existing serialized conversation executor and resident-only isolated scene admission.
+     * No user text, memory, identity, network, download or change of model is needed. */
+    public static void previewAvatarExpression(salve.avatar.AvatarGrowthTimeline.Stage stage,
+            java.util.function.BooleanSupplier uiCurrent,
+            java.util.function.Consumer<salve.core.scene.AvatarExpressionChoice.Choice> completed) {
+        MotorConversacional motor=current();
+        if(motor==null||motor.llm==null){completed.accept(salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.MODEL_NOT_RESIDENT));return;}
+        java.util.function.BooleanSupplier current=()->!motor.closed&&MotorConversacional.current()==motor&&uiCurrent.getAsBoolean();
+        if(!current.getAsBoolean()){completed.accept(salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;}
+        try{motor.conversationExecutor.execute(()->{
+            if(!current.getAsBoolean()){completed.accept(salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;}
+            motor.goalAutonomy.beginUserTurn();
+            salve.core.scene.AvatarExpressionChoice.Choice choice;
+            try{choice=salve.core.scene.AvatarExpressionChoice.propose(stage,current,
+                    (prompt,grammar)->motor.llm.generateResidentSceneText(prompt,grammar,current));}
+            catch(RuntimeException ignored){choice=salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.ERROR);}
+            finally{motor.goalAutonomy.endUserTurn();}
+            completed.accept(current.getAsBoolean()?choice:salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.CANCELLED));
+        });}catch(java.util.concurrent.RejectedExecutionException ignored){completed.accept(salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.CANCELLED));}
+    }
+
     public MotorConversacional(Context context, MemoriaEmocional memoria, DiarioSecreto diario) {
         this.context  = context;
         current = new java.lang.ref.WeakReference<>(this);

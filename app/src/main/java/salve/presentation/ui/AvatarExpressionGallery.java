@@ -20,6 +20,10 @@ public final class AvatarExpressionGallery extends LinearLayout {
     private final TextView label;
     private final LinearLayout controls;
     private final Button play;
+    private final Button choose;
+    private final TextView choiceStatus;
+    private final java.util.concurrent.atomic.AtomicLong choiceGeneration=new java.util.concurrent.atomic.AtomicLong();
+    private volatile boolean attached, focused;
     private Stage stage;
     private Cue cue=Cue.NEUTRAL;
     private Bitmap displayed;
@@ -34,11 +38,17 @@ public final class AvatarExpressionGallery extends LinearLayout {
         illustration.setBackgroundColor(0xFF131D2D);addView(illustration,new LayoutParams(-1,dp(240)));
         controls=new LinearLayout(context);controls.setOrientation(VERTICAL);addView(controls,new LayoutParams(-1,-2));
         play=new Button(context);play.setText("Ver gesto de prueba");play.setAllCaps(false);play.setEnabled(false);
-        play.setOnClickListener(v->playSelected());addView(play,new LayoutParams(-1,-2));
+        play.setOnClickListener(v->{cancelChoice();playSelected();});addView(play,new LayoutParams(-1,-2));
+        choose=new Button(context);choose.setAllCaps(false);choose.setText("Que Salve elija un gesto");
+        choose.setOnClickListener(v->requestChoice());addView(choose,new LayoutParams(-1,-2));
+        choiceStatus=new TextView(context);choiceStatus.setTextColor(0xFFBFE4FF);
+        choiceStatus.setText("Elección visual temporal del modelo local; no cambia el avatar activo.");
+        addView(choiceStatus,new LayoutParams(-1,-2));
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
     public void setStage(Stage chosen){
+        cancelChoice();
         stage=chosen;cue=Cue.NEUTRAL;controls.removeAllViews();
         LinearLayout row=null;
         for(AvatarExpressionAtlas.Frame f:AvatarExpressionAtlas.entries(stage)){
@@ -51,6 +61,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
 
     /** Can be called with a deliberately selected cue. Missing art is explicit, never borrowed. */
     public boolean showCue(Cue requested){
+        cancelChoice();
         stopClip();cue=requested;clearImage();
         play.setEnabled(AvatarExpressionSequence.find(stage,requested)!=null);
         AvatarExpressionAtlas.Frame frame=AvatarExpressionAtlas.find(stage,requested);
@@ -66,6 +77,32 @@ public final class AvatarExpressionGallery extends LinearLayout {
         illustration.setContentDescription("Concepto de expresion: "+text(requested));
         label.setText(text(requested)+(displayed!=null?" - Estudio visual, no animacion activa":" - Imagen no disponible"));
         return displayed!=null;
+    }
+    private void cancelChoice(){
+        // A View may receive a focus callback while its constructor is still running.
+        if(choiceGeneration==null||choose==null||choiceStatus==null)return;
+        choiceGeneration.incrementAndGet();
+        choose.setEnabled(true);
+        choiceStatus.setText("Elección visual temporal del modelo local; no cambia el avatar activo.");
+    }
+    private void requestChoice(){
+        if(!attached||!focused||stage==null)return;
+        stopClip();long generation=choiceGeneration.incrementAndGet();Stage chosen=stage;
+        choose.setEnabled(false);choiceStatus.setText("Salve está eligiendo una expresión...");
+        java.util.function.BooleanSupplier current=()->attached&&focused&&choiceGeneration.get()==generation;
+        salve.core.MotorConversacional.previewAvatarExpression(chosen,current,result->{
+            if(!current.getAsBoolean())return;
+            post(()->{
+                if(!current.getAsBoolean()||stage!=chosen)return;
+                choose.setEnabled(true);
+                if(result.status==salve.core.scene.CoverScene.Status.READY&&result.stage==stage&&result.cue!=null){
+                    if(showCue(result.cue)){
+                        choiceStatus.setText("Salve eligió: "+text(result.cue)+". Previsualización temporal.");
+                        playSelected();
+                    }else choiceStatus.setText("La expresión elegida no está disponible en esta etapa.");
+                }else choiceStatus.setText(result.message());
+            });
+        });
     }
     private void stopClip(){
         if(pendingFrame!=null){removeCallbacks(pendingFrame);pendingFrame=null;}
@@ -114,6 +151,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
             default:return "Gesto";
         }
     }
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(stage!=null&&displayed==null)showCue(cue);}
-    @Override protected void onDetachedFromWindow(){stopClip();clearImage();super.onDetachedFromWindow();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;focused=hasWindowFocus();if(stage!=null&&displayed==null)showCue(cue);}
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus){super.onWindowFocusChanged(hasWindowFocus);focused=hasWindowFocus;if(!hasWindowFocus)cancelChoice();}
+    @Override protected void onDetachedFromWindow(){attached=false;focused=false;cancelChoice();stopClip();clearImage();super.onDetachedFromWindow();}
 }
