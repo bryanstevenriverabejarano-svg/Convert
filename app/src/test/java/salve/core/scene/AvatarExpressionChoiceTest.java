@@ -35,4 +35,20 @@ public class AvatarExpressionChoiceTest {
         var unavailable=AvatarExpressionChoice.propose(Stage.INFANT,()->true,(p,g)->CoverScene.ModelOutput.failure(CoverScene.Status.MODEL_NOT_RESIDENT));
         assertEquals(CoverScene.Status.MODEL_NOT_RESIDENT,unavailable.status);assertNull(unavailable.cue);
     }
+
+    @Test public void situationDoesNotDictateTheChoice(){
+        for(Stage s:Stage.values())for(AvatarExpressionChoice.Situation scene:AvatarExpressionChoice.Situation.values()){
+            var warm=AvatarExpressionChoice.propose(s,scene,()->true,(p,g)->{
+                assertTrue(p.contains(scene.description));assertTrue(p.contains("No hay correspondencia obligatoria"));
+                assertTrue(g.contains("warm"));return CoverScene.ModelOutput.text("{\"expression\":\"warm\"}");});
+            assertEquals(CoverScene.Status.READY,warm.status);assertEquals(Cue.WARM,warm.cue);assertEquals(s,warm.stage);
+            var none=AvatarExpressionChoice.propose(s,scene,()->true,(p,g)->CoverScene.ModelOutput.text("{\"expression\":\"none\"}"));
+            assertEquals(CoverScene.Status.READY,none.status);assertNull(none.cue);
+        }
+    }
+    @Test public void invalidSituationAndInjectedChoiceAreRejected(){
+        assertEquals(CoverScene.Status.BAD_REQUEST,AvatarExpressionChoice.propose(Stage.ADULT,null,()->true,(p,g)->null).status);
+        var invalid=AvatarExpressionChoice.propose(Stage.ADULT,AvatarExpressionChoice.Situation.SUCCESS,()->true,(p,g)->CoverScene.ModelOutput.text("{\"expression\":\"warm\",\"situation\":\"OBSTACLE\"}"));
+        assertEquals(CoverScene.Status.INVALID_SCENE,invalid.status);assertNull(invalid.cue);
+    }
 }

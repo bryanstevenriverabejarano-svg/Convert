@@ -445,6 +445,12 @@ public class MotorConversacional {
     public static void previewAvatarExpression(salve.avatar.AvatarGrowthTimeline.Stage stage,
             java.util.function.BooleanSupplier uiCurrent,
             java.util.function.Consumer<salve.core.scene.AvatarExpressionChoice.Choice> completed) {
+        previewAvatarExpression(stage,salve.core.scene.AvatarExpressionChoice.Situation.FREE,uiCurrent,completed);
+    }
+    public static void previewAvatarExpression(salve.avatar.AvatarGrowthTimeline.Stage stage,
+            salve.core.scene.AvatarExpressionChoice.Situation situation,
+            java.util.function.BooleanSupplier uiCurrent,
+            java.util.function.Consumer<salve.core.scene.AvatarExpressionChoice.Choice> completed) {
         MotorConversacional motor=current();
         if(motor==null||motor.llm==null){completed.accept(salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.MODEL_NOT_RESIDENT));return;}
         java.util.function.BooleanSupplier current=()->!motor.closed&&MotorConversacional.current()==motor&&uiCurrent.getAsBoolean();
@@ -453,7 +459,7 @@ public class MotorConversacional {
             if(!current.getAsBoolean()){completed.accept(salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.CANCELLED));return;}
             motor.goalAutonomy.beginUserTurn();
             salve.core.scene.AvatarExpressionChoice.Choice choice;
-            try{choice=salve.core.scene.AvatarExpressionChoice.propose(stage,current,
+            try{choice=salve.core.scene.AvatarExpressionChoice.propose(stage,situation,current,
                     (prompt,grammar)->motor.llm.generateResidentSceneText(prompt,grammar,current));}
             catch(RuntimeException ignored){choice=salve.core.scene.AvatarExpressionChoice.Choice.failure(salve.core.scene.CoverScene.Status.ERROR);}
             finally{motor.goalAutonomy.endUserTurn();}

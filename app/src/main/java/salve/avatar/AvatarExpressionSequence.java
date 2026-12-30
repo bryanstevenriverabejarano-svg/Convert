@@ -36,6 +36,7 @@ public final class AvatarExpressionSequence {
         }
         if(cue==Cue.CURIOUS)return new Clip(stage,cue,key+"_curiosity",new int[]{420,180,180,250,450,100,180,420});
         if(cue==Cue.ANGRY)return new Clip(stage,cue,key+"_frown",new int[]{420,160,180,220,500,100,180,420});
+        if(cue==Cue.WARM)return new Clip(stage,cue,key+"_smile",new int[]{300,180,220,260,350,120,350,400});
         return null;
     }
 }

@@ -44,13 +44,13 @@ public class AvatarExpressionSequenceTest {
         }
         assertEquals(5,assets.size());
     }
-    @Test public void tenReviewedSequencesNeverShareArtwork(){
+    @Test public void fifteenReviewedSequencesNeverShareArtwork(){
         var assets=new java.util.HashSet<String>();
-        for(Stage s:Stage.values())for(Cue c:new Cue[]{Cue.CURIOUS,Cue.ANGRY}){
+        for(Stage s:Stage.values())for(Cue c:new Cue[]{Cue.CURIOUS,Cue.ANGRY,Cue.WARM}){
             var clip=AvatarExpressionSequence.find(s,c);
             assertEquals(s,clip.stage);assertEquals(c,clip.cue);assertTrue(assets.add(clip.asset));
             assertEquals(8,clip.count());assertEquals(2180,clip.durationMillis());
         }
-        assertEquals(10,assets.size());
+        assertEquals(15,assets.size());
     }
 }
