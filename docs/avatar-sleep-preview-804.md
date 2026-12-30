@@ -1,0 +1,10 @@
+# Sleep and wake continuity — gallery-only pilot
+
+The approved adult standing concept is the original library PNG, embedded unchanged as `avatar/growth/sleep-preview/adult_10.png`. SHA-256: `3853b009e9f358c0349f053bc97e1884d6d75a82fe757acd4563d898a7e82c5b`. All eight accepted adult wake crops and the original closed sleep crop match the original recorded hashes. The two rising intermediates are new design studies. The four separate stages retain their six previously previewed frames; the mature Mecha circle is in its unchanged original sleeping frame. The old adult still, old live sprite sheets, expression atlas, and actual sleep/wake state machine remain untouched.
+
+## Code and evidence
+- Inspected `AvatarGrowthCatalog`, `AvatarGrowthTimeline`, `AvatarExpressionGallery`, `AvatarExpressionSequence`, `SleepWakeAnimation`, and the protected `sleep`, `wake`, `bend` sheets.
+- Reuses the existing gallery and its per-frame bitmap lifecycle; the new table has stage-local paths, durations and a reversible playback order. No live stage is selected before its full scene set is approved. No context, model, identity, data access, or permissions change.
+- Original 11 adult timing slots retained. The final sleeping pose follows the reverse sequence; other clips reverse exactly at 120% duration. Only experimental visual framing uses scale and bottom anchoring.
+- Local 20 JUnit tests across catalog, timeline, existing expression sequences and new sequence passed on JBR 21. Android UI signatures compile against SDK 36. 36 assets, 11,615,042 bytes; old originals verified. Full CI, installation, UI and conversational regression on S24 Ultra still pending.
+- Active avatar must not switch merely because a single frontal design is approved: the complete 360° views, expressions and gestures must match the new design first. This change is an actual gallery preview, not automatic aging or an equipped new skin.
