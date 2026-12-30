@@ -260,4 +260,14 @@ public class SocialConversationPromptTest {
         assertFalse(prompt.contains("presentate con esa referencia publica"));
         assertTrue(prompt.contains("ram_available"));
     }
+
+    @Test public void voluntaryInvitationAddsGuidanceWithoutFabricatingToolReceipt(){
+        String in="Que pregunta concreta te gustaria investigar sobre eso?";
+        String prompt=CognitivePrompt.build("",in,state(true),"","","",Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertTrue(prompt.contains("INVITACION A ELEGIR"));
+        assertTrue(prompt.contains("afirmes haber investigado sin recibos"));
+        assertEquals(in,data(prompt).get("USER_INPUT").getAsString());
+        String action=CognitivePrompt.build("","Investiga una pregunta de tu eleccion",state(true),"","","",Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertFalse(action.contains("INVITACION A ELEGIR"));
+    }
 }
