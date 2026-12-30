@@ -83,7 +83,8 @@ public final class TurnChecks {
         boolean explainedHerCausally = CAUSAL_QUESTION.matcher(in).find()
                 && CAUSAL_ANSWER.matcher(d).find() && count(FIRST_PERSON, d) >= 1;
         if (!LanguageGuard.requestsEnglish(input) && ABOUT_HER.matcher(in).find() && !NOT_ABOUT_HER.matcher(in).find()
-                && in.length() < 90 && count(FIRST_PERSON, d) < 2 && !explainedHerCausally)
+                && in.length() < 90 && count(FIRST_PERSON, d) < 2 && !explainedHerCausally
+                && !(VoluntaryChoiceFocus.invited(input) && VoluntaryChoiceFocus.explicitOwnInterest(draft)))
             out.add("te pregunta por ti: contesta hablando de ti en primera persona, con algo concreto tuyo (qué haces, qué te gusta, cómo estás y por qué)");
         String focusProblem = TurnFocus.problem(input, draft);
         if (focusProblem != null) out.add(focusProblem);

@@ -35,15 +35,30 @@ public final class VoluntaryChoiceFocus {
     public static boolean invited(String input){
         return input!=null&&input.length()<=180&&!input.contains("\n")&&!input.contains("\r")&&INVITATION.matcher(normalize(input)).matches();
     }
+    // Recognize a single explicit declarative self-reference; do not require a second "me".
+    // Restrict to the sentence opening so reported quotations and user questions are not choices.
+    private static final Pattern DECLARATIVE_INTEREST=Pattern.compile(
+        "^(?:el tema|el asunto|lo que) (?:que )?(?:mas )?me (?:interesa|intriga|gusta)(?: ahora| hoy)? es\\b\\s+\\S+|"
+        +"^la curiosidad que me despierta(?: ahora| hoy)? es\\b\\s+\\S+");
+    private static final Pattern RELATIVE_REVIEW=Pattern.compile(
+        "^(?:salve )?(?:y )?de ese tema que pregunta concreta te gustaria (?:investigar|explorar|preguntar|hacer)$");
+    static boolean explicitOwnInterest(String answer){
+        if(answer==null)return false;
+        String t=answer.trim(); if(t.isEmpty() || t.startsWith("\"") || t.startsWith("'") || t.startsWith("«") || t.startsWith("“") || t.startsWith("¿") || t.startsWith("?"))return false;
+        return DECLARATIVE_INTEREST.matcher(normalize(t)).find();
+    }
+    private static boolean reviewInvitation(String input){
+        return invited(input)||(input!=null&&input.length()<=180&&!input.contains("\n")&&!input.contains("\r")&&RELATIVE_REVIEW.matcher(normalize(input)).matches());
+    }
     public static String guide(String input){
         return invited(input)?"INVITACION A ELEGIR: aporta tu propia propuesta o pregunta concreta si quieres; si no tienes una preferencia clara, dilo. No copies la pregunta ni afirmes haber investigado sin recibos.\n":"";
     }
     /** Strict current-message echo or a clear return of a requested choice to the interlocutor. */
     public static String problem(String input,String answer){
-        if(!invited(input)||answer==null||answer.length()>1200)return null;
+        if(!reviewInvitation(input)||answer==null||answer.length()>1200)return null;
         String q=normalize(input).replaceFirst("^salve ",""),a=normalize(answer).replaceFirst("^salve ","");
         if(q.equals(a))return "copiaste la pregunta actual sin responder: ofrece una idea propia concreta si quieres, o admite que no tienes una preferencia clara; no se te exige inventar ninguna ni usar herramientas";
-        if(OWN_OR_DECLINE.matcher(a).find())return null;
+        if(OWN_OR_DECLINE.matcher(a).find()||explicitOwnInterest(answer))return null;
         String text=answer.trim();
         // A terminal direct question can return the choice. Avoid treating earlier
         // topic questions, quoted text or a clarification as a reciprocal invitation.
