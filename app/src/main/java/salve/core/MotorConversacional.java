@@ -3264,6 +3264,8 @@ public class MotorConversacional {
             String prompt = CognitivePrompt.build(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
                     memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget, literalSensoryExercise,
                     literalSensoryExercise && contextInfo != null && contextInfo.startsWith(" | REVISION ("));
+            if(salve.core.mind.Interlocutor.asksAutobiographicalIdentity(input))
+                salve.core.trace.ExecutionTrace.note("ALCANCE DE IDENTIDAD",salve.core.conversation.IdentityReplyGuard.audit(prompt));
             if (literalSensoryExercise && CognitivePrompt.includesIndependentSensoryScope(prompt))
                 salve.core.trace.ExecutionTrace.note("ALCANCE DE EVIDENCIA",
                     "Petición independiente de evidencia o enseñanza; copia del contexto anterior omitida en esta inferencia.");

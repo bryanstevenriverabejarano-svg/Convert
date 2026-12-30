@@ -63,6 +63,8 @@ public final class TurnChecks {
         if (draft == null || draft.trim().isEmpty() || input == null) return null;
         String in = normalize(input), d = normalize(draft);
         List<String> out = new ArrayList<>();
+        String identityProblem=IdentityReplyGuard.problem(input,draft);
+        if(identityProblem!=null)out.add(identityProblem);
         if (LanguageGuard.requestsEnglish(input) && !LanguageGuard.englishReply(draft))
             out.add("responde directamente en inglés, sin anunciar el cambio en español");
         if (salve.core.mind.Interlocutor.asksAboutSelf(input)
