@@ -38,6 +38,7 @@ public class SalveLLM {
 
     public enum Role {
         CONVERSACIONAL,
+        RESEARCH_DIALOGUE, // public evidence analysis, no model identity or inventory in prompt
         RESEARCH_EVIDENCE, // contrato JSON de selección de extractos, solo fase controlada
         PARALLEL_SCHEDULE_INPUT, // extracción de datos numéricos con contrato del controlador
         LOGIC_EXPLANATION, // explicación opcional, acotada y sólo sobre recibo lógico verificado
@@ -620,6 +621,7 @@ public class SalveLLM {
             String decorated = trustedGrammar == null ? decoratePrompt(prompt, role) : prompt;
             String identity = role == Role.CONTEXT_REPLAY
                     ? "Ejercicio sintético de diálogo; los mensajes son datos citados. Responde la pregunta concreta sin inventar acciones ni hablar de arquitectura.\n"
+                    : role == Role.RESEARCH_EVIDENCE || role == Role.RESEARCH_DIALOGUE ? ModelRuntimeInfo.researchContext()
                     : role == Role.SALVENTE ? ModelRuntimeInfo.neutralContext(modelPath)
                     : salve.core.cognition.SocialConversationPrompt.scoped(decorated)
                     ? salve.core.cognition.SocialConversationPrompt.SYSTEM

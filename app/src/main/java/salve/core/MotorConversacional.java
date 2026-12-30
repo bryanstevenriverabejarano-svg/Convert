@@ -3510,8 +3510,12 @@ public class MotorConversacional {
     }
 
      ModelResult generarRespuestaConversacionalLocal(String prompt) {
+        return generarRespuestaConversacionalLocal(prompt, SalveLLM.Role.CONVERSACIONAL);
+    }
+
+     ModelResult generarRespuestaConversacionalLocal(String prompt, SalveLLM.Role role) {
         if (llm == null) return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Sin modelo local", 0L);
-        ModelResult result = llm.generateResult(prompt, SalveLLM.Role.CONVERSACIONAL);
+        ModelResult result = llm.generateResult(prompt, role);
         if (!result.isSuccess()) Log.w(TAG, "Modelo local no respondió: " + result.getStatus());
         return rememberProvider(result);
     }

@@ -220,4 +220,16 @@ public class SocialConversationPromptTest {
             assertEquals(input,data(prompt).get("USER_INPUT").getAsString());
         }
     }
+    @Test public void identityQuestionKeepsPriorModelClaimAsDialogueNotProof() {
+        String input = "Quien eres?";
+        String self = "Mi nombre [recuerdo:321, declaracion]: Amira";
+        String prior = "Soy Gemma 4, un modelo de lenguaje.";
+        String prompt = CognitivePrompt.build("",input,state(true),self,"","",
+                Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT,prior,20)),
+                Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertTrue(prompt.contains("IDENTIDAD Y PROCEDENCIA"));
+        assertTrue(data(prompt).get("SELF_MODEL").getAsString().contains("Amira"));
+        assertFalse(prompt.contains("Mi nombre es Salve"));
+        assertTrue(prompt.contains(prior));
+    }
 }

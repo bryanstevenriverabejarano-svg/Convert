@@ -74,4 +74,13 @@ public class ModelRuntimeInfoTest {
         assertEquals(7, response.getLatencyMillis());
         assertTrue(response.isSuccess());
     }
+    @Test public void researchContextDoesNotInjectInferenceIdentity() {
+        String context = ModelRuntimeInfo.researchContext();
+        assertFalse(context.contains("Gemma"));
+        assertFalse(context.contains("DATOS ACTUALES DEL MOTOR"));
+        assertFalse(context.contains("LO QUE SABES HACER"));
+        assertTrue(context.contains("evidencia"));
+        assertTrue(context.contains("identidad personal"));
+        assertTrue(ModelRuntimeInfo.context("/models/gemma-4-E2B-it-6e5c4f1.litertlm").contains("DATOS ACTUALES DEL MOTOR"));
+    }
 }
