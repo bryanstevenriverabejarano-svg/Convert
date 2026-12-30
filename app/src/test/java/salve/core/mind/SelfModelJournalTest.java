@@ -244,4 +244,21 @@ public class SelfModelJournalTest {
         assertTrue(journal.forConversation(500, null).contains("He explorado formas y colores."));
         assertTrue(journal.forConversation(500, null).contains("acciones:a4"));
     }
+    @Test public void unavailableActionOnlyBeliefRemainsInJournalButNotAsIdentityPremise() {
+        String claim = "Mi identidad depende de la planificación metódica.";
+        journal.apply(new MindPatch("registro").belief("salve",claim,.75,list("acciones:a4","acciones:a5")));
+        String before=store.content;
+        String prompt=journal.forConversation(900,listOfActions(),Collections.emptySet());
+        assertTrue(prompt.contains("Hipótesis histórica"));
+        assertFalse(prompt.contains(claim));
+        assertEquals(before,store.content);
+        assertTrue(journal.describe().contains(claim));
+        assertTrue(journal.forConversation(900,listOfActions(),Collections.singleton("acciones:a4")).contains(claim));
+    }
+
+    @Test public void mixedMemorySourceIsNotMisclassifiedAsMissingAction() {
+        String claim="He explorado formas y colores.";
+        journal.apply(new MindPatch("registro").belief("salve",claim,.75,list("acciones:a4","recuerdos:22")));
+        assertTrue(journal.forConversation(900,listOfActions(),Collections.emptySet()).contains(claim));
+    }
 }

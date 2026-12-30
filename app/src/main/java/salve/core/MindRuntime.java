@@ -403,7 +403,7 @@ public final class MindRuntime {
             }
             if (includeOwnHistory(input, privateAccess)) {
                 out.append("Mi historia: interpretaciones revisables, no etiquetas impuestas.\n");
-                out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2)));
+                out.append(journal.forConversation(Math.min(900, maxChars - out.length()), actions.episodes(0, 2), actions.availableEpisodeIds()));
                 out.append("\nMI_HISTORIA: ").append(biographySentence()).append('\n');
                 if (!milestones.all().isEmpty()) out.append(milestones.forPrompt(2)).append('\n');
             }

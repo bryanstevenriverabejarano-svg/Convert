@@ -698,6 +698,13 @@ public final class SelfModelJournal {
 
     /** Solo evidencia propia para una pregunta autobiográfica. No recitar el diario completo. */
     public synchronized String forConversation(int budget, List<Episode> actions) {
+        return forConversation(budget, actions, null);
+    }
+
+    /** Evidence availability is not a deletion or a restriction on memory access.
+     * Only action-only references can be evaluated here; mixed and memory citations are untouched.
+     */
+    public synchronized String forConversation(int budget, List<Episode> actions, java.util.Set<String> availableActionIds) {
         if (budget < 80) return "";
         if (loadFailure != null) return "Diario no disponible. No deduzcas que se ha borrado.";
         StringBuilder out = new StringBuilder();
@@ -714,16 +721,28 @@ public final class SelfModelJournal {
         own.sort(Comparator.comparingDouble((SelfModel.Belief b) -> -weight(b, now)));
         if (!SelfModel.DEFAULT_NARRATIVE.equals(state.narrative) && !disputedNarrative()
                 && !SelfActionLog.claimsEngineAsIdentity(state.narrative)) {
-            String line = state.narrativeSources.isEmpty()
+            String line = state.narrativeSources.isEmpty() || missingActionOnly(state.narrativeSources, availableActionIds)
                     ? "Descripción previa sin fuentes verificables (conservada en el diario).\n"
                     : "Interpretación revisable " + limit(state.narrativeSources, 3) + ": " + state.narrative + "\n";
             if (out.length() + line.length() <= budget) out.append(line);
         }
         for (SelfModel.Belief b : own) {
-            String line = "Hipótesis " + limit(b.sources, 3) + ": " + b.statement + "\n";
+            // Retain every belief and citation in the journal/map. An action-only hypothesis
+            // with no resolvable action is historical context, not a grounded autobiographical premise.
+            String line = missingActionOnly(b.sources, availableActionIds)
+                    ? "Hipótesis histórica [" + b.id + "]: sus acciones fuente no están en el registro local actual; conservada para revisión explícita.\n"
+                    : "Hipótesis " + limit(b.sources, 3) + ": " + b.statement + "\n";
             if (out.length() + line.length() <= budget) out.append(line);
         }
         return out.length() == 0 ? SelfModel.DEFAULT_NARRATIVE : out.toString();
+    }
+
+    private static boolean missingActionOnly(List<String> refs, java.util.Set<String> availableActionIds) {
+        if (availableActionIds == null || refs == null || refs.isEmpty()) return false;
+        for (String id : refs) {
+            if (id == null || !id.startsWith("acciones:") || availableActionIds.contains(id)) return false;
+        }
+        return true;
     }
 
     /** Texto compacto para el prompt de cada turno. Datos internos, no instrucciones. */

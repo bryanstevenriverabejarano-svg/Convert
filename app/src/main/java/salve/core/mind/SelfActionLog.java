@@ -142,6 +142,13 @@ public final class SelfActionLog {
         return out;
     }
 
+    /** Snapshot of references still resolvable in the bounded local action journal; no text is copied. */
+    public synchronized java.util.Set<String> availableEpisodeIds() {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (Action a : state.actions) ids.add(episodeId(a.id));
+        return java.util.Collections.unmodifiableSet(ids);
+    }
+
     private static final java.util.regex.Pattern TASTE = java.util.regex.Pattern.compile(
             "\\b(me gusta\\w*|me encanta\\w*|prefiero|prefiere|disfruto|favorit[oa]s?|preferencia\\w*|me apasiona\\w*|adoro)\\b");
 
