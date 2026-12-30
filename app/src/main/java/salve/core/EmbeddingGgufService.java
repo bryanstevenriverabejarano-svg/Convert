@@ -64,11 +64,11 @@ public final class EmbeddingGgufService extends Service {
                     try{reply.send(response);}catch(RemoteException gone){}
                 });return true;
             }
-            if((m.what==4||m.what==5||m.what==8||m.what==9||m.what==14)&&reply!=null&&running.compareAndSet(false,true)){
-                boolean joint=m.what==9; boolean audio=m.what==8; boolean profile=m.what==5||audio||joint; boolean heldout=m.what==14;
+            if((m.what==4||m.what==5||m.what==8||m.what==9||m.what==14||m.what==16)&&reply!=null&&running.compareAndSet(false,true)){
+                boolean joint=m.what==9; boolean audio=m.what==8; boolean profile=m.what==5||audio||joint; boolean heldout=m.what==14; boolean compact=m.what==16;
                 background.post(()->{
                     String result;
-                    try{result=heldout?holdout():probe(profile,audio,joint);}catch(InterruptedException stopped){result="GGUF: ensayo detenido por recursos o cancelacion.";}
+                    try{result=compact?compactIndex():heldout?holdout():probe(profile,audio,joint);}catch(InterruptedException stopped){result="GGUF: ensayo detenido por recursos o cancelacion.";}
                     catch(Exception | LinkageError unavailable){android.util.Log.w("Salve/GgufProbe","Private benchmark failed",unavailable);result="GGUF: ensayo no completado; no se ha probado NPU.";}
                     finally{running.set(false);}
                     Message response=Message.obtain(null,2);Bundle b=new Bundle();b.putString("result",result);response.setData(b);
@@ -241,6 +241,21 @@ public final class EmbeddingGgufService extends Service {
                 public float[] media(int id)throws InterruptedException{guard();boolean a=salve.core.evaluation.MultimodalHoldout.audio(id);float[] v=engine.media(fixture[id],a,EmbeddingGgufService.this::stop);long p=GgufEmbeddingProbe.mediaBatches();if(p<=0)throw new IllegalStateException("No positive HTP media projection");proof[a?1:0]+=p;clips[a?1:0]++;return v;}
             },this::stop);
             return "GGUF multimodal independiente: "+m.summary()+" HTP imagen "+clips[0]+"/6 y habla "+clips[1]+"/6; lotes positivos "+proof[0]+"/"+proof[1]+". Tiempo ms "+(SystemClock.elapsedRealtime()-trial)+", carga ms "+load+", PSS final kB "+Debug.getPss()+". Cuatro consultas negativas muestran maximo y margen; sin umbral calibrado. Solo corpus sintetico, no microfono ni recuerdos reales.\n"+String.join("\n",m.rows);
+        }
+    }
+    /** Actual model vectors from a frozen synthetic corpus, never real memories. */
+    private String compactIndex()throws Exception{
+        guard();if(Build.VERSION.SDK_INT<31||!GgufNpuPolicy.eligible(Build.SOC_MODEL,MODEL))return "GGUF compacto: SM8650/Q8_0 requerido.";
+        File root=new File(getNoBackupFilesDir(),"embedding-probe"),model=new File(root,MODEL);
+        if(!model.isFile()||model.length()!=MODEL_BYTES||!MODEL_SHA.equals(digest(model)))return "GGUF compacto: falta el modelo oficial verificado.";
+        File dsp=dsp(root);long start=SystemClock.elapsedRealtime(),ram=Debug.getPss();
+        try(GgufEmbeddingProbe engine=new GgufEmbeddingProbe(model.getAbsolutePath(),dsp.getAbsolutePath(),true,512,this::stop)){
+            long loaded=Debug.getPss(),load=SystemClock.elapsedRealtime()-start;guard();
+            salve.core.evaluation.CompactIndexRecallExperiment.Report report=salve.core.evaluation.CompactIndexRecallExperiment.run(new EmbeddingRetrievalBenchmark.Encoder(){
+                public float[] query(String text)throws InterruptedException{guard();return engine.vector("task: search result | query: "+text.trim(),EmbeddingGgufService.this::stop);}
+                public float[] passage(String text)throws InterruptedException{guard();return engine.vector("title: none | text: "+text.trim(),EmbeddingGgufService.this::stop);}
+            },this::stop);guard();long batches=GgufEmbeddingProbe.evidenceBatches();
+            return report.summary()+" Carga ms "+load+"; proceso PSS kB antes/cargado/final "+ram+"/"+loaded+"/"+Debug.getPss()+"; "+(batches>0?"HTP con evidencia de "+batches+" lotes de ciclos positivos (no todas las operaciones):":"HTP sin evidencia positiva: ")+" ensayo no sustituye la memoria ni guarda un indice.";
         }
     }
     private String probe(boolean profile,boolean audio,boolean joint)throws Exception{

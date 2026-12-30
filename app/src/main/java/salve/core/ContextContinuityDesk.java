@@ -76,6 +76,7 @@ final class ContextContinuityDesk {
     static String runGgufAudioCompare(MotorConversacional motor){return runEmbeddingCompare(motor,6);}
     static String runGgufMultimodalCompare(MotorConversacional motor){return runEmbeddingCompare(motor,7);}
     static String runGgufHoldoutCompare(MotorConversacional motor){return runEmbeddingCompare(motor,8);}
+    static String runGgufCompactCompare(MotorConversacional motor){return runEmbeddingCompare(motor,9);}
     private static String runEmbeddingCompare(MotorConversacional motor,int mode) {
         final boolean npu=mode!=0;
         SalveLLM llm=motor.llm;
@@ -92,6 +93,7 @@ final class ContextContinuityDesk {
                 ||SystemClock.elapsedRealtime()-started>180_000L||!resourcesReady(motor.context)
                 ||(npu&&GgufLlm.isInitialized()&&GgufLlm.usesNpu());
         if(npu&&GgufLlm.isInitialized()&&GgufLlm.usesNpu())return "Para evitar dos motores NPU simultaneos necesito la conversacion sin modelo NPU cargado.";
+        if(mode==9){motor.estado("Ensayo de indice compacto GGUF: solo corpus sintetico.");return EmbeddingProbeClient.runGgufCompact(motor.context,stop);}
         if(mode==8){motor.estado("Ensayo multimodal independiente: solo corpus sintetico.");return EmbeddingProbeClient.runGgufHoldout(motor.context,stop);}
         if(mode==7){motor.estado("Ensayo multimodal GGUF conjunto en Hexagon.");return EmbeddingProbeClient.runGgufMultimodal(motor.context,stop);}
         if(mode==6){motor.estado("Ensayo de proyeccion audio GGUF en Hexagon.");return EmbeddingProbeClient.runGgufAudio(motor.context,stop);}

@@ -18,6 +18,7 @@ final class EmbeddingProbeClient {
     static String runGgufAudio(Context context,BooleanSupplier stop){return runPrivate(context,stop,EmbeddingGgufService.class,8);}
     static String runGgufMultimodal(Context context,BooleanSupplier stop){return runPrivate(context,stop,EmbeddingGgufService.class,9);}
     static String runGgufHoldout(Context context,BooleanSupplier stop){return runPrivate(context,stop,EmbeddingGgufService.class,14);}
+    static String runGgufCompact(Context context,BooleanSupplier stop){return runPrivate(context,stop,EmbeddingGgufService.class,16);}
     /** Bounded synchronous local IPC, only from the verified recall path. */
     static int[] rankGguf(Context context,String query,int[] ids,String[] texts,BooleanSupplier stop) {
         if(Looper.myLooper()==Looper.getMainLooper()||stop.getAsBoolean()||SystemClock.elapsedRealtime()<nextRankAttempt)return null;
