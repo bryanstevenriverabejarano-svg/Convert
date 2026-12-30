@@ -116,4 +116,11 @@ public class ResearchConversationTest {
         assertNull(ResearchConversation.currentInfoTopic("¿Qué tiempo tienes libre?"));
         assertNull(ResearchConversation.currentInfoTopic("hace mucho tiempo que no hablamos"));
     }
+    @org.junit.Test public void freeChoiceDoesNotBecomeLiteralSearch() {
+        String input = "Investiga una pregunta de tu eleccion";
+        assertNull(ResearchConversation.requestTopic(input));
+        assertEquals(ResearchConversation.Kind.NONE, new ResearchConversation().route(input, java.util.Collections.emptyList()).kind);
+        assertNull(ResearchConversation.requestTopic("Investiga lo que tu prefieras"));
+        assertEquals("la fotosintesis", ResearchConversation.requestTopic("Investiga la fotosintesis"));
+    }
 }

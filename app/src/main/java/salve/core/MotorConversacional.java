@@ -1637,6 +1637,14 @@ public class MotorConversacional {
             deliverResponse(selfConfirmed, AvatarMotionProtocol.parse(""), true, true, false);
             return;
         }
+        // A free research choice is not a literal query about the words of the invitation.
+        final boolean choiceRequest = !storyTurn && !fictionalAtDispatch && activePhoto == null
+                && salve.core.cognition.CuriosityFollowThrough.offered(entrada, conversationSession.snapshot(), System.currentTimeMillis());
+        if (choiceRequest && entradaPorVoz) { hablar("Puedes invitarme a elegir una investigacion desde el chat escrito."); return; }
+        if (choiceRequest && !reportOwnerAuthorized()) {
+            hablar("Puedo elegir un tema, pero para investigarlo ahora necesito la sesion autorizada.");
+            return;
+        }
         salve.core.research.ResearchConversation.Route researchRoute =
                 researchConversation.route(entrada, conversationSession.snapshot());
 
@@ -2024,13 +2032,13 @@ public class MotorConversacional {
         // DetectorEmociones is a placeholder, not an emotion inference model.
         String emocionDetectada = "no evaluada";
 
-        if (!storyTurn && researchRoute.kind != salve.core.research.ResearchConversation.Kind.NONE) {
+        if (!storyTurn && !choiceRequest && researchRoute.kind != salve.core.research.ResearchConversation.Kind.NONE) {
             mesaInvestigacion.responderInvestigacionPublica(researchRoute);
             return;
         }
 
         // One immutable interpretation for the whole turn: reuse existing detectors and planners.
-        IntentRecognizer.Intent intent = intentRecognizer.recognize(entrada);
+        IntentRecognizer.Intent intent = choiceRequest ? new IntentRecognizer.Intent(IntentType.NINGUNO) : intentRecognizer.recognize(entrada);
         // Existing undelimited imperative aliases retain their route, but the
         // controller, not the LLM, delivers the actual persistence result.
         if (!storyTurn && intent.type == IntentType.GUARDAR_RECUERDO) {
@@ -2040,7 +2048,7 @@ public class MotorConversacional {
         }
         TurnObjective objective = TurnObjective.understand(
                 entrada, hasPriorContext, intent.type == IntentType.BUSCAR_WEB);
-        if (!storyTurn && objective.needsClarification()
+        if (!storyTurn && !choiceRequest && objective.needsClarification()
                 && !salve.core.cognition.MediaActionIntent.offered(entrada)
                 && !modelFirstSelf) {
             if (avatarSession != null) AvatarMotionController.get().clarification(avatarSession, currentAvatarTurn());
@@ -2054,7 +2062,7 @@ public class MotorConversacional {
             return;
         }
         ReasoningPlan reasoningPlan = objective.plan();
-        String responseContext = intent.type.name() + " | " + objective.toPromptContext()
+        String responseContext = (choiceRequest ? "ELECCION DE INVESTIGACION: elige una pregunta concreta de interes publico, no busques las palabras de la invitacion; usa curiosity.research si eliges investigar. No inventes el resultado. " : "") + intent.type.name() + " | " + objective.toPromptContext()
                 + salve.core.reasoning.MathGrounding.promptBlock(entrada) + sketchContext;
         if (!storyTurn && memoriaCausal != null) responseContext += memoriaCausal.promptBlock(entrada);
         if (!storyTurn) responseContext += salve.core.reasoning.AnalogyReasoner.promptBlock(entrada, memoriaCausal);
@@ -2588,7 +2596,7 @@ public class MotorConversacional {
                     mind().lessons().learn("yo", lastReading == null ? "" : lastReading.task, null, lesson);
             }
         } finally { spokenWhileWriting.remove(); }
-        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
+        if (!choiceRequest && !terminalLogic && !currentTextTask && inference.isSuccess() && !entradaPorVoz && !storyTurn && !creativeOk) mesaInvestigacion.buscarPorSuCuentaSiNoLoSabe(entrada, respuesta);
     }
 
 
@@ -3145,12 +3153,17 @@ public class MotorConversacional {
             catalogPromptBudget = Math.min(catalogPromptBudget, 6000);
         Map<String, CognitiveTurn.Tool> offered = cognitiveTools(input, photoAnalysis, evidenceHistory,
                 !photoAnalysis && toolOverride == null && historyOverride == null);
+        if (!voice && !photoAnalysis && activePhoto == null && toolOverride == null && historyOverride == null
+                && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"))
+                && salve.core.cognition.CuriosityFollowThrough.offered(input, evidenceHistory, System.currentTimeMillis()))
+            offered.remove("web.search"); // even after a semantic retry: no generic search of the invitation.
         // A new capability is optional, only on the current verified typed conversational turn.
         // The assistant chooses a public question; a previous suggestion is context, not authority.
         if (!voice && !photoAnalysis && activePhoto == null && toolOverride == null && historyOverride == null
                 && reportOwnerAuthorized() && !Boolean.TRUE.equals(curiosityChoiceUsed.get())
                 && (contextInfo == null || !contextInfo.contains("MODO_HISTORIA (activo)"))
                 && salve.core.cognition.CuriosityFollowThrough.offered(input, evidenceHistory, System.currentTimeMillis())) {
+
             offered.put(salve.core.cognition.CuriosityFollowThrough.TOOL,
                     new CognitiveTurn.Tool(salve.core.cognition.CuriosityFollowThrough.DESCRIPTION, args -> {
                 salve.core.cognition.CognitiveReply.fields(args, "question");
@@ -3497,8 +3510,12 @@ public class MotorConversacional {
     }
 
      ModelResult generarRespuestaConversacionalLocal(String prompt) {
+        return generarRespuestaConversacionalLocal(prompt, SalveLLM.Role.CONVERSACIONAL);
+    }
+
+     ModelResult generarRespuestaConversacionalLocal(String prompt, SalveLLM.Role role) {
         if (llm == null) return ModelResult.failure(ModelResult.Status.UNAVAILABLE, "Sin modelo local", 0L);
-        ModelResult result = llm.generateResult(prompt, SalveLLM.Role.CONVERSACIONAL);
+        ModelResult result = llm.generateResult(prompt, role);
         if (!result.isSuccess()) Log.w(TAG, "Modelo local no respondió: " + result.getStatus());
         return rememberProvider(result);
     }
