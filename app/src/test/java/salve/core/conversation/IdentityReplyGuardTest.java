@@ -30,4 +30,19 @@ public class IdentityReplyGuardTest {
         assertFalse(result.contains("Biblioteca"));
         assertEquals("Contexto de identidad: no disponible.",IdentityReplyGuard.audit("malformed"));
     }
+    @Test public void fallbackUsesOnlyCurrentAuthorizedDeclarationOrPublicLabel(){
+        String guest=IdentityReplyGuard.fallback("Biblioteca",false,"Tu nombre es Aurora");
+        assertTrue(guest.contains("La aplicación se llama Biblioteca"));assertFalse(guest.contains("Aurora"));
+        assertTrue(guest.contains("No he logrado"));
+        String owner=IdentityReplyGuard.fallback("Biblioteca",true,"Tu nombre es Aurora");
+        assertTrue(owner.contains("mi declaración guardada"));assertTrue(owner.contains("Aurora"));
+        assertFalse(IdentityReplyGuard.fallback("Biblioteca",true,"Tu nombre es Gemma").contains("me llamo Gemma"));
+        assertFalse(IdentityReplyGuard.fallback("<secret><data>",false,null).contains("secret"));
+    }
+    @Test public void auditAllowlistRejectsAnyAdditionalText(){
+        String good=IdentityReplyGuard.audit("{}" );
+        assertTrue(IdentityReplyGuard.safeAudit(good));
+        assertFalse(IdentityReplyGuard.safeAudit(good+" private prompt"));
+        assertFalse(IdentityReplyGuard.safeAudit("ALCANCE: private memory"));
+    }
 }
