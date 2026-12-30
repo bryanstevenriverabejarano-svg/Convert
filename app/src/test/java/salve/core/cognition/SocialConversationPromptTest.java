@@ -235,4 +235,29 @@ public class SocialConversationPromptTest {
         assertFalse(prompt.contains("Mi nombre es Salve"));
         assertTrue(prompt.contains(prior));
     }
+
+    @Test public void unauthenticatedIdentityUsesPublicRuntimeLabelWithoutPrivateName() {
+        String input = "Quien eres?";
+        String self = "Aplicacion: Biblioteca. Nombre personal sin confirmar en este turno.";
+        for (int budget : new int[]{3000,3200,10500}) {
+            String prompt = CognitivePrompt.build("",input,state(true),self,"Nombre privado ajeno al turno","",
+                    Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT,"Soy Gemma 4.",20)),
+                    Collections.emptyMap(),new JsonArray(),false,2,budget);
+            assertTrue(prompt.contains("presentate con esa referencia publica"));
+            assertTrue(prompt.contains("sin inventar una identidad personal ni recuerdos"));
+            assertTrue(prompt.contains("Si no consta ni eso, reconoce la duda"));
+            assertEquals(self,data(prompt).get("SELF_MODEL").getAsString());
+            assertEquals("",data(prompt).get("MEMORY_CONTEXT").getAsString());
+            assertFalse(prompt.contains("Nombre privado ajeno al turno"));
+            assertFalse(prompt.contains("Mi nombre es Salve"));
+            assertTrue(prompt.length()<=budget);
+        }
+    }
+
+    @Test public void explicitTechnicalEngineQuestionDoesNotUseIdentityOverride() {
+        String prompt = CognitivePrompt.build("","Que modelo estas usando ahora mismo?",state(true),"","","",
+                Collections.emptyList(),Collections.emptyMap(),new JsonArray(),false,2,3200);
+        assertFalse(prompt.contains("presentate con esa referencia publica"));
+        assertTrue(prompt.contains("ram_available"));
+    }
 }
