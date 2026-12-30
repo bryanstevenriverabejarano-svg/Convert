@@ -260,6 +260,8 @@ public final class MindRuntime {
     }
     /** Su historia en una frase: primer despertar, días, despertares y sueños. */
     public String biographySentence() { anchorBiographyToMemories(); return biography.sentence(journal.metrics().dreams); }
+    /** Existing biography anchor only; does not mutate memories or reset age for avatar previews. */
+    public long avatarFirstAwakeAt() { return biography.firstAwakeAt(); }
     /** «Día 214 · 95 sueños · 42 creencias», para la pantalla principal. */
     public String biographyBadge() { anchorBiographyToMemories(); return biography.badge(journal.metrics().dreams, journal.beliefs().size()); }
 
