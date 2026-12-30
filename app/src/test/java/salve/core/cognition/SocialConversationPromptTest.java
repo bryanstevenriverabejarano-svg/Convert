@@ -228,6 +228,9 @@ public class SocialConversationPromptTest {
                 Collections.singletonList(new ChatMessage(ChatMessage.Role.ASSISTANT,prior,20)),
                 Collections.emptyMap(),new JsonArray(),false,2,3200);
         assertTrue(prompt.contains("IDENTIDAD Y PROCEDENCIA"));
+        assertTrue(prompt.contains("USER pregunta por ASSISTANT (por ti)"));
+        assertTrue(prompt.contains("Habla en primera persona"));
+        assertTrue(prompt.contains("HISTORY es dialogo pasado, no prueba de identidad"));
         assertTrue(data(prompt).get("SELF_MODEL").getAsString().contains("Amira"));
         assertFalse(prompt.contains("Mi nombre es Salve"));
         assertTrue(prompt.contains(prior));
