@@ -3,6 +3,7 @@ package salve.presentation.ui;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -11,6 +12,7 @@ import android.widget.TextView;
 import java.io.InputStream;
 import salve.avatar.AvatarExpressionAtlas;
 import salve.avatar.AvatarExpressionSequence;
+import salve.avatar.AvatarSleepPreviewSequence;
 import salve.avatar.AvatarGrowthTimeline.Stage;
 import salve.avatar.AvatarStageMotionCatalog.Cue;
 import salve.core.scene.AvatarExpressionChoice.Situation;
@@ -31,6 +33,8 @@ public final class AvatarExpressionGallery extends LinearLayout {
     private Bitmap displayed;
     private Bitmap clipSheet;
     private Runnable pendingFrame;
+    private boolean sleepPreview;
+    private float previewScale=1f;
 
     public AvatarExpressionGallery(Context context){
         super(context);setOrientation(VERTICAL);
@@ -41,6 +45,13 @@ public final class AvatarExpressionGallery extends LinearLayout {
         controls=new LinearLayout(context);controls.setOrientation(VERTICAL);addView(controls,new LayoutParams(-1,-2));
         play=new Button(context);play.setText("Ver gesto de prueba");play.setAllCaps(false);play.setEnabled(false);
         play.setOnClickListener(v->{cancelChoice();playSelected();});addView(play,new LayoutParams(-1,-2));
+        LinearLayout sleepControls=new LinearLayout(context);sleepControls.setOrientation(HORIZONTAL);
+        Button wakePreview=new Button(context);wakePreview.setText("Ver despertar");wakePreview.setAllCaps(false);
+        wakePreview.setOnClickListener(v->playSleepPreview(true));sleepControls.addView(wakePreview,new LayoutParams(0,-2,1));
+        Button sleepPreviewButton=new Button(context);sleepPreviewButton.setText("Ver dormir");sleepPreviewButton.setAllCaps(false);
+        sleepPreviewButton.setOnClickListener(v->playSleepPreview(false));sleepControls.addView(sleepPreviewButton,new LayoutParams(0,-2,1));
+        addView(sleepControls,new LayoutParams(-1,-2));
+        illustration.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->{if(sleepPreview)positionSleepImage();});
         choose=new Button(context);choose.setAllCaps(false);choose.setText("Que Salve elija un gesto");
         choose.setOnClickListener(v->requestChoice());addView(choose,new LayoutParams(-1,-2));
         choiceStatus=new TextView(context);choiceStatus.setTextColor(0xFFBFE4FF);
@@ -79,7 +90,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
     /** Can be called with a deliberately selected cue. Missing art is explicit, never borrowed. */
     public boolean showCue(Cue requested){
         cancelChoice();
-        stopClip();cue=requested;clearImage();
+        stopClip();cue=requested;resetSleepFraming();clearImage();
         play.setEnabled(AvatarExpressionSequence.find(stage,requested)!=null);
         AvatarExpressionAtlas.Frame frame=AvatarExpressionAtlas.find(stage,requested);
         if(frame==null){label.setText("Expresion no disponible para esta etapa.");return false;}
@@ -128,7 +139,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
     private void playSelected(){
         AvatarExpressionSequence.Clip clip=AvatarExpressionSequence.find(stage,cue);
         if(clip==null)return;
-        stopClip();clearImage();
+        stopClip();resetSleepFraming();clearImage();
         try(InputStream input=getContext().getAssets().open(clip.asset)){
             clipSheet=BitmapFactory.decodeStream(input);
         }catch(Exception invalid){clipSheet=null;}
@@ -148,6 +159,46 @@ public final class AvatarExpressionGallery extends LinearLayout {
             else{stopClip();label.setText(text(clip.cue)+" - previsualizacion terminada");}
         };
         postDelayed(pendingFrame,clip.frameMillis(index));
+    }
+    private void resetSleepFraming(){
+        sleepPreview=false;
+        illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        illustration.setBackgroundColor(0xFF131D2D);
+    }
+    private void playSleepPreview(boolean waking){
+        if(stage==null||!attached||!focused)return;
+        cancelChoice();stopClip();clearImage();
+        final Stage chosen=stage;
+        java.util.List<AvatarSleepPreviewSequence.Frame> frames=AvatarSleepPreviewSequence.frames(chosen,waking);
+        if(frames.isEmpty()){label.setText("Animación no disponible para esta etapa.");return;}
+        sleepPreview=true;
+        illustration.setBackgroundColor(chosen==Stage.ADULT?0xFF131D2D:0xFFFBF6ED);
+        showSleepFrame(chosen,frames,waking,0);
+    }
+    private void showSleepFrame(Stage chosen,java.util.List<AvatarSleepPreviewSequence.Frame> frames,boolean waking,int index){
+        if(!attached||!focused||!sleepPreview||stage!=chosen||index<0||index>=frames.size())return;
+        clearImage();AvatarSleepPreviewSequence.Frame f=frames.get(index);
+        try(InputStream input=getContext().getAssets().open(f.asset)){
+            BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;
+            displayed=BitmapFactory.decodeStream(input,null,options);
+        }catch(Exception invalid){displayed=null;}
+        if(displayed==null){label.setText("Fotograma no disponible; no se sustituye por otra etapa.");stopClip();return;}
+        previewScale=f.scale;illustration.setImageBitmap(displayed);positionSleepImage();
+        String action=waking?"Despertar":"Dormir";
+        illustration.setContentDescription(action+", fotograma "+(index+1));
+        label.setText(action+" · "+(index+1)+" / "+frames.size()+" · previsualización");
+        pendingFrame=()->{pendingFrame=null;if(index+1<frames.size())showSleepFrame(chosen,frames,waking,index+1);
+            else if(attached&&focused&&stage==chosen&&sleepPreview)label.setText(action+" · previsualización terminada");};
+        postDelayed(pendingFrame,f.millis);
+    }
+    private void positionSleepImage(){
+        if(!sleepPreview||displayed==null)return;
+        if(stage!=Stage.ADULT){illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);return;}
+        int w=illustration.getWidth(),h=illustration.getHeight();if(w<=0||h<=0)return;
+        float scale=Math.min((float)w/displayed.getWidth(),(float)h/displayed.getHeight())*previewScale;
+        Matrix matrix=new Matrix();matrix.setScale(scale,scale);
+        matrix.postTranslate((w-displayed.getWidth()*scale)/2f,h-displayed.getHeight()*scale);
+        illustration.setScaleType(ImageView.ScaleType.MATRIX);illustration.setImageMatrix(matrix);
     }
     private void clearImage(){
         illustration.setImageDrawable(null);
@@ -169,6 +220,6 @@ public final class AvatarExpressionGallery extends LinearLayout {
         }
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;focused=hasWindowFocus();if(stage!=null&&displayed==null)showCue(cue);}
-    @Override public void onWindowFocusChanged(boolean hasWindowFocus){super.onWindowFocusChanged(hasWindowFocus);focused=hasWindowFocus;if(!hasWindowFocus)cancelChoice();}
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus){super.onWindowFocusChanged(hasWindowFocus);focused=hasWindowFocus;if(!hasWindowFocus){cancelChoice();if(sleepPreview)stopClip();}}
     @Override protected void onDetachedFromWindow(){attached=false;focused=false;cancelChoice();stopClip();clearImage();super.onDetachedFromWindow();}
 }
