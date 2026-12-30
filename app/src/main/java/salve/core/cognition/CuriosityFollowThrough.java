@@ -19,9 +19,13 @@ public final class CuriosityFollowThrough {
     private static final Pattern OWN = Pattern.compile("\\b(?:me gustaria|me interesa|me intriga|elegiria|elijo|prefiero|optaria|escogeria|investigaria|quisiera|me parece interesante|podria investigar|podria buscar|considero interesante|la linea de investigacion mas rica|la opcion mas interesante|mi eleccion es)\\b");
     private CuriosityFollowThrough() { }
 
+    public static boolean explicitChoice(String input) {
+        return FREE_CHOICE.matcher(normalize(input)).matches();
+    }
+
     public static boolean offered(String input, List<ChatMessage> history, long now) {
         String request = normalize(input);
-        if (FREE_CHOICE.matcher(request).matches()) return true;
+        if (explicitChoice(input)) return true;
         if (!EXECUTE.matcher(request).matches() || history == null) return false;
         for (int i = history.size() - 1; i >= 0; i--) {
             ChatMessage m = history.get(i);
