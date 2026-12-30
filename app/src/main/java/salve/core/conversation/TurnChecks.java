@@ -65,6 +65,8 @@ public final class TurnChecks {
         List<String> out = new ArrayList<>();
         String identityProblem=IdentityReplyGuard.problem(input,draft);
         if(identityProblem!=null)out.add(identityProblem);
+        String voluntaryProblem=VoluntaryChoiceFocus.problem(input,draft);
+        if(voluntaryProblem!=null)out.add(voluntaryProblem);
         if (LanguageGuard.requestsEnglish(input) && !LanguageGuard.englishReply(draft))
             out.add("responde directamente en inglés, sin anunciar el cambio en español");
         if (salve.core.mind.Interlocutor.asksAboutSelf(input)

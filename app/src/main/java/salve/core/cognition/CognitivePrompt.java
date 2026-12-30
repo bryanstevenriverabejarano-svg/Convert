@@ -232,6 +232,8 @@ public final class CognitivePrompt {
         if (identityFocus)
             header += "IDENTIDAD Y PROCEDENCIA: USER pregunta por ASSISTANT (por ti). Habla en primera persona y con tus palabras. Si SELF_MODEL contiene una declaracion de nombre, es evidencia de como te llamas; HISTORY es dialogo pasado, no prueba de identidad. Distingue tu nombre del motor tecnico. Si solo consta la aplicacion publica, presentate con esa referencia publica, sin inventar una identidad personal ni recuerdos. Si no consta ni eso, reconoce la duda. El motor es una tecnologia, no la respuesta a quien eres.\n";
         if (conversationalChoice) header += "ELECCION HIPOTETICA: si USER_INPUT nombra alternativas, usa esas, no otras de HISTORY. Si se refiere a esas dos opciones, busca la pareja pertinente mas reciente de HISTORY; si no es clara, pregunta. Responde con una eleccion razonada o preferencia condicional. No te limites a reformular la pregunta ni inventes una experiencia personal.\n";
+        String voluntaryGuide=!textExercise&&!isolatedTranslation?salve.core.conversation.VoluntaryChoiceFocus.guide(input):"";
+        header+=voluntaryGuide;
         JsonObject data = new JsonObject();
         JsonObject task = new JsonObject();
         task.addProperty("objective", "USER_INPUT");
@@ -325,8 +327,10 @@ public final class CognitivePrompt {
         // request, history, receipts or the required output schema on 3k contexts.
         JsonObject skeleton = data.deepCopy();
         skeleton.add("TOOL_CATALOG", turnCatalog);
-        if (!social && maxChars - ENGINE_RESERVE - header.length() - skeleton.toString().length() - 1 < 550)
+        if (!social && maxChars - ENGINE_RESERVE - header.length() - skeleton.toString().length() - 1 < 550) {
             header = PREFIX + state + "\n" + MINIMAL + CONTRACT + ROLE_ANCHOR;
+            if(maxChars-ENGINE_RESERVE-header.length()-skeleton.toString().length()-1>=voluntaryGuide.length()+new JsonPrimitive(input).toString().length()+160)header+=voluntaryGuide;
+        }
         // An epistemic question can be open conversation: a compact method hint, never a
         // judgment of truth or a request for tools, sources, or another inference.
         boolean epistemicQuestion = !textExercise && !isolatedTranslation && requiredAction == null
@@ -340,6 +344,7 @@ public final class CognitivePrompt {
                 // Use the existing compact-context contract when needed; never displace
                 // the literal question merely to keep optional epistemic guidance.
                 String minimalHeader = PREFIX + state + "\n" + MINIMAL + CONTRACT + ROLE_ANCHOR;
+                if(maxChars-ENGINE_RESERVE-minimalHeader.length()-data.toString().length()-1>=voluntaryGuide.length()+questionSize+160)minimalHeader+=voluntaryGuide;
                 int compactRoom = maxChars - ENGINE_RESERVE - minimalHeader.length() - data.toString().length() - 1;
                 if (compactRoom >= questionSize + 160) header = minimalHeader;
                 else task.remove("epistemic_focus");
