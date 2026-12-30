@@ -48,9 +48,11 @@ public final class ExecutionTrace {
     }
     private static boolean isPerformanceNote(String kind) {
         return "VELOCIDAD".equals(kind) || "RENDIMIENTO DEL MODELO".equals(kind)
-                || "TIEMPO DEL TURNO".equals(kind);
+                || "TIEMPO DEL TURNO".equals(kind) || "ALCANCE DE IDENTIDAD".equals(kind);
     }
     public static void note(String kind, String text) {
+        // This special metric can never carry arbitrary prompt or identity text.
+        if("ALCANCE DE IDENTIDAD".equals(kind)&&!salve.core.conversation.IdentityReplyGuard.safeAudit(text))return;
         String id = current.get();
         if (id != null) journal.append(id, kind, text);
         String metricId = conversationMetrics.get();

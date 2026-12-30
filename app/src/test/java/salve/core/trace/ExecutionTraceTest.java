@@ -35,6 +35,8 @@ public class ExecutionTraceTest {
         ExecutionTrace.note("VELOCIDAD", "primera palabra en 1,5 s · GPU");
         ExecutionTrace.note("RENDIMIENTO DEL MODELO", "inferencia 1 en 2 s");
         ExecutionTrace.note("TIEMPO DEL TURNO", "1 inferencia, 2 s");
+        ExecutionTrace.note("ALCANCE DE IDENTIDAD", "Contexto de identidad: referencia publica=true, declaracion disponible=false, guia autobiografica=true. Solo indicadores; sin contenido privado.");
+        ExecutionTrace.note("ALCANCE DE IDENTIDAD", "NO_GUARDAR_ESTO_IDENTIDAD");
         ExecutionTrace.finish("TURNO_TERMINADO");
 
         java.util.List<ExecutionJournal.Task> tasks = ExecutionTrace.journal(app).recent();
@@ -44,6 +46,8 @@ public class ExecutionTraceTest {
         assertTrue(report.contains("VELOCIDAD"));
         assertTrue(report.contains("RENDIMIENTO DEL MODELO"));
         assertTrue(report.contains("TIEMPO DEL TURNO"));
+        assertTrue(report.contains("referencia publica=true"));
+        assertFalse(report.contains("NO_GUARDAR_ESTO_IDENTIDAD"));
         assertFalse(report.contains("NO_GUARDAR_ESTO"));
         assertEquals("TURNO_TERMINADO", tasks.get(0).status);
     }

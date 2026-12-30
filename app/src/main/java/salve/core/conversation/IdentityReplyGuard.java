@@ -11,6 +11,8 @@ public final class IdentityReplyGuard {
     private IdentityReplyGuard(){}
     private static final Pattern ENGINE_ALIAS=Pattern.compile("\\b(?:soy|me llamo|mi nombre es|mi identidad es|eres|te llamas) (?:el modelo |una? )?(?:gemma|dolphin|qwen|llama|gemini|gpt|mistral)\\b");
     private static final Pattern ROLE_SWAP=Pattern.compile("^eres (?:un|una) modelo de lenguaje\\b");
+    private static final Pattern SAFE_LABEL=Pattern.compile("[\\p{L}\\p{M}\\p{N} ._'-]{1,60}");
+    private static final Pattern SAFE_AUDIT=Pattern.compile("Contexto de identidad: referencia publica=(?:true|false), declaracion disponible=(?:true|false), guia autobiografica=(?:true|false)\\. Solo indicadores; sin contenido privado\\.");
     /** A conversational answer may truthfully mention its engine; do not make that its personal name. */
     public static String problem(String input,String answer){
         if(!Interlocutor.asksAutobiographicalIdentity(input)||answer==null)return null;
@@ -31,5 +33,18 @@ public final class IdentityReplyGuard {
             return "Contexto de identidad: referencia publica="+publicRef+", declaracion disponible="+declaration
                     +", guia autobiografica="+prompt.contains("IDENTIDAD Y PROCEDENCIA:")+". Solo indicadores; sin contenido privado.";
         }catch(RuntimeException invalid){return "Contexto de identidad: no disponible.";}
+    }
+    public static boolean safeAudit(String value){
+        return value!=null&&(value.equals("Contexto de identidad: no disponible.")||SAFE_AUDIT.matcher(value).matches());
+    }
+    /** A failed bounded review is reported as such, never invented as a personal identity. */
+    public static String fallback(String publicAppLabel,boolean ownerVerified,String ownDeclaration){
+        String label=publicAppLabel==null?"":publicAppLabel.trim();
+        String name=ownerVerified?Interlocutor.givenName(ownDeclaration):null;
+        if(name!=null&&SAFE_LABEL.matcher(name).matches()&&!ENGINE_ALIAS.matcher("soy "+FastText.foldWords(name)).find())
+            return "No he logrado explicarme con naturalidad. Según mi declaración guardada, me llamo "+name+".";
+        return "No he logrado responder con una identidad personal fiable. "
+                +(SAFE_LABEL.matcher(label).matches()?"La aplicación se llama "+label+". ":"")
+                +"No tengo una declaración personal confirmada para este turno.";
     }
 }

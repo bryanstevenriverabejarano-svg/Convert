@@ -2491,6 +2491,18 @@ public class MotorConversacional {
 
         // If the bounded review still only promises a requested lesson, do not claim delivery.
         if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk && !storyTurn && !fallbackUsed
+                && salve.core.conversation.IdentityReplyGuard.problem(entrada,respuesta)!=null) {
+            boolean owner=creatorSide()&&salve.core.identity.IdentityManager.get(context).privateAccess();
+            String declaration=owner?mind().nameDeclaration():null;
+            CharSequence publicLabel=null;
+            try { publicLabel=context.getApplicationInfo().loadLabel(context.getPackageManager()); }
+            catch(RuntimeException unavailable) { /* admit missing public evidence */ }
+            // Recheck the session before using an owner-private declaration. Public label is app metadata.
+            owner=owner&&salve.core.identity.IdentityManager.get(context).privateAccess();
+            respuesta=salve.core.conversation.IdentityReplyGuard.fallback(publicLabel==null?null:publicLabel.toString(),owner,owner?declaration:null);
+            fallbackUsed=true;visualResponse=AvatarMotionProtocol.parse("");
+        }
+        if (!terminalLogic && !currentTextTask && inference.isSuccess() && !creativeOk && !storyTurn && !fallbackUsed
                 && salve.core.cognition.TeachingPromptFocus.promiseOnly(entrada, respuesta)) {
             fallbackUsed = true;
             respuesta = "No he logrado completar la explicación.";
