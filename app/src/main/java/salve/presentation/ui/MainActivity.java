@@ -971,6 +971,14 @@ public class MainActivity extends AppCompatActivity {
         else{stageController.showTemporaryObjectLab(spec,current,true,objectLabPlanner(scope));monitorObjectLab(token,current);}
     }
 
+    /** Resultado explicito del laboratorio multimedia, sin enviar a memoria o al motor general. */
+    void showNodeMediaReply(String name,String prompt,String answer) {
+        if(isFinishing()||isDestroyed())return;
+        stageController.showChat(true);
+        stageController.appendMessage(false, "Prueba multimedia: "+prompt);
+        stageController.appendMessage(true, "Nodo "+name+" / multimedia: "+answer);
+    }
+
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {
         if (mensaje == null || mensaje.trim().isEmpty()) return;
         String limpio = mensaje.trim();

@@ -56,7 +56,7 @@ jobs:
 
       - name: Test evaluation oracles, memory queries and development scripts
         run: |
-          python3 -m pip install -r scripts/requirements-family.txt
+          python3 -m pip install -r scripts/requirements-family.txt -r scripts/requirements-media-lab.txt
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
           # Reproducible, non-blocking-by-policy inventory: actual script/test failures still fail CI.
           python3 scripts/audit_cognitive_dependencies.py --json build/cognitive-dependencies.json

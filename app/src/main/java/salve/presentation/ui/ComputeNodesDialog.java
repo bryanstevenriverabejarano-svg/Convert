@@ -28,6 +28,7 @@ public final class ComputeNodesDialog {
         labels.add("Añadir un nodo");
         labels.add("Ver constelación de nodos");
         labels.add("Conexión segura (perfiles y ubicación)");
+        labels.add("Laboratorio de visión y oído del nodo");
         for (ComputeNode n : nodes) labels.add(n.name + " · " + n.endpoint + (store.nodeEnabled(n.id) ? "" : " (desactivado)"));
         new AlertDialog.Builder(activity).setTitle("Nodos de cómputo")
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> {
@@ -43,7 +44,8 @@ public final class ComputeNodesDialog {
                     } else if (which == 1) add(activity);
                     else if (which == 2) activity.startActivity(new android.content.Intent(activity, NodeConstellationActivity.class));
                     else if (which == 3) activity.startActivity(new android.content.Intent(activity, PrivateFamilyActivity.class));
-                    else inspect(activity, nodes.get(which - 4));
+                    else if (which == 4) NodeMediaLabDialog.show(activity);
+                    else inspect(activity, nodes.get(which - 5));
                 }).setNeutralButton("Estado", (d, w) -> checkAll(activity, nodes, engine))
                 .setNegativeButton("Cerrar", null).show();
     }
