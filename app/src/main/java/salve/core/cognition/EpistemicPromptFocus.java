@@ -180,7 +180,6 @@ public final class EpistemicPromptFocus {
 
     public static boolean relevant(String input) {
         String q = FastText.foldWords(input);
-        if (PlanEvidenceFocus.relevant(input) || FictionProvenanceFocus.relevant(input)) return true;
         if (memorySourceProvenance(input) || SensoryEvidenceFocus.relevant(input) || citationFidelity(input) || causalSufficiency(input) || uncontrolledComparison(input) || experimentalContrast(input)) return true;
         if (q.length() > 1200 || !ASSESS.matcher(q).find() || !REQUEST.matcher(q).find()) return false;
         return (CLAIM.matcher(q).find() && EVIDENCE.matcher(q).find()
@@ -195,9 +194,6 @@ public final class EpistemicPromptFocus {
     }
     /** Evaluate the evidence, not the strength of an earlier model statement about it. */
     public static String instruction(String input) {
-        if (PlanEvidenceFocus.relevant(input) && FictionProvenanceFocus.relevant(input)) return PlanEvidenceFocus.instruction()+" "+FictionProvenanceFocus.instruction();
-        if (PlanEvidenceFocus.relevant(input)) return PlanEvidenceFocus.instruction();
-        if (FictionProvenanceFocus.relevant(input)) return FictionProvenanceFocus.instruction();
         if (memorySourceProvenance(input)) return provenanceInstruction();
         String sensory = SensoryEvidenceFocus.instruction(input);
         if (sensory != null) return sensory;
