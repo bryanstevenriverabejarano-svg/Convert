@@ -13,6 +13,7 @@ import salve.avatar.AvatarExpressionAtlas;
 import salve.avatar.AvatarExpressionSequence;
 import salve.avatar.AvatarGrowthTimeline.Stage;
 import salve.avatar.AvatarStageMotionCatalog.Cue;
+import salve.core.scene.AvatarExpressionChoice.Situation;
 
 /** Local, read-only expression study. Does not alter live avatar or infer emotions. */
 public final class AvatarExpressionGallery extends LinearLayout {
@@ -26,6 +27,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
     private volatile boolean attached, focused;
     private Stage stage;
     private Cue cue=Cue.NEUTRAL;
+    private Situation situation=Situation.FREE;
     private Bitmap displayed;
     private Bitmap clipSheet;
     private Runnable pendingFrame;
@@ -44,6 +46,21 @@ public final class AvatarExpressionGallery extends LinearLayout {
         choiceStatus=new TextView(context);choiceStatus.setTextColor(0xFFBFE4FF);
         choiceStatus.setText("Elección visual temporal del modelo local; no cambia el avatar activo.");
         addView(choiceStatus,new LayoutParams(-1,-2));
+        TextView sceneLabel=new TextView(context);sceneLabel.setTextColor(0xFFBFE4FF);
+        sceneLabel.setText("Situación imaginaria opcional (no impone un gesto)");
+        addView(sceneLabel,new LayoutParams(-1,-2));
+        android.widget.Spinner scene=new android.widget.Spinner(context);
+        android.widget.ArrayAdapter<String> sceneAdapter=new android.widget.ArrayAdapter<>(context,android.R.layout.simple_spinner_item,
+                new String[]{"Libre","Descubrimiento","Logro","Obstáculo","Pausa tranquila"});
+        sceneAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        scene.setAdapter(sceneAdapter);
+        scene.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View view,int pos,long id){
+                Situation next=Situation.values()[pos];if(next!=situation){situation=next;cancelChoice();}
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){if(situation!=Situation.FREE){situation=Situation.FREE;cancelChoice();}}
+        });
+        addView(scene,new LayoutParams(-1,-2));
     }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
@@ -87,13 +104,13 @@ public final class AvatarExpressionGallery extends LinearLayout {
     }
     private void requestChoice(){
         if(!attached||!focused||stage==null)return;
-        stopClip();long generation=choiceGeneration.incrementAndGet();Stage chosen=stage;
+        stopClip();long generation=choiceGeneration.incrementAndGet();Stage chosen=stage;Situation stimulus=situation;
         choose.setEnabled(false);choiceStatus.setText("Salve está eligiendo una expresión...");
         java.util.function.BooleanSupplier current=()->attached&&focused&&choiceGeneration.get()==generation;
-        salve.core.MotorConversacional.previewAvatarExpression(chosen,current,result->{
+        salve.core.MotorConversacional.previewAvatarExpression(chosen,stimulus,current,result->{
             if(!current.getAsBoolean())return;
             post(()->{
-                if(!current.getAsBoolean()||stage!=chosen)return;
+                if(!current.getAsBoolean()||stage!=chosen||situation!=stimulus)return;
                 choose.setEnabled(true);
                 if(result.status==salve.core.scene.CoverScene.Status.READY&&result.stage==stage&&result.cue!=null){
                     if(showCue(result.cue)){
