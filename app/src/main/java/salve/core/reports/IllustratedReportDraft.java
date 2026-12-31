@@ -7,7 +7,7 @@ import java.util.function.BooleanSupplier;
 
 /** One explicitly selected in-memory illustration. No model call, source retrieval or path. */
 public final class IllustratedReportDraft implements AutoCloseable {
-    enum Source { SELECTED_DRAWING, SYNTHETIC_TEST }
+    enum Source { SELECTED_DRAWING, SYNTHETIC_TEST, PUBLIC_RESEARCH_IMAGE }
     final Bitmap bitmap;
     final String body,caption;
     final Source source;
@@ -17,6 +17,17 @@ public final class IllustratedReportDraft implements AutoCloseable {
     }
     public static IllustratedReportDraft fromSelectedDrawing(String supplied,Bitmap selected,String caption,BooleanSupplier ownerCurrent){
         return prepare(supplied,selected,caption,Source.SELECTED_DRAWING,ownerCurrent);
+    }
+    /** The caller must pass a source-matched, already acquired research image and a still-current owner proof. */
+    public static IllustratedReportDraft fromVerifiedResearch(String body,Bitmap selected,String caption,BooleanSupplier ownerCurrent){
+        if(!ownerCurrent.getAsBoolean())throw new IllegalStateException("owner proof");
+        ReportImageLayout.validateText(body,22000);
+        ReportImageLayout.validateText(caption,200);
+        if(selected==null||selected.isRecycled()||!ReportImageLayout.validDimensions(selected.getWidth(),selected.getHeight()))throw new IllegalArgumentException("image dimensions");
+        Bitmap copy=selected.copy(Bitmap.Config.ARGB_8888,false);
+        if(copy==null)throw new IllegalStateException("image copy");
+        if(!ownerCurrent.getAsBoolean()){copy.recycle();throw new IllegalStateException("owner proof revoked");}
+        return new IllustratedReportDraft(body,copy,ReportImageLayout.caption(caption),Source.PUBLIC_RESEARCH_IMAGE);
     }
     static IllustratedReportDraft syntheticForTest(String supplied,Bitmap selected,String caption,BooleanSupplier ownerCurrent){
         return prepare(supplied,selected,caption,Source.SYNTHETIC_TEST,ownerCurrent);
