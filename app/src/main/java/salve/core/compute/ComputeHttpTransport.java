@@ -213,6 +213,28 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
             return json.get("text").getAsString();
         } catch (RuntimeException malformed) { throw new IOException("Respuesta inválida"); }
     }
+    /** Explicit single-media request to one locally paired mTLS node. No remote retry or history. */
+    public salve.core.ModelResult generateMedia(ComputeNode node, String prompt, String mime, byte[] bytes,
+                                BooleanSupplier stopped) throws IOException {
+        if (stopped.getAsBoolean()) throw new CancellationException();
+        if (!NodeMediaPolicy.localEndpoint(node.endpoint)
+                || !vault.read().credentials.containsKey(node.id))
+            throw new IOException("La prueba requiere un nodo local con TLS mutuo");
+        if (!NodeMediaPolicy.valid(prompt, mime, bytes))
+            throw new IOException("Archivo o pregunta no admitidos");
+        Route r = route(node);
+        if (r.client == LEGACY) throw new IOException("Perfil TLS mutuo ausente");
+        JsonObject h = once(r.client, node.endpoint, node, "/v1/health", null, 5, stopped, null);
+        if (!NodeMediaPolicy.admits(h, mime, bytes.length))
+            throw new IOException("El nodo no anuncia esta modalidad disponible");
+        String id = java.util.UUID.randomUUID().toString();
+        JsonObject data = NodeMediaPolicy.payload(id, prompt.trim(), mime, bytes);
+        long start = System.nanoTime();
+        JsonObject result = once(r.client, node.endpoint, node, "/v1/generate", data, 50, stopped, null);
+        return NodeMediaPolicy.confirmedResult(node, id, result,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    }
+
     private JsonObject request(ComputeNode node, String path, JsonObject payload, int seconds, BooleanSupplier stopped) throws IOException {
         return request(node, path, payload, seconds, stopped, null);
     }

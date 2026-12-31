@@ -56,7 +56,7 @@ jobs:
 
       - name: Test evaluation oracles, memory queries and development scripts
         run: |
-          python3 -m pip install -r scripts/requirements-family.txt
+          python3 -m pip install -r scripts/requirements-family.txt -r scripts/requirements-media-lab.txt
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
           # Reproducible, non-blocking-by-policy inventory: actual script/test failures still fail CI.
           python3 scripts/audit_cognitive_dependencies.py --json build/cognitive-dependencies.json
@@ -187,6 +187,22 @@ jobs:
         run: |
           python3 scripts/check_android_native_alignment.py app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk --report build/native-alignment-${{ matrix.variant }}.json
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk
+
+      # Entrega temporal únicamente para este laboratorio, nunca publica salve-ultima.
+      - name: Upload virtual lab candidate APK
+        if: ${{ github.event_name == 'pull_request' && github.head_ref == 'lab/node-media-20261231' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: salve-node-media-lab-${{ github.event.pull_request.head.sha }}
+          path: |
+            app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk
+            app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk.sha256
+            app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk.signing.txt
+            app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk.badging.txt
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
       # Los artefactos son de corta vida y no deben tumbar la CI si se llena la cuota de almacenamiento:
       # el APK para instalar se publica en Releases (salve-release.yml), que no gasta esta cuota.
