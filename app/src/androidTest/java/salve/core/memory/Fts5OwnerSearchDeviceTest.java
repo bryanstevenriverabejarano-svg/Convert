@@ -14,15 +14,15 @@ public class Fts5OwnerSearchDeviceTest {
     MemoriaDatabase db=androidx.room.Room.inMemoryDatabaseBuilder(context,MemoriaDatabase.class).build();
     try {
       RecuerdoDao dao=db.recuerdoDao();
-      add(dao,1,"biblioteca cafÃ©",9,"[\"memoria_manual\"]");
-      add(dao,2,"biblioteca cafÃ©",10,"[\"manifiesto\"]");
+      add(dao,1,"biblioteca caf\u00e9",9,"[\"memoria_manual\"]");
+      add(dao,2,"biblioteca caf\u00e9",10,"[\"manifiesto\"]");
       add(dao,3,"biblioteca otro",20,null);
       db.runInTransaction(()->{try(Fts5OwnerSearch.Snapshot snap=new Fts5OwnerSearch.Snapshot(dao,()->true)){
         assertEquals(Arrays.asList(2,1),ids(snap.search("\"biblioteca\" AND \"cafe\"",false,8,false)));
         assertEquals(Collections.singletonList(1),ids(snap.search("\"biblioteca\" AND \"cafe\"",true,8,false)));
         assertEquals(Arrays.asList(1,2),ids(snap.search("\"biblioteca\" AND \"cafe\"",false,8,true)));
       }});
-      dao.eliminarPorEtiqueta("memoria_manual");add(dao,4,"biblioteca cafÃ©",30,"[\"memoria_manual\"]");
+      dao.eliminarPorEtiqueta("memoria_manual");add(dao,4,"biblioteca caf\u00e9",30,"[\"memoria_manual\"]");
       db.runInTransaction(()->{try(Fts5OwnerSearch.Snapshot snap=new Fts5OwnerSearch.Snapshot(dao,()->true)){
         assertEquals(Collections.singletonList(4),ids(snap.search("\"biblioteca\" AND \"cafe\"",true,8,false)));
       }});
@@ -30,10 +30,14 @@ public class Fts5OwnerSearchDeviceTest {
       try(Fts5OwnerSearch.Snapshot snap=new Fts5OwnerSearch.Snapshot(dao,allowed::get)){
        allowed.set(false);try{snap.search("\"cafe\"",false,8,false);fail();}catch(IllegalStateException expected){}
       }
-      MemorySearchService.Result declined=Fts5OwnerSearch.route(db,()->false,()->true).search("biblioteca cafÃ©",MemorySearchQuery.contextual("biblioteca cafÃ©"),true,4,null,MemorySalience.When.ANY,null,null,0);
+      MemorySearchService.Result declined=Fts5OwnerSearch.route(db,()->false,()->true).search("biblioteca caf\u00e9",MemorySearchQuery.contextual("biblioteca caf\u00e9"),true,4,null,MemorySalience.When.ANY,null,null,0);
       assertTrue(declined.failed);assertTrue(declined.records.isEmpty());
-      MemorySearchService.Result fallback=Fts5OwnerSearch.route(db,()->true,()->false).search("biblioteca cafÃ©",MemorySearchQuery.contextual("biblioteca cafÃ©"),true,4,null,MemorySalience.When.ANY,null,null,0);
+      MemorySearchService.Result fallback=Fts5OwnerSearch.route(db,()->true,()->false).search("biblioteca caf\u00e9",MemorySearchQuery.contextual("biblioteca caf\u00e9"),true,4,null,MemorySalience.When.ANY,null,null,0);
       assertFalse(fallback.failed);
+      MemorySearchService.Result live=Fts5OwnerSearch.route(db,()->true,()->true).search("biblioteca caf\u00e9",MemorySearchQuery.contextual("biblioteca caf\u00e9"),true,4,null,MemorySalience.When.ANY,null,null,0);
+      assertFalse(live.failed);
+      assertTrue(ids(live.records).contains(4));
+
     }finally{db.close();}
  }
  private static void add(RecuerdoDao dao,int id,String text,long time,String tags){
