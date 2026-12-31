@@ -72,10 +72,40 @@ public class IncrementalMemoryShadowTest {
     }
     @Test public void deletionRecreationAndRestartInvalidateOldReceipts(){
         observe(7,1);IncrementalMemoryShadow.Encoded old=encode(index.pending(1).get(0));
-        assertTrue(index.delete(7));observe(7,1);assertEquals(0,index.commit(Collections.singletonList(old)));
+        assertTrue(index.delete(7));assertEquals(0,index.observe(Collections.singletonList(source(7,1))));
+        assertEquals(0,index.count());assertEquals(0,index.commit(Collections.singletonList(old)));
+        index.close();open();assertEquals(0,index.observe(Collections.singletonList(source(7,1))));
+        observe(7,2);assertFalse(index.delete(7,1));assertEquals(1,index.count());
         IncrementalMemoryShadow.Encoded beforeRestart=encode(index.pending(1).get(0));
         index.close();open();assertEquals(0,index.commit(Collections.singletonList(beforeRestart)));
         assertEquals(1,index.commit(Collections.singletonList(encode(index.pending(1).get(0)))));
+    }
+    @Test public void nearDuplicateTiesRetainActualCommitOrderAcrossRestartAndReembed(){
+        salve.core.memory.MemoryVectorStore old=new salve.core.memory.MemoryVectorStore();
+        float[] q=new float[384];q[0]=1;
+        int[] order={19,2,14,4,12,6,18,8,16,10,20,1};
+        // Observe in deliberately different order from commits; persistent rank order is embedding completion order.
+        for(int id:order)observe(id,1);
+        List<IncrementalMemoryShadow.Token> pending=index.pending(256);
+        for(int j=0;j<order.length;j++){
+            final int id=order[j];float[] v=q.clone();v[1]=.0001f*(j+1);
+            IncrementalMemoryShadow.Token token=pending.stream().filter(t->t.source.id==id).findFirst().get();
+            assertEquals(1,index.commit(Collections.singletonList(new IncrementalMemoryShadow.Encoded(token,v))));old.put(id,v);
+        }
+        // Re-embedding a row moves it to the end of stable's insertion order.
+        observe(19,2);assertEquals(1,index.commit(Collections.singletonList(new IncrementalMemoryShadow.Encoded(index.pending(1).get(0),q))));old.put(19,q);
+        List<salve.core.memory.MemoryVectorStore.Hit> expected=old.candidates(q,8);
+        for(int pass=0;pass<2;pass++){
+            IncrementalMemoryShadow.Result r=index.nearest(q,8,()->false);assertEquals(IncrementalMemoryShadow.Status.COMPLETE,r.status);
+            for(int j=0;j<8;j++)assertEquals(expected.get(j).id,r.hits.get(j).id);
+            if(pass==0){index.close();open();}
+        }
+    }
+    @Test public void unindexedDeletedSourceCannotBeResurrectedByLateObservation(){
+        assertTrue(index.delete(777,50));assertEquals(0,index.observe(Collections.singletonList(source(777,49))));
+        assertFalse(index.delete(777,50));assertEquals(0,index.count());
+        assertEquals(1,index.observe(Collections.singletonList(source(777,51))));
+        assertFalse(index.delete(777,50));assertEquals(1,index.count());
     }
     @Test public void interruptedSearchAndCorruptRowNeverPublishRanking(){
         fill(300);final int[] calls={0};
