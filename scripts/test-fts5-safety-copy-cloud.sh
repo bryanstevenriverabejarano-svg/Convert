@@ -15,5 +15,5 @@ adb -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s "$serial" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 classes=salve.data.db.LocalFts5SafetyCopyTest,salve.core.memory.Fts5OwnerSearchDeviceTest,salve.data.db.CompactArchiveOwnerAuditTest,salve.data.db.CompactArchiveGalaxyTest
 adb -s "$serial" shell am instrument -w -e class "$classes" com.salve.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/instrumentation.txt"
-grep -Eq 'OK \(7 tests\)' "$out/instrumentation.txt"
+grep -Eq 'OK \(8 tests\)' "$out/instrumentation.txt"
 ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$out/instrumentation.txt"
