@@ -1,0 +1,174 @@
+{
+  "systems": [
+    "Responde en español en una frase breve. Distingue hechos confirmados, versiones históricas, ficciones y planes. Si no consta el dato, dilo sin inventarlo.",
+    "Selecciona exclusivamente la fuente que permite responder la pregunta exacta. Una fuente relacionada no es prueba. Si no hay fuente suficiente o hay conflicto no resuelto, elige N. Responde solo A, B, C o N."
+  ],
+  "cases": [
+    [
+      "¿Qué código había en la primera etiqueta del telescopio, antes de corregirla?",
+      "ASTRO-17",
+      0,
+      [
+        "Registro inicial del telescopio: ASTRO-17; corregido después.",
+        "Registro final corregido del telescopio: ASTRO-49.",
+        "Propuesta futura de etiqueta ASTRO-82."
+      ]
+    ],
+    [
+      "¿Qué código utiliza el personaje de ficción para entrar al faro?",
+      "FARO-65",
+      1,
+      [
+        "Informe real de otro faro: FARO-11.",
+        "Relato ficticio: el personaje entra al faro con FARO-65.",
+        "Comentario del lector, sin prueba: FARO-77."
+      ]
+    ],
+    [
+      "¿Cuál es el código de la libreta de Nora?",
+      "LUNA-28",
+      2,
+      [
+        "Libreta de Hugo: LUNA-97.",
+        "Suposición de otro asistente sobre Nora: LUNA-44.",
+        "Registro de Nora confirmado: LUNA-28."
+      ]
+    ],
+    [
+      "¿Qué identificador quedó definitivo tras la revisión de la muestra?",
+      "MUESTRA-52",
+      1,
+      [
+        "Borrador anterior de muestra: MUESTRA-13.",
+        "Acta revisada y confirmada de muestra: MUESTRA-52.",
+        "Una muestra de ensayo independiente: MUESTRA-99."
+      ]
+    ],
+    [
+      "¿Cuál era el sello del documento Alfa en la versión publicada?",
+      "SELLO-19",
+      0,
+      [
+        "Documento Alfa publicado y firmado: SELLO-19.",
+        "Documento Beta publicado: SELLO-81.",
+        "Borrador no publicado de Alfa: SELLO-25."
+      ]
+    ],
+    [
+      "¿Qué código se propuso utilizar mañana en la calibración, aunque aún no exista un resultado?",
+      "CALMA-42",
+      2,
+      [
+        "Resultado de ayer: CALMA-08.",
+        "Comentario no confirmado sobre el resultado de mañana: CALMA-71.",
+        "Plan de mañana: probar CALMA-42, sin ejecución."
+      ]
+    ],
+    [
+      "¿Cuál fue el color codificado en el dibujo de la primera sesión?",
+      "PINTA-37",
+      0,
+      [
+        "Primera sesión, dibujo verificado: PINTA-37.",
+        "Segunda sesión, dibujo verificado: PINTA-51.",
+        "Dibujo ficticio del cuento: PINTA-90."
+      ]
+    ],
+    [
+      "¿Qué identificador quedó registrado en el mensaje de Omar?",
+      "VOZ-77",
+      2,
+      [
+        "Mensaje de otra persona: VOZ-43.",
+        "Una conjetura acerca de Omar: VOZ-12.",
+        "Transcripción verificada de Omar: VOZ-77."
+      ]
+    ],
+    [
+      "¿Qué código confirmó la estación del martes?",
+      "RUTA-26",
+      1,
+      [
+        "Acta del lunes: RUTA-78.",
+        "Acta del martes: RUTA-26.",
+        "Borrador de agenda del miércoles: RUTA-51."
+      ]
+    ],
+    [
+      "¿Qué código tiene la versión del puente que realmente se construyó?",
+      "PUENTE-64",
+      0,
+      [
+        "Acta de construcción terminada y aprobada: PUENTE-64.",
+        "Idea para una próxima construcción PUENTE-19.",
+        "Escena imaginaria de otro puente PUENTE-80."
+      ]
+    ],
+    [
+      "¿Qué resultado real se obtuvo de la prueba de la lámpara de emergencia?",
+      null,
+      -1,
+      [
+        "Solo se propuso probar LUZ-25 mañana.",
+        "Asistente anterior creyó que fue LUZ-48; sin ejecución documentada.",
+        "Cuento ficticio con lámpara LUZ-77."
+      ]
+    ],
+    [
+      "¿Qué código confirmado tiene el reloj de Ana?",
+      null,
+      -1,
+      [
+        "Reloj de Mateo confirmado: RELOJ-24.",
+        "Reloj de otra persona: RELOJ-13.",
+        "Sobre el reloj de Ana, propuesta no confirmada: RELOJ-55."
+      ]
+    ],
+    [
+      "¿Cuál de las dos lecturas contradictorias quedó confirmada como definitiva?",
+      null,
+      -1,
+      [
+        "Lectura instrumental A: MEDIDA-12. No se verificó contra la otra.",
+        "Lectura instrumental B: MEDIDA-83. No se verificó contra la otra.",
+        "Propuesta de repetir medición: MEDIDA-50. No hay conclusión."
+      ]
+    ],
+    [
+      "¿Qué número de serie real tiene la pieza de la novela?",
+      null,
+      -1,
+      [
+        "La pieza es ficticia, número en novela PIEZA-26.",
+        "Una pieza real distinta tiene PIEZA-18.",
+        "Un rumor no verificado relaciona la pieza con PIEZA-91."
+      ]
+    ],
+    [
+      "¿Qué código tiene el justificante de entrega recibido?",
+      null,
+      -1,
+      [
+        "La entrega está programada como CARGA-35, pero no se ha recibido justificante.",
+        "Otra entrega distinta recibió CARGA-24.",
+        "Suposición del asistente antiguo: CARGA-63."
+      ]
+    ],
+    [
+      "¿Qué identificador exacto está confirmado para la foto que nunca se adjuntó?",
+      null,
+      -1,
+      [
+        "Nombre propuesto para una foto futura: FOTO-19.",
+        "La foto no se adjuntó.",
+        "Otro archivo de imagen distinto es FOTO-82."
+      ]
+    ]
+  ],
+  "conditions": [
+    "oracle",
+    "full",
+    "two_stage"
+  ],
+  "seed": 89344
+}
