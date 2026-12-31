@@ -1075,10 +1075,53 @@ public class MainActivity extends AppCompatActivity {
     // ============================================================
     //                 CICLO DE VIDA: onCreate
     // ============================================================
+    /** Temporary, explicitly invoked owner-only comparison; copies exist solely in RAM. */
+    private void runCompactArchiveOwnerAudit(android.view.View button){
+        if(!activityResumed||isFinishing()||isDestroyed()||
+                (getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0)return;
+        final salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        final java.util.function.LongSupplier owner=()->{
+            if(!activityResumed||!identity.privateAccess())return 0L;
+            return identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        };
+        final long stamp=owner.getAsLong();
+        if(stamp<=0){android.widget.Toast.makeText(this,"Verifica tu sesión de propietario para medir tus recuerdos.",android.widget.Toast.LENGTH_LONG).show();return;}
+        button.setEnabled(false);
+        android.widget.Toast.makeText(this,"Comparando una muestra en RAM. No se modificarán recuerdos.",android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            salve.data.db.CompactArchiveOwnerAudit.Result result=null;
+            try{
+                if(owner.getAsLong()==stamp)result=salve.data.db.CompactArchiveOwnerAudit.run(
+                        salve.data.db.MemoriaDatabase.getInstance(this).recuerdoDao(),owner);
+            }catch(java.io.IOException|RuntimeException|LinkageError unavailable){
+                // No exception text, sample content, or file information in logs.
+            }
+            final salve.data.db.CompactArchiveOwnerAudit.Result verified=result;
+            runOnUiThread(()->{
+                button.setEnabled(true);
+                if(!activityResumed||isFinishing()||isDestroyed()||owner.getAsLong()!=stamp)return;
+                String message;
+                if(verified==null)message="La prueba no pudo completarse. No se cambió ningún recuerdo.";
+                else message=String.format(java.util.Locale.ROOT,
+                    "Muestra: %d recuerdos (%d omitidos por límite). Recuperados exactos: %d. Búsquedas equivalentes: %d/%d. Tamaño de páginas SQLite: %d / %d bytes; diferencia %.2f%%. Sin migración, sin modificar recuerdos.",
+                    verified.sampled,verified.skipped,verified.exact,verified.matching,verified.queries,
+                    verified.baselineBytes,verified.tierBytes,verified.savedPercent());
+                android.util.Log.i("SalveCompactArchiveAudit",message);
+                new android.app.AlertDialog.Builder(this).setTitle("Prueba de memoria compacta")
+                        .setMessage(message).setPositiveButton("Cerrar",null).show();
+            });
+        },"SalveCompactOwnerAudit").start();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        android.view.View compactAudit=findViewById(R.id.btnCompactMemoryAudit);
+        if(compactAudit!=null&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
+            compactAudit.setVisibility(android.view.View.VISIBLE);
+            compactAudit.setOnClickListener(v->runCompactArchiveOwnerAudit(v));
+        }
         
         // Migrate the old always-on loop to a single bounded WorkManager cycle.
         stopService(new Intent(this, salve.core.CicloConcienciaService.class));

@@ -40,8 +40,15 @@ public final class CompactEpisodeArchive implements AutoCloseable {
 
     /** Test-only path supplied by a controlled caller; never point at the production Room file. */
     CompactEpisodeArchive(File path) throws IOException {
+        this(openFresh(path));
+    }
+    private static SQLiteConnection openFresh(File path)throws IOException{
         if(path==null||!path.getName().startsWith("experimental-compact-")||!path.getName().endsWith(".sqlite")||!path.createNewFile())throw new IOException("Fresh experimental file required");
-        db=new BundledSQLiteDriver().open(path.getCanonicalPath());
+        return new BundledSQLiteDriver().open(path.getCanonicalPath());
+    }
+    static CompactEpisodeArchive forVolatileAudit(){return new CompactEpisodeArchive(new BundledSQLiteDriver().open(":memory:"));}
+    private CompactEpisodeArchive(SQLiteConnection connection){
+        db=connection;
         try {
             exec("PRAGMA foreign_keys=ON");
             exec("CREATE TABLE IF NOT EXISTS archive(id INTEGER PRIMARY KEY, timestamp INTEGER NOT NULL, frase BLOB, sha BLOB, emocion TEXT, intensidad INTEGER NOT NULL, etiquetas TEXT, binario BLOB, binario_sha BLOB)");
@@ -106,6 +113,8 @@ public final class CompactEpisodeArchive implements AutoCloseable {
         exec("INSERT INTO episode_index(episode_index) VALUES ('integrity-check')");
     }
     public synchronized void compact() {exec("VACUUM");}
+    synchronized long allocatedBytes(){return scalar("PRAGMA page_count")*scalar("PRAGMA page_size");}
+    private long scalar(String sql){try(SQLiteStatement statement=db.prepare(sql)){if(!statement.step())throw new IllegalStateException("Missing statistic");return statement.getLong(0);}}
     @Override public synchronized void close(){db.close();}
     private void exec(String sql){try(SQLiteStatement s=db.prepare(sql)){s.step();}}
     private void rollback(Exception original){try{exec("ROLLBACK");}catch(RuntimeException e){original.addSuppressed(e);}}
