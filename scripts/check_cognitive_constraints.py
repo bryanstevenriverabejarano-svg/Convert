@@ -67,6 +67,7 @@ def main():
         compiled = subprocess.run(['javac', '--release', '8', '-encoding', 'UTF-8', '-d', str(classes),
                                    str(source / 'ObjectLab.java'), str(source / 'CoverScene.java'),
                                    str(source / 'ObjectLabModel.java'), str(source / 'ObjectLabActionModel.java'),
+                                   str(source / 'NaturalObjectRequest.java'),
                                    str(root / 'scripts/cognitive-grammar/ObjectLabGrammarCases.java')],
                                   capture_output=True, text=True, timeout=60)
         assert compiled.returncode == 0, f"Object lab Java grammar fixture compilation failed: {compiled.stderr}"

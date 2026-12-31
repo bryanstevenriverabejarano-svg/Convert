@@ -47,6 +47,16 @@ public final class ObjectLabGrammarCases {
         if(ObjectLabModel.propose(eight,()->true,p->max)==null)throw new AssertionError("Valid eight rejected");
         sample("eight","eight_valid",max,true);
         sample("eight","eight_over_scale",max.replace("0 50 ON","0 200 ON"),false);
+        String natural="Crea una escena con un círculo rojo y un cuadrado azul.";
+        String colored="LAB1\nO BALL CIRCLE - RED 250 250 0 70 ON\nO BOX RECT - BLUE 700 700 0 80 ON";
+        final String[] coloredGrammar=new String[1];
+        ObjectLabModel.Attempt candidate=ObjectLabModel.proposeDiagnostic(natural,()->true,(p,g)->{
+            coloredGrammar[0]=g;return salve.core.scene.CoverScene.ModelOutput.text(colored);});
+        if(candidate.spec==null||coloredGrammar[0]==null)throw new AssertionError("Natural colored scene rejected");
+        write("colored.gbnf",coloredGrammar[0]);
+        sample("colored","colored_valid",colored,true);
+        sample("colored","colored_wrong_circle",colored.replace("CIRCLE - RED","CIRCLE - GREEN"),false);
+        sample("colored","colored_wrong_square",colored.replace("RECT - BLUE","RECT - WHITE"),false);
         ObjectLab.Engine live=new ObjectLab.Engine(ObjectLab.Spec.parse(
             "LAB1\nO BALL CIRCLE - BLUE 250 250 0 70 ON\nO BOX RECT - WHITE 600 250 0 80 ON",java.util.Collections.emptyList()),()->true);
         ObjectLabActionModel.Prepared move=ObjectLabActionModel.prepare("mueve el círculo a la derecha",live.state(),null).prepared;
