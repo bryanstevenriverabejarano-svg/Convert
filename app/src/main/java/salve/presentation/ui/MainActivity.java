@@ -1114,10 +1114,45 @@ public class MainActivity extends AppCompatActivity {
         },"SalveCompactOwnerAudit").start();
     }
 
+    /** Temporary, explicitly invoked owner-only aggregate verification after FTS5 migration. */
+    private void runFts5PostAudit(android.view.View button){
+        if(!activityResumed||isFinishing()||isDestroyed()||
+                (getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0)return;
+        final salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        final java.util.function.LongSupplier owner=()->{
+            if(!activityResumed||!identity.privateAccess())return 0L;
+            return identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        };
+        final long stamp=owner.getAsLong();
+        if(stamp<=0){android.widget.Toast.makeText(this,"Verifica tu sesión de propietario para comprobar la migración.",android.widget.Toast.LENGTH_LONG).show();return;}
+        button.setEnabled(false);
+        android.widget.Toast.makeText(this,"Comprobando copia previa e índice FTS5. No se modificarán recuerdos.",android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            salve.data.db.Fts5PostMigrationAudit.Result result=null;
+            try{if(owner.getAsLong()==stamp)result=salve.data.db.Fts5PostMigrationAudit.verify(this,owner,stamp);}
+            catch(Exception|LinkageError unavailable){/* No raw contents, paths or exception details. */}
+            final salve.data.db.Fts5PostMigrationAudit.Result verified=result;
+            runOnUiThread(()->{
+                button.setEnabled(true);
+                if(!activityResumed||isFinishing()||isDestroyed()||owner.getAsLong()!=stamp)return;
+                String message=verified==null?"No se pudo completar la comprobación. No se restauró ni borró ningún recuerdo.":
+                    String.format(java.util.Locale.ROOT,"FTS5 persistente e índice íntegro. FTS4 no presente. Copia previa: %d recuerdos. Ahora: %d. Intactos: %d. Modificados desde la copia: %d. Faltantes: %d. Nuevos: %d. Tablas idénticas: %d/%d. Si hay cambios o faltantes, hay que investigarlos antes de continuar.",
+                        verified.before,verified.current,verified.unchanged,verified.changed,verified.missing,verified.added,verified.unchangedTables,verified.totalTables);
+                if(verified!=null)android.util.Log.i("SalveFts5PostAudit","verified=true before="+verified.before+" current="+verified.current+" unchanged="+verified.unchanged+" changed="+verified.changed+" missing="+verified.missing+" added="+verified.added+" equalTables="+verified.unchangedTables);
+                new android.app.AlertDialog.Builder(this).setTitle("Comprobación de migración FTS5").setMessage(message).setPositiveButton("Cerrar",null).show();
+            });
+        },"SalveFts5PostAudit").start();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        android.view.View postAudit=findViewById(R.id.btnFts5PostAudit);
+        if(postAudit!=null&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
+            postAudit.setVisibility(android.view.View.VISIBLE);
+            postAudit.setOnClickListener(v->runFts5PostAudit(v));
+        }
         android.view.View compactAudit=findViewById(R.id.btnCompactMemoryAudit);
         if(compactAudit!=null&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
             compactAudit.setVisibility(android.view.View.VISIBLE);

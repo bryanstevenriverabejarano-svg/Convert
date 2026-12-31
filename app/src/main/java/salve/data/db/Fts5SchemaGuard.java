@@ -34,5 +34,20 @@ public final class Fts5SchemaGuard {
    s.bindText(1,type);s.bindText(2,name);return s.step()&&!s.isNull(0)?s.getText(0):"";
   }
  }
+ public static void verifySupport(androidx.sqlite.db.SupportSQLiteDatabase db){
+  if(db==null)throw new IllegalArgumentException("Connection unavailable");
+  if(!normalize(TABLE).equals(normalize(definitionSupport(db,"table","recuerdos_fts"))))throw new IllegalStateException("FTS5 schema unavailable");
+  for(Map.Entry<String,String> e:TRIGGERS.entrySet())
+   if(!normalize(e.getValue()).equals(normalize(definitionSupport(db,"trigger",e.getKey()))))
+    throw new IllegalStateException("FTS5 synchronization trigger unavailable");
+  try(android.database.Cursor c=db.query("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('recuerdos_fts_segments','recuerdos_fts_segdir','recuerdos_fts_stat')")){
+   if(!c.moveToFirst()||c.getInt(0)!=0)throw new IllegalStateException("Obsolete index present");
+  }
+ }
+ private static String definitionSupport(androidx.sqlite.db.SupportSQLiteDatabase db,String type,String name){
+  try(android.database.Cursor c=db.query(new androidx.sqlite.db.SimpleSQLiteQuery("SELECT sql FROM sqlite_master WHERE type=? AND name=?",new Object[]{type,name}))){
+   return c.moveToFirst()&&!c.isNull(0)?c.getString(0):"";
+  }
+ }
  private Fts5SchemaGuard(){}
 }

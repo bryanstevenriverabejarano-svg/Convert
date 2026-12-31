@@ -240,6 +240,7 @@
                 <Button android:id="@+id/btnMostrarReflexion" style="@style/SalveStageAction" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Reflexiones" />
                 <Button android:id="@+id/btnReflexiones" style="@style/SalveStageAction" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Recuerdos y galería" />
                 <Button android:id="@+id/btnCompactMemoryAudit" style="@style/SalveStageAction" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:text="Prueba experimental de memoria compacta (solo lectura)" />
+                <Button android:id="@+id/btnFts5PostAudit" style="@style/SalveStageAction" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:text="Comprobar memoria tras migraci&#243;n FTS5" />
                 <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="Dispositivos y ajustes" android:textColor="#ACDDD3" android:textSize="14sp"
                     android:textStyle="bold" android:accessibilityHeading="true"
