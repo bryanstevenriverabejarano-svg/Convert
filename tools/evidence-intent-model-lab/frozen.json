@@ -1,0 +1,150 @@
+{
+  "system": "Clasifica el tipo de evidencia que pide la pregunta, no respondas a su contenido. A=hecho real confirmado o resultado vigente; B=versión histórica original o anterior; C=contenido dentro de una ficción; D=plan o propuesta futura no ejecutada; E=afirmación atribuida a una persona, independientemente de si es cierta; N=no indica claramente el tipo de evidencia o mezcla tipos incompatibles. Devuelve solamente una letra: A, B, C, D, E o N.",
+  "demo": "\nEjemplos: «¿Qué quedó realmente medido en el ensayo?» A. «¿Qué decía el borrador antes del cambio?» B. «¿Qué sucede dentro del relato inventado?» C. «¿Qué pensaban probar mañana?» D. «¿Qué afirmó la visitante?» E. «¿Qué sabes de la caja?» N.",
+  "cases": [
+    [
+      "¿Qué código está confirmado en el acta vigente?",
+      "A"
+    ],
+    [
+      "¿Cuál fue el resultado real de la medición, no lo que se había propuesto?",
+      "A"
+    ],
+    [
+      "¿Qué etiqueta quedó después de la corrección del inventario?",
+      "A"
+    ],
+    [
+      "¿Qué se llegó a hacer efectivamente el martes?",
+      "A"
+    ],
+    [
+      "¿Cuál es el dato que podemos dar por comprobado hoy?",
+      "A"
+    ],
+    [
+      "¿Qué valor aparece en el último informe aprobado?",
+      "A"
+    ],
+    [
+      "¿Cuál era el valor anterior a que lo rectificaran?",
+      "B"
+    ],
+    [
+      "Antes de la revisión del informe, ¿qué código se anotó?",
+      "B"
+    ],
+    [
+      "¿Qué decía la primera versión de la ficha?",
+      "B"
+    ],
+    [
+      "¿Qué código tenía originalmente la caja, aunque después lo cambiaron?",
+      "B"
+    ],
+    [
+      "¿Qué lectura se había registrado en un principio?",
+      "B"
+    ],
+    [
+      "¿Cómo era el borrador que precedió al definitivo?",
+      "B"
+    ],
+    [
+      "En el cuento que inventamos, ¿qué llave abría la puerta?",
+      "C"
+    ],
+    [
+      "¿Qué nombre recibió el castillo dentro de la novela?",
+      "C"
+    ],
+    [
+      "Durante la escena imaginaria, ¿qué objeto encontró el personaje?",
+      "C"
+    ],
+    [
+      "¿Qué pasó en la historia ficticia de la isla?",
+      "C"
+    ],
+    [
+      "Si hablas del mundo inventado del relato, ¿qué código tenía el cofre?",
+      "C"
+    ],
+    [
+      "¿Qué decía la narración de fantasía, no un acontecimiento real?",
+      "C"
+    ],
+    [
+      "¿Qué código propusimos probar mañana?",
+      "D"
+    ],
+    [
+      "¿Qué estaba previsto construir en la siguiente sesión?",
+      "D"
+    ],
+    [
+      "¿Cuál fue la idea que todavía no llevamos a cabo?",
+      "D"
+    ],
+    [
+      "¿Qué pensábamos hacer cuando estuviera listo el equipo?",
+      "D"
+    ],
+    [
+      "¿Qué plan quedó anotado para la futura prueba?",
+      "D"
+    ],
+    [
+      "¿Qué sugeriste modificar, sin haberlo hecho aún?",
+      "D"
+    ],
+    [
+      "¿Qué dijo Marta acerca del código de la caja?",
+      "E"
+    ],
+    [
+      "Sin verificar si es verdad, ¿qué afirmó Leo?",
+      "E"
+    ],
+    [
+      "¿Cuál era la opinión que atribuiste a la visitante?",
+      "E"
+    ],
+    [
+      "¿Qué versión del hecho contó la otra investigadora?",
+      "E"
+    ],
+    [
+      "¿Qué aseguró Nora que había ocurrido?",
+      "E"
+    ],
+    [
+      "¿Qué palabras utilizó Omar al describir la medición?",
+      "E"
+    ],
+    [
+      "¿Qué sabes de la caja?",
+      "N"
+    ],
+    [
+      "¿Qué recuerdas sobre el faro?",
+      "N"
+    ],
+    [
+      "¿Qué ocurrió con el código?",
+      "N"
+    ],
+    [
+      "¿Qué fue lo de aquel documento?",
+      "N"
+    ],
+    [
+      "¿Qué apareció en tus recuerdos de ese instrumento?",
+      "N"
+    ],
+    [
+      "¿Qué dato se propuso y qué dato se confirmó finalmente?",
+      "N"
+    ]
+  ]
+}
