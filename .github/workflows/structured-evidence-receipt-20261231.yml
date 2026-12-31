@@ -1,0 +1,32 @@
+name: Salve structured evidence receipt lab
+on:
+  push:
+    branches: ['candidate/structured-evidence-receipt-20261231']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-read-only: true
+      - run: bash scripts/setup-android-sdk.sh
+      - name: Test tool receipts and provenance policies
+        run: >-
+          bash ./gradlew --no-daemon --console=plain --max-workers=2
+          --init-script scripts/android-arm64.init.gradle :app:testDebugUnitTest
+          --tests salve.core.memory.TypedEvidenceModesLabTest
+          --tests salve.core.memory.ReadTimeClaimPolicyTest
+          --tests salve.core.cognition.ClaimSpanAnchorTest
+          --tests salve.core.cognition.StructuredEvidenceReceiptLabTest
+          --tests salve.core.cognition.StructuredEvidenceObjectAdapterLabTest
