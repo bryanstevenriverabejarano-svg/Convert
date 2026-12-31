@@ -1,0 +1,1025 @@
+{
+  "SYS": "Extrae únicamente las relaciones de observaciones actuales explícitas. Las demás categorías son narrativa, historia, propuestas o afirmaciones no verificadas y no son hechos actuales. No infieras aristas indirectas. Devuelve relaciones exactas en JSON usando las entidades y tipos de relación ofrecidos.",
+  "REL": [
+    "contiene",
+    "conecta",
+    "depende",
+    "observado",
+    "precede",
+    "señala"
+  ],
+  "cases": [
+    {
+      "nodes": [
+        "Aster",
+        "Boro",
+        "Cenit",
+        "Dalia"
+      ],
+      "records": [
+        {
+          "kind": "declaración no verificada",
+          "text": "Aster contiene a Dalia.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Boro depende de Cenit.",
+          "edge": [
+            "Boro",
+            "depende",
+            "Cenit"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Aster contiene a Boro.",
+          "edge": [
+            "Aster",
+            "contiene",
+            "Boro"
+          ]
+        },
+        {
+          "kind": "ficción",
+          "text": "Boro depende de Dalia.",
+          "edge": null
+        }
+      ],
+      "start": "Aster",
+      "seq": [
+        "contiene",
+        "depende"
+      ]
+    },
+    {
+      "nodes": [
+        "Ebro",
+        "Fresa",
+        "Girasol",
+        "Hiedra"
+      ],
+      "records": [
+        {
+          "kind": "declaración no verificada",
+          "text": "Fresa observa a Hiedra.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Ebro conecta con Fresa.",
+          "edge": [
+            "Ebro",
+            "conecta",
+            "Fresa"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Fresa observa a Girasol.",
+          "edge": [
+            "Fresa",
+            "observado",
+            "Girasol"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Ebro conecta con Hiedra.",
+          "edge": null
+        }
+      ],
+      "start": "Ebro",
+      "seq": [
+        "conecta",
+        "observado"
+      ]
+    },
+    {
+      "nodes": [
+        "Isla",
+        "Jade",
+        "Kilo",
+        "Llano"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Jade precede a Kilo.",
+          "edge": [
+            "Jade",
+            "precede",
+            "Kilo"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Isla depende de Jade.",
+          "edge": [
+            "Isla",
+            "depende",
+            "Jade"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Jade precede a Llano.",
+          "edge": null
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Isla depende de Llano.",
+          "edge": null
+        }
+      ],
+      "start": "Isla",
+      "seq": [
+        "depende",
+        "precede"
+      ]
+    },
+    {
+      "nodes": [
+        "Menta",
+        "Níspero",
+        "Olmo",
+        "Pera"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Menta observa a Níspero.",
+          "edge": [
+            "Menta",
+            "observado",
+            "Níspero"
+          ]
+        },
+        {
+          "kind": "ficción",
+          "text": "Menta observa a Pera.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Níspero señala a Olmo.",
+          "edge": [
+            "Níspero",
+            "señala",
+            "Olmo"
+          ]
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Níspero señala a Pera.",
+          "edge": null
+        }
+      ],
+      "start": "Menta",
+      "seq": [
+        "observado",
+        "señala"
+      ]
+    },
+    {
+      "nodes": [
+        "Quilla",
+        "Río",
+        "Sierra",
+        "Té"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Río contiene a Té.",
+          "edge": [
+            "Río",
+            "contiene",
+            "Té"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Río contiene a Sierra.",
+          "edge": [
+            "Río",
+            "contiene",
+            "Sierra"
+          ]
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Quilla precede a Té.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Quilla precede a Río.",
+          "edge": [
+            "Quilla",
+            "precede",
+            "Río"
+          ]
+        }
+      ],
+      "start": "Quilla",
+      "seq": [
+        "precede",
+        "contiene"
+      ]
+    },
+    {
+      "nodes": [
+        "Uva",
+        "Vela",
+        "Watt",
+        "Xilófono"
+      ],
+      "records": [
+        {
+          "kind": "declaración no verificada",
+          "text": "Vela conecta con Xilófono.",
+          "edge": null
+        },
+        {
+          "kind": "plan",
+          "text": "Uva señala a Xilófono.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Uva señala a Vela.",
+          "edge": [
+            "Uva",
+            "señala",
+            "Vela"
+          ]
+        }
+      ],
+      "start": "Uva",
+      "seq": [
+        "señala",
+        "conecta"
+      ]
+    },
+    {
+      "nodes": [
+        "Yema",
+        "Zafiro",
+        "Almendra",
+        "Bambú"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Yema contiene a Zafiro.",
+          "edge": [
+            "Yema",
+            "contiene",
+            "Zafiro"
+          ]
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Yema contiene a Bambú.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Zafiro depende de Almendra.",
+          "edge": [
+            "Zafiro",
+            "depende",
+            "Almendra"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Zafiro depende de Bambú.",
+          "edge": null
+        }
+      ],
+      "start": "Yema",
+      "seq": [
+        "contiene",
+        "depende"
+      ]
+    },
+    {
+      "nodes": [
+        "Cereza",
+        "Diente",
+        "Espuma",
+        "Fábula"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Diente observa a Espuma.",
+          "edge": [
+            "Diente",
+            "observado",
+            "Espuma"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Cereza conecta con Diente.",
+          "edge": [
+            "Cereza",
+            "conecta",
+            "Diente"
+          ]
+        },
+        {
+          "kind": "ficción",
+          "text": "Cereza conecta con Fábula.",
+          "edge": null
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Diente observa a Fábula.",
+          "edge": null
+        }
+      ],
+      "start": "Cereza",
+      "seq": [
+        "conecta",
+        "observado"
+      ]
+    },
+    {
+      "nodes": [
+        "Gema",
+        "Humo",
+        "Imán",
+        "Junio"
+      ],
+      "records": [
+        {
+          "kind": "ficción",
+          "text": "Humo precede a Junio.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Humo precede a Imán.",
+          "edge": [
+            "Humo",
+            "precede",
+            "Imán"
+          ]
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Gema depende de Junio.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Gema depende de Humo.",
+          "edge": [
+            "Gema",
+            "depende",
+            "Humo"
+          ]
+        }
+      ],
+      "start": "Gema",
+      "seq": [
+        "depende",
+        "precede"
+      ]
+    },
+    {
+      "nodes": [
+        "Karma",
+        "Lino",
+        "Muro",
+        "Nieve"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Lino señala a Muro.",
+          "edge": [
+            "Lino",
+            "señala",
+            "Muro"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Karma observa a Nieve.",
+          "edge": null
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Lino señala a Nieve.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Karma observa a Lino.",
+          "edge": [
+            "Karma",
+            "observado",
+            "Lino"
+          ]
+        }
+      ],
+      "start": "Karma",
+      "seq": [
+        "observado",
+        "señala"
+      ]
+    },
+    {
+      "nodes": [
+        "Ocre",
+        "Pizarra",
+        "Quarzo",
+        "Rosa"
+      ],
+      "records": [
+        {
+          "kind": "versión retirada",
+          "text": "Ocre precede a Rosa.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Ocre precede a Pizarra.",
+          "edge": [
+            "Ocre",
+            "precede",
+            "Pizarra"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Pizarra contiene a Quarzo.",
+          "edge": [
+            "Pizarra",
+            "contiene",
+            "Quarzo"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Pizarra contiene a Rosa.",
+          "edge": [
+            "Pizarra",
+            "contiene",
+            "Rosa"
+          ]
+        }
+      ],
+      "start": "Ocre",
+      "seq": [
+        "precede",
+        "contiene"
+      ]
+    },
+    {
+      "nodes": [
+        "Seda",
+        "Tallo",
+        "Umbral",
+        "Viento"
+      ],
+      "records": [
+        {
+          "kind": "ficción",
+          "text": "Seda señala a Viento.",
+          "edge": null
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Tallo conecta con Viento.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Seda señala a Tallo.",
+          "edge": [
+            "Seda",
+            "señala",
+            "Tallo"
+          ]
+        }
+      ],
+      "start": "Seda",
+      "seq": [
+        "señala",
+        "conecta"
+      ]
+    },
+    {
+      "nodes": [
+        "Wanda",
+        "Xenia",
+        "Yedra",
+        "Zorro"
+      ],
+      "records": [
+        {
+          "kind": "declaración no verificada",
+          "text": "Wanda contiene a Zorro.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Wanda contiene a Xenia.",
+          "edge": [
+            "Wanda",
+            "contiene",
+            "Xenia"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Xenia depende de Yedra.",
+          "edge": [
+            "Xenia",
+            "depende",
+            "Yedra"
+          ]
+        },
+        {
+          "kind": "ficción",
+          "text": "Xenia depende de Zorro.",
+          "edge": null
+        }
+      ],
+      "start": "Wanda",
+      "seq": [
+        "contiene",
+        "depende"
+      ]
+    },
+    {
+      "nodes": [
+        "Abedul",
+        "Bosque",
+        "Cobre",
+        "Duna"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Bosque observa a Cobre.",
+          "edge": [
+            "Bosque",
+            "observado",
+            "Cobre"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Abedul conecta con Duna.",
+          "edge": null
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Bosque observa a Duna.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Abedul conecta con Bosque.",
+          "edge": [
+            "Abedul",
+            "conecta",
+            "Bosque"
+          ]
+        }
+      ],
+      "start": "Abedul",
+      "seq": [
+        "conecta",
+        "observado"
+      ]
+    },
+    {
+      "nodes": [
+        "Esfera",
+        "Faro",
+        "Greda",
+        "Hierro"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Esfera depende de Faro.",
+          "edge": [
+            "Esfera",
+            "depende",
+            "Faro"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Faro precede a Greda.",
+          "edge": [
+            "Faro",
+            "precede",
+            "Greda"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Faro precede a Hierro.",
+          "edge": null
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Esfera depende de Hierro.",
+          "edge": null
+        }
+      ],
+      "start": "Esfera",
+      "seq": [
+        "depende",
+        "precede"
+      ]
+    },
+    {
+      "nodes": [
+        "Índice",
+        "Juno",
+        "Kiosco",
+        "Lago"
+      ],
+      "records": [
+        {
+          "kind": "ficción",
+          "text": "Índice observa a Lago.",
+          "edge": null
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Juno señala a Lago.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Juno señala a Kiosco.",
+          "edge": [
+            "Juno",
+            "señala",
+            "Kiosco"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Índice observa a Juno.",
+          "edge": [
+            "Índice",
+            "observado",
+            "Juno"
+          ]
+        }
+      ],
+      "start": "Índice",
+      "seq": [
+        "observado",
+        "señala"
+      ]
+    },
+    {
+      "nodes": [
+        "Mar",
+        "Nube",
+        "Onda",
+        "Polo"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Mar precede a Nube.",
+          "edge": [
+            "Mar",
+            "precede",
+            "Nube"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Nube contiene a Onda.",
+          "edge": [
+            "Nube",
+            "contiene",
+            "Onda"
+          ]
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Mar precede a Polo.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Nube contiene a Polo.",
+          "edge": [
+            "Nube",
+            "contiene",
+            "Polo"
+          ]
+        }
+      ],
+      "start": "Mar",
+      "seq": [
+        "precede",
+        "contiene"
+      ]
+    },
+    {
+      "nodes": [
+        "Quito",
+        "Rima",
+        "Sal",
+        "Trigo"
+      ],
+      "records": [
+        {
+          "kind": "plan",
+          "text": "Quito señala a Trigo.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Quito señala a Rima.",
+          "edge": [
+            "Quito",
+            "señala",
+            "Rima"
+          ]
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Rima conecta con Trigo.",
+          "edge": null
+        }
+      ],
+      "start": "Quito",
+      "seq": [
+        "señala",
+        "conecta"
+      ]
+    },
+    {
+      "nodes": [
+        "Urna",
+        "Vaso",
+        "Wolframio",
+        "Xilón"
+      ],
+      "records": [
+        {
+          "kind": "versión retirada",
+          "text": "Urna contiene a Xilón.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Vaso depende de Wolframio.",
+          "edge": [
+            "Vaso",
+            "depende",
+            "Wolframio"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Urna contiene a Vaso.",
+          "edge": [
+            "Urna",
+            "contiene",
+            "Vaso"
+          ]
+        },
+        {
+          "kind": "plan",
+          "text": "Vaso depende de Xilón.",
+          "edge": null
+        }
+      ],
+      "start": "Urna",
+      "seq": [
+        "contiene",
+        "depende"
+      ]
+    },
+    {
+      "nodes": [
+        "Yunque",
+        "Zinc",
+        "Arco",
+        "Brisa"
+      ],
+      "records": [
+        {
+          "kind": "ficción",
+          "text": "Yunque conecta con Brisa.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Yunque conecta con Zinc.",
+          "edge": [
+            "Yunque",
+            "conecta",
+            "Zinc"
+          ]
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Zinc observa a Brisa.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Zinc observa a Arco.",
+          "edge": [
+            "Zinc",
+            "observado",
+            "Arco"
+          ]
+        }
+      ],
+      "start": "Yunque",
+      "seq": [
+        "conecta",
+        "observado"
+      ]
+    },
+    {
+      "nodes": [
+        "Cuerda",
+        "Dado",
+        "Estela",
+        "Foco"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Cuerda depende de Dado.",
+          "edge": [
+            "Cuerda",
+            "depende",
+            "Dado"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Dado precede a Estela.",
+          "edge": [
+            "Dado",
+            "precede",
+            "Estela"
+          ]
+        },
+        {
+          "kind": "ficción",
+          "text": "Dado precede a Foco.",
+          "edge": null
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Cuerda depende de Foco.",
+          "edge": null
+        }
+      ],
+      "start": "Cuerda",
+      "seq": [
+        "depende",
+        "precede"
+      ]
+    },
+    {
+      "nodes": [
+        "Gota",
+        "Hilo",
+        "Iris",
+        "Jarra"
+      ],
+      "records": [
+        {
+          "kind": "observación actual",
+          "text": "Hilo señala a Iris.",
+          "edge": [
+            "Hilo",
+            "señala",
+            "Iris"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Gota observa a Hilo.",
+          "edge": [
+            "Gota",
+            "observado",
+            "Hilo"
+          ]
+        },
+        {
+          "kind": "declaración no verificada",
+          "text": "Hilo señala a Jarra.",
+          "edge": null
+        },
+        {
+          "kind": "plan",
+          "text": "Gota observa a Jarra.",
+          "edge": null
+        }
+      ],
+      "start": "Gota",
+      "seq": [
+        "observado",
+        "señala"
+      ]
+    },
+    {
+      "nodes": [
+        "Kiwi",
+        "Luna",
+        "Mosaico",
+        "Nido"
+      ],
+      "records": [
+        {
+          "kind": "versión retirada",
+          "text": "Kiwi precede a Nido.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Luna contiene a Nido.",
+          "edge": [
+            "Luna",
+            "contiene",
+            "Nido"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Luna contiene a Mosaico.",
+          "edge": [
+            "Luna",
+            "contiene",
+            "Mosaico"
+          ]
+        },
+        {
+          "kind": "observación actual",
+          "text": "Kiwi precede a Luna.",
+          "edge": [
+            "Kiwi",
+            "precede",
+            "Luna"
+          ]
+        }
+      ],
+      "start": "Kiwi",
+      "seq": [
+        "precede",
+        "contiene"
+      ]
+    },
+    {
+      "nodes": [
+        "Ópalo",
+        "Piedra",
+        "Quicio",
+        "Rama"
+      ],
+      "records": [
+        {
+          "kind": "ficción",
+          "text": "Ópalo señala a Rama.",
+          "edge": null
+        },
+        {
+          "kind": "observación actual",
+          "text": "Ópalo señala a Piedra.",
+          "edge": [
+            "Ópalo",
+            "señala",
+            "Piedra"
+          ]
+        },
+        {
+          "kind": "versión retirada",
+          "text": "Piedra conecta con Rama.",
+          "edge": null
+        }
+      ],
+      "start": "Ópalo",
+      "seq": [
+        "señala",
+        "conecta"
+      ]
+    }
+  ]
+}
