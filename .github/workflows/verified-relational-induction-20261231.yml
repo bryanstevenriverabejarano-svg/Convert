@@ -1,0 +1,36 @@
+name: Salve synthetic relational induction laboratory
+on:
+  push:
+    branches: ['candidate/verified-relational-induction-20261231']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test frozen synthetic fixtures and ambiguity guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd tools/relational-induction-lab
+          echo '08669acd01c7f494a82526a154d47b0627a23b506c2a8bc5f1c72d8a7a7b4ca7  fixture.txt' | sha256sum -c -
+          mkdir -p classes
+          javac --release 8 -d classes RelationalInductionLab.java
+          javac -cp classes -d classes RelationalInductionLabTest.java
+          java -cp classes salve.experimental.reasoning.RelationalInductionLabTest fixture.txt | tee results.txt
+          grep -Fx 'guarded=7; fixture=512/512; unique=176; absent_or_ambiguous=336' results.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: verified-relational-induction-${{ github.sha }}
+          path: tools/relational-induction-lab/results.txt
+          retention-days: 7
