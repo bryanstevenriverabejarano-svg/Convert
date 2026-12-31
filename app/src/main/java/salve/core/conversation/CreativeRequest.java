@@ -32,12 +32,28 @@ public final class CreativeRequest {
     public static final int MAX_CHARS = 2800;
     private static final String KINDS = "(?:cuento|cuentito|relato|fabula|leyenda|poema|poesia|cancion|carta|historia|historieta|"
             + "microrrelato|narracion|nana|haiku|soneto|versos|rima|aventura)s?";
-    /** Un verbo de encargo y, a pocas palabras, el tipo de texto: «invéntate un cuento para dormir». */
-    private static final Pattern CREATIVE = Pattern.compile(".*\\b(?:cuentame|cuentanos|cuentes|inventa|inventate|inventame|"
-            + "invente|inventes|escribe|escribeme|escribenos|escribas|escribir|crea|creame|crear|crees|haz|hazme|recitame|narra|"
-            + "narrame|narres|componme|compon|leeme|sigue|continua|continuame|termina|terminame|acaba)\\b(?: \\w+){0,4} " + KINDS + "\\b.*"
-            + "|.*\\b(?:cuento|historia) (?:para dormir|corto|corta|inventado|inventada)\\b.*"
-            + "|^(?:(?:y|ahora|venga|vale) )?(?:otro|otra|un|una) " + KINDS + "\\b.*");
+    // Positive evidence for a request: distinguish prose about a story from a request to create one.
+    private static final String DIRECT_VERB="(?:inventa|inventate|inventame|escribe|escribeme|crea|creame|haz|hazme|narra|narrame|cuenta|cuentame|cuentanos|recitame|compon|componme|leeme|continua|sigue|termina|acaba|escribenos|empieza|comienza)";
+    private static final Pattern WRITING_COMMAND=Pattern.compile("^(?:por favor |ahora |salve )?"+DIRECT_VERB+"\\b(?: \\w+){0,7} "+KINDS+"\\b.*");
+    private static final Pattern POLITE_WRITING=Pattern.compile("(?:^|.*\\b)(?:quiero|quisiera|me gustaria|me encantaria|necesito) que (?:me )?(?:inventes|inventaras|inventara|escribas|escribieras|escribiera|crees|crearas|creara|cuentes|contaras|contara|narres|narraras|narrara)\\b(?: \\w+){0,7} "+KINDS+"\\b.*");
+    private static final Pattern POLITE_QUESTION=Pattern.compile("^(?:(?:me )?(?:puedes|podrias|puede|podria) (?:me )?(?:contar(?:me)?|escribir(?:me)?|inventar(?:me)?|crear(?:me)?|narrar(?:me)?|recitar(?:me)?|componer(?:me)?|hacer(?:me)?)|(?:me )?(?:cuentas|escribes|inventas|creas|narras)|que tal si (?:me )?(?:cuentas|escribes|inventas|creas|narras))\\b(?: \\w+){0,7} "+KINDS+"\\b.*");
+    private static final Pattern NOUN_REQUEST=Pattern.compile("^(?:(?:y|ahora|venga|vale) )?(?:(?:quiero|quisiera|me gustaria|me encantaria|necesito) )?(?:un|una|otro|otra) "+KINDS+"\\b.*|^(?:cuento|historia) (?:para dormir|corto|corta|inventado|inventada|largo|larga)\\b.*");
+    private static final Pattern DECLARED_STORY_CLAIM=Pattern.compile("^(?:(?:un|una|el|la) )?"+KINDS+"(?: (?:inventado|inventada|corto|corta|largo|larga|breve|para dormir)){0,2} (?:puede|no demuestra|se refiere|no es|es|son|tiene|contiene|no hay|aparece|ocurre|sucede|vive|se basa)\\b.*");
+    private static final Pattern DISCUSSION_CONTEXT=Pattern.compile("^(?:si )?en (?:un|una|el|la) (?:cuento|historia|relato|novela|bosque|reino)\\b.*");
+    private static final Pattern NEGATED_WRITING=Pattern.compile("^(?:por favor )?no (?:escribas|quiero que|inventes|crees|me cuentes|cuentes|narres)\\b.*");
+    private static boolean requestedCreation(String raw,String normalized){
+        if(NEGATED_WRITING.matcher(normalized).matches())return false;
+        if(WRITING_COMMAND.matcher(normalized).matches() || POLITE_QUESTION.matcher(normalized).matches())return true;
+        if(POLITE_WRITING.matcher(normalized).matches() && (normalized.matches("^(?:quiero|quisiera|me gustaria|me encantaria|necesito) .*") || DISCUSSION_CONTEXT.matcher(normalized).matches()))return true;
+        if(NOUN_REQUEST.matcher(normalized).matches() && !DECLARED_STORY_CLAIM.matcher(normalized).matches()
+                && !normalized.matches(".*\\b(?:es prueba|me ayudo|me gusto|me conto|significa que|demuestra que|confirma que|existe realmente|es real)\\b.*"))return true;
+        if(raw!=null && (DISCUSSION_CONTEXT.matcher(normalized).matches() || normalized.matches("^(?:si|no quiero) .*"))){
+            // An explicit new request after a hypothetical or contrast is still a request, never a quote alone.
+            String[] clauses=raw.split("[,;.!?]+");
+            for(int i=1;i<clauses.length;i++)if(WRITING_COMMAND.matcher(normalize(clauses[i])).matches())return true;
+        }
+        return false;
+    }
     /** Bryan cuenta él (no pide): «te voy a contar una historia», «escribí un poema». */
     private static final Pattern HIS_OWN = Pattern.compile(".*\\b(?:te cuento|te voy a (?:contar|leer)|tengo una? |escribi|"
             + "mi (?:cuento|poema|cancion|carta|historia)|te escribi)\\b.*");
@@ -53,7 +69,7 @@ public final class CreativeRequest {
     public static boolean isCreative(String input, List<String> recentReplies) {
         String t = normalize(input);
         if (t.isEmpty()) return false;
-        if (CREATIVE.matcher(t).matches() && !HIS_OWN.matcher(t).matches()) return true;
+        if (requestedCreation(input,t) && !HIS_OWN.matcher(t).matches()) return true;
         String bare = REGEX_1.matcher(t).replaceAll("").trim();
         if (NUDGE.matcher(bare).matches() || bare.isEmpty()) {
             // La última respuesta, o la anterior si entre medias solo hubo un fallo del modelo.
