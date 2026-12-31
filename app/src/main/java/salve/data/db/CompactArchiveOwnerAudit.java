@@ -13,41 +13,55 @@ import salve.core.memory.MemorySearchQuery;
 
 /** Owner-gated, bounded, in-memory shadow measurement. Never writes the live Room store. */
 public final class CompactArchiveOwnerAudit {
-    private static final int PAGE=80,MAX_CHARS=2*1024*1024,MAX_QUERIES=24;
+    private static final int PAGE=80,MAX_SAMPLE=1600,MAX_CHARS=8*1024*1024,MAX_QUERIES=48;
     private static final String SHARED="(etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))";
     private CompactArchiveOwnerAudit(){}
     public static final class Result {
-        public final int sampled,skipped,exact,queries,matching;
-        public final long baselineBytes,tierBytes;
-        Result(int sampled,int skipped,int exact,int queries,int matching,long baselineBytes,long tierBytes){
+        public final int total,sampled,skipped,exact,queries,matching,jointExact,jointMatching;
+        public final long baselineBytes,tierBytes,jointBytes;
+        Result(int total,int sampled,int skipped,int exact,int queries,int matching,long baselineBytes,long tierBytes,int jointExact,int jointMatching,long jointBytes){
+            this.total=total;this.jointExact=jointExact;this.jointMatching=jointMatching;this.jointBytes=jointBytes;
             this.sampled=sampled;this.skipped=skipped;this.exact=exact;this.queries=queries;
             this.matching=matching;this.baselineBytes=baselineBytes;this.tierBytes=tierBytes;
         }
-        public boolean allMatched(){return sampled>0&&exact==sampled&&queries>0&&queries==matching;}
+        public boolean allMatched(){return sampled>0&&exact==sampled&&jointExact==sampled&&queries>0&&queries==matching&&queries==jointMatching;}
         public double savedPercent(){return baselineBytes<=0?0:100.0*(baselineBytes-tierBytes)/baselineBytes;}
     }
     public static Result run(RecuerdoDao source,LongSupplier proof)throws IOException{
         long initial=stamp(proof);require(initial,proof);
         if(source==null)throw new IOException("Unavailable source");
-        LinkedHashMap<Integer,RecuerdoEntity> unique=new LinkedHashMap<>();
-        // Two bounded reads. Do not copy these values outside the verified app process.
-        collect(unique,source.pageForCloud(0,PAGE));require(initial,proof);
-        collect(unique,source.recientes(PAGE));require(initial,proof);
+        int total=source.contarTodos();require(initial,proof);
+        LinkedHashSet<Integer> ids=new LinkedHashSet<>();
         List<CompactEpisodeArchive.Episode> episodes=new ArrayList<>();
-        long remaining=MAX_CHARS;int skipped=0;
-        for(RecuerdoEntity r:unique.values()){
-            require(initial,proof);
+        long remaining=MAX_CHARS;int skipped=0;long after=0;
+        // Reserve a recent page and compare it with bounded keyset pages of older records.
+        List<RecuerdoEntity> recent=source.recientes(PAGE);require(initial,proof);
+        if(recent==null||recent.size()>PAGE)throw new IOException("Invalid snapshot");
+        for(RecuerdoEntity r:recent){
+            require(initial,proof);if(r==null||!ids.add(r.id))continue;
             long count=chars(r.frase)+chars(r.binario)+chars(r.etiquetas)+chars(r.emocion);
-            if(r.id<=0||count>remaining){skipped++;continue;}
-            remaining-=count;
+            if(r.id<=0||count>remaining){skipped++;continue;}remaining-=count;
             episodes.add(new CompactEpisodeArchive.Episode(r.id,r.timestamp,r.frase,r.emocion,r.intensidad,r.etiquetas,r.binario));
         }
-        unique.clear();
-        if(episodes.isEmpty())return new Result(0,skipped,0,0,0,0,0);
+        for(int page=0;page<MAX_SAMPLE/PAGE-1&&episodes.size()<MAX_SAMPLE&&remaining>0;page++){
+            require(initial,proof);List<RecuerdoEntity> rows=source.pageForCloud(after,PAGE);require(initial,proof);
+            if(rows==null||rows.size()>PAGE)throw new IOException("Invalid snapshot");
+            if(rows.isEmpty())break;
+            long last=after;
+            for(RecuerdoEntity r:rows){
+                require(initial,proof);if(r==null)continue;last=Math.max(last,r.id);if(!ids.add(r.id))continue;
+                long count=chars(r.frase)+chars(r.binario)+chars(r.etiquetas)+chars(r.emocion);
+                if(r.id<=0||count>remaining){skipped++;continue;}remaining-=count;
+                episodes.add(new CompactEpisodeArchive.Episode(r.id,r.timestamp,r.frase,r.emocion,r.intensidad,r.etiquetas,r.binario));
+            }
+            if(last<=after||rows.size()<PAGE)break;after=last;
+        }
+        ids.clear();
+        if(episodes.isEmpty())return new Result(total,0,skipped,0,0,0,0,0,0,0,0);
         LinkedHashSet<String> expressions=new LinkedHashSet<>();
-        int sampled=episodes.size();long baselineBytes,tierBytes;int exact=0,comparisons=0,matching=0;
+        int sampled=episodes.size();long baselineBytes,tierBytes,jointBytes;int exact=0,comparisons=0,matching=0,jointExact=0,jointMatching=0;
         try(SQLiteDatabase baseline=SQLiteDatabase.create(null);
-            CompactEpisodeArchive archive=CompactEpisodeArchive.forVolatileAudit()){
+            CompactEpisodeArchive archive=CompactEpisodeArchive.forVolatileAudit();CompactJointArchive joint=new CompactJointArchive()){
             baseline.execSQL("CREATE TABLE recuerdos(id INTEGER PRIMARY KEY,timestamp INTEGER,frase TEXT,emocion TEXT,intensidad INTEGER,etiquetas TEXT,binario TEXT)");
             baseline.execSQL("CREATE VIRTUAL TABLE recuerdos_fts USING FTS4(frase, tokenize=unicode61,content=recuerdos)");
             baseline.beginTransaction();
@@ -57,7 +71,7 @@ public final class CompactArchiveOwnerAudit {
                     require(initial,proof);
                     baseline.execSQL("INSERT INTO recuerdos VALUES(?,?,?,?,?,?,?)",new Object[]{e.id,e.timestamp,e.frase,e.emocion,e.intensidad,e.etiquetas,e.binario});
                     batch.add(e);
-                    if(batch.size()==32){archive.putBatch(batch);batch.clear();}
+                    if(batch.size()==32){archive.putBatch(batch);joint.putBatch(batch);batch.clear();}
                     if(expressions.size()<MAX_QUERIES&&e.frase!=null){
                         MemorySearchQuery q=MemorySearchQuery.contextual(e.frase);
                         if(!q.isEmpty()){
@@ -66,28 +80,24 @@ public final class CompactArchiveOwnerAudit {
                         }
                     }
                 }
-                if(!batch.isEmpty())archive.putBatch(batch);
+                if(!batch.isEmpty()){archive.putBatch(batch);joint.putBatch(batch);}
                 baseline.execSQL("INSERT INTO recuerdos_fts(recuerdos_fts) VALUES('rebuild')");
                 baseline.setTransactionSuccessful();
             }finally{baseline.endTransaction();}
-            for(CompactEpisodeArchive.Episode e:episodes){require(initial,proof);if(equal(e,archive.get(e.id)))exact++;}
+            for(CompactEpisodeArchive.Episode e:episodes){require(initial,proof);if(equal(e,archive.get(e.id)))exact++;if(equal(e,joint.get(e.id)))jointExact++;}
             for(String query:expressions){
                 for(boolean personal:new boolean[]{false,true})for(boolean oldest:new boolean[]{false,true}){
                     require(initial,proof);comparisons++;
-                    if(baseline(baseline,query,personal,oldest).equals(archive.search(query,personal,oldest,8)))matching++;
+                    List<Long> expected=baseline(baseline,query,personal,oldest);if(expected.equals(archive.search(query,personal,oldest,8)))matching++;if(expected.equals(joint.search(query,personal,oldest,8)))jointMatching++;
                 }
             }
-            require(initial,proof);archive.verifyIntegrity();
-            baseline.execSQL("VACUUM");archive.compact();
-            baselineBytes=scalar(baseline,"PRAGMA page_count")*scalar(baseline,"PRAGMA page_size");tierBytes=archive.allocatedBytes();
+            require(initial,proof);archive.verifyIntegrity();joint.verifyIntegrity();
+            baseline.execSQL("VACUUM");archive.compact();joint.compact();
+            baselineBytes=scalar(baseline,"PRAGMA page_count")*scalar(baseline,"PRAGMA page_size");tierBytes=archive.allocatedBytes();jointBytes=joint.allocatedBytes();
             require(initial,proof);
         }finally{episodes.clear();expressions.clear();}
         require(initial,proof);
-        return new Result(sampled,skipped,exact,comparisons,matching,baselineBytes,tierBytes);
-    }
-    private static void collect(LinkedHashMap<Integer,RecuerdoEntity> out,List<RecuerdoEntity> rows)throws IOException{
-        if(rows==null||rows.size()>PAGE)throw new IOException("Invalid snapshot");
-        for(RecuerdoEntity r:rows)if(r!=null)out.putIfAbsent(r.id,r);
+        return new Result(total,sampled,skipped,exact,comparisons,matching,baselineBytes,tierBytes,jointExact,jointMatching,jointBytes);
     }
     private static long chars(String s){return s==null?0:s.length();}
     private static long stamp(LongSupplier p){try{return p==null?0:p.getAsLong();}catch(RuntimeException e){return 0;}}

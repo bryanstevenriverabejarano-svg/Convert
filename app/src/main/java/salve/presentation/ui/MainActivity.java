@@ -1103,9 +1103,10 @@ public class MainActivity extends AppCompatActivity {
                 String message;
                 if(verified==null)message="La prueba no pudo completarse. No se cambió ningún recuerdo.";
                 else message=String.format(java.util.Locale.ROOT,
-                    "Muestra: %d recuerdos (%d omitidos por límite). Recuperados exactos: %d. Búsquedas equivalentes: %d/%d. Tamaño de páginas SQLite: %d / %d bytes; diferencia %.2f%%. Sin migración, sin modificar recuerdos.",
-                    verified.sampled,verified.skipped,verified.exact,verified.matching,verified.queries,
-                    verified.baselineBytes,verified.tierBytes,verified.savedPercent());
+                    "Muestra: %d de %d recuerdos (%d omitidos por límite). Archivo separado: %d recuperados, %d/%d búsquedas. Archivo conjunto: %d recuperados, %d/%d búsquedas. Páginas SQLite (base / separado / conjunto): %d / %d / %d bytes. Diferencias: %.2f%% / %.2f%%. Sin migración, sin modificar recuerdos.",
+                    verified.sampled,verified.total,verified.skipped,verified.exact,verified.matching,verified.queries,
+                    verified.jointExact,verified.jointMatching,verified.queries,verified.baselineBytes,verified.tierBytes,
+                    verified.jointBytes,verified.savedPercent(),verified.baselineBytes<=0?0:100.0*(verified.baselineBytes-verified.jointBytes)/verified.baselineBytes);
                 android.util.Log.i("SalveCompactArchiveAudit",message);
                 new android.app.AlertDialog.Builder(this).setTitle("Prueba de memoria compacta")
                         .setMessage(message).setPositiveButton("Cerrar",null).show();

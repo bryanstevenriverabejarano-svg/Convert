@@ -14,8 +14,10 @@ public class CompactArchiveOwnerAuditTest {
  private static RecuerdoDao source(List<RecuerdoEntity> rows,AtomicInteger calls,Runnable after){
      return (RecuerdoDao)Proxy.newProxyInstance(RecuerdoDao.class.getClassLoader(),new Class[]{RecuerdoDao.class},
              (proxy,method,args)->{
-                 if(!method.getName().equals("pageForCloud")&&!method.getName().equals("recientes"))throw new AssertionError(method.getName());
-                 calls.incrementAndGet();if(after!=null)after.run();return rows;
+                 calls.incrementAndGet();if(after!=null)after.run();
+                 if(method.getName().equals("contarTodos"))return rows.size();
+                 if(method.getName().equals("pageForCloud")||method.getName().equals("recientes"))return rows;
+                 throw new AssertionError(method.getName());
              });
  }
  private static List<RecuerdoEntity> fake(){
@@ -25,7 +27,18 @@ public class CompactArchiveOwnerAuditTest {
  @Test public void actualAndroidShadowOnlyReadsSyntheticSource()throws Exception{
      AtomicInteger calls=new AtomicInteger();
      CompactArchiveOwnerAudit.Result result=CompactArchiveOwnerAudit.run(source(fake(),calls,null),()->7L);
-     assertEquals(2,calls.get());assertEquals(30,result.sampled);assertEquals(30,result.exact);assertTrue(result.allMatched());assertTrue(result.baselineBytes>0);assertTrue(result.tierBytes>0);
+     assertEquals(3,calls.get());assertEquals(30,result.total);assertEquals(30,result.sampled);assertEquals(30,result.exact);assertEquals(30,result.jointExact);assertTrue(result.allMatched());assertTrue(result.baselineBytes>0);assertTrue(result.tierBytes>0);assertTrue(result.jointBytes>0);
+ }
+ @Test public void jointArchiveExactUpdateDeleteAndRollback()throws Exception{
+     try(CompactJointArchive archive=new CompactJointArchive()){
+       CompactEpisodeArchive.Episode first=new CompactEpisodeArchive.Episode(1,7,"café azul","alegría",3,"[]","0101");
+       archive.put(first);assertEquals("0101",archive.get(1).binario);assertEquals(java.util.Collections.singletonList(1L),archive.search("\"cafe\"",false,false,8));
+       archive.put(new CompactEpisodeArchive.Episode(1,8,"árbol verde",null,0,null,null));
+       assertTrue(archive.search("\"cafe\"",false,false,8).isEmpty());assertEquals("árbol verde",archive.get(1).frase);
+       try{archive.putBatch(java.util.Arrays.asList(first,new CompactEpisodeArchive.Episode(2,0,"\uD800",null,0,null,null)));fail();}catch(IOException expected){}
+       assertEquals("árbol verde",archive.get(1).frase);assertNull(archive.get(2));
+       archive.delete(1);assertNull(archive.get(1));assertTrue(archive.search("\"arbol\"",false,false,8).isEmpty());archive.verifyIntegrity();
+     }
  }
  @Test public void deniedProofNeverReads()throws Exception{
      AtomicInteger calls=new AtomicInteger();
