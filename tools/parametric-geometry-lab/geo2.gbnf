@@ -1,0 +1,10 @@
+root ::= "GEO2\n" object ("\n" object){0,11}
+object ::= "O " id " " body
+body ::= "RECT " color " " number " " number " " number " " number " " number " " visibility | "ELLIPSE " color " " number " " number " " number " " number " " number " " visibility | "REGULAR " color " " number " " number " " number " " integer " " number " " visibility | "POLYGON " color " " number " " number " " number " - " points " " visibility
+id ::= [A-Z] [A-Z0-9_]{0,15}
+color ::= "RED" | "BLUE" | "GREEN" | "WHITE" | "YELLOW" | "GRAY"
+number ::= "-"? ("0" | [1-9] [0-9]{0,3}) ("." [0-9]{1,3})?
+integer ::= ("0" | [1-9] [0-9]{0,3})
+points ::= point (";" point){2,63}
+point ::= number "," number
+visibility ::= "ON" | "OFF"

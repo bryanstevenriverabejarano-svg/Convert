@@ -1,0 +1,6 @@
+root ::= "EDIT2\n" action ("\n" action){0,7}
+action ::= "MOVE " id " " number " " number | "ROTATE " id " " number | "SCALE " id " " number " " number | "COLOR " id " " color | "VISIBLE " id " " visibility
+id ::= [A-Z] [A-Z0-9_]{0,15}
+color ::= "RED" | "BLUE" | "GREEN" | "WHITE" | "YELLOW" | "GRAY"
+number ::= "-"? ("0" | [1-9] [0-9]{0,3}) ("." [0-9]{1,3})?
+visibility ::= "ON" | "OFF"
