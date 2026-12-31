@@ -52,6 +52,8 @@ def req(path,body=None):
     h={"Content-Type":"application/json","Authorization":"Bearer synthetic-local-only"}
     with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8089"+path,data=data,headers=h),timeout=120) as r:return json.load(r)
 def run():
+    expected=json.loads(json.dumps({"system":SYS,"cases":CASES,"conditions":["minimal","history","labeled"],"seed":396121}))
+    assert json.loads((R/"frozen.json").read_text(encoding="utf-8"))==expected,"frozen fixture differs"
     jobs=[(i,mode) for i in range(len(CASES)) for mode in ("minimal","history","labeled")]
     random.Random(396121).shuffle(jobs); rows=[]
     for i,mode in jobs:
