@@ -232,10 +232,15 @@ final class ResearchDesk {
                         salve.core.research.PublicVisualResearch.selectForDisplay(question,Collections.singletonList(html),textResult.sources);
                 }
             }
-            if(selection==null)return salve.core.research.PublicVisualResearch.ImageDelivery.failure(prefix,explicit,salve.core.research.PublicVisualResearch.Failure.NOT_FOUND);
+            WikipediaResearchClient.LicensedArticlePhoto licensed=null;
+            if(selection==null && display && !analyze && salve.core.research.PublicVisualResearch.displayOnly(question)){
+                m.estado("Busco la imagen del artículo público y compruebo su licencia…");
+                licensed=reader.readExactLicensedPhoto(question,stopped);
+            }
+            if(selection==null && licensed==null)return salve.core.research.PublicVisualResearch.ImageDelivery.failure(prefix,explicit,salve.core.research.PublicVisualResearch.Failure.NOT_FOUND);
             if(stopped.getAsBoolean())return salve.core.research.PublicVisualResearch.ImageDelivery.failure(prefix,explicit,salve.core.research.PublicVisualResearch.Failure.CANCELLED);
             m.estado(analyze?"Descargo una imagen pública para observarla localmente…":"Recupero una imagen pública de una fuente consultada…");
-            salve.core.research.PublicWebImage.Raster raster=reader.readPublicImage(selection.page,selection.image,stopped);
+            salve.core.research.PublicWebImage.Raster raster=licensed!=null?licensed.raster:reader.readPublicImage(selection.page,selection.image,stopped);
             if(stopped.getAsBoolean())return salve.core.research.PublicVisualResearch.ImageDelivery.failure(prefix,explicit,salve.core.research.PublicVisualResearch.Failure.CANCELLED);
             bitmap=decodePublicBitmap(raster.bytes,1024);
             if(bitmap==null)return salve.core.research.PublicVisualResearch.ImageDelivery.failure(prefix,explicit,salve.core.research.PublicVisualResearch.Failure.NO_DECODE);
@@ -255,7 +260,7 @@ final class ResearchDesk {
                 }
             }
             if(stopped.getAsBoolean())return salve.core.research.PublicVisualResearch.ImageDelivery.failure(prefix,explicit,salve.core.research.PublicVisualResearch.Failure.CANCELLED);
-            long token=recentVisual.remember(raster,selection.image.alt);
+            long token=recentVisual.remember(raster,licensed!=null?licensed.article:selection.image.alt);
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->recentVisual.expire(token),
                     salve.core.research.RecentPublicVisualReference.TTL_MS+1);
             boolean previewReady=false;
@@ -269,6 +274,7 @@ final class ResearchDesk {
                         salve.core.research.TransientPublicImagePreview.TTL_MS+1);
                 }
             }
+            if(licensed!=null)return salve.core.research.PublicVisualResearch.ImageDelivery.recoveredLicensed(prefix,raster,licensed.attribution,licensed.article,previewReady);
             String fullSuffix=prefix+observed+(display?"Imagen de la página consultada. ":"")+"\nPágina de procedencia: "+raster.pageUrl
                     +"\nImagen recuperada: "+raster.imageUrl+"\n"
                     +(selection.textValidated?"La página también tiene evidencia textual validada.":"La relevancia textual de la página aún no ha sido validada.");

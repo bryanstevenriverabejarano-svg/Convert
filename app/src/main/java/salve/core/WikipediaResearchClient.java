@@ -310,13 +310,45 @@ public class WikipediaResearchClient {
         return readRaster(url, url, stopped);
     }
 
+    /** Public exact-topic image route; only an explicitly scoped display-only caller may request it. */
+    public static final class LicensedArticlePhoto {
+        final PublicWebImage.Raster raster;
+        final salve.core.research.CommonsExactPhoto.Attribution attribution;
+        final String article;
+        LicensedArticlePhoto(PublicWebImage.Raster r,salve.core.research.CommonsExactPhoto.Attribution a,String p){raster=r;attribution=a;article=p;}
+    }
+    public LicensedArticlePhoto readExactLicensedPhoto(String question,BooleanSupplier stopped) throws IOException {
+        String subject=salve.core.research.PublicVisualResearch.exactPhotoSubject(question);if(subject==null)return null;
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(25);
+        for(int size:new int[]{640,320}){
+            check(stopped,deadline);
+            try{
+                String endpoint=salve.core.research.CommonsExactPhoto.pageApi(subject,size);
+                Page raw=readApiJson(endpoint,null,null,stopped,deadline);
+                URI api=URI.create(raw.url);if(!"es.wikipedia.org".equalsIgnoreCase(api.getHost())||!"/w/api.php".equals(api.getPath()))return null;
+                salve.core.research.CommonsExactPhoto.Photo item=salve.core.research.CommonsExactPhoto.parsePage(subject,raw.text);if(item==null)continue;
+                String metaEndpoint=salve.core.research.CommonsExactPhoto.sourceApi(item.file);if(metaEndpoint==null)return null;
+                Page meta=readApiJson(metaEndpoint,null,null,stopped,deadline);URI metadata=URI.create(meta.url);
+                if(!"commons.wikimedia.org".equalsIgnoreCase(metadata.getHost())||!"/w/api.php".equals(metadata.getPath()))return null;
+                salve.core.research.CommonsExactPhoto.Attribution credit=salve.core.research.CommonsExactPhoto.parseAttribution(item,meta.text);if(credit==null)return null;
+                PublicWebImage.Raster raster=readRaster(credit.source,item.thumbnail,stopped,deadline,url->salve.core.research.CommonsExactPhoto.alignedThumb(url,item.file));
+                if(!credit.mime.equals(raster.contentType))return null;
+                return new LicensedArticlePhoto(raster,credit,item.article);
+            }catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}
+            catch(IOException unavailable){check(stopped,deadline);/* A smaller bounded thumbnail may work. */}
+        }
+        return null;
+    }
+
     private PublicWebImage.Raster readRaster(String pageUrl, String imageUrl, BooleanSupplier stopped) throws IOException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        return readRaster(pageUrl,imageUrl,stopped,System.nanoTime()+TimeUnit.SECONDS.toNanos(12),url->true);
+    }
+    private PublicWebImage.Raster readRaster(String pageUrl,String imageUrl,BooleanSupplier stopped,long deadline,java.util.function.Predicate<String> sourceAllowed) throws IOException {
         String current = imageUrl;
         for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
             check(stopped, deadline);
             String url = PublicWebImage.publicRasterUrl(current);
-            if (url == null) throw new IOException("Destino de imagen no permitido");
+            if (url == null || !sourceAllowed.test(url)) throw new IOException("Destino de imagen no permitido");
             Request request = new Request.Builder().url(url)
                     .header("User-Agent", "Salve/1.1")
                     .header("Accept", "image/png,image/jpeg,image/webp")

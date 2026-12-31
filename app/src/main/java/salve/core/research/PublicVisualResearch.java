@@ -54,6 +54,12 @@ public final class PublicVisualResearch {
         return PHOTO_ONLY.matcher(q).matches() && !OTHER_OBJECTIVE.matcher(q).find();
     }
 
+    /** Exact public subject only, after validating the existing display-only scope. No associated private text. */
+    public static String exactPhotoSubject(String question){
+        if(!displayOnly(question))return null;
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?iu)^(?:(?:salve|por favor)[, ]+)*(?:(?:mu[eé]strame|muestra|ense[nñ]ame|ense[nñ]a|adjunta|b[uú]scame|busca(?: en internet)?)\\s+)?(?:una?\\s+)?(?:foto|fotograf[ií]a|imagen)(?: real| p[uú]blica)?\\s+(?:de|del)\\s+(?:un[ao]?\\s+|el\\s+|la\\s+|los\\s+|las\\s+)?(.+?)[.!?]*$").matcher(question.trim());
+        if(!m.matches())return null;String topic=m.group(1).trim();return CommonsExactPhoto.pageApi(topic,640)==null?null:topic;
+    }
     public enum Failure { NOT_FOUND, CANCELLED, NO_DECODE, ANALYSIS_CANCELLED, UNAVAILABLE }
 
     /** Controller observation from decoding/preview registration, not a model's preceding text report. */
@@ -79,6 +85,12 @@ public final class PublicVisualResearch {
             return new ImageDelivery(fullSuffix,answer);
         }
         /** In a pure display turn replace the text-only analysis; mixed turns keep it intact. */
+        public static ImageDelivery recoveredLicensed(String prefix,PublicWebImage.Raster raster,CommonsExactPhoto.Attribution attribution,String article,boolean previewReady){
+            if(raster==null||attribution==null||article==null)throw new IllegalArgumentException("Missing licensed image evidence");
+            String credit="\nArtículo relacionado: "+article+"\nFuente: "+attribution.source+"\nAutor: "+attribution.author+" · Licencia: "+attribution.license+(attribution.licenseUrl.isEmpty()?"":" ("+attribution.licenseUrl+")");
+            String answer="He recuperado una imagen pública asociada al artículo. "+(previewReady?"He preparado su vista temporal. ":"No pude preparar su vista temporal; enlace recuperado: "+raster.imageUrl+". ")+"No la he analizado visualmente."+credit;
+            return new ImageDelivery(prefix+answer,answer);
+        }
         public String combine(String precedingText,boolean photoOnly){return photoOnly?concise:precedingText+fullSuffix;}
     }
 
