@@ -16,29 +16,12 @@ import java.util.regex.Pattern;
 
 /** Only public synthetic geometry requests enter the resident isolated text adapter. */
 public final class ObjectLabModel {
-    private static String normalize(String s){return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);}
-    private static final Pattern PART=Pattern.compile("([1-4])\\s+(circulo[s]?|rectangulo[s]?|triangulo[s]?)");
-    public static boolean requested(String input){
-        return input!=null&&normalize(input.trim()).matches("(?s)^laboratorio de objetos\\s*:.*");
-    }
-    public static Map<ObjectLab.Shape,Integer> request(String input){
-        if(!requested(input)||input.length()>180)return null;
-        String text=normalize(input.trim());String body=text.substring(text.indexOf(':')+1).trim()
-                .replaceFirst("[.!?…]+$","").trim().replaceAll("\\s+y\\s+",",");
-        String[] parts=body.split(",",-1);
-        if(parts.length<1||parts.length>3)return null;
-        Map<ObjectLab.Shape,Integer> counts=new EnumMap<>(ObjectLab.Shape.class);int total=0;
-        for(String part:parts){
-            Matcher m=PART.matcher(part.trim());if(!m.matches())return null;
-            int n=Integer.parseInt(m.group(1));String label=m.group(2);
-            ObjectLab.Shape shape=label.startsWith("circulo")?ObjectLab.Shape.CIRCLE:label.startsWith("rectangulo")?ObjectLab.Shape.RECT:ObjectLab.Shape.TRIANGLE;
-            if(counts.put(shape,n)!=null)return null;total+=n;
-        }
-        return total<=8?Collections.unmodifiableMap(counts):null;
-    }
+    public static boolean requested(String input){return NaturalObjectRequest.requested(input);}
+    public static Map<ObjectLab.Shape,Integer> request(String input){NaturalObjectRequest.Spec spec=NaturalObjectRequest.parse(input);return spec==null?null:spec.counts;}
     public enum Rejection {
         FORMAT("El formato está incompleto o no coincide con LAB1."),
         COUNT("Los tipos o cantidades de figuras no coinciden con el encargo."),
+        COLOR("Los colores de las figuras no coinciden con los colores pedidos."),
         ID("Hay identificadores inválidos o repetidos."),
         HIDDEN("Una figura inicial estaba oculta."),
         BOUNDS("Una figura tiene coordenadas, escala o giro fuera de los límites."),
@@ -59,7 +42,7 @@ public final class ObjectLabModel {
             if(status==CoverScene.Status.INVALID_SCENE)return "El modelo respondió, pero la propuesta no se aceptó. "
                     +(rejection==null?"La escena no pasó la validación.":rejection.explanation)
                     +(proposals>1?" Se comprobó también una segunda propuesta.":"");
-            if(status==CoverScene.Status.BAD_REQUEST)return "Escribe: Laboratorio de objetos: 1 círculo, 1 rectángulo, 1 triángulo.";
+            if(status==CoverScene.Status.BAD_REQUEST)return "Dime qué figuras quieres crear en el laboratorio; por ejemplo, un círculo rojo y un cuadrado azul.";
             return CoverScene.Attempt.failure(status).message();
         }
     }
@@ -84,7 +67,8 @@ public final class ObjectLabModel {
         b.append('\n');
     }
     /** Grammar is a bounded choice space. It cannot manufacture a valid scene or silently repair output. */
-    public static String grammar(Map<ObjectLab.Shape,Integer> wanted){
+    public static String grammar(Map<ObjectLab.Shape,Integer> wanted){return grammar(wanted,null);}
+    private static String grammar(Map<ObjectLab.Shape,Integer> wanted,NaturalObjectRequest.Spec expected){
         if(wanted==null||wanted.isEmpty())return "";
         int total=0;for(Map.Entry<ObjectLab.Shape,Integer> entry:wanted.entrySet()){
             if(entry.getKey()==null||entry.getKey()==ObjectLab.Shape.PATH||entry.getValue()==null||entry.getValue()<1||entry.getValue()>4)return "";
@@ -96,9 +80,11 @@ public final class ObjectLabModel {
         int slot=0;
         for(Map.Entry<ObjectLab.Shape,Integer> entry:wanted.entrySet())for(int i=0;i<entry.getValue();i++){
             int col=slot%layout.cols,row=slot/layout.cols;
-            b.append(" \"\\nO \" id").append(slot).append(" \" ").append(entry.getKey())
-                    .append(" - \" color \" \" cx").append(col).append(" \" \" cy").append(row)
-                    .append(" \" \" rot \" \" size \" ON\"");slot++;
+            b.append(" \"\\nO \" id").append(slot).append(" \" ").append(entry.getKey());
+            ObjectLab.Color required=expected==null?null:expected.colorFor(entry.getKey(),i);
+            if(required==null)b.append(" - \" color \" \" cx");
+            else b.append(" - ").append(required.name()).append(" \" cx");
+            b.append(col).append(" \" \" cy").append(row).append(" \" \" rot \" \" size \" ON\"");slot++;
         }
         b.append(" rule? rule? rule? \"\\n\"?\n");
         for(int i=0;i<layout.cols;i++)choices(b,"cx"+i,layout.first(i,layout.cols),layout.last(i,layout.cols),10);
@@ -133,10 +119,12 @@ public final class ObjectLabModel {
     }
     private static Validation reject(Rejection reason){return new Validation(null,reason);}
     public static Attempt proposeDiagnostic(String input,BooleanSupplier current,java.util.function.BiFunction<String,String,CoverScene.ModelOutput> resident){
-        Map<ObjectLab.Shape,Integer> wanted=request(input);
-        if(wanted==null)return Attempt.failure(CoverScene.Status.BAD_REQUEST);
+        NaturalObjectRequest.Spec expected=NaturalObjectRequest.parse(input);
+        if(expected==null)return Attempt.failure(CoverScene.Status.BAD_REQUEST);
+        Map<ObjectLab.Shape,Integer> wanted=expected.counts;
         if(!current.getAsBoolean())return Attempt.failure(CoverScene.Status.CANCELLED);
-        String prompt=prompt(wanted),grammar=grammar(wanted);
+        String colorGuide=expected.colorGuide();
+        String prompt=prompt(wanted)+(colorGuide.isEmpty()?"":" Colores explícitos que debes respetar: "+colorGuide),grammar=grammar(wanted,expected);
         if(grammar.length()>4096)return Attempt.failure(CoverScene.Status.ERROR);
         Rejection reason=null;
         for(int n=1;n<=2;n++){
@@ -150,7 +138,7 @@ public final class ObjectLabModel {
             if(!current.getAsBoolean())return new Attempt(null,CoverScene.Status.CANCELLED,null,n);
             if(output==null)return new Attempt(null,CoverScene.Status.NO_RESPONSE,null,n);
             if(output.status!=CoverScene.Status.READY)return new Attempt(null,output.status,null,n);
-            Validation validation=validate(output.textForValidation(),wanted,noRules);
+            Validation validation=validate(output.textForValidation(),wanted,noRules,expected);
             if(!current.getAsBoolean())return new Attempt(null,CoverScene.Status.CANCELLED,null,n);
             if(validation.spec!=null)return new Attempt(validation.spec,CoverScene.Status.READY,null,n);
             reason=validation.failure;
@@ -160,7 +148,7 @@ public final class ObjectLabModel {
     public static ObjectLab.Spec propose(String input,BooleanSupplier current,Function<String,String> resident){
         return proposeDiagnostic(input,current,(prompt,grammar)->CoverScene.ModelOutput.text(resident.apply(prompt))).spec;
     }
-    private static Validation validate(String raw,Map<ObjectLab.Shape,Integer> wanted,boolean noRules){
+    private static Validation validate(String raw,Map<ObjectLab.Shape,Integer> wanted,boolean noRules,NaturalObjectRequest.Spec expected){
         if(raw==null||raw.length()>ObjectLab.MAX_SPEC_CHARS)return reject(Rejection.FORMAT);
         String[] lines=raw.trim().split("\\r?\\n",-1);
         if(lines.length<2||lines.length>1+ObjectLab.MAX_OBJECTS+3||!lines[0].equals("LAB1"))return reject(Rejection.FORMAT);
@@ -192,6 +180,7 @@ public final class ObjectLabModel {
         ObjectLab.Spec objects=ObjectLab.Spec.parse(initial.toString(),Collections.emptyList());
         if(objects==null)return reject(Rejection.BOUNDS);
         List<ObjectLab.Node> nodes=objects.nodes();
+        if(expected!=null&&!expected.colorsMatch(nodes))return reject(Rejection.COLOR);
         for(int i=0;i<nodes.size();i++)for(int j=0;j<i;j++){
             ObjectLab.Node node=nodes.get(i),previous=nodes.get(j);
             double min=(node.shape==ObjectLab.Shape.CIRCLE?node.scale:node.scale*Math.sqrt(2))
