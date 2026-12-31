@@ -48,7 +48,7 @@ public final class ObjectLabGrammarCases {
         sample("eight","eight_valid",max,true);
         sample("eight","eight_over_scale",max.replace("0 50 ON","0 200 ON"),false);
         String natural="Crea una escena con un círculo rojo y un cuadrado azul.";
-        String colored="LAB1\nO BALL CIRCLE - RED 250 250 0 70 ON\nO BOX RECT - BLUE 700 700 0 80 ON";
+        String colored="LAB1\nO A_BALL CIRCLE - RED 250 250 0 70 ON\nO B_BOX RECT - BLUE 750 700 0 80 ON";
         final String[] coloredGrammar=new String[1];
         ObjectLabModel.Attempt candidate=ObjectLabModel.proposeDiagnostic(natural,()->true,(p,g)->{
             coloredGrammar[0]=g;return salve.core.scene.CoverScene.ModelOutput.text(colored);});
