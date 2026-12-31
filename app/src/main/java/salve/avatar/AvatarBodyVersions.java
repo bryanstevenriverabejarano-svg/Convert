@@ -22,11 +22,14 @@ public final class AvatarBodyVersions {
 
     public static final String CURRENT = "realistic";
     public static final String V1 = "realistic_v1";
+    public static final String PREVIEW = "realistic_adult_preview";
     /** Variantes del Vestuario que comparten las animaciones de la actual y solo cambian su base. */
     public static final String TILTED = "realistic_inclinada", OPEN = "realistic_abierto", OCT26 = "realistic_2610";
     private static final List<Version> ALL = Collections.unmodifiableList(Arrays.asList(
             new Version(CURRENT, "Salve actual", "27 oct 2026",
                     "Traje blanco de una pieza con el pecho cubierto y la cabeza recta, colas y líneas cian que recorren su cuerpo desde el núcleo del cuello; anda, gira, baila, duerme y se despierta."),
+            new Version(PREVIEW, "Salve adulta · prueba visual", "31 dic 2026",
+                    "Prototipo reversible: frontal y giro renovados, marcha lenta y posturas. Aún no están calibrados el parpadeo ni la boca; conserva el despertar original."),
             new Version(TILTED, "Salve · cabeza inclinada", "27 oct 2026",
                     "La misma de pecho cubierto, sonriendo con la cabeza ladeada; mismas animaciones."),
             new Version(OPEN, "Salve · escote abierto", "27 oct 2026",

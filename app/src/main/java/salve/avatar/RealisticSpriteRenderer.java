@@ -121,6 +121,7 @@ final class RealisticSpriteRenderer {
             if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
             boolean hd=AvatarTurn.isAuthoredHd(name);
+            boolean preview=AvatarBodyVersions.PREVIEW.equals(folder);
             if(hd&&!includeHd)continue; // do not apply a new body's art to another variant
             JSONObject spec = manifest.getJSONObject(name);
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle
@@ -149,10 +150,10 @@ final class RealisticSpriteRenderer {
             JSONArray regions = spec.getJSONArray("frames");
             Rect[] frames = new Rect[regions.length()];
             float[] referenceHeights = new float[regions.length()];
-            float anchorX=hd?(float)spec.optDouble("anchorX",.5):.5f;
+            float anchorX=(hd||preview)?(float)spec.optDouble("anchorX",.5):.5f;
             ready.put(name,new Sheet(bitmap,frames,referenceHeights,anchorX));
             AvatarTurnGeometry turnGeometry = null;
-            JSONObject geometry = hd && "realistic".equals(folder) ? spec.optJSONObject("turnGeometry") : null;
+            JSONObject geometry = (hd && "realistic".equals(folder) || preview) ? spec.optJSONObject("turnGeometry") : null;
             if(geometry!=null && AvatarTurnGeometry.COLLECTION.equals(geometry.optString("collection"))) {
                 turnGeometry=new AvatarTurnGeometry(spec.getInt("width"),spec.getInt("height"),
                         geometry.getInt("opaqueTop"),geometry.getInt("opaqueBottom"),
