@@ -16,8 +16,11 @@ public final class SpeechSentences {
     /** Una frase y dónde está en el texto original [start, end). */
     public static final class Piece {
         public final String text;
-        public final int start, end;
-        Piece(String text, int start, int end) { this.text = text; this.start = start; this.end = end; }
+        public final int start, end, pauseAfterMs;
+        Piece(String text, int start, int end) { this(text, start, end, 0); }
+        Piece(String text, int start, int end, int pauseAfterMs) {
+            this.text = text; this.start = start; this.end = end; this.pauseAfterMs = pauseAfterMs;
+        }
         @Override public String toString() { return text; }
     }
 
@@ -25,6 +28,8 @@ public final class SpeechSentences {
     static final int MIN_CHARS = 24;
     /** Frases más largas se parten por comas o espacios: la primera suena antes. */
     static final int MAX_CHARS = 220;
+    /** A little extra space between explicitly separate paragraphs, never between every sentence. */
+    static final int PARAGRAPH_PAUSE_MS = 150;
 
     private SpeechSentences() { }
 
@@ -56,14 +61,43 @@ public final class SpeechSentences {
             int e = raw.get(k)[1];
             String content = text.substring(s, e).trim();
             boolean last = k + 1 == raw.size();
-            if (content.length() < MIN_CHARS && !last && !text.substring(s, e).contains("\n\n")) {
+            if (content.length() < MIN_CHARS && !last && !hasParagraphBreak(text, s, e)) {
                 pendingStart = s;
                 continue;
             }
             pendingStart = -1;
             addLong(text, s, e, out);
         }
+        // A paragraph break belongs to the gap between pieces, not to the spoken text.
+        for (int i = 0; i + 1 < out.size(); i++) {
+            Piece piece = out.get(i), next = out.get(i + 1);
+            int breaks = 0;
+            for (int p = piece.end; p < next.start; p++) {
+                if (text.charAt(p) == '\n' && ++breaks >= 2) {
+                    out.set(i, new Piece(piece.text, piece.start, piece.end, PARAGRAPH_PAUSE_MS));
+                    break;
+                }
+            }
+        }
         return out;
+    }
+
+    private static boolean hasParagraphBreak(String text, int start, int end) {
+        boolean lineBreak = false;
+        for (int i = start; i < end; i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                if (lineBreak) return true;
+                lineBreak = true;
+            } else if (!Character.isWhitespace(c)) lineBreak = false;
+        }
+        return false;
+    }
+
+    /** PCM frame count for the bounded silent gap; invalid or unexpected rates get no added audio. */
+    public static int pauseFrames(Piece piece, int sampleRate) {
+        return piece != null && sampleRate >= 8000 && sampleRate <= 48000
+                ? sampleRate * piece.pauseAfterMs / 1000 : 0;
     }
 
     private static void addLong(String text, int s, int e, List<Piece> out) {
@@ -87,6 +121,9 @@ public final class SpeechSentences {
                     && Character.isWhitespace(text.charAt(i + 1))) return i + 1;
         }
         for (int i = limit - 1; i > minimum; i--) if (Character.isWhitespace(text.charAt(i))) return i;
+        // Never split a valid UTF-16 surrogate pair when a long token has no word boundary.
+        if (Character.isHighSurrogate(text.charAt(limit - 1))
+                && Character.isLowSurrogate(text.charAt(limit))) return limit - 1;
         return limit;
     }
 
