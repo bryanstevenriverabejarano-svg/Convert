@@ -54,7 +54,8 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
     public static final class Hit {
         public final long id;
         public final double score;
-        private Hit(long id,double score){this.id=id;this.score=score;}
+        private final long rankOrder;
+        private Hit(long id,double score,long rankOrder){this.id=id;this.score=score;this.rankOrder=rankOrder;}
     }
     public static final class Result {
         public final Status status;
@@ -81,7 +82,10 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
             db.beginTransactionNonExclusive();
             try {
                 db.execSQL("CREATE TABLE IF NOT EXISTS shadow_meta (singleton INTEGER PRIMARY KEY CHECK(singleton=1), model TEXT NOT NULL, dim INTEGER NOT NULL, generation INTEGER NOT NULL)");
-                db.execSQL("CREATE TABLE IF NOT EXISTS "+TABLE+" (id INTEGER PRIMARY KEY, rev INTEGER NOT NULL, fp TEXT NOT NULL, stamp INTEGER NOT NULL, pending INTEGER NOT NULL CHECK(pending IN (0,1)), scale REAL, vec BLOB, checksum TEXT)");
+                db.execSQL("CREATE TABLE IF NOT EXISTS "+TABLE+" (id INTEGER PRIMARY KEY, rev INTEGER NOT NULL, fp TEXT NOT NULL, stamp INTEGER NOT NULL, pending INTEGER NOT NULL CHECK(pending IN (0,1)), scale REAL, vec BLOB, checksum TEXT, rank_order INTEGER)");
+                db.execSQL("CREATE TABLE IF NOT EXISTS shadow_deleted (id INTEGER PRIMARY KEY, rev INTEGER NOT NULL)");
+                boolean rankColumn=false;try(Cursor c=db.rawQuery("PRAGMA table_info("+TABLE+")",null)){while(c.moveToNext())if("rank_order".equals(c.getString(1)))rankColumn=true;}
+                if(!rankColumn)throw new IllegalStateException("Legacy experiment has no durable ranking order; create a fresh synthetic index");
                 db.execSQL("CREATE INDEX IF NOT EXISTS shadow_pending ON "+TABLE+"(pending,id)");
                 db.execSQL("INSERT OR IGNORE INTO shadow_meta VALUES(1,?,?,0)",new Object[]{model,dim});
                 try(Cursor c=db.rawQuery("SELECT model,dim FROM shadow_meta WHERE singleton=1",null)){
@@ -107,6 +111,7 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
         try{
             int changed=0;
             for(Source s:sources){
+                if(s.revision<=revisionOf("shadow_deleted",s.id))continue;
                 try(Cursor c=db.rawQuery("SELECT rev,fp FROM "+TABLE+" WHERE id=?",new String[]{key(s.id)})){
                     if(c.moveToFirst()){
                         long previous=c.getLong(0);
@@ -119,18 +124,31 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
                 }
                 ContentValues v=new ContentValues();
                 v.put("id",s.id);v.put("rev",s.revision);v.put("fp",s.fingerprint);v.put("stamp",bump());
-                v.put("pending",1);v.putNull("scale");v.putNull("vec");v.putNull("checksum");
+                v.put("pending",1);v.putNull("scale");v.putNull("vec");v.putNull("checksum");v.putNull("rank_order");
                 if(db.insertWithOnConflict(TABLE,null,v,SQLiteDatabase.CONFLICT_REPLACE)<0)throw new IllegalStateException("Observe failed");
                 changed++;
             }
             db.setTransactionSuccessful();return changed;
         }finally{db.endTransaction();}
     }
-    /** Deleted sources must be explicitly removed. A stale in-flight token cannot recreate them. */
-    public synchronized boolean delete(long id){
+    private long revisionOf(String table,long id){
+        try(Cursor c=db.rawQuery("SELECT rev FROM "+table+" WHERE id=?",new String[]{key(id)})){
+            return c.moveToFirst()?c.getLong(0):-1;
+        }
+    }
+    /** Convenience for synthetic callers; real feed must supply the durable deletion sequence. */
+    public synchronized boolean delete(long id){long rev=revisionOf(TABLE,id);return rev<0?false:delete(id,rev);}
+    /** A durable tombstone prevents delayed observation or embedding receipts from resurrecting an old source. */
+    public synchronized boolean delete(long id,long revision){
+        if(id<=0||revision<0)throw new IllegalArgumentException("Invalid deletion revision");
         db.beginTransactionNonExclusive();
-        try{int n=db.delete(TABLE,"id=?",new String[]{key(id)});if(n>0)bump();db.setTransactionSuccessful();return n>0;}
-        finally{db.endTransaction();}
+        try{
+            long current=revisionOf(TABLE,id),tombstone=revisionOf("shadow_deleted",id);
+            if(revision<current||revision<=tombstone){db.setTransactionSuccessful();return false;}
+            ContentValues v=new ContentValues();v.put("id",id);v.put("rev",revision);
+            if(db.insertWithOnConflict("shadow_deleted",null,v,SQLiteDatabase.CONFLICT_REPLACE)<0)throw new IllegalStateException("Tombstone failed");
+            db.delete(TABLE,"id=?",new String[]{key(id)});bump();db.setTransactionSuccessful();return true;
+        }finally{db.endTransaction();}
     }
     public synchronized long count(){return DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM "+TABLE,null);}
     public synchronized long pendingCount(){return DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM "+TABLE+" WHERE pending=1",null);}
@@ -156,7 +174,8 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
                 if(!instance.equals(t.instance))continue;
                 ContentValues v=new ContentValues();
                 v.put("pending",0);v.put("scale",q.scale);v.put("vec",q.bytes);
-                v.put("checksum",checksum(t,q));
+                long rankOrder=gen()+1;v.put("rank_order",rankOrder);
+                v.put("checksum",checksum(t,q,rankOrder));
                 int n=db.update(TABLE,v,"id=? AND rev=? AND fp=? AND stamp=? AND pending=1",
                         new String[]{key(t.source.id),key(t.source.revision),t.source.fingerprint,key(t.stamp)});
                 if(n==1){accepted++;bump();}
@@ -178,25 +197,26 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
             long generation=gen(),examined=0,after=0;int maxPage=0;
             if(cancelled.getAsBoolean())return empty(Status.CANCELLED,generation,examined,maxPage);
             if(pendingCount()!=0)return empty(Status.INCOMPLETE,generation,examined,maxPage);
-            Comparator<Hit> ranking=Comparator.comparingDouble((Hit h)->h.score).reversed().thenComparingLong(h->h.id);
+            Comparator<Hit> ranking=Comparator.comparingDouble((Hit h)->h.score).reversed().thenComparingLong(h->h.rankOrder).thenComparingLong(h->h.id);
             PriorityQueue<Hit> top=new PriorityQueue<>(k,ranking.reversed());
             while(true){
                 if(cancelled.getAsBoolean())return empty(Status.CANCELLED,generation,examined,maxPage);
                 int page=0;
-                try(Cursor c=db.rawQuery("SELECT id,rev,fp,stamp,scale,vec,checksum FROM "+TABLE+" WHERE id>? ORDER BY id LIMIT "+PAGE,
+                try(Cursor c=db.rawQuery("SELECT id,rev,fp,stamp,scale,vec,checksum,rank_order FROM "+TABLE+" WHERE id>? ORDER BY id LIMIT "+PAGE,
                         new String[]{key(after)})){
                     while(c.moveToNext()){
                         if(cancelled.getAsBoolean())return empty(Status.CANCELLED,generation,examined,maxPage);
                         long id=c.getLong(0);after=id;page++;examined++;maxPage=Math.max(maxPage,page);
                         float scale=c.getFloat(4);byte[] bytes=c.getBlob(5);
-                        if(bytes==null||bytes.length!=dim||!Float.isFinite(scale)||scale<=0||c.isNull(6))
+                        if(bytes==null||bytes.length!=dim||!Float.isFinite(scale)||scale<=0||c.isNull(6)||c.isNull(7)||c.getLong(7)<=0||c.getLong(7)>generation)
                             return empty(Status.CORRUPT,generation,examined,maxPage);
                         Token t;
                         try{t=new Token(new Source(id,c.getLong(1),c.getString(2)),c.getLong(3),instance);}
                         catch(IllegalArgumentException corrupt){return empty(Status.CORRUPT,generation,examined,maxPage);}
                         Quantized entry=new Quantized(scale,bytes);
-                        if(!checksum(t,entry).equals(c.getString(6)))return empty(Status.CORRUPT,generation,examined,maxPage);
-                        Hit h=new Hit(id,score(q,entry));
+                        long rankOrder=c.getLong(7);
+                        if(!checksum(t,entry,rankOrder).equals(c.getString(6)))return empty(Status.CORRUPT,generation,examined,maxPage);
+                        Hit h=new Hit(id,score(q,entry),rankOrder);
                         if(top.size()<k)top.add(h);
                         else if(ranking.compare(h,top.peek())<0){top.poll();top.add(h);}
                     }
@@ -232,11 +252,11 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
         for(int i=0;i<normalized.length;i++){double v=entry.bytes[i]*entry.scale;dot+=normalized[i]*v;norm+=v*v;}
         return norm==0?0:dot/Math.sqrt(norm);
     }
-    private String checksum(Token t,Quantized q){
+    private String checksum(Token t,Quantized q,long rankOrder){
         try{
             MessageDigest d=MessageDigest.getInstance("SHA-256");
             d.update(model.getBytes(StandardCharsets.UTF_8));d.update((byte)0);
-            d.update(ByteBuffer.allocate(32).putLong(t.source.id).putLong(t.source.revision).putLong(t.stamp).putInt(dim).putInt(Float.floatToIntBits(q.scale)).array());
+            d.update(ByteBuffer.allocate(40).putLong(t.source.id).putLong(t.source.revision).putLong(t.stamp).putLong(rankOrder).putInt(dim).putInt(Float.floatToIntBits(q.scale)).array());
             d.update(t.source.fingerprint.getBytes(StandardCharsets.US_ASCII));d.update(q.bytes);
             byte[] digest=d.digest();char[] hex=new char[digest.length*2];
             String chars="0123456789abcdef";
