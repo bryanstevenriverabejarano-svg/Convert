@@ -1114,10 +1114,44 @@ public class MainActivity extends AppCompatActivity {
         },"SalveCompactOwnerAudit").start();
     }
 
+    /** Local verified pre-upgrade backup. No export or live memory mutation. */
+    private void runFts5SafetyCopy(android.view.View button){
+        if(!activityResumed||isFinishing()||isDestroyed()||
+                (getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0)return;
+        final salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(this);
+        final java.util.function.LongSupplier owner=()->{
+            if(!activityResumed||!identity.privateAccess())return 0L;
+            return identity.session().memoryVerificationStamp(System.currentTimeMillis());
+        };
+        final long stamp=owner.getAsLong();
+        if(stamp<=0){android.widget.Toast.makeText(this,"Verifica tu sesión de propietario para crear la copia local.",android.widget.Toast.LENGTH_LONG).show();return;}
+        button.setEnabled(false);
+        new Thread(()->{
+            salve.data.db.LocalFts5SafetyCopy.Result result=null;
+            try{result=salve.data.db.LocalFts5SafetyCopy.create(this,owner,stamp);}
+            catch(Exception|LinkageError unavailable){/* No raw memory or exceptions in logs. */}
+            final salve.data.db.LocalFts5SafetyCopy.Result verified=result;
+            runOnUiThread(()->{
+                button.setEnabled(true);
+                if(!activityResumed||isFinishing()||isDestroyed()||owner.getAsLong()!=stamp)return;
+                String message=verified==null?"La copia no se pudo verificar. No se modificarán recuerdos; no instales todavía la migración.":
+                    String.format(java.util.Locale.ROOT,"Copia local verificada: %d recuerdos, %d tablas, %d bytes. Comparación exacta de todos los campos antes y después. La copia permanece en el almacenamiento privado de Salve.",
+                        verified.memories,verified.tables,verified.bytes);
+                if(verified!=null)android.util.Log.i("SalveFts5SafetyCopy","verified=true memories="+verified.memories+" tables="+verified.tables+" bytes="+verified.bytes);
+                new android.app.AlertDialog.Builder(this).setTitle("Copia local de seguridad").setMessage(message).setPositiveButton("Cerrar",null).show();
+            });
+        },"SalveFts5SafetyCopy").start();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        android.view.View safetyCopy=findViewById(R.id.btnFts5SafetyCopy);
+        if(safetyCopy!=null&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
+            safetyCopy.setVisibility(android.view.View.VISIBLE);
+            safetyCopy.setOnClickListener(v->runFts5SafetyCopy(v));
+        }
         android.view.View compactAudit=findViewById(R.id.btnCompactMemoryAudit);
         if(compactAudit!=null&&(getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0){
             compactAudit.setVisibility(android.view.View.VISIBLE);
