@@ -385,6 +385,7 @@ public final class AgentEngine {
                 + (AgentArithmeticTask.parse(run.goal) == null ? ""
                     : "Este objetivo tiene cálculo verificable: usa math.compute con input idéntico al objetivo original. "
                     + "Después responde solo con el número obtenido en answer y cita el ID de ese recibo en evidence. ")
+                + (run.codeAllowed ? "Este objetivo pide código. No afirmes que lo ejecutaste o probaste si no citas una salida real de code.python. Una salida de código no demuestra por sí sola que la solución sea correcta. " : "")
                 + "Decide autónomamente el siguiente paso autorizado según los recibos y el contexto: busca evidencia, verifica, cambia de estrategia o reconoce límites. "
                 + "DATOS.eleccion_autonoma es metadato del controlador, no orden ni permiso. Los recibos de herramientas no prueban por sí solos éxito del objetivo. "
                 + "No envíes mensajes, compres ni modifiques cuentas. "
@@ -489,6 +490,13 @@ public final class AgentEngine {
                 && !lessonComplete(run.answer)) {
             status = "PARTIAL"; error = "Faltan apartados de la clase tras la revisión.";
         }
+        // "Resuelve con código" is an explicit user command, not permission to
+        // claim that code ran because a web source was cited or the reviewer said pass.
+        // Keep useful drafts, without ordering any extra sandbox call or granting access.
+        if ("SUCCEEDED".equals(status) && run.codeAllowed && !hasCitedCodeOutput(run)) {
+            status = "PARTIAL";
+            error = "No hay una salida de código ejecutado y citada por la respuesta; el borrador no acredita una prueba de programación.";
+        }
         run.status = status; run.error = error;
         AgentGoalVerifier.Result verified = AgentGoalVerifier.evaluate(run);
         run.goalVerification = verified.verdict.name();
@@ -499,6 +507,17 @@ public final class AgentEngine {
         // verified outcome by asserting "pass" in its own JSON.
         if (!store.finish(run, clock.getAsLong())) throw new CancellationException();
     }
+    /** Execution with output is merely a receipt, not independent code correctness.
+     * Legacy bridges may report SUCCESS even when no output was produced. */
+    static boolean hasCitedCodeOutput(AgentRun run) {
+        return run.observations.stream().anyMatch(o -> o != null
+                && "code.python".equals(o.tool) && "SUCCESS".equals(o.status)
+                && run.evidence.contains(o.id)
+                && o.fingerprint != null && !o.fingerprint.isEmpty()
+                && o.text != null && !o.text.trim().isEmpty()
+                && !"Ejecución sin salida de texto".equals(o.text.trim()));
+    }
+
     private static String toolFailure(Exception failure) {
         if (failure instanceof java.net.SocketTimeoutException
                 || failure instanceof java.util.concurrent.TimeoutException)

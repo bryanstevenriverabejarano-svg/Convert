@@ -126,7 +126,9 @@ public final class RoomAgentStore implements AgentEngine.Store {
             // Neither memory retrieval nor cloud sync should reintroduce a rejected draft.
             boolean rejectedByContract = "PARTIAL".equals(run.goalVerification)
                     || "NOT_VERIFIED".equals(run.goalVerification);
-            if (!run.answer.isEmpty() && !rejectedByContract
+            // Programming exercises and their output belong to the execution journal,
+            // not autobiographical memories or the automatic cloud outbox.
+            if (!run.codeAllowed && !run.answer.isEmpty() && !rejectedByContract
                     && (run.status.equals("SUCCEEDED") || run.status.equals("PARTIAL"))) {
                 RecuerdoEntity memory = new RecuerdoEntity();
                 StringBuilder text = new StringBuilder("Resultado de plan solicitado: ").append(run.goal)

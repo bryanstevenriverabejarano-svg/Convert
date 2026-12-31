@@ -49,6 +49,19 @@ class BridgeTest(unittest.TestCase):
         self.executor.run.assert_not_called()
         self.fetch.assert_not_called()
 
+    def test_python_completion_without_output_is_partial_not_evidence(self):
+        self.executor.available.return_value = True
+        for output in ("", "  \n\t"):
+            self.executor.run.return_value = (0, output)
+            status, result = self.request({"tool": "code.python", "input": "pass"})
+            self.assertEqual((200, "PARTIAL"), (status, result["status"]))
+            self.assertIn("no acredita", result["text"])
+        self.executor.run.return_value = (0, "test result: 42")
+        status, result = self.request({"tool": "code.python", "input": "print(42)"})
+        self.assertEqual((200, "SUCCESS"), (status, result["status"]))
+        self.executor.run.return_value = (1, "AssertionError")
+        self.assertEqual("ERROR", self.request({"tool": "code.python", "input": "assert False"})[1]["status"])
+
     def test_malformed_payloads_cannot_dispatch(self):
         for payload in ({"tool": "shell", "input": "rm"}, {"tool": [], "input": "x"},
                         {"tool": "web.read", "input": "x", "token": "secret"}, ["web.read"], {"tool": "web.read", "input": "x" * 6001}):
