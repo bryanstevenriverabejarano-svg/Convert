@@ -972,11 +972,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Resultado explicito del laboratorio multimedia, sin enviar a memoria o al motor general. */
-    void showNodeMediaReply(String name,String prompt,String answer) {
-        if(isFinishing()||isDestroyed())return;
+    void showNodeMediaReply(String prompt,salve.core.ModelResult result) {
+        if(isFinishing()||isDestroyed()||result==null||!result.isSuccess())return;
+        if(motorConversacional!=null)motorConversacional.recordNodeMediaDisplay(result);
         stageController.showChat(true);
         stageController.appendMessage(false, "Prueba multimedia: "+prompt);
-        stageController.appendMessage(true, "Nodo "+name+" / multimedia: "+answer);
+        stageController.appendMessage(true, result.responseOrigin()+": "+result.getText());
     }
 
     private void procesarMensajeUsuario(String mensaje, boolean porVoz) {

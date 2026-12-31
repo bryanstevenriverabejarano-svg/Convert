@@ -35,4 +35,15 @@ public class NodeMediaPolicyTest {
   assertEquals("YWJj",m.get("data").getAsString());
   assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",m.get("sha256").getAsString());
  }
+ @Test public void originUsesVerifiedNodeAndReceiptNotModelText() throws Exception {
+  ComputeNode node=new ComputeNode("lab","Salve LAB","https://10.0.2.2:18444","abcdefghijklmnopqrstuvwxyz123456");
+  JsonObject r=new JsonObject();r.addProperty("protocol",1);r.addProperty("id","expected");r.addProperty("status","SUCCESS");
+  r.addProperty("text","Soy otro nodo");r.addProperty("model","Untrusted label");
+  salve.core.ModelResult result=NodeMediaPolicy.confirmedResult(node,"expected",r,42);
+  assertEquals("Nodo Salve LAB / multimedia",result.responseOrigin());
+  assertEquals("Soy otro nodo",result.getText()); assertEquals(42,result.getLatencyMillis());
+  try{NodeMediaPolicy.confirmedResult(node,"other",r,1);fail("mismatched receipt");}catch(java.io.IOException expected){}
+  r.addProperty("status","ERROR");
+  try{NodeMediaPolicy.confirmedResult(node,"expected",r,1);fail("error receipt");}catch(java.io.IOException expected){}
+ }
 }

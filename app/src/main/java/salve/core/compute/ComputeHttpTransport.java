@@ -214,7 +214,7 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
         } catch (RuntimeException malformed) { throw new IOException("Respuesta inválida"); }
     }
     /** Explicit single-media request to one locally paired mTLS node. No remote retry or history. */
-    public String generateMedia(ComputeNode node, String prompt, String mime, byte[] bytes,
+    public salve.core.ModelResult generateMedia(ComputeNode node, String prompt, String mime, byte[] bytes,
                                 BooleanSupplier stopped) throws IOException {
         if (stopped.getAsBoolean()) throw new CancellationException();
         if (!NodeMediaPolicy.localEndpoint(node.endpoint)
@@ -229,15 +229,10 @@ public final class ComputeHttpTransport implements ComputeRouter.Transport {
             throw new IOException("El nodo no anuncia esta modalidad disponible");
         String id = java.util.UUID.randomUUID().toString();
         JsonObject data = NodeMediaPolicy.payload(id, prompt.trim(), mime, bytes);
+        long start = System.nanoTime();
         JsonObject result = once(r.client, node.endpoint, node, "/v1/generate", data, 50, stopped, null);
-        try {
-            if (result.get("protocol").getAsInt() != 1 || !id.equals(result.get("id").getAsString())
-                    || !"SUCCESS".equals(result.get("status").getAsString()))
-                throw new IOException("El nodo no confirmó esta tarea");
-            String text = result.get("text").getAsString();
-            if (text.trim().isEmpty() || text.length() > 60000) throw new IOException("Respuesta inválida");
-            return text;
-        } catch (RuntimeException invalid) { throw new IOException("Respuesta inválida"); }
+        return NodeMediaPolicy.confirmedResult(node, id, result,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
     }
 
     private JsonObject request(ComputeNode node, String path, JsonObject payload, int seconds, BooleanSupplier stopped) throws IOException {

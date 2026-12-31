@@ -38,6 +38,20 @@ public final class NodeMediaPolicy {
         }catch(RuntimeException malformed){return false;}
         return false;
     }
+    /** The authenticated endpoint and matching receipt, not model text, define the origin. */
+    public static salve.core.ModelResult confirmedResult(ComputeNode node,String id,JsonObject result,long elapsed)
+            throws java.io.IOException {
+        try {
+            if (node == null || id == null || result.get("protocol").getAsInt() != 1
+                    || !id.equals(result.get("id").getAsString())
+                    || !"SUCCESS".equals(result.get("status").getAsString()))
+                throw new java.io.IOException("El nodo no confirmó esta tarea");
+            String text = result.get("text").getAsString();
+            if (text.trim().isEmpty() || text.length() > 60000)
+                throw new java.io.IOException("Respuesta inválida");
+            return salve.core.ModelResult.success(text,elapsed).withProvider("Nodo "+node.name+" / multimedia");
+        } catch (RuntimeException invalid) { throw new java.io.IOException("Respuesta inválida"); }
+    }
     public static JsonObject payload(String id,String prompt,String mime,byte[] bytes) {
         if(!valid(prompt,mime,bytes))throw new IllegalArgumentException("Invalid media");
         if(!java.util.UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException("Invalid id");

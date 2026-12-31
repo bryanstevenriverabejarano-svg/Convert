@@ -3587,6 +3587,13 @@ public class MotorConversacional {
                     : ". Última respuesta de conversación: " + lastConversationProvider + ".");
     }
 
+    /** Only the explicitly displayed verified lab result changes this label; no memory writes. */
+    public void recordNodeMediaDisplay(ModelResult result) {
+        String origin=result==null?null:result.responseOrigin();
+        if(origin!=null && origin.startsWith("Nodo ") && origin.endsWith(" / multimedia"))
+            lastDisplayedModelOrigin=origin;
+    }
+
     public String getChatModelStatus(String currentStatus) {
         if (llm == null || !llm.isDistributedEnabled()) return currentStatus;
         String origin = lastDisplayedModelOrigin;

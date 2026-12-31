@@ -73,7 +73,7 @@ final class NodeMediaLabDialog {
         progress.setOnCancelListener(d->cancelled.set(true));progress.show();
         BooleanSupplier stop=()->cancelled.get()||a.isFinishing()||a.isDestroyed()||!store.enabled()||store.revision()!=revision;
         TASKS.execute(()->{
-            String response=null,error=null;
+            salve.core.ModelResult response=null; String error=null;
             try {
                 if(stop.getAsBoolean())throw new CancellationException();
                 byte[] bytes=readBounded(source);
@@ -81,13 +81,13 @@ final class NodeMediaLabDialog {
                 response=new ComputeHttpTransport(a).generateMedia(node,prompt,mime,bytes,stop);
             }catch(CancellationException ignored){error="Prueba cancelada.";}
             catch(Exception e){error="No se confirmó la respuesta multimedia. Comprueba el perfil y los límites del nodo.";}
-            final String result=response, failure=error;
+            final salve.core.ModelResult result=response; final String failure=error;
             a.runOnUiThread(()->{
                 if(a.isFinishing()||a.isDestroyed()||cancelled.get())return;
                 progress.dismiss();
                 if(stop.getAsBoolean())return;
-                if(result!=null&&a instanceof MainActivity)((MainActivity)a).showNodeMediaReply(node.name,prompt,result);
-                else message(a,result!=null?result:failure);
+                if(result!=null&&a instanceof MainActivity)((MainActivity)a).showNodeMediaReply(prompt,result);
+                else message(a,result!=null?result.getText():failure);
             });
         });
     }
