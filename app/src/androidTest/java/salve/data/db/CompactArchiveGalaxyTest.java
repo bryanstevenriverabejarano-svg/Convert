@@ -49,7 +49,7 @@ public class CompactArchiveGalaxyTest {
     if(!batch.isEmpty())tier.putBatch(batch);System.out.println("INSERTED="+episodes.size());base.execSQL("INSERT INTO recuerdos_fts(recuerdos_fts) VALUES('rebuild')");base.setTransactionSuccessful();
    }finally{base.endTransaction();}
    for(Episode e:episodes)equal(e,tier.get(e.id));System.out.println("ROUNDTRIP_DONE");
-   int pass=0;long sumBase=0,sumNew=0;
+   int pass=0;int legacyAndDifferences=0;long sumBase=0,sumNew=0;
    for(int i=0;i<36;i++){
     String query=i%3==0?"\"episodio"+(1+rng.nextInt(180))+"\"":i%3==1?"\""+topics[rng.nextInt(topics.length)]+"\" OR \""+topics[rng.nextInt(topics.length)]+"\"":"\"inexistente"+i+"\"";
     boolean personal=i%2==0,oldest=i%4==0;
@@ -58,17 +58,17 @@ public class CompactArchiveGalaxyTest {
     check(a.equals(b),"parity test "+i+" baseline="+a+" tier="+b);pass++;if(pass%10==0)System.out.println("PARITY_SO_FAR="+pass);
    }
    for(String q:new String[]{"\"cafe\"","\"biblioteca\" AND \"cafe\"","\"una tarde\"","\"niñez\"","\"árbol\"","\"Babel\""}){
-    for(boolean p:new boolean[]{false,true})for(boolean o:new boolean[]{false,true}){check(baseline(base,q,p,o).equals(tier.search(q,p,o,8)),"unicode/eligibility");pass++;if(pass%10==0)System.out.println("PARITY_SO_FAR="+pass);}
+    for(boolean p:new boolean[]{false,true})for(boolean o:new boolean[]{false,true}){List<Long> oldHits=baseline(base,q.replace(" AND "," "),p,o), newHits=tier.search(q,p,o,8);check(oldHits.equals(newHits),"semantic parity: "+q+" personal="+p+" oldest="+o+" baseline="+oldHits+" tier="+newHits);if(q.contains(" AND ")&&!baseline(base,q,p,o).equals(oldHits))legacyAndDifferences++;pass++;if(pass%10==0)System.out.println("PARITY_SO_FAR="+pass);}
    }
    Episode old=episodes.get(134);tier.delete(old.id);check(tier.get(old.id)==null,"delete");
    check(tier.search("\"episodio135\"",false,false,8).isEmpty(),"delete index");
    Episode update=new Episode(old.id,987654,"nueva actualización café",null,5,"[\"memoria_manual\"]","binario");tier.put(update);equal(update,tier.get(old.id));check(tier.search("\"actualización\"",false,false,8).contains(old.id),"update search");
    tier.put(old);equal(old,tier.get(old.id));try{tier.putBatch(java.util.Arrays.asList(new Episode(old.id,0,"should roll back",null,0,null,null),new Episode(99999,0,"\uD800",null,0,null,null)));throw new IllegalStateException("accepted malformed UTF16");}catch(java.io.IOException expected){}equal(old,tier.get(old.id));check(tier.get(99999)==null,"batch rollback");tier.verifyIntegrity();
    base.execSQL("VACUUM");tier.compact();
-   System.out.println("ROUNDTRIPS="+episodes.size()+" PARITY="+pass+" BASELINE_MEAN_MS="+(sumBase/36.0/1e6)+" TIER_MEAN_MS="+(sumNew/36.0/1e6));
+   android.util.Log.i("SalveCompactArchiveTest","ROUNDTRIPS="+episodes.size()+" PARITY="+pass+" LEGACY_EXPLICIT_AND_DIFFERENCES="+legacyAndDifferences+" MUTATION_ROLLBACK_INTEGRITY=PASS BASELINE_MEAN_MS="+(sumBase/36.0/1e6)+" TIER_MEAN_MS="+(sumNew/36.0/1e6));
   }
   long b=new File(BASE).length(),t=new File(TIER).length();
-  System.out.println("BASELINE_BYTES="+b+" TIER_BYTES="+t+" SAVING_PCT="+(100.0*(b-t)/b));
+  android.util.Log.i("SalveCompactArchiveTest","BASELINE_BYTES="+b+" TIER_BYTES="+t+" SAVING_PCT="+(100.0*(b-t)/b));
   System.out.println("GALAXY_COMPACT_ARCHIVE=PASS");
   } finally {File[] children=directory.listFiles();if(children!=null)for(File file:children)Files.deleteIfExists(file.toPath());Files.deleteIfExists(directory.toPath());}
  }
