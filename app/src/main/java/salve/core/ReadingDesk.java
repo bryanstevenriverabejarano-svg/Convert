@@ -137,6 +137,28 @@ final class ReadingDesk {
         }
     }
 
+    /** Retrieve a uniquely named archived work as quoted data, separate from recollected reflections. */
+    String storySourceContext(String input,String resolved,java.util.function.BooleanSupplier current){
+        if(current==null||!current.getAsBoolean()||!salve.core.reading.StorySourceEvidence.requested(input))return "";
+        try{
+            java.util.List<StoryShelf.Story> stories=shelf().all();java.util.List<String> titles=new java.util.ArrayList<>();
+            for(StoryShelf.Story s:stories)titles.add(s.title);
+            int selected=salve.core.reading.StorySourceEvidence.select(input,resolved,titles);
+            if(selected<0||!current.getAsBoolean())return "";
+            StoryShelf.Story story=stories.get(selected);String title=story.title,filename=story.file;long at=story.at;boolean told=story.told;
+            if(filename==null||filename.contains("/")||filename.contains("\\")||filename.contains(".."))return "";
+            File dir=new File(m.context.getFilesDir(),"library").getCanonicalFile(),file=new File(dir,filename).getCanonicalFile();
+            if(!dir.equals(file.getParentFile())||!filename.equals(file.getName())||!file.isFile()||file.length()>4_000_000L)return "";
+            long byteLength=file.length(),modified=file.lastModified();String text=new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8);
+            if(!current.getAsBoolean()||file.length()!=byteLength||file.lastModified()!=modified||story.at!=at||!java.util.Objects.equals(story.file,filename)||!java.util.Objects.equals(story.title,title))return "";
+            boolean stillCatalogued=false;for(StoryShelf.Story live:shelf().all())if(live.at==at&&live.told==told&&java.util.Objects.equals(live.title,title)&&java.util.Objects.equals(live.file,filename)){stillCatalogued=true;break;}
+            if(!stillCatalogued||!current.getAsBoolean())return "";
+            String result=salve.core.reading.StorySourceEvidence.context(title,at,told,text,input+" "+(resolved==null?"":resolved));
+            // No new memory, tool command, or library write occurs in this lookup.
+            return current.getAsBoolean()?result:"";
+        }catch(Exception unavailable){return "";}
+    }
+
     /** «¿Qué cuentos tienes?» y «léeme el cuento de …». @return respuesta, o null si no es eso */
     String comandoCuentos(String entrada) {
         if (DocumentReading.asksForStoryList(entrada)) return abrirRepertorio();
@@ -259,3 +281,5 @@ final class ReadingDesk {
         return t.isEmpty() ? "el documento" : t;
     }
 }
+
+
