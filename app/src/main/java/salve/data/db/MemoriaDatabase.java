@@ -5,6 +5,7 @@ import android.content.Context;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver;
 
 /**
  * MemoriaDatabase.java
@@ -70,8 +71,9 @@ public abstract class MemoriaDatabase extends RoomDatabase {
     /** Shared production/test configuration; missing migration paths preserve the database. */
     public static RoomDatabase.Builder<MemoriaDatabase> builder(Context context, String name) {
         return Room.databaseBuilder(context.getApplicationContext(), MemoriaDatabase.class, name)
+                .setDriver(new BundledSQLiteDriver())
                 .addMigrations(MemoryMigrations.FROM_4_TO_5, MemoryMigrations.FROM_5_TO_6,
-                        MemoryMigrations.FROM_6_TO_7, MemoryMigrations.FROM_7_TO_8);
+                        MemoryMigrations.FROM_6_TO_7, MemoryMigrations.FROM_7_TO_8, Fts5SchemaRehearsal.reverse());
     }
 
     public static MemoriaDatabase getInstance(Context context) {
