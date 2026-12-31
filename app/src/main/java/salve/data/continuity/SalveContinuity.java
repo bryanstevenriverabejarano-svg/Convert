@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.util.Log;
 import androidx.sqlite.db.SupportSQLiteDatabase;
+import androidx.room.support.RoomSupportSQLite;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -33,7 +34,7 @@ public final class SalveContinuity {
     private static final String TAG = "Salve/Continuity";
     public static final String BLOB = "salve-memoria";
     /** Versiones de memoria.db que esta app abre (con MemoryMigrations 4→8). */
-    public static final int MIN_SCHEMA = 4, SCHEMA = 8;
+    public static final int MIN_SCHEMA = 4, SCHEMA = 9;
     static final String PREFS = "salve_continuity", READY = "READY";
 
     private final Context app;
@@ -66,7 +67,8 @@ public final class SalveContinuity {
         File snap = new File(dir, "instantanea.db");
         if (snap.exists() && !snap.delete()) throw new IOException("No se pudo preparar la instantánea");
         try {
-            SupportSQLiteDatabase db = MemoriaDatabase.getInstance(app).getOpenHelper().getWritableDatabase();
+            MemoriaDatabase.getInstance(app).recuerdoDao().contarTodos();
+            SupportSQLiteDatabase db = RoomSupportSQLite.getSupportWrapper(MemoriaDatabase.getInstance(app));
             // Copia transaccional y coherente, incluidos los cambios aún en el WAL; no bloquea a Salve.
             db.execSQL("VACUUM INTO '" + snap.getAbsolutePath().replace("'", "''") + "'");
             return Files.readAllBytes(snap.toPath());

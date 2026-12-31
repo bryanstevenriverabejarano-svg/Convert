@@ -229,11 +229,11 @@ public class IndexedMemoryIntegrationTest {
             add("Microscopio nuevo", 2000, "[]"); throw new IllegalStateException("injected");
         }));
         assertTrue(indexed("telescopio")); assertFalse(indexed("microscopio"));
-        db.getOpenHelper().getWritableDatabase().execSQL("INSERT INTO recuerdos_fts(recuerdos_fts) VALUES ('integrity-check')");
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(db).execSQL("INSERT INTO recuerdos_fts(recuerdos_fts,rank) VALUES ('integrity-check',1)");
     }
     @Test public void ordinarySqlUpdatesAreReflectedByRoomTriggers() {
         add("Telescopio antiguo", 1000, "[]");
-        db.getOpenHelper().getWritableDatabase().execSQL("UPDATE recuerdos SET frase='Microscopio corregido'");
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(db).execSQL("UPDATE recuerdos SET frase='Microscopio corregido'");
         assertFalse(indexed("telescopio")); assertTrue(indexed("microscopio"));
     }
     @Test public void cloudImportRetainsOriginalDateAndIsSearchableAfterRestart() {

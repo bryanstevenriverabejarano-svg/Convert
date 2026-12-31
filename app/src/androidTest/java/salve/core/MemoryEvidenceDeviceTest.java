@@ -28,7 +28,7 @@ public final class MemoryEvidenceDeviceTest {
         assumeTrue("Memory evidence test requires explicit opt-in",
                 "true".equals(InstrumentationRegistry.getArguments().getString("runMemoryEvidence")));
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        MemoriaDatabase db = Room.inMemoryDatabaseBuilder(context, MemoriaDatabase.class)
+        MemoriaDatabase db = MemoriaDatabase.inMemoryBuilder(context)
                 .allowMainThreadQueries().build();
         try {
             RecuerdoEntity row = new RecuerdoEntity();

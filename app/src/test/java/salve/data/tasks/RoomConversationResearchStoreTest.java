@@ -50,9 +50,9 @@ public class RoomConversationResearchStoreTest {
         assertEquals(0, db.syncEventDao().getPending(20).size());
     }
     @Test public void cloudFailureRollsBackBothWritesAndAllowsRetry() {
-        db.getOpenHelper().getWritableDatabase().execSQL("CREATE TRIGGER reject_conversation_outbox BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'test disk failure'); END");
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(db).execSQL("CREATE TRIGGER reject_conversation_outbox BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'test disk failure'); END");
         assertThrows(RuntimeException.class, this::archive); assertNull(store.latest());
-        db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_conversation_outbox");
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(db).execSQL("DROP TRIGGER reject_conversation_outbox");
         assertTrue(archive()); assertEquals(1, db.syncEventDao().getPending(20).size());
     }
     @Test public void cancelledTurnCannotArchiveLateResults() {

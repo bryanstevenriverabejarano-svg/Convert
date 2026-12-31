@@ -54,7 +54,7 @@ public class Fts5FullContinuityRehearsalTest {
  @Test public void allCanonicalTablesAndBackupSurviveBothDirections(){
   Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();String name=fixture(),backup=fixture();
   try{
-   MemoriaDatabase before=MemoriaDatabase.builder(c,name).build();
+   MemoriaFts4RollbackDatabase before=MemoriaFts4RollbackDatabase.builder(c,name).build();
    try{assertEquals(0,before.recuerdoDao().contarTodos());}finally{before.close();}
    Map<String,List<String>> expected;
    try(SQLiteConnection raw=open(c,name)){seed(raw);expected=snapshot(raw);}
@@ -80,11 +80,11 @@ public class Fts5FullContinuityRehearsalTest {
    try{assertEquals(2,restored.recuerdoDao().contarTodos());assertEquals(1,restored.recuerdoDao().buscarIndice("\"beta\"",false,8).size());}
    finally{restored.close();}
    try(SQLiteConnection raw=open(c,backup)){assertEquals(updated,snapshot(raw));}
-   MemoriaDatabase rollback=MemoriaDatabase.builder(c,name).setDriver(new BundledSQLiteDriver()).addMigrations(Fts5SchemaRehearsal.reverse()).build();
+   MemoriaFts4RollbackDatabase rollback=MemoriaFts4RollbackDatabase.builder(c,name).setDriver(new BundledSQLiteDriver()).addMigrations(Fts5SchemaRehearsal.reverse()).build();
    try{assertEquals(2,rollback.recuerdoDao().contarTodos());assertEquals(1,rollback.recuerdoDao().buscarIndice("\"beta\"",false,8).size());}
    finally{rollback.close();}
    try(SQLiteConnection raw=open(c,name)){assertEquals(updated,snapshot(raw));}
-   MemoriaDatabase stock=MemoriaDatabase.builder(c,name).build();
+   MemoriaFts4RollbackDatabase stock=MemoriaFts4RollbackDatabase.builder(c,name).build();
    try{assertEquals(2,stock.recuerdoDao().contarTodos());assertEquals(1,stock.recuerdoDao().buscarIndice("\"beta\"",false,8).size());}
    finally{stock.close();}
   }finally{c.deleteDatabase(name);c.deleteDatabase(backup);}
@@ -100,14 +100,14 @@ public class Fts5FullContinuityRehearsalTest {
   for(int fault=0;fault<13;fault++){
    String name=fixture();
    try{
-    MemoriaDatabase old=MemoriaDatabase.builder(c,name).build();
+    MemoriaFts4RollbackDatabase old=MemoriaFts4RollbackDatabase.builder(c,name).build();
     try{assertEquals(0,old.recuerdoDao().contarTodos());}finally{old.close();}
     Map<String,List<String>> expected;
     try(SQLiteConnection raw=open(c,name)){seed(raw);expected=snapshot(raw);}
     MemoriaFts5RehearsalDatabase rejected=MemoriaFts5RehearsalDatabase.fixture(c,name,fault).build();
     try{rejected.recuerdoDao().contarTodos();fail("Expected rollback at "+fault);}
     catch(RuntimeException expectedFailure){}finally{rejected.close();}
-    MemoriaDatabase original=MemoriaDatabase.builder(c,name).build();
+    MemoriaFts4RollbackDatabase original=MemoriaFts4RollbackDatabase.builder(c,name).build();
     try{assertEquals(1,original.recuerdoDao().buscarIndice("\"library\"",false,8).size());}
     finally{original.close();}
     try(SQLiteConnection raw=open(c,name)){assertEquals(expected,snapshot(raw));}

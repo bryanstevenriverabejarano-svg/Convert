@@ -70,7 +70,7 @@ public class MemoryMigrationTest {
         assertEquals("Mi nombre es Bryan", migrated.recuerdoDao().primerRecuerdo().frase);
         assertEquals(1234, migrated.recuerdoDao().primerRecuerdo().timestamp);
         assertEquals(7, migrated.recuerdoDao().primerRecuerdo().id);
-        assertEquals(8, migrated.getOpenHelper().getWritableDatabase().getVersion());
+        assertEquals(9, androidx.room.support.RoomSupportSQLite.getSupportWrapper(migrated).getVersion());
         assertEquals(7, migrated.recuerdoDao().buscarIndice("\"bryan\"", true, 4).get(0).id);
         assertEquals(2, migrated.syncEventDao().getPending(1).get(0).tries);
         for (String table : new String[]{"misiones", "reflexiones", "plugins", "knowledge_relations"})
@@ -91,7 +91,7 @@ public class MemoryMigrationTest {
         assertEquals(0, migrated.agentDao().pendingCount()); assertTrue(migrated.agentDao().subscriptions().isEmpty());
         assertTrue(migrated.agentDao().stats().isEmpty());
         assertEquals(1, migrated.researchTaskDao().paused());
-        migrated.getOpenHelper().getWritableDatabase().execSQL("UPDATE recuerdos SET frase='Memoria renovada' WHERE id=7");
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(migrated).execSQL("UPDATE recuerdos SET frase='Memoria renovada' WHERE id=7");
         assertEquals(0, migrated.recuerdoDao().buscarIndice("\"bryan\"", true, 4).size());
         assertEquals(1, migrated.recuerdoDao().buscarIndice("\"renovada\"", true, 4).size());
     }
@@ -103,7 +103,7 @@ public class MemoryMigrationTest {
     @Test public void unknownOlderVersionFailsWithoutErasingAnyRows() throws Exception {
         legacy(3); // Unsupported version marker, deliberately not claimed as a historical v3 schema.
         migrated = MemoriaDatabase.builder(context, "migration-test").allowMainThreadQueries().build();
-        assertThrows(IllegalStateException.class, () -> migrated.getOpenHelper().getWritableDatabase());
+        assertThrows(IllegalStateException.class, () -> androidx.room.support.RoomSupportSQLite.getSupportWrapper(migrated));
         migrated.close(); migrated = null;
         try (SQLiteDatabase original = SQLiteDatabase.openDatabase(context.getDatabasePath("migration-test").getPath(), null, SQLiteDatabase.OPEN_READONLY);
              Cursor rows = original.rawQuery("SELECT frase FROM recuerdos WHERE id = 7", null)) {

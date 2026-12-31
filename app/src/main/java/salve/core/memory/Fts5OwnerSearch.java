@@ -37,30 +37,19 @@ public final class Fts5OwnerSearch {
             String input,MemorySearchQuery query,boolean personal,int limit,Map<String,Double> people,
             MemorySalience.When when,EpisodeOrigin episode,MemoryPractice.View practice,long now){
         if(!current(owner))return unavailable();
-        RecuerdoDao source=db.recuerdoDao();
-        if(query!=null&&!query.isEmpty()&&current(resources)){
-            try{
-                MemorySearchService.Result result=db.runInTransaction(()->{
-                    require(owner);require(resources);
-                    try(Snapshot snapshot=new Snapshot(source,()->current(owner)&&current(resources))){
-                        MemorySearchService.Result r=new MemorySearchService(source,snapshot::search).searchWithRecovery(
-                                input,query,personal,limit,people,when,MemorySearchService.Strategy.CONTEXTUAL,episode,practice,now);
-                        require(owner);
-                        if(r.failed)return null;
-                        android.util.Log.i("SalveFtsRoute","route=fts5 complete=true rows="+snapshot.rows+" index_reads="+r.indexReads);
-                        return r;
-                    }
-                });
-                if(result!=null&&current(owner))return result;
-            }catch(RuntimeException|LinkageError unavailable){
-                // No query, row text, identifiers or exception detail in diagnostics.
-            }
-        }
-        if(!current(owner))return unavailable();
-        android.util.Log.i("SalveFtsRoute","route=fts4 fallback=true");
-        return new MemorySearchService(source).searchWithRecovery(input,query,personal,limit,people,when,
-                MemorySearchService.Strategy.CONTEXTUAL,episode,practice,now);
+        try{
+            MemorySearchService.Result result=db.runInTransaction(()->{
+                require(owner);
+                MemorySearchService.Result r=new MemorySearchService(db.recuerdoDao()).searchWithRecovery(
+                  input,query,personal,limit,people,when,MemorySearchService.Strategy.CONTEXTUAL,episode,practice,now);
+                require(owner);
+                android.util.Log.i("SalveFtsRoute","route=fts5-persistent index_reads="+r.indexReads);
+                return r;
+            });
+            return current(owner)?result:unavailable();
+        }catch(RuntimeException|LinkageError unavailable){return unavailable();}
     }
+
     static final class Snapshot implements AutoCloseable{
         private final RecuerdoDao source;
         private final BooleanSupplier guard;

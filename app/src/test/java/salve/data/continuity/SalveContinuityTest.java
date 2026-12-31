@@ -41,7 +41,7 @@ public class SalveContinuityTest {
         Files.write(new File(mind, "self_model.json").toPath(), text("{\"narrative\":\"Soy Salve\"}"));
         Files.write(new File(mind, "memory_vectors_x.bin").toPath(), new byte[]{1, 2});   // derivable: no viaja
         Files.write(new File(context.getNoBackupFilesDir(), "private-family.enc").toPath(), new byte[]{9});   // claves: nunca
-        MemoriaDatabase.getInstance(context).getOpenHelper().getWritableDatabase();
+        MemoriaDatabase.getInstance(context).recuerdoDao().contarTodos();
         Map<String, byte[]> entries = new SalveContinuity(context).collectUnchecked();
         assertTrue(entries.containsKey(MemorySnapshot.DATABASE));
         assertEquals(SalveContinuity.SCHEMA, MemorySnapshot.userVersion(entries.get(MemorySnapshot.DATABASE)));

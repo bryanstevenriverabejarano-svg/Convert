@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class Fts5OwnerSearchDeviceTest {
  @Test public void actualRoomTransactionAndNewUpdatedDeletedRecords(){
     android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-    MemoriaDatabase db=androidx.room.Room.inMemoryDatabaseBuilder(context,MemoriaDatabase.class).build();
+    MemoriaDatabase db=MemoriaDatabase.inMemoryBuilder(context).build();
     try {
       RecuerdoDao dao=db.recuerdoDao();
       add(dao,1,"biblioteca caf\u00e9",9,"[\"memoria_manual\"]");

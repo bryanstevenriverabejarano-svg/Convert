@@ -22,7 +22,7 @@ public class MemoryExplorerRepositoryTest {
     }
     @Test public void browsesAllAndOldFtsMatchesWithStableCursor() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        MemoriaDatabase db = Room.inMemoryDatabaseBuilder(context, MemoriaDatabase.class).build();
+        MemoriaDatabase db = MemoriaDatabase.inMemoryBuilder(context).build();
         try {
             ZoneId zone = ZoneId.of("Europe/Madrid");
             LocalDate day = LocalDate.of(2026, 12, 28);

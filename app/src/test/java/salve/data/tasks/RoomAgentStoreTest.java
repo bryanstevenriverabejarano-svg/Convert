@@ -423,9 +423,9 @@ public class RoomAgentStoreTest {
     }
     @Test public void outboxFailureRollsBackMemoryAndFinalState() {
         AgentRun r = store.claim(create().id, "owner", now); r.answer = "Resultado"; r.status = "SUCCEEDED";
-        db.getOpenHelper().getWritableDatabase().execSQL("CREATE TRIGGER reject_outbox BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'test'); END");
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(db).execSQL("CREATE TRIGGER reject_outbox BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'test'); END");
         assertThrows(RuntimeException.class, () -> store.finish(r, now)); assertEquals(0, memories()); assertEquals("RUNNING", store.get(r.id).status);
-        db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_outbox"); assertTrue(store.finish(r, now)); assertEquals(1, memories());
+        androidx.room.support.RoomSupportSQLite.getSupportWrapper(db).execSQL("DROP TRIGGER reject_outbox"); assertTrue(store.finish(r, now)); assertEquals(1, memories());
     }
     @Test public void observedStatisticsAreNotCountedTwiceOnCheckpoint() {
         AgentRun r = store.claim(create().id, "owner", now);

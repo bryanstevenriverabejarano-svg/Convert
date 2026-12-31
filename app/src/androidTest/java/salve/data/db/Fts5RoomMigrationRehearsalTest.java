@@ -14,7 +14,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver;
 public class Fts5RoomMigrationRehearsalTest {
  private static String fixture(){return "salve-fts5-fixture-"+UUID.randomUUID()+".db";}
  private static void populate(Context context,String name){
-   MemoriaDatabase old=MemoriaDatabase.builder(context,name).build();
+   MemoriaFts4RollbackDatabase old=MemoriaFts4RollbackDatabase.builder(context,name).build();
    try{old.runInTransaction(()->{
        for(int i=1;i<=120;i++){RecuerdoEntity row=new RecuerdoEntity();row.id=i;row.frase=i%2==0?"biblioteca caf\u00e9":"bosque verde";row.etiquetas=i%3==0?"[\"manifiesto\"]":"[\"memoria_manual\"]";row.timestamp=i%11==0?0:1000+i;row.binario=i%5==0?null:"0101-"+i;row.emocion=i%7==0?null:"calma";row.intensidad=i%10;old.recuerdoDao().insertRecuerdo(row);}
    });}finally{old.close();}
@@ -23,7 +23,7 @@ public class Fts5RoomMigrationRehearsalTest {
  @Test public void actualRoom8To9MigrationPreservesAllRowsAndQueries(){
    Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();String name=fixture();populate(c,name);
    try{
-    MemoriaDatabase before=MemoriaDatabase.builder(c,name).build();
+    MemoriaFts4RollbackDatabase before=MemoriaFts4RollbackDatabase.builder(c,name).build();
     List<RecuerdoEntity> originals;List<Integer> expected;int count;
     try{originals=before.recuerdoDao().pageForCloud(0,200);expected=ids(before.recuerdoDao().buscarIndice("\"biblioteca\" \"cafe\"",true,8));count=before.recuerdoDao().explorerCount(200,false,0,0,true,"\"cafe\"");}
     finally{before.close();}
@@ -57,7 +57,7 @@ public class Fts5RoomMigrationRehearsalTest {
    try{
     MemoriaFts5RehearsalDatabase rejected=MemoriaFts5RehearsalDatabase.fixture(c,name,7).build();
     try{rejected.recuerdoDao().contarTodos();fail("Expected synthetic migration failure");}catch(RuntimeException expected){}finally{rejected.close();}
-    MemoriaDatabase old=MemoriaDatabase.builder(c,name).build();
+    MemoriaFts4RollbackDatabase old=MemoriaFts4RollbackDatabase.builder(c,name).build();
     try{assertEquals(120,old.recuerdoDao().contarTodos());assertFalse(old.recuerdoDao().buscarIndice("\"cafe\"",false,8).isEmpty());}finally{old.close();}
    }finally{c.deleteDatabase(name);}
  }

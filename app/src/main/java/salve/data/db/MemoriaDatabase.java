@@ -5,6 +5,9 @@ import android.content.Context;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.annotation.NonNull;
+import androidx.sqlite.SQLiteConnection;
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver;
 
 /**
  * MemoriaDatabase.java
@@ -19,7 +22,6 @@ import androidx.room.RoomDatabase;
 @Database(
         entities = {
                 RecuerdoEntity.class,           // Recuerdos persistidos
-                RecuerdoSearchEntity.class,     // Índice derivado, sin otra copia del texto
                 ReflexionEntity.class,          // Reflexiones generadas
                 MisionEntity.class,             // Misiones estáticas/dinámicas
                 PluginEntity.class,             // Plugins dinámicos descubiertos
@@ -31,7 +33,7 @@ import androidx.room.RoomDatabase;
                 AgentControlEntity.class,
                 AgentRunEntity.class, AgentSubscriptionEntity.class, AgentToolStatEntity.class
         },
-        version = 8,
+        version = 9,
         exportSchema = true
 )
 public abstract class MemoriaDatabase extends RoomDatabase {
@@ -67,11 +69,21 @@ public abstract class MemoriaDatabase extends RoomDatabase {
     // ============================================================
     private static volatile MemoriaDatabase INSTANCE;
 
-    /** Shared production/test configuration; missing migration paths preserve the database. */
-    public static RoomDatabase.Builder<MemoriaDatabase> builder(Context context, String name) {
-        return Room.databaseBuilder(context.getApplicationContext(), MemoriaDatabase.class, name)
-                .addMigrations(MemoryMigrations.FROM_4_TO_5, MemoryMigrations.FROM_5_TO_6,
-                        MemoryMigrations.FROM_6_TO_7, MemoryMigrations.FROM_7_TO_8);
+    /** A single canonical FTS5 external-content index, with migration and fail-closed validation. */
+    private static RoomDatabase.Builder<MemoriaDatabase> configure(RoomDatabase.Builder<MemoriaDatabase> builder){
+        return builder.setDriver(new BundledSQLiteDriver())
+          .addMigrations(MemoryMigrations.FROM_4_TO_5,MemoryMigrations.FROM_5_TO_6,
+            MemoryMigrations.FROM_6_TO_7,MemoryMigrations.FROM_7_TO_8,Fts5SchemaRehearsal.migration(-1))
+          .addCallback(new Callback(){
+            @Override public void onCreate(@NonNull SQLiteConnection db){Fts5SchemaRehearsal.create(db);}
+            @Override public void onOpen(@NonNull SQLiteConnection db){Fts5SchemaGuard.verify(db);}
+          });
+    }
+    public static RoomDatabase.Builder<MemoriaDatabase> builder(Context context,String name){
+        return configure(Room.databaseBuilder(context.getApplicationContext(),MemoriaDatabase.class,name));
+    }
+    public static RoomDatabase.Builder<MemoriaDatabase> inMemoryBuilder(Context context){
+        return configure(Room.inMemoryDatabaseBuilder(context.getApplicationContext(),MemoriaDatabase.class));
     }
 
     public static MemoriaDatabase getInstance(Context context) {

@@ -80,7 +80,7 @@ public class RoomResearchTaskStoreTest {
     @Test public void outboxFailureRollsBackMemoryAndCompletionTogether() {
         ResearchTask task = create(); store.claim(task.id, "worker", now);
         store.stage(task.id, "worker", ResearchReceiptTest.evidence().encode(), now);
-        SupportSQLiteDatabase sqlite = db.getOpenHelper().getWritableDatabase();
+        SupportSQLiteDatabase sqlite = androidx.room.support.RoomSupportSQLite.getSupportWrapper(db);
         sqlite.execSQL("CREATE TRIGGER reject_outbox BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'test disk failure'); END");
         assertThrows(RuntimeException.class, () -> store.finish(task.id, "worker", now));
         assertEquals("STAGED", store.get(task.id).status); assertEquals(0, memories());
