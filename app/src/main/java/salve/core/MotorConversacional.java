@@ -2198,6 +2198,20 @@ public class MotorConversacional {
                 evidence != null && evidence.hasEvidence(), consultaMemoria.equals(entrada) ? null : consultaMemoria);
         // Room episodes remain the only factual source; verified source IDs may
         // point to beliefs, lessons and adopted strategies as *separate* layers.
+        // An explicitly named work already in the reading shelf is a distinct source, not a model's reflection.
+        // Its text remains quoted data and is read only during the still-verified current dispatch.
+        if (!storyTurn && directAnswer == null && !evidenceRequested && !independentEvidenceExercise
+                && !TurnFocus.independent(entrada) && memoryOpen && verifiedMemoryWriter) {
+            java.util.function.BooleanSupplier sourceCurrent=()-> !closed && isVoiceContextCurrent()
+                    && salve.core.identity.IdentityManager.get(context).privateAccess()
+                    && salve.core.identity.IdentityManager.get(context).session().memoryVerificationStamp(System.currentTimeMillis()) == memoryDispatchStamp;
+            String workContext=lectura.storySourceContext(entrada,consultaMemoria,sourceCurrent);
+            if(!workContext.isEmpty()&&sourceCurrent.getAsBoolean()){
+                recordar=true;
+                responseContext=workContext+"\n"+responseContext;
+                salve.core.trace.ExecutionTrace.note("FUENTE DE LECTURA LOCAL", "Texto de obra archivada consultado en el turno; sin copia adicional.");
+            }
+        }
         if (!storyTurn && memoryOpen && evidence != null && evidence.hasEvidence())
             responseContext += "\n" + mind().memoryLayersForPrompt(consultaMemoria, evidence);
         final Boolean memoryFound = evidence == null ? null : (alcancePersonal
