@@ -9,13 +9,16 @@ escanearlo desde la app. Las siguientes veces arranca el modelo (si lo configura
   SalveNodo.exe --reconfigurar  volver a responder las preguntas
   SalveNodo.exe --qr            volver a abrir el QR del perfil
   SalveNodo.exe --autoprueba    comprobar certificados y TLS mutuo sin tocar tu configuración
+  SalveNodo.exe --diagnostico   comprobar recursos locales sin arrancar ni conectar nada
 """
 from __future__ import annotations
 
 import argparse
 import getpass
 import http.client
+import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -75,6 +78,96 @@ def find_llama():
     return shutil.which('llama-server') or ''
 
 
+# Read-only readiness. The current launcher uses CPU defaults; VRAM is information,
+# not permission to assume that the backend can offload a configured model.
+MIN_FREE_RAM_GB = 2.5
+MODEL_RUNTIME_MARGIN_GB = 1.5
+
+
+def local_bind(config):
+    """Only the chosen private IPv4 interface. No wildcard, DNS lookup or discovery."""
+    try:
+        address = ipaddress.IPv4Address(config.get('local_host', ''))
+    except (ValueError, TypeError):
+        raise ValueError('Configura una IPv4 privada de este PC con --reconfigurar.') from None
+    private = ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')
+    if not any(address in ipaddress.ip_network(net) for net in private):
+        raise ValueError('El nodo solo escucha en la IPv4 privada configurada del PC.')
+    return str(address)
+
+
+def model_size(path):
+    if not path or str(path).startswith(('\\\\', '//')):
+        return None
+    try:
+        file = Path(path)
+        # A projector alone is not a text model.
+        if file.suffix.lower() != '.gguf' or file.name.lower().startswith('mmproj') or not file.is_file():
+            return None
+        size = file.stat().st_size
+        return size if size > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def backend_present(path):
+    try:
+        return bool(path and not str(path).startswith(('\\\\', '//')) and Path(path).is_file())
+    except (OSError, ValueError):
+        return False
+
+
+def readiness(total, free, model_bytes, server_present, model_requested):
+    """Conservative estimate in decimal GB. Does not launch or promise inference."""
+    needed = max(MIN_FREE_RAM_GB, model_bytes / 1e9 + MODEL_RUNTIME_MARGIN_GB) if model_bytes else MIN_FREE_RAM_GB
+    reasons = []
+    if free is None or not math.isfinite(free) or free < 0:
+        free = None
+        reasons.append('RAM libre no medida')
+    elif free < needed:
+        reasons.append('RAM libre insuficiente para el arranque conservador')
+    if not model_requested:
+        reasons.append('Modelo no indicado; backend manual no comprobado')
+    elif not model_bytes:
+        reasons.append('Archivo de modelo GGUF de texto no disponible')
+    if not server_present:
+        reasons.append('llama-server no encontrado')
+    return {
+        'estado': 'LISTO_PARA_INTENTAR' if not reasons else 'NO_VERIFICADO_O_BLOQUEADO',
+        'cpu_hilos': os.cpu_count(),
+        'ram_total_gb': round(total, 2) if total is not None else None,
+        'ram_libre_gb': round(free, 2) if free is not None else None,
+        'ram_minima_estimada_gb': round(needed, 2),
+        'modelo_presente': bool(model_bytes),
+        'modelo_bytes': model_bytes,
+        'backend_presente': bool(server_present),
+        'motivos': reasons,
+        'inferencia_verificada': False,
+    }
+
+
+def diagnose(model_file=None, llama_server=None, include_gpu=False):
+    """No configuration/certificate reads, writes, probes, service startup or pairing."""
+    total, free = hardware.ram_gb()
+    server = llama_server or find_llama()
+    result = readiness(total, free, model_size(model_file), backend_present(server), bool(model_file))
+    if include_gpu:
+        result['gpu'] = hardware.gpus()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def require_model_resources(config):
+    if not config.get('model_file'):
+        return  # the owner manages the existing loopback backend
+    total, free = hardware.ram_gb()
+    file = config.get('model_file')
+    server = config.get('llama_server') or find_llama()
+    result = readiness(total, free, model_size(file), backend_present(server), True)
+    if result['motivos']:
+        raise RuntimeError('No se arranca el modelo: ' + '; '.join(result['motivos']))
+
+
 def configure(previous=None):
     previous = previous or {}
     print('\n== Configurar Salve Nodo ==')
@@ -120,7 +213,7 @@ def configure(previous=None):
     if config['model_file']:
         config['llama_server'] = ask('Ruta de llama-server', previous.get('llama_server') or find_llama()).strip('"')
     config['model'] = ask('Nombre del modelo', previous.get('model') or (Path(config['model_file']).stem if config['model_file'] else 'modelo'))
-    network.check_host(config['local_host'], 'IP local')
+    config['local_host'] = local_bind(config)
     if config['remote_host']:
         network.check_host(config['remote_host'], 'Host remoto')
     network.check_port(config['port'])
@@ -153,6 +246,7 @@ def open_qr(paths):
 def start_llama(config):
     if not config.get('model_file'):
         return None
+    require_model_resources(config)
     llama = config.get('llama_server') or find_llama()
     if not llama or not Path(llama).exists():
         print('No encuentro llama-server. Ponlo junto a SalveNodo.exe o vuelve a configurar con --reconfigurar.')
@@ -176,7 +270,7 @@ def start_llama(config):
 
 
 def node_args(config, paths):
-    args = ['--port', str(config['port']), '--tls-cert', str(paths['nodo.pem']), '--tls-key', str(paths['nodo.key']),
+    args = ['--bind', local_bind(config), '--port', str(config['port']), '--tls-cert', str(paths['nodo.pem']), '--tls-key', str(paths['nodo.key']),
             '--client-ca', str(paths['ca.pem']), '--token-file', str(paths['token']), '--model', config['model'],
             '--backend', BACKEND]
     if config.get('announce'):
@@ -263,14 +357,27 @@ def run(argv=None):
     parser.add_argument('--reconfigurar', action='store_true')
     parser.add_argument('--qr', action='store_true')
     parser.add_argument('--autoprueba', action='store_true')
+    parser.add_argument('--diagnostico', action='store_true', help='Comprobar recursos locales sin configurar ni iniciar nada')
+    parser.add_argument('--modelo', type=Path, help='Ruta explícita del GGUF para el diagnóstico (no se abre)')
+    parser.add_argument('--llama-server', type=Path, help='Ruta explícita del ejecutable para el diagnóstico (no se ejecuta)')
+    parser.add_argument('--gpu', action='store_true', help='Incluir telemetría local de GPU en el diagnóstico')
     parser.add_argument('--version', action='version', version=f'Salve Nodo {VERSION}')
     args = parser.parse_args(argv)
+    if args.diagnostico:
+        if args.reconfigurar or args.qr or args.autoprueba:
+            parser.error('--diagnostico no configura, presenta QR ni ejecuta autopruebas')
+        return diagnose(args.modelo, args.llama_server, args.gpu)
+    if args.modelo or args.llama_server or args.gpu:
+        parser.error('--modelo, --llama-server y --gpu requieren --diagnostico')
     if args.autoprueba:
         return self_test()
     print(f'Salve Nodo {VERSION}')
     previous = json.loads(CONFIG.read_text(encoding='utf-8')) if CONFIG.exists() else None
     first_time = previous is None or args.reconfigurar
     config = configure(previous) if first_time else previous
+    local_bind(config)  # fail closed before creating or reading pairing secrets
+    if not args.qr:
+        require_model_resources(config)
     paths = prepare(config)
     if first_time or args.qr:
         open_qr(paths)
@@ -280,8 +387,9 @@ def run(argv=None):
     print(f'\nSalve Nodo en marcha en el puerto {config["port"]}. Deja esta ventana abierta; ciérrala para pararlo.')
     if config.get('guardian'):
         print(f'Guardián activo: las copias selladas se guardan en {FOLDER / "guardian"} (este PC no puede leerlas).')
-    print(f'Si Windows pregunta por el cortafuegos, permite el acceso en redes privadas. Fuera de casa: '
-          f'reenvía TCP {config["port"]} del router a este PC.')
+    print('Si Windows pregunta por el cortafuegos, permite acceso solo en redes privadas.')
+    if config.get('remote_host'):
+        print(f'Acceso remoto configurado explícitamente: revisa la guía antes de habilitar TCP {config["port"]}.')
     try:
         node.main(node_args(config, paths))
     finally:
