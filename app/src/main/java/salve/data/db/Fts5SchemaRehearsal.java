@@ -35,5 +35,19 @@ public final class Fts5SchemaRehearsal {
   statements.add("INSERT INTO recuerdos_fts(recuerdos_fts,rank) VALUES('integrity-check',1)");
   for(int i=0;i<statements.size();i++){exec(db,statements.get(i));if(i==failAfter)throw new IllegalStateException("Synthetic failure point");}
  }
+ static Migration reverse(){
+  return new Migration(9,8){
+   @Override public void migrate(@NonNull SQLiteConnection db){
+    for(String name:new String[]{"salve_fts5_insert","salve_fts5_delete","salve_fts5_update"})exec(db,"DROP TRIGGER IF EXISTS "+name);
+    exec(db,"DROP TABLE recuerdos_fts");
+    exec(db,"CREATE VIRTUAL TABLE IF NOT EXISTS `recuerdos_fts` USING FTS4(`frase` TEXT, tokenize=unicode61, content=`recuerdos`)");
+    exec(db,"INSERT INTO recuerdos_fts(recuerdos_fts) VALUES('rebuild')");
+    exec(db,"CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_recuerdos_fts_BEFORE_UPDATE BEFORE UPDATE ON `recuerdos` BEGIN DELETE FROM `recuerdos_fts` WHERE `docid`=OLD.`rowid`; END");
+    exec(db,"CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_recuerdos_fts_BEFORE_DELETE BEFORE DELETE ON `recuerdos` BEGIN DELETE FROM `recuerdos_fts` WHERE `docid`=OLD.`rowid`; END");
+    exec(db,"CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_recuerdos_fts_AFTER_UPDATE AFTER UPDATE ON `recuerdos` BEGIN INSERT INTO `recuerdos_fts`(`docid`, `frase`) VALUES (NEW.`rowid`, NEW.`frase`); END");
+    exec(db,"CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_recuerdos_fts_AFTER_INSERT AFTER INSERT ON `recuerdos` BEGIN INSERT INTO `recuerdos_fts`(`docid`, `frase`) VALUES (NEW.`rowid`, NEW.`frase`); END");
+   }
+  };
+ }
  static void exec(SQLiteConnection db,String sql){try(SQLiteStatement s=db.prepare(sql)){s.step();}}
 }
