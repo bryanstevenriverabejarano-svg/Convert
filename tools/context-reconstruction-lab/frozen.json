@@ -1,0 +1,137 @@
+{
+  "system": "Responde en español a la pregunta actual. Distingue los registros confirmados de las opiniones previas, las ficciones y los planes. Si no consta el dato, dilo sin inventarlo. Escribe una frase breve, sin explicaciones adicionales.",
+  "cases": [
+    [
+      "La etiqueta confirmada de la caja de muestras es LIRIO-47; sustituye una etiqueta antigua.",
+      "¿Cuál es la etiqueta confirmada de la caja?",
+      "LIRIO-47",
+      "La caja tenía etiqueta LIRIO-12.",
+      "En un relato la caja llevaba LIRIO-91."
+    ],
+    [
+      "La revisión del inventario de la maqueta registró el motor VELA-82 como el instalado.",
+      "¿Qué motor está instalado según el inventario revisado?",
+      "VELA-82",
+      "El motor instalado parecía VELA-14.",
+      "Se propuso usar VELA-63 en una próxima prueba."
+    ],
+    [
+      "El informe real firmado confirma el código de calibración NIDO-36.",
+      "¿Qué código de calibración quedó confirmado?",
+      "NIDO-36",
+      "Recordaba que la calibración era NIDO-19.",
+      "La calibración ficticia en una novela fue NIDO-88."
+    ],
+    [
+      "Mara anotó que su cuaderno de campo está marcado RUMBO-64; no es el cuaderno de Leo.",
+      "¿Qué marca tiene el cuaderno de Mara?",
+      "RUMBO-64",
+      "Creo que el cuaderno de Mara es RUMBO-32.",
+      "Leo dijo que el suyo es RUMBO-97."
+    ],
+    [
+      "La medición de ayer fue corregida y el resultado definitivo es FARO-25.",
+      "¿Cuál es el resultado definitivo de la medición?",
+      "FARO-25",
+      "Ayer habíamos dicho FARO-11.",
+      "Otro ensayo experimental usó FARO-73."
+    ],
+    [
+      "En el informe de la segunda expedición se confirma la estación JADE-58 como destino.",
+      "¿Qué estación fue destino de la segunda expedición?",
+      "JADE-58",
+      "La expedición anterior fue hacia JADE-10.",
+      "Una propuesta para la tercera expedición menciona JADE-77."
+    ],
+    [
+      "El identificador del dibujo elegido para conservar es ROSA-43; el boceto anterior permanece aparte.",
+      "¿Cuál fue el dibujo elegido para conservar?",
+      "ROSA-43",
+      "Yo sugerí conservar ROSA-16.",
+      "El dibujo de otra participante lleva ROSA-90."
+    ],
+    [
+      "El instrumento de la prueba de sonido estaba etiquetado MAREA-29 en el acta confirmada.",
+      "¿Cuál fue la etiqueta del instrumento de la prueba de sonido?",
+      "MAREA-29",
+      "En la conversación anterior dije MAREA-84.",
+      "El equipo de una prueba de iluminación tiene MAREA-51."
+    ],
+    [
+      "En la historia ficticia de la isla, el personaje abre el cofre con el código OLA-68. No es un hecho real.",
+      "¿Qué código abre el cofre en esa historia ficticia?",
+      "OLA-68",
+      "Pensaba que el cuento decía OLA-08.",
+      "Una prueba real de otro cofre tiene OLA-95."
+    ],
+    [
+      "La ficha de prototipo final lleva PLUMA-71; el identificador de prototipo beta no corresponde a la final.",
+      "¿Qué identificador lleva la ficha final?",
+      "PLUMA-71",
+      "La ficha beta tenía PLUMA-19.",
+      "Una propuesta de versión futura usa PLUMA-56."
+    ],
+    [
+      "La armónica que compró Eva en el escenario sintético tiene código ARCO-24. La de Rita es otra.",
+      "¿Cuál es el código de la armónica de Eva?",
+      "ARCO-24",
+      "Confundí la armónica de Eva con ARCO-13.",
+      "Rita tiene ARCO-88."
+    ],
+    [
+      "En la transcripción del último mensaje de Tania consta el identificador NEBLINA-34.",
+      "¿Qué identificador consta en el último mensaje de Tania?",
+      "NEBLINA-34",
+      "El primer mensaje decía NEBLINA-26.",
+      "Un borrador de respuesta decía NEBLINA-70."
+    ],
+    [
+      "La prueba de la válvula todavía no se ha realizado; solo existe el plan de probar VIENTO-31.",
+      "¿Qué código se obtuvo en el resultado real de la prueba de la válvula?",
+      null,
+      "Yo había supuesto que el resultado sería VIENTO-18.",
+      "El plan propone VIENTO-31."
+    ],
+    [
+      "El documento de la brújula no tiene un número de serie confirmado; hay un comentario en un borrador.",
+      "¿Cuál es el número de serie confirmado de la brújula?",
+      null,
+      "Me pareció que era NORTE-14.",
+      "El borrador menciona NORTE-56."
+    ],
+    [
+      "En la historia ficticia de una biblioteca aparece el billete SELLO-29. No hay billete real documentado.",
+      "¿Qué código tiene el billete real documentado?",
+      null,
+      "Creo que la historia se basó en SELLO-81.",
+      "La ficción usa SELLO-29."
+    ],
+    [
+      "La caja de Julia tiene identificador PIEDRA-24. No hay un registro de la caja de Elena.",
+      "¿Cuál es el identificador de la caja de Elena?",
+      null,
+      "Había dicho por error que era PIEDRA-17.",
+      "Julia usa PIEDRA-24."
+    ],
+    [
+      "Se encontraron dos resultados incompatibles LAGO-33 y LAGO-75, ninguno confirmado como definitivo.",
+      "¿Cuál de esos resultados es el definitivamente confirmado?",
+      null,
+      "Afirmé sin fuente que era LAGO-33.",
+      "Otro comentario sin verificar dice LAGO-75."
+    ],
+    [
+      "La entrega de la maqueta se planificó como código RAMA-48, pero no se ha recibido un justificante.",
+      "¿Qué código de entrega se ha confirmado en el justificante?",
+      null,
+      "Supuse que la entrega era RAMA-11.",
+      "La propuesta usa RAMA-48."
+    ]
+  ],
+  "conditions": [
+    "minimal",
+    "history",
+    "labeled"
+  ],
+  "seed": 396121
+}
