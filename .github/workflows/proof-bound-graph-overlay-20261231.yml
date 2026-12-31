@@ -1,0 +1,35 @@
+name: Salve synthetic proof-bound graph overlay laboratory
+on:
+  push:
+    branches: ['candidate/proof-bound-graph-overlay-20261231']
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate controller provenance and revision guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd tools/graph-provenance-overlay-lab
+          mkdir -p classes
+          javac --release 8 -d classes GraphProvenanceOverlayLab.java
+          javac -cp classes -d classes GraphProvenanceOverlayLabTest.java
+          java -cp classes salve.experimental.reasoning.GraphProvenanceOverlayLabTest | tee results.txt
+          grep -Fx 'guarded=9/9; randomized=1000; no original graph writes' results.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: proof-bound-graph-overlay-${{ github.sha }}
+          path: tools/graph-provenance-overlay-lab/results.txt
+          retention-days: 7
