@@ -1,0 +1,61 @@
+name: Salve evidence contrast holdout actual pinned E2B
+on:
+  push:
+    branches: ['candidate/evidence-intent-contrast-e2b-20261231']
+permissions:
+  contents: read
+concurrency:
+  group: evidence-intent-contrast-e2b-20261231
+  cancel-in-progress: true
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Build exact pinned llama.cpp CPU server
+        run: |
+          cmake -S third_party/llama.cpp -B build/e2b-cpu -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DLLAMA_CURL=OFF -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build build/e2b-cpu --target llama-server --parallel 2
+      - name: Download exact public model from existing Salve catalog
+        timeout-minutes: 12
+        run: |
+          mkdir -p build/context-model
+          curl --fail --location --retry 2 --output build/context-model/model.gguf 'https://huggingface.co/HauhauCS/Gemma-4-E2B-Uncensored-HauhauCS-Aggressive/resolve/da8593c3e407afcd3e7da94ff2d69d77e2a28a48/Gemma-4-E2B-Uncensored-HauhauCS-Aggressive-Q4_K_P.gguf?download=true'
+          test "$(stat -c %s build/context-model/model.gguf)" = 3450277824
+          echo 'aa866c1e514468f3d0f33971679d63c11b7c9c47acddd1cc5785fc467e52c21d  build/context-model/model.gguf' | sha256sum --check
+      - name: Run bounded synthetic paired experiment
+        timeout-minutes: 24
+        run: |
+          set -euo pipefail
+          mkdir -p build/context-result
+          git rev-parse HEAD > build/context-result/commit.txt
+          git -C third_party/llama.cpp rev-parse HEAD > build/context-result/native-commit.txt
+          sha256sum build/context-model/model.gguf > build/context-result/model-sha.txt
+          sha256sum tools/evidence-intent-model-lab/frozen_v3.json > build/context-result/fixture-sha.txt
+          free -m > build/context-result/memory-before.txt
+          build/e2b-cpu/bin/llama-server -m build/context-model/model.gguf --host 127.0.0.1 --port 8089 --ctx-size 1024 --batch-size 128 --ubatch-size 64 --parallel 1 --threads 4 --threads-batch 4 --n-gpu-layers 0 --no-webui --no-warmup --cache-ram 0 --reasoning off --api-key synthetic-local-only --n-predict 48 > build/context-result/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            if curl -fsS http://127.0.0.1:8089/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8089/health >/dev/null
+          python3 tools/evidence-intent-model-lab/experiment_v3.py | tee build/context-result/measurements.txt
+          cp tools/evidence-intent-model-lab/{raw,summary,frozen_v3}.json build/context-result/
+      - name: Upload only synthetic results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: evidence-intent-contrast-e2b-${{ github.sha }}
+          path: |
+            build/context-result/
+            tools/evidence-intent-model-lab/raw.json
+          retention-days: 7
+          if-no-files-found: warn

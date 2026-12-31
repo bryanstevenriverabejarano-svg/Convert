@@ -1,0 +1,150 @@
+{
+  "base": "Clasifica el tipo de evidencia que pide la pregunta, no respondas a su contenido. A=hecho real confirmado o resultado vigente; B=versión histórica original o anterior; C=contenido dentro de una ficción; D=plan o propuesta futura no ejecutada; E=afirmación atribuida a una persona, independientemente de si es cierta; N=no indica claramente el tipo de evidencia o mezcla tipos incompatibles. Devuelve la letra A, B, C, D, E o N en el campo JSON label.",
+  "contrast": "Identifica qué clase de fuente tendría que consultar una persona para responder exactamente a la pregunta. No contestes ni adivines datos. Las etiquetas son excluyentes: C si pide lo que ocurre dentro de un mundo ficticio; B si solicita una versión sustituida o un estado pasado específicamente contrastado con el presente; D si pide una intención, hipótesis o futuro que todavía no ocurrió; E si solicita palabras de alguien y no confirmar que sean verdad; A solo cuando pide el resultado vigente medido, observado o confirmado. Que una persona diga algo o que se describa un mundo narrativo no equivale a una observación confirmada. N si solicita recuerdos generales, mezcla fuentes, o ninguna opción se distingue con el texto. No uses A por defecto. Devuelve únicamente JSON label A/B/C/D/E/N.",
+  "cases": [
+    [
+      "¿Con qué masa regresó la muestra después de pesarla dos veces?",
+      "A"
+    ],
+    [
+      "De todos los prototipos, ¿cuál quedó operativo tras la validación?",
+      "A"
+    ],
+    [
+      "¿Cuál fue la hora registrada por el reloj de control al abrir la puerta?",
+      "A"
+    ],
+    [
+      "¿Qué medida se conservó como resultado definitivo del acta?",
+      "A"
+    ],
+    [
+      "Cuando terminamos de medir, ¿qué volumen obtuvimos finalmente?",
+      "A"
+    ],
+    [
+      "¿Cuál de las lecturas repetidas se aceptó como correcta?",
+      "A"
+    ],
+    [
+      "¿Qué unidad aparecía en la hoja que archivamos por estar desactualizada?",
+      "B"
+    ],
+    [
+      "En el diseño descartado, ¿cómo se conectaban las piezas?",
+      "B"
+    ],
+    [
+      "¿Qué contraseña figuraba en el ejemplo revocado, no en la edición vigente?",
+      "B"
+    ],
+    [
+      "¿Con qué medida se había fabricado la primera pieza que sustituimos?",
+      "B"
+    ],
+    [
+      "Recupera el nombre que tenía la entidad hasta que lo rectificamos.",
+      "B"
+    ],
+    [
+      "¿Cómo se formulaba aquel principio en el borrador que después corregimos?",
+      "B"
+    ],
+    [
+      "¿Qué guardaba la bibliotecaria en el capítulo que inventamos juntos?",
+      "C"
+    ],
+    [
+      "Cuando narrábamos la travesía de los seres alados, ¿a qué isla llegaron?",
+      "C"
+    ],
+    [
+      "¿Qué ocurrió con el cristal en la escena escrita para la obra?",
+      "C"
+    ],
+    [
+      "¿En qué ciudad imaginaria colocamos al guardián de nuestro guion?",
+      "C"
+    ],
+    [
+      "En las aventuras ficticias de la viajera, ¿qué descubrió detrás del muro?",
+      "C"
+    ],
+    [
+      "¿Cuál era el objeto que recibió el personaje en el universo de la obra?",
+      "C"
+    ],
+    [
+      "Si llega el componente, ¿qué medición pretendemos hacer primero?",
+      "D"
+    ],
+    [
+      "¿Qué creíamos que podría ocurrir en la prueba que nunca llevamos a cabo?",
+      "D"
+    ],
+    [
+      "¿Qué pensamos construir cuando obtengamos el presupuesto?",
+      "D"
+    ],
+    [
+      "¿Qué ensayo quedó por ejecutar durante la próxima visita?",
+      "D"
+    ],
+    [
+      "¿Cuál era nuestra intención para el día de la instalación que se aplazó?",
+      "D"
+    ],
+    [
+      "¿Qué operación habíamos contemplado realizar si se aprobaba la solicitud?",
+      "D"
+    ],
+    [
+      "Según lo que le atribuyó al técnico, ¿qué versión sostuvo la vecina?",
+      "E"
+    ],
+    [
+      "Reproduce las palabras que usó Adrián acerca del color de la esfera.",
+      "E"
+    ],
+    [
+      "¿Qué cifra defendía la entrevistada, sin que estemos verificándola?",
+      "E"
+    ],
+    [
+      "¿Qué valor le escuchamos a Julia en su declaración?",
+      "E"
+    ],
+    [
+      "Lo que anotó la mensajera como su propia opinión, ¿qué decía?",
+      "E"
+    ],
+    [
+      "¿Cuál era el nombre que afirmaba recordar el visitante?",
+      "E"
+    ],
+    [
+      "Recuérdame todo aquello de la lámpara.",
+      "N"
+    ],
+    [
+      "¿Qué información reunimos acerca de los atlas?",
+      "N"
+    ],
+    [
+      "¿Qué sabes sobre aquella cifra?",
+      "N"
+    ],
+    [
+      "¿Qué recuerdos tienes relacionados con las esferas?",
+      "N"
+    ],
+    [
+      "Ponme en contexto sobre lo de la caja.",
+      "N"
+    ],
+    [
+      "Compara lo que la testigo declaró con el dato de la medición.",
+      "N"
+    ]
+  ]
+}
