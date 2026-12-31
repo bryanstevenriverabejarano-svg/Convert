@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
 
 /** Only public synthetic geometry requests enter the resident isolated text adapter. */
 public final class ObjectLabModel {
-    public static boolean requested(String input){return NaturalObjectRequest.requested(input);}
-    public static Map<ObjectLab.Shape,Integer> request(String input){NaturalObjectRequest.Spec spec=NaturalObjectRequest.parse(input);return spec==null?null:spec.counts;}
+    public static boolean requested(String input){return NaturalObjectRequest.requested(input)||NaturalGeometryCompositionalLab.parse(input)!=null;}
+    public static Map<ObjectLab.Shape,Integer> request(String input){NaturalObjectRequest.Spec spec=NaturalGeometryCompositionalLab.parse(input);return spec==null?null:spec.counts;}
     public enum Rejection {
         FORMAT("El formato está incompleto o no coincide con LAB1."),
         COUNT("Los tipos o cantidades de figuras no coinciden con el encargo."),
@@ -119,7 +119,7 @@ public final class ObjectLabModel {
     }
     private static Validation reject(Rejection reason){return new Validation(null,reason);}
     public static Attempt proposeDiagnostic(String input,BooleanSupplier current,java.util.function.BiFunction<String,String,CoverScene.ModelOutput> resident){
-        NaturalObjectRequest.Spec expected=NaturalObjectRequest.parse(input);
+        NaturalObjectRequest.Spec expected=NaturalGeometryCompositionalLab.parse(input);
         if(expected==null)return Attempt.failure(CoverScene.Status.BAD_REQUEST);
         Map<ObjectLab.Shape,Integer> wanted=expected.counts;
         if(!current.getAsBoolean())return Attempt.failure(CoverScene.Status.CANCELLED);

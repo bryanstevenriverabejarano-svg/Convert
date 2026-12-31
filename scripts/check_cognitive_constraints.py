@@ -68,6 +68,8 @@ def main():
                                    str(source / 'ObjectLab.java'), str(source / 'CoverScene.java'),
                                    str(source / 'ObjectLabModel.java'), str(source / 'ObjectLabActionModel.java'),
                                    str(source / 'NaturalObjectRequest.java'),
+                                   str(source / 'NaturalObjectRequestNormalizerLab.java'),
+                                   str(source / 'NaturalGeometryCompositionalLab.java'),
                                    str(root / 'scripts/cognitive-grammar/ObjectLabGrammarCases.java')],
                                   capture_output=True, text=True, timeout=60)
         assert compiled.returncode == 0, f"Object lab Java grammar fixture compilation failed: {compiled.stderr}"
