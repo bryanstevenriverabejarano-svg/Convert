@@ -578,7 +578,18 @@ public class MemoriaEmocional {
                     return stop.getAsBoolean()?null:rank;
                 };
             }
-            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta, alcancePersonal, currentEpisode, practice, preferred);
+            salve.core.memory.Fts5OwnerSearch.Route lexicalRoute=null;
+            if(currentEpisode!=null&&dispatchStamp>0){
+                java.util.function.BooleanSupplier owner=()->{
+                    try{
+                        salve.core.identity.IdentityManager identity=salve.core.identity.IdentityManager.get(context);
+                        return identity.privateAccess()&&identity.session().memoryVerificationStamp(System.currentTimeMillis())==dispatchStamp;
+                    }catch(RuntimeException unavailable){return false;}
+                };
+                if(owner.getAsBoolean())lexicalRoute=salve.core.memory.Fts5OwnerSearch.route(database,
+                        owner,()->ContextContinuityDesk.resourcesReady(context));
+            }
+            ConversationMemoryGrounding.Result result = conversationMemory.retrieve(consulta,alcancePersonal,currentEpisode,practice,preferred,lexicalRoute);
             if (alcancePersonal || ConversationMemoryGrounding.isPersonalHistoryQuery(consulta)) {
                 if (CloudSyncManager.isEnabled(context)) salve.data.sync.SyncWorker.enqueueWhenOnline(context);
                 return result.withCloudStatus(CloudSyncManager.memoryStatus(context), CloudSyncManager.memoryRestoreComplete(context));

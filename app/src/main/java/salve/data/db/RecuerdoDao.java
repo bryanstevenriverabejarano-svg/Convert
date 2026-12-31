@@ -88,6 +88,9 @@ public interface RecuerdoDao {
 
     @Query("SELECT * FROM recuerdos WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
     List<RecuerdoEntity> pageForCloud(long afterId, int limit);
+    /** Minimal full-snapshot projection for transient owner-verified lexical search. */
+    @Query("SELECT id, frase, timestamp, etiquetas FROM recuerdos WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
+    List<RecuerdoLexicalRow> pageForLexicalIndex(long afterId,int limit);
 
     /** Recupera recuerdos concretos (por ejemplo, candidatos de la búsqueda semántica). */
     @Query("SELECT * FROM recuerdos WHERE id IN (:ids)")

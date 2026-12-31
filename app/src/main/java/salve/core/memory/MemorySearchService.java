@@ -14,7 +14,12 @@ public final class MemorySearchService {
     /** BASELINE and EXACT_FAST_PATH retain the laboratory comparison. CONTEXTUAL is the live recall path. */
     public enum Strategy { BASELINE, EXACT_FAST_PATH, CONTEXTUAL }
     private final RecuerdoDao memories;
-    public MemorySearchService(RecuerdoDao memories) { this.memories = memories; }
+    @FunctionalInterface interface IndexedLookup{
+        List<RecuerdoEntity> search(String expression,boolean personal,int limit,boolean oldest);
+    }
+    private final IndexedLookup lookup;
+    public MemorySearchService(RecuerdoDao memories){this(memories,null);}
+    MemorySearchService(RecuerdoDao memories,IndexedLookup lookup){this.memories=memories;this.lookup=lookup;}
     public static final class Result {
         public final List<RecuerdoEntity> records;
         public final boolean failed, expanded;
@@ -182,6 +187,7 @@ public final class MemorySearchService {
     }
 
     private List<RecuerdoEntity> indexed(String expression, boolean personal, int limit, boolean oldest) {
+        if(lookup!=null)return lookup.search(expression,personal,limit,oldest);
         return oldest ? memories.buscarIndiceAntiguos(expression, personal, limit)
                 : memories.buscarIndice(expression, personal, limit);
     }

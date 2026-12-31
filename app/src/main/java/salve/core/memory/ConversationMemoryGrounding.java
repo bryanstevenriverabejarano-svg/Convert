@@ -192,6 +192,12 @@ public final class ConversationMemoryGrounding {
 
     public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode,
             MemoryPractice.View practice, PreferredRanker preferred) {
+        return retrieve(input,personalScope,currentEpisode,practice,preferred,null);
+    }
+
+    /** Optional owner-verified lexical route; other callers retain the original index. */
+    public Result retrieve(String input, boolean personalScope, EpisodeOrigin currentEpisode,
+            MemoryPractice.View practice, PreferredRanker preferred, Fts5OwnerSearch.Route lexicalRoute) {
         final long now = clock.getAsLong();
         Evidence.now = now;
         int chronological = simpleChronology(input);
@@ -224,9 +230,10 @@ public final class ConversationMemoryGrounding {
         boolean personal = personalScope || REGEX_4.matcher(normalized).matches();
         MemorySalience.When when = MemorySalience.when(input);
         Map<String, Double> weights = peopleWeights();
-        MemorySearchService.Result search = new MemorySearchService(memories)
-                .searchWithRecovery(input, query, personal, MAX_RECORDS, weights, when,
-                        MemorySearchService.Strategy.CONTEXTUAL, currentEpisode, practice, now);
+        MemorySearchService.Result search = lexicalRoute==null
+                ? new MemorySearchService(memories).searchWithRecovery(input,query,personal,MAX_RECORDS,weights,when,
+                        MemorySearchService.Strategy.CONTEXTUAL,currentEpisode,practice,now)
+                : lexicalRoute.search(input,query,personal,MAX_RECORDS,weights,when,currentEpisode,practice,now);
         if (search.failed) out.error();
         List<RecuerdoEntity> semanticOnly = new ArrayList<>();
         List<RecuerdoEntity> ordered = fuseSemantic(input, search.records, personal, semanticOnly, currentEpisode, preferred,query);
