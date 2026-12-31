@@ -2198,6 +2198,21 @@ public class MotorConversacional {
                 evidence != null && evidence.hasEvidence(), consultaMemoria.equals(entrada) ? null : consultaMemoria);
         // Room episodes remain the only factual source; verified source IDs may
         // point to beliefs, lessons and adopted strategies as *separate* layers.
+        // An explicitly named work already in the reading shelf is a distinct source, not a model's reflection.
+        // Its text remains quoted data and is read only during the still-verified current dispatch.
+        final java.util.function.BooleanSupplier sourceCurrent=()-> !closed && isVoiceContextCurrent()
+                && salve.core.identity.IdentityManager.get(context).privateAccess()
+                && salve.core.identity.IdentityManager.get(context).session().memoryVerificationStamp(System.currentTimeMillis()) == memoryDispatchStamp;
+        String workContext="";
+        if (!storyTurn && directAnswer == null && !evidenceRequested && !independentEvidenceExercise
+                && !TurnFocus.independent(entrada) && memoryOpen && verifiedMemoryWriter) {
+            workContext=lectura.storySourceContext(entrada,consultaMemoria,sourceCurrent);
+            if(!workContext.isEmpty()&&sourceCurrent.getAsBoolean()){
+                recordar=true;
+                salve.core.trace.ExecutionTrace.note("FUENTE DE LECTURA LOCAL", "Texto de obra archivada consultado en el turno; sin copia adicional.");
+            }else workContext="";
+        }
+        final String archivedSource=workContext.isEmpty()?null:workContext;
         if (!storyTurn && memoryOpen && evidence != null && evidence.hasEvidence())
             responseContext += "\n" + mind().memoryLayersForPrompt(consultaMemoria, evidence);
         final Boolean memoryFound = evidence == null ? null : (alcancePersonal
@@ -2209,7 +2224,7 @@ public class MotorConversacional {
                 recordar, reasoningPlan.isVerificationRequired(), recallTurn,
                 activePhoto != null, storyTurn, entrada == null ? 0 : entrada.length());
         estado(storyTurn ? "Imaginando la historia…" : "Pensando qué responderte…");
-        if (directAnswer == null && evidence != null) directAnswer = evidence.getDirectAnswer();
+        if (directAnswer == null && evidence != null && archivedSource == null) directAnswer = evidence.getDirectAnswer();
         if (directAnswer != null && evidence != null && evidence.getDirectAnswer() == directAnswer
                 && ConversationMemoryGrounding.chronologyDirection(entrada) < 0
                 && salve.data.sync.CloudSyncManager.isPCloudConfigured(context)
@@ -2252,7 +2267,7 @@ public class MotorConversacional {
                     + (anteriorEnIngles.length() > 700 ? anteriorEnIngles.substring(0, 700) + "…" : anteriorEnIngles)
                     + "». Dile lo mismo en español, con su contenido, y si quieres explica que se te cruzó el idioma.";
         // Cuentos, poemas y escenas de historia: texto libre, sin el JSON que les cortaba el texto.
-        boolean creativeTurn = activePhoto == null && !evidenceRequested
+        boolean creativeTurn = archivedSource == null && activePhoto == null && !evidenceRequested
                 && (storyTurn || salve.core.conversation.CreativeRequest.isCreativeTurn(entrada, conversationSession.snapshot()));
         int creativeParts = storyTurn ? 1 : salve.core.conversation.CreativeRequest.parts(entrada);
         // La sesión de conversación termina en el finally del worker. Esta traza paralela
@@ -2292,9 +2307,10 @@ public class MotorConversacional {
         CognitiveTurn.Outcome cognitive;
         try {
         cognitive = creativeOk ? null : runCognitiveTurn(entrada, thinkingContext, resumenAccion,
-                entradaPorVoz, evidence, false, objective);
+                entradaPorVoz, evidence, false, null, null, objective, archivedSource, sourceCurrent);
         } finally { LiteRTLlm.setThinking(false); }
         if (cognitive != null && cognitive.handedOff) return;
+        if(archivedSource!=null&&!sourceCurrent.getAsBoolean())return;
         // A verified logic.compare receipt is completed controller evidence, not a mutable draft.
         CognitiveTurn.Outcome logicalFinal = cognitive == null ? null : cognitive.finishVerifiedLogic(entrada);
         if (logicalFinal != null && (closed || !isVoiceContextCurrent())) return;
@@ -2374,7 +2390,7 @@ public class MotorConversacional {
                 revision = revisionForecast(issue);
                 estado("Releo mi borrador: no servía así, lo reescribo…");
                 CognitiveTurn.Outcome retry = runCognitiveTurn(entrada, review.instruction() + thinkingContext,
-                        resumenAccion, entradaPorVoz, evidence, false, objective);
+                        resumenAccion, entradaPorVoz, evidence, false, null, null, objective, archivedSource, sourceCurrent);
                 if (retry.handedOff) return;
                 registrarAccion(SelfActionLog.Kind.TRY_REWRITE, "revisión", "comprobé un segundo borrador");
                 if (retry.result.isSuccess() && !retry.result.getText().trim().isEmpty() && salve.core.conversation.ReplyReviewer.better(
@@ -2402,7 +2418,7 @@ public class MotorConversacional {
                 estado("Me estaba repitiendo; lo pienso otra vez…");
                 CognitiveTurn.Outcome second = runCognitiveTurn(entrada,
                         thinkingContext + thought.rewriteInstruction(draft, recientes),
-                        resumenAccion, entradaPorVoz, evidence, false, objective);
+                        resumenAccion, entradaPorVoz, evidence, false, null, null, objective, archivedSource, sourceCurrent);
                 if (second.handedOff) return;
                 registrarAccion(SelfActionLog.Kind.TRY_REWRITE, "eco", "comprobé si repetía frases");
                 if (second.result.isSuccess()) {
@@ -2428,7 +2444,7 @@ public class MotorConversacional {
             estado("Ordeno el plan en pasos…");
             CognitiveTurn.Outcome planned = runCognitiveTurn(entrada,
                     thinkingContext + salve.core.conversation.TurnThought.planRewriteInstruction(),
-                    resumenAccion, entradaPorVoz, evidence, false, objective);
+                    resumenAccion, entradaPorVoz, evidence, false, null, null, objective, archivedSource, sourceCurrent);
             if (planned.handedOff) return;
             registrarAccion(SelfActionLog.Kind.TRY_REWRITE, "plan", "comprobé la estructura de pasos");
             if (planned.result.isSuccess() && !salve.core.conversation.TurnThought.planLooksIncomplete(planned.result.getText())) {
@@ -2601,6 +2617,7 @@ public class MotorConversacional {
                 lastDisplayedModelOrigin = fallbackUsed || roleLeakDetected || repetitionDetected
                         || (creativeOk && creativeParts > 1) ? null : displayedInference.responseOrigin();
             }
+            if(archivedSource!=null&&!sourceCurrent.getAsBoolean())return;
             responderYRegistrarCalidad(entrada, respuesta, assessment, visualResponse, entradaPorVoz);
             boolean usable = assessment.passed() && creatorSide() && !closed && isVoiceContextCurrent() && !fallbackUsed
                     && !truncated && !roleLeakDetected && !repetitionDetected
@@ -3185,6 +3202,13 @@ public class MotorConversacional {
             List<salve.core.conversation.ChatMessage> historyOverride,
             java.util.function.UnaryOperator<Map<String, CognitiveTurn.Tool>> toolOverride,
             TurnObjective objective) {
+        return runCognitiveTurn(input,contextInfo,action,voice,evidence,photoAnalysis,historyOverride,toolOverride,objective,null,null);
+    }
+    private CognitiveTurn.Outcome runCognitiveTurn(String input,String contextInfo,String action,
+            boolean voice,ConversationMemoryGrounding.Result evidence,boolean photoAnalysis,
+            List<salve.core.conversation.ChatMessage> historyOverride,
+            java.util.function.UnaryOperator<Map<String,CognitiveTurn.Tool>> toolOverride,TurnObjective objective,
+            String archivedSource,java.util.function.BooleanSupplier sourceCurrent) {
         List<salve.core.conversation.ChatMessage> evidenceHistory = historyOverride != null
                 ? historyOverride : conversationSession.snapshot();
         salve.core.cognition.ConversationEvidenceIntent.Scope evidenceScope =
@@ -3245,6 +3269,7 @@ public class MotorConversacional {
                 && salve.core.conversation.SocialConversationScope.social(input);
         // Reading the supplied text or a plain check-in requires no web, memory or device action.
         final Map<String, CognitiveTurn.Tool> tools = literalExercise || literalSensoryExercise || socialTurn
+                || (archivedSource!=null && requiredAction==null)
                 ? java.util.Collections.emptyMap() : candidateTools;
         final List<salve.core.conversation.ChatMessage> turnHistory;
         if (historyOverride != null || photoAnalysis || toolOverride != null || activePhoto != null)
@@ -3306,9 +3331,11 @@ public class MotorConversacional {
                     ? mesaMente.cognitiveState() : salve.core.cognition.RuntimeDiagnosticScope.hide(mesaMente.conversationState());
             controllerState.add("TURN_PARTICIPANT", participant.toJson());
             if (socialTurn) controllerState.addProperty(salve.core.cognition.SocialConversationPrompt.FLAG, true);
-            String prompt = CognitivePrompt.build(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
+            if(archivedSource!=null&&(sourceCurrent==null||!sourceCurrent.getAsBoolean()))
+                return ModelResult.failure(ModelResult.Status.CANCELLED,"Autorización de la fuente finalizada",0L);
+            String prompt = CognitivePrompt.buildWithArchivedSource(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
                     memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget, literalSensoryExercise,
-                    literalSensoryExercise && contextInfo != null && contextInfo.startsWith(" | REVISION ("));
+                    literalSensoryExercise && contextInfo != null && contextInfo.startsWith(" | REVISION ("),archivedSource);
             if(salve.core.mind.Interlocutor.asksAutobiographicalIdentity(input))
                 salve.core.trace.ExecutionTrace.note("ALCANCE DE IDENTIDAD",salve.core.conversation.IdentityReplyGuard.audit(prompt));
             if (literalSensoryExercise && CognitivePrompt.includesIndependentSensoryScope(prompt))
@@ -3317,6 +3344,7 @@ public class MotorConversacional {
             String engineBefore = GgufLlm.getLastStats();
             long started = System.nanoTime();
             try {
+                if(archivedSource!=null&&!sourceCurrent.getAsBoolean())return ModelResult.failure(ModelResult.Status.CANCELLED,"Autorización de la fuente finalizada",0L);
                 ModelResult generated=generateWithConversationPhoto(prompt);
                 if(proposalFrame!=null){
                     String snapshot=generated!=null&&generated.isSuccess()?
@@ -3334,7 +3362,7 @@ public class MotorConversacional {
                         salve.core.cognition.TurnTiming.inference(inferences[0], results.size(), repair, took,
                                 engine != null && !engine.equals(engineBefore) ? engine : null));
             }
-        }, tools, () -> closed || !isVoiceContextCurrent(), requiredAction);
+        }, tools, () -> closed || !isVoiceContextCurrent() || (archivedSource!=null&&(sourceCurrent==null||!sourceCurrent.getAsBoolean())), requiredAction);
         // If the model refuses a simple, unambiguous action even after the
         // semantic retry (or rejects malformed mathematics before dispatch),
         // the controller can use EXACTLY the same authorized
