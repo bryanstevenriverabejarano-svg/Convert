@@ -1,0 +1,129 @@
+{
+  "base": "902f50b738610f09a46631f6a6f6cd7fabdcc630",
+  "approved_front_sha": "ac08f2c92146998d0ced76f87ea4867d198e3c5dbee390596669f1b6d56c9289",
+  "old_bend_sha": "7086c54530d5dc319352fd78c1a862e7a5b97a2a5629111f8567af6b99a86055",
+  "new_bend_sha": "80ec8674610246eb0d4c13baa97660c20a812fcb2d8e211a4182b23ac8afe975",
+  "new_sources": [
+    {
+      "index": 0,
+      "source": "Salve-Transicion-Pose-0.png",
+      "sha256": "35881a8f666b432bdeb220131cde293016ff3668df47295c9d1f65ae829b90bc"
+    },
+    {
+      "index": 1,
+      "source": "Salve-Transicion-Pose-1.png",
+      "sha256": "d2598db5ac88e4070ecdd21ca84ce8e63461da410861780b16ae6651838739c1"
+    },
+    {
+      "index": 2,
+      "source": "Salve-Transicion-Pose-2.png",
+      "sha256": "77844580786876c39f0cd405cc365b3b57ee63c0b66499616198d5b9202a4e39"
+    },
+    {
+      "index": 3,
+      "source": "adult_09.png",
+      "sha256": "55a1a12e661f76a8e1557cf37baafbce99a979291bf2650fb7a05f5937a9b0b1"
+    },
+    {
+      "index": 4,
+      "source": "adult_08.png",
+      "sha256": "b7287b7deaedfe4fab7913669fe294c9fd38194363892500f0e434d5e30504ca"
+    }
+  ],
+  "protected": {
+    "growth\\sleep-preview\\adult_00.png": "9240bfce6abd15b51140ef15d14affae9e8efe660c75776cfae427c042a20853",
+    "growth\\sleep-preview\\adult_01.png": "6cfc00266e82b1fb6bf33e72b38fd0769cfe33698729475043080d651d9ca386",
+    "growth\\sleep-preview\\adult_02.png": "f52385013f98b8879292aa403a5873953dc9d80081025707c1e94a313a048ee7",
+    "growth\\sleep-preview\\adult_03.png": "906c73f98a8becc16a466ef5ba7638f1a59f1a9d461cebbae5074448c3696aff",
+    "growth\\sleep-preview\\adult_04.png": "77e3d9fd5a3839ddf78e935bc9e9dabe8565a3423c1af062ba859fa217baaff4",
+    "growth\\sleep-preview\\adult_05.png": "6b586a302f1926c55874c5c1a80da21f3371fa5229eeba93b1bb603ce8848076",
+    "growth\\sleep-preview\\adult_06.png": "f6c49f02bdf0fb48759c6d34a782f2379be8adf96c5d03de73da755655d24a15",
+    "growth\\sleep-preview\\adult_07.png": "f2e3296a51832b20b3ff67c606cb7e86917e56b18fead5c2662ee7c724e70011",
+    "growth\\sleep-preview\\adult_asleep.png": "6bb1e9f5930f761fb7810b31668570177b44864d9e7eae55c0aa5c85d1369e82",
+    "realistic\\wake.png": "1e97220b82666045e1b264dda0ab77b4f5ff6eb42409917bed5ad262bce7419f",
+    "realistic\\sleep.png": "ae354417fc7a026df3fcce7851c30d8986c8374afb441e3e3327622c6a818686",
+    "growth\\expressions\\adult.webp": "151c493f4735b4494746470fc144907734bbfec1ea01efb5b7689259f6ed6b4b",
+    "growth\\expressions\\adult_curiosity.webp": "e88da5b03e2d6ecf349796866a323ec13e4edbd3c8535c7316bf3ed896ea6ca7",
+    "growth\\expressions\\adult_frown.webp": "6c0c675e1e599315f39f3c7f79b150badf6d4edeb0cb5393eb9c1f9e4f45bb91",
+    "growth\\expressions\\adult_smile.webp": "2f8215ae0ce7d8673107512c97211fca1731261ee268c8cbe23a2aba2537112c",
+    "growth\\expressions\\child.webp": "ea15f65260a8804ad7dd8c1577d604fd3aff5aa54f80683d345a45a2aef422db",
+    "growth\\expressions\\child_curiosity.webp": "3abb30fa04798be9dc1dca864620d522a05c198f1380e57de73fdd1c59af88ad",
+    "growth\\expressions\\child_frown.webp": "ed857223a66a88410b82053ac1ec8b958b146bd1ac67c283e4fb9b762d679cdf",
+    "growth\\expressions\\child_smile.webp": "456836204570248af876c3aa2b4694fd8c42111a5d66af595a74f8e75c8793de",
+    "growth\\expressions\\infant.webp": "b8478f516af823fe8cd6597aeaec013ae7582a7001dbf8d99a9e536c72759da4",
+    "growth\\expressions\\infant_curiosity.webp": "3475a7f7b7da01bec49a22c45ef0230ef2b01c9a222d500699a04dddf3bab91d",
+    "growth\\expressions\\infant_frown.webp": "f156e6702fcbde8c43dd26639eb1747ff435388653e3b8d9b85cf3181f84bb65",
+    "growth\\expressions\\infant_smile.webp": "80a5cc673350ca9f792602ffdfb8046da2cbeda1bb6341870076f0f48fa3c74e",
+    "growth\\expressions\\mature.webp": "fe201982c6271571e42b2223b13c9abdb0f96f1b4da293460b19b2723b44f1bb",
+    "growth\\expressions\\mature_curiosity.webp": "55c4cf5bbdbd0b5ab5de684a48212858bb913a008654588b47e5909f4f0bd073",
+    "growth\\expressions\\mature_frown.webp": "f381f582c85069a72b6a58977fa09372cc16c7e92185d7a6d20d4f89f80828a5",
+    "growth\\expressions\\mature_smile.webp": "1a38c500b6b06551aa6b3299643b1dc349b7d43354f3de37df63a5f1d132f5e2",
+    "growth\\expressions\\teen.webp": "a1be42dbcf92a641a47c99e0980bdfaa35a7d5d3b21d6f01167dc32c5edbde2d",
+    "growth\\expressions\\teen_curiosity.webp": "87f75ba93728c8ea90ce1c6f4bc55b59c4bbc6b53847f04db4e468b69d48ffdd",
+    "growth\\expressions\\teen_frown.webp": "f2ba469e53c6f6a238338ac1aefed624ce6996b86d2e4775ab371630f805f2f8",
+    "growth\\expressions\\teen_smile.webp": "ec885210dd5eaf23cef8be0ef0bd929f0feae4db78301a55385251d774e7f9fa",
+    "growth\\infant.webp": "2b237c318e30cebfc962b2cdc96de5e82750656b6757fd67f6c851ea4411984b",
+    "growth\\child.webp": "0ca801a7700d31211388ac19207a24ca75c3e2e99144229162169353e9fcf27c",
+    "growth\\teen.webp": "30150d5c5066ea378baea519b8ee5ca57740237ef23d1c9c0d5ef4a108f36c71",
+    "growth\\mature.webp": "effc7080f97cf8005f6ce11328cf780dbfb5c8423faff40cf37628c1eb87d728"
+  },
+  "scope": "live bend artwork and gallery adult front + eight angles; original stage expressions and wake steps protected",
+  "turnaround": [
+    {
+      "angle": 0,
+      "top": 9,
+      "bottom": 1514,
+      "feetX": 512,
+      "sha256": "a86cb86f81bd2b3a9d0ca2fc180b982c8e7573f539e7696b2774fe6890d109ee"
+    },
+    {
+      "angle": 45,
+      "top": 8,
+      "bottom": 1514,
+      "feetX": 532,
+      "sha256": "51c4a0ba2e96eff522fc6c45a8561fd72f7b58d39c23b7bcd5e97726e6fcbd46"
+    },
+    {
+      "angle": 90,
+      "top": 13,
+      "bottom": 1513,
+      "feetX": 530,
+      "sha256": "e9b692cdd2c68d9e062bd025aa1aacc3b28709d9a3e9366d3f5cd638ca2728cc"
+    },
+    {
+      "angle": 135,
+      "top": 9,
+      "bottom": 1513,
+      "feetX": 539,
+      "sha256": "7371c90b76d641c49c9627a82ff82b11e3828d52360a1c9cf30bffd442bc0f9f"
+    },
+    {
+      "angle": 180,
+      "top": 11,
+      "bottom": 1519,
+      "feetX": 512,
+      "sha256": "dafd0ea9031f018ee5d2e5794943691581c991ea6f5908c7b9b7a5644e88feb5"
+    },
+    {
+      "angle": 225,
+      "top": 8,
+      "bottom": 1511,
+      "feetX": 470,
+      "sha256": "54d67cf3957d074953c894b448ee35e1c4a7d3b830b0df2e11c48983b562ae9b"
+    },
+    {
+      "angle": 270,
+      "top": 10,
+      "bottom": 1512,
+      "feetX": 472,
+      "sha256": "e6a63fb4b94c210bb17305a530233a784b9049cd2749525d333b0e98ef22abcb"
+    },
+    {
+      "angle": 315,
+      "top": 13,
+      "bottom": 1512,
+      "feetX": 491,
+      "sha256": "81388979b2e27a7025b8aa4829e5bb6a9581a4902b62eee10b80623105996f97"
+    }
+  ]
+}

@@ -6,9 +6,9 @@ import java.util.Locale;
 public final class AvatarAdultTurnaround {
     private AvatarAdultTurnaround(){}
     public static final int COUNT=8;
-    private static final int[] TOP={12,12,16,12,12,12,12,8};
-    private static final int[] BOTTOM={1512,1512,1508,1508,1516,1504,1508,1512};
-    private static final int[] FEET_X={512,520,518,526,512,482,480,500};
+    private static final int[] TOP={9,8,13,9,11,8,10,13};
+    private static final int[] BOTTOM={1514,1514,1513,1513,1519,1511,1512,1512};
+    private static final int[] FEET_X={512,532,530,539,512,470,472,491};
     private static final String[] LABELS={"Frontal","Tres cuartos derecho","Perfil derecho","Tres cuartos trasero derecho","Posterior","Tres cuartos trasero izquierdo","Perfil izquierdo","Tres cuartos izquierdo"};
     public static final class Frame{
         public final int index,angle,top,bottom,feetX;
