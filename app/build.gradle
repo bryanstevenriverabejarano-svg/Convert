@@ -274,6 +274,8 @@ dependencies {
     // Same Interpreter API; native runtime verified for 16 KB pages.
     implementation 'com.google.ai.edge.litert:litert:1.4.2'
     implementation 'androidx.room:room-runtime:2.8.4'
+    // Experimental independent memory index. Existing Room store is unchanged.
+    implementation 'androidx.sqlite:sqlite-bundled:2.6.2'
     annotationProcessor 'androidx.room:room-compiler:2.8.4'
     implementation 'androidx.work:work-runtime:2.11.1'
     implementation 'com.google.android.material:material:1.13.0'
