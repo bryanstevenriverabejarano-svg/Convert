@@ -1,0 +1,58 @@
+name: Salve incremental SQLite native experiment
+on:
+  push:
+    branches: ['candidate/incremental-shadow-android']
+permissions:
+  contents: read
+concurrency:
+  group: incremental-shadow-android
+  cancel-in-progress: true
+jobs:
+  experiment:
+    if: github.ref == 'refs/heads/candidate/incremental-shadow-android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-read-only: true
+      - name: Prepare Android SDK
+        timeout-minutes: 10
+        run: bash scripts/setup-android-sdk.sh
+      - name: Build isolated experiment and tests
+        timeout-minutes: 40
+        run: >-
+          bash ./gradlew --no-daemon --console=plain --max-workers=2
+          --init-script scripts/android-arm64.init.gradle
+          :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run 60001 synthetic vectors in Android SQLite
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/incremental-shadow-android.sh
+      - name: Save synthetic experiment results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: incremental-shadow-synthetic-android
+          path: build/incremental-shadow/
+          if-no-files-found: warn
+          retention-days: 7
