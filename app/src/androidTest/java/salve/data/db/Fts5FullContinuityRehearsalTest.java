@@ -29,7 +29,8 @@ public class Fts5FullContinuityRehearsalTest {
    "INSERT INTO agent_research_tasks VALUES('task','question','QUEUED','',NULL,NULL,0,110,110,0,0)",
    "INSERT INTO agent_control VALUES(1,1)",
    "INSERT INTO agent_runs VALUES('run','DONE','fixture','journal',111,112,0)",
-   "INSERT INTO agent_subscriptions VALUES('sub','goal','event','bridge',0,60000,113)",
+   "INSERT INTO agent_subscriptions VALUES('sub','goal','event','bridge',1,60000,113)",
+   "INSERT INTO agent_subscriptions VALUES('inactive','goal','event','bridge',0,60000,114)",
    "INSERT INTO agent_tool_stats VALUES('tool',5,2,114,115)"
   })Fts5SchemaRehearsal.exec(db,sql);
  }
