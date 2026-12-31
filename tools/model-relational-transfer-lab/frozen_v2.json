@@ -1,0 +1,6040 @@
+{
+  "original": [
+    {
+      "id": 0,
+      "rule": [
+        "vex",
+        "nox"
+      ],
+      "demos": [
+        {
+          "start": "NODO-0000",
+          "edges": [
+            [
+              "NODO-0016",
+              "dax",
+              "NODO-0017"
+            ],
+            [
+              "NODO-0015",
+              "lum",
+              "NODO-0016"
+            ],
+            [
+              "NODO-0001",
+              "nox",
+              "NODO-0002"
+            ],
+            [
+              "NODO-0000",
+              "lum",
+              "NODO-0012"
+            ],
+            [
+              "NODO-0000",
+              "vex",
+              "NODO-0001"
+            ],
+            [
+              "NODO-0012",
+              "lum",
+              "NODO-0013"
+            ]
+          ],
+          "targets": [
+            "NODO-0002"
+          ]
+        },
+        {
+          "start": "NODO-0030",
+          "edges": [
+            [
+              "NODO-0046",
+              "dax",
+              "NODO-0047"
+            ],
+            [
+              "NODO-0042",
+              "nox",
+              "NODO-0043"
+            ],
+            [
+              "NODO-0031",
+              "nox",
+              "NODO-0032"
+            ],
+            [
+              "NODO-0045",
+              "lum",
+              "NODO-0046"
+            ],
+            [
+              "NODO-0030",
+              "vex",
+              "NODO-0031"
+            ],
+            [
+              "NODO-0030",
+              "dax",
+              "NODO-0042"
+            ]
+          ],
+          "targets": [
+            "NODO-0032"
+          ]
+        },
+        {
+          "start": "NODO-0060",
+          "edges": [
+            [
+              "NODO-0061",
+              "nox",
+              "NODO-0062"
+            ],
+            [
+              "NODO-0072",
+              "dax",
+              "NODO-0073"
+            ],
+            [
+              "NODO-0060",
+              "dax",
+              "NODO-0072"
+            ],
+            [
+              "NODO-0076",
+              "dax",
+              "NODO-0077"
+            ],
+            [
+              "NODO-0060",
+              "vex",
+              "NODO-0061"
+            ],
+            [
+              "NODO-0075",
+              "lum",
+              "NODO-0076"
+            ]
+          ],
+          "targets": [
+            "NODO-0062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "gim",
+        "lum": "pev",
+        "nox": "tor"
+      },
+      "test": {
+        "start": "NODO-0120",
+        "edges": [
+          [
+            "NODO-0132",
+            "tor",
+            "NODO-0133"
+          ],
+          [
+            "NODO-0136",
+            "sul",
+            "NODO-0137"
+          ],
+          [
+            "NODO-0120",
+            "sul",
+            "NODO-0132"
+          ],
+          [
+            "NODO-0120",
+            "gim",
+            "NODO-0121"
+          ],
+          [
+            "NODO-0121",
+            "tor",
+            "NODO-0122"
+          ],
+          [
+            "NODO-0135",
+            "sul",
+            "NODO-0136"
+          ]
+        ],
+        "targets": [
+          "NODO-0122"
+        ]
+      }
+    },
+    {
+      "id": 1,
+      "rule": [
+        "lum",
+        "dax",
+        "nox"
+      ],
+      "demos": [
+        {
+          "start": "NODO-1000",
+          "edges": [
+            [
+              "NODO-1000",
+              "lum",
+              "NODO-1001"
+            ],
+            [
+              "NODO-1013",
+              "lum",
+              "NODO-1014"
+            ],
+            [
+              "NODO-1002",
+              "nox",
+              "NODO-1003"
+            ],
+            [
+              "NODO-1000",
+              "dax",
+              "NODO-1012"
+            ],
+            [
+              "NODO-1016",
+              "nox",
+              "NODO-1017"
+            ],
+            [
+              "NODO-1001",
+              "dax",
+              "NODO-1002"
+            ],
+            [
+              "NODO-1012",
+              "dax",
+              "NODO-1013"
+            ],
+            [
+              "NODO-1015",
+              "lum",
+              "NODO-1016"
+            ]
+          ],
+          "targets": [
+            "NODO-1003"
+          ]
+        },
+        {
+          "start": "NODO-1030",
+          "edges": [
+            [
+              "NODO-1032",
+              "nox",
+              "NODO-1033"
+            ],
+            [
+              "NODO-1043",
+              "lum",
+              "NODO-1044"
+            ],
+            [
+              "NODO-1031",
+              "dax",
+              "NODO-1032"
+            ],
+            [
+              "NODO-1045",
+              "vex",
+              "NODO-1046"
+            ],
+            [
+              "NODO-1030",
+              "dax",
+              "NODO-1042"
+            ],
+            [
+              "NODO-1042",
+              "vex",
+              "NODO-1043"
+            ],
+            [
+              "NODO-1030",
+              "lum",
+              "NODO-1031"
+            ],
+            [
+              "NODO-1046",
+              "lum",
+              "NODO-1047"
+            ]
+          ],
+          "targets": [
+            "NODO-1033"
+          ]
+        },
+        {
+          "start": "NODO-1060",
+          "edges": [
+            [
+              "NODO-1061",
+              "dax",
+              "NODO-1062"
+            ],
+            [
+              "NODO-1060",
+              "lum",
+              "NODO-1061"
+            ],
+            [
+              "NODO-1072",
+              "dax",
+              "NODO-1073"
+            ],
+            [
+              "NODO-1060",
+              "vex",
+              "NODO-1072"
+            ],
+            [
+              "NODO-1076",
+              "vex",
+              "NODO-1077"
+            ],
+            [
+              "NODO-1075",
+              "dax",
+              "NODO-1076"
+            ],
+            [
+              "NODO-1073",
+              "nox",
+              "NODO-1074"
+            ],
+            [
+              "NODO-1062",
+              "nox",
+              "NODO-1063"
+            ]
+          ],
+          "targets": [
+            "NODO-1063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "pev",
+        "vex": "tor",
+        "lum": "gim",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-1120",
+        "edges": [
+          [
+            "NODO-1121",
+            "pev",
+            "NODO-1122"
+          ],
+          [
+            "NODO-1120",
+            "pev",
+            "NODO-1132"
+          ],
+          [
+            "NODO-1133",
+            "sul",
+            "NODO-1134"
+          ],
+          [
+            "NODO-1135",
+            "sul",
+            "NODO-1136"
+          ],
+          [
+            "NODO-1122",
+            "sul",
+            "NODO-1123"
+          ],
+          [
+            "NODO-1136",
+            "tor",
+            "NODO-1137"
+          ],
+          [
+            "NODO-1132",
+            "pev",
+            "NODO-1133"
+          ],
+          [
+            "NODO-1120",
+            "gim",
+            "NODO-1121"
+          ]
+        ],
+        "targets": [
+          "NODO-1123"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "rule": [
+        "vex",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-2000",
+          "edges": [
+            [
+              "NODO-2001",
+              "lum",
+              "NODO-2002"
+            ],
+            [
+              "NODO-2016",
+              "nox",
+              "NODO-2017"
+            ],
+            [
+              "NODO-2012",
+              "vex",
+              "NODO-2013"
+            ],
+            [
+              "NODO-2000",
+              "vex",
+              "NODO-2001"
+            ],
+            [
+              "NODO-2015",
+              "lum",
+              "NODO-2016"
+            ],
+            [
+              "NODO-2000",
+              "lum",
+              "NODO-2012"
+            ]
+          ],
+          "targets": [
+            "NODO-2002"
+          ]
+        },
+        {
+          "start": "NODO-2030",
+          "edges": [
+            [
+              "NODO-2046",
+              "dax",
+              "NODO-2047"
+            ],
+            [
+              "NODO-2030",
+              "vex",
+              "NODO-2031"
+            ],
+            [
+              "NODO-2042",
+              "nox",
+              "NODO-2043"
+            ],
+            [
+              "NODO-2031",
+              "lum",
+              "NODO-2032"
+            ],
+            [
+              "NODO-2030",
+              "dax",
+              "NODO-2042"
+            ],
+            [
+              "NODO-2045",
+              "dax",
+              "NODO-2046"
+            ]
+          ],
+          "targets": [
+            "NODO-2032"
+          ]
+        },
+        {
+          "start": "NODO-2060",
+          "edges": [
+            [
+              "NODO-2060",
+              "vex",
+              "NODO-2061"
+            ],
+            [
+              "NODO-2076",
+              "dax",
+              "NODO-2077"
+            ],
+            [
+              "NODO-2060",
+              "lum",
+              "NODO-2072"
+            ],
+            [
+              "NODO-2072",
+              "dax",
+              "NODO-2073"
+            ],
+            [
+              "NODO-2061",
+              "lum",
+              "NODO-2062"
+            ],
+            [
+              "NODO-2075",
+              "dax",
+              "NODO-2076"
+            ]
+          ],
+          "targets": [
+            "NODO-2062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "tor",
+        "lum": "pev",
+        "nox": "gim"
+      },
+      "test": {
+        "start": "NODO-2120",
+        "edges": [
+          [
+            "NODO-2120",
+            "tor",
+            "NODO-2121"
+          ],
+          [
+            "NODO-2135",
+            "tor",
+            "NODO-2136"
+          ],
+          [
+            "NODO-2120",
+            "pev",
+            "NODO-2132"
+          ],
+          [
+            "NODO-2136",
+            "gim",
+            "NODO-2137"
+          ],
+          [
+            "NODO-2121",
+            "pev",
+            "NODO-2122"
+          ],
+          [
+            "NODO-2132",
+            "tor",
+            "NODO-2133"
+          ]
+        ],
+        "targets": [
+          "NODO-2122"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "rule": [
+        "nox",
+        "vex",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-3000",
+          "edges": [
+            [
+              "NODO-3013",
+              "vex",
+              "NODO-3014"
+            ],
+            [
+              "NODO-3016",
+              "nox",
+              "NODO-3017"
+            ],
+            [
+              "NODO-3000",
+              "lum",
+              "NODO-3012"
+            ],
+            [
+              "NODO-3001",
+              "vex",
+              "NODO-3002"
+            ],
+            [
+              "NODO-3002",
+              "dax",
+              "NODO-3003"
+            ],
+            [
+              "NODO-3012",
+              "dax",
+              "NODO-3013"
+            ],
+            [
+              "NODO-3000",
+              "nox",
+              "NODO-3001"
+            ],
+            [
+              "NODO-3015",
+              "nox",
+              "NODO-3016"
+            ]
+          ],
+          "targets": [
+            "NODO-3003"
+          ]
+        },
+        {
+          "start": "NODO-3030",
+          "edges": [
+            [
+              "NODO-3043",
+              "lum",
+              "NODO-3044"
+            ],
+            [
+              "NODO-3030",
+              "nox",
+              "NODO-3031"
+            ],
+            [
+              "NODO-3046",
+              "dax",
+              "NODO-3047"
+            ],
+            [
+              "NODO-3042",
+              "dax",
+              "NODO-3043"
+            ],
+            [
+              "NODO-3045",
+              "vex",
+              "NODO-3046"
+            ],
+            [
+              "NODO-3030",
+              "lum",
+              "NODO-3042"
+            ],
+            [
+              "NODO-3031",
+              "vex",
+              "NODO-3032"
+            ],
+            [
+              "NODO-3032",
+              "dax",
+              "NODO-3033"
+            ]
+          ],
+          "targets": [
+            "NODO-3033"
+          ]
+        },
+        {
+          "start": "NODO-3060",
+          "edges": [
+            [
+              "NODO-3061",
+              "vex",
+              "NODO-3062"
+            ],
+            [
+              "NODO-3076",
+              "vex",
+              "NODO-3077"
+            ],
+            [
+              "NODO-3060",
+              "vex",
+              "NODO-3072"
+            ],
+            [
+              "NODO-3075",
+              "dax",
+              "NODO-3076"
+            ],
+            [
+              "NODO-3073",
+              "dax",
+              "NODO-3074"
+            ],
+            [
+              "NODO-3060",
+              "nox",
+              "NODO-3061"
+            ],
+            [
+              "NODO-3072",
+              "lum",
+              "NODO-3073"
+            ],
+            [
+              "NODO-3062",
+              "dax",
+              "NODO-3063"
+            ]
+          ],
+          "targets": [
+            "NODO-3063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "pev",
+        "vex": "tor",
+        "lum": "sul",
+        "nox": "gim"
+      },
+      "test": {
+        "start": "NODO-3120",
+        "edges": [
+          [
+            "NODO-3132",
+            "gim",
+            "NODO-3133"
+          ],
+          [
+            "NODO-3135",
+            "sul",
+            "NODO-3136"
+          ],
+          [
+            "NODO-3120",
+            "tor",
+            "NODO-3132"
+          ],
+          [
+            "NODO-3133",
+            "tor",
+            "NODO-3134"
+          ],
+          [
+            "NODO-3121",
+            "tor",
+            "NODO-3122"
+          ],
+          [
+            "NODO-3136",
+            "tor",
+            "NODO-3137"
+          ],
+          [
+            "NODO-3120",
+            "gim",
+            "NODO-3121"
+          ],
+          [
+            "NODO-3122",
+            "pev",
+            "NODO-3123"
+          ]
+        ],
+        "targets": [
+          "NODO-3123"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "rule": [
+        "dax",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-4000",
+          "edges": [
+            [
+              "NODO-4000",
+              "vex",
+              "NODO-4012"
+            ],
+            [
+              "NODO-4015",
+              "vex",
+              "NODO-4016"
+            ],
+            [
+              "NODO-4000",
+              "dax",
+              "NODO-4001"
+            ],
+            [
+              "NODO-4001",
+              "lum",
+              "NODO-4002"
+            ],
+            [
+              "NODO-4016",
+              "dax",
+              "NODO-4017"
+            ],
+            [
+              "NODO-4012",
+              "nox",
+              "NODO-4013"
+            ]
+          ],
+          "targets": [
+            "NODO-4002"
+          ]
+        },
+        {
+          "start": "NODO-4030",
+          "edges": [
+            [
+              "NODO-4046",
+              "lum",
+              "NODO-4047"
+            ],
+            [
+              "NODO-4042",
+              "lum",
+              "NODO-4043"
+            ],
+            [
+              "NODO-4030",
+              "nox",
+              "NODO-4042"
+            ],
+            [
+              "NODO-4030",
+              "dax",
+              "NODO-4031"
+            ],
+            [
+              "NODO-4045",
+              "nox",
+              "NODO-4046"
+            ],
+            [
+              "NODO-4031",
+              "lum",
+              "NODO-4032"
+            ]
+          ],
+          "targets": [
+            "NODO-4032"
+          ]
+        },
+        {
+          "start": "NODO-4060",
+          "edges": [
+            [
+              "NODO-4075",
+              "dax",
+              "NODO-4076"
+            ],
+            [
+              "NODO-4076",
+              "lum",
+              "NODO-4077"
+            ],
+            [
+              "NODO-4061",
+              "lum",
+              "NODO-4062"
+            ],
+            [
+              "NODO-4072",
+              "vex",
+              "NODO-4073"
+            ],
+            [
+              "NODO-4060",
+              "dax",
+              "NODO-4061"
+            ],
+            [
+              "NODO-4060",
+              "lum",
+              "NODO-4072"
+            ]
+          ],
+          "targets": [
+            "NODO-4062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "tor",
+        "lum": "pev",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-4120",
+        "edges": [
+          [
+            "NODO-4132",
+            "tor",
+            "NODO-4133"
+          ],
+          [
+            "NODO-4136",
+            "pev",
+            "NODO-4137"
+          ],
+          [
+            "NODO-4135",
+            "pev",
+            "NODO-4136"
+          ],
+          [
+            "NODO-4120",
+            "sul",
+            "NODO-4132"
+          ],
+          [
+            "NODO-4121",
+            "pev",
+            "NODO-4122"
+          ],
+          [
+            "NODO-4120",
+            "gim",
+            "NODO-4121"
+          ]
+        ],
+        "targets": [
+          "NODO-4122"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "rule": [
+        "nox",
+        "lum",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-5000",
+          "edges": [
+            [
+              "NODO-5000",
+              "dax",
+              "NODO-5012"
+            ],
+            [
+              "NODO-5012",
+              "vex",
+              "NODO-5013"
+            ],
+            [
+              "NODO-5016",
+              "lum",
+              "NODO-5017"
+            ],
+            [
+              "NODO-5015",
+              "dax",
+              "NODO-5016"
+            ],
+            [
+              "NODO-5013",
+              "nox",
+              "NODO-5014"
+            ],
+            [
+              "NODO-5000",
+              "nox",
+              "NODO-5001"
+            ],
+            [
+              "NODO-5001",
+              "lum",
+              "NODO-5002"
+            ],
+            [
+              "NODO-5002",
+              "dax",
+              "NODO-5003"
+            ]
+          ],
+          "targets": [
+            "NODO-5003"
+          ]
+        },
+        {
+          "start": "NODO-5030",
+          "edges": [
+            [
+              "NODO-5046",
+              "vex",
+              "NODO-5047"
+            ],
+            [
+              "NODO-5042",
+              "vex",
+              "NODO-5043"
+            ],
+            [
+              "NODO-5045",
+              "dax",
+              "NODO-5046"
+            ],
+            [
+              "NODO-5030",
+              "lum",
+              "NODO-5042"
+            ],
+            [
+              "NODO-5043",
+              "lum",
+              "NODO-5044"
+            ],
+            [
+              "NODO-5031",
+              "lum",
+              "NODO-5032"
+            ],
+            [
+              "NODO-5032",
+              "dax",
+              "NODO-5033"
+            ],
+            [
+              "NODO-5030",
+              "nox",
+              "NODO-5031"
+            ]
+          ],
+          "targets": [
+            "NODO-5033"
+          ]
+        },
+        {
+          "start": "NODO-5060",
+          "edges": [
+            [
+              "NODO-5061",
+              "lum",
+              "NODO-5062"
+            ],
+            [
+              "NODO-5060",
+              "nox",
+              "NODO-5061"
+            ],
+            [
+              "NODO-5076",
+              "vex",
+              "NODO-5077"
+            ],
+            [
+              "NODO-5072",
+              "vex",
+              "NODO-5073"
+            ],
+            [
+              "NODO-5060",
+              "dax",
+              "NODO-5072"
+            ],
+            [
+              "NODO-5075",
+              "lum",
+              "NODO-5076"
+            ],
+            [
+              "NODO-5073",
+              "vex",
+              "NODO-5074"
+            ],
+            [
+              "NODO-5062",
+              "dax",
+              "NODO-5063"
+            ]
+          ],
+          "targets": [
+            "NODO-5063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "pev",
+        "vex": "tor",
+        "lum": "gim",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-5120",
+        "edges": [
+          [
+            "NODO-5122",
+            "pev",
+            "NODO-5123"
+          ],
+          [
+            "NODO-5136",
+            "gim",
+            "NODO-5137"
+          ],
+          [
+            "NODO-5133",
+            "tor",
+            "NODO-5134"
+          ],
+          [
+            "NODO-5120",
+            "pev",
+            "NODO-5132"
+          ],
+          [
+            "NODO-5120",
+            "sul",
+            "NODO-5121"
+          ],
+          [
+            "NODO-5135",
+            "pev",
+            "NODO-5136"
+          ],
+          [
+            "NODO-5132",
+            "tor",
+            "NODO-5133"
+          ],
+          [
+            "NODO-5121",
+            "gim",
+            "NODO-5122"
+          ]
+        ],
+        "targets": [
+          "NODO-5123"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "rule": [
+        "nox",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-6000",
+          "edges": [
+            [
+              "NODO-6012",
+              "vex",
+              "NODO-6013"
+            ],
+            [
+              "NODO-6000",
+              "dax",
+              "NODO-6012"
+            ],
+            [
+              "NODO-6000",
+              "nox",
+              "NODO-6001"
+            ],
+            [
+              "NODO-6015",
+              "lum",
+              "NODO-6016"
+            ],
+            [
+              "NODO-6001",
+              "lum",
+              "NODO-6002"
+            ],
+            [
+              "NODO-6016",
+              "nox",
+              "NODO-6017"
+            ]
+          ],
+          "targets": [
+            "NODO-6002"
+          ]
+        },
+        {
+          "start": "NODO-6030",
+          "edges": [
+            [
+              "NODO-6046",
+              "lum",
+              "NODO-6047"
+            ],
+            [
+              "NODO-6030",
+              "nox",
+              "NODO-6031"
+            ],
+            [
+              "NODO-6042",
+              "nox",
+              "NODO-6043"
+            ],
+            [
+              "NODO-6031",
+              "lum",
+              "NODO-6032"
+            ],
+            [
+              "NODO-6045",
+              "nox",
+              "NODO-6046"
+            ],
+            [
+              "NODO-6030",
+              "dax",
+              "NODO-6042"
+            ]
+          ],
+          "targets": [
+            "NODO-6032"
+          ]
+        },
+        {
+          "start": "NODO-6060",
+          "edges": [
+            [
+              "NODO-6060",
+              "nox",
+              "NODO-6061"
+            ],
+            [
+              "NODO-6061",
+              "lum",
+              "NODO-6062"
+            ],
+            [
+              "NODO-6076",
+              "dax",
+              "NODO-6077"
+            ],
+            [
+              "NODO-6060",
+              "vex",
+              "NODO-6072"
+            ],
+            [
+              "NODO-6072",
+              "dax",
+              "NODO-6073"
+            ],
+            [
+              "NODO-6075",
+              "dax",
+              "NODO-6076"
+            ]
+          ],
+          "targets": [
+            "NODO-6062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "tor",
+        "lum": "sul",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-6120",
+        "edges": [
+          [
+            "NODO-6121",
+            "sul",
+            "NODO-6122"
+          ],
+          [
+            "NODO-6120",
+            "pev",
+            "NODO-6121"
+          ],
+          [
+            "NODO-6136",
+            "tor",
+            "NODO-6137"
+          ],
+          [
+            "NODO-6120",
+            "gim",
+            "NODO-6132"
+          ],
+          [
+            "NODO-6132",
+            "pev",
+            "NODO-6133"
+          ],
+          [
+            "NODO-6135",
+            "pev",
+            "NODO-6136"
+          ]
+        ],
+        "targets": [
+          "NODO-6122"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "rule": [
+        "dax",
+        "lum",
+        "nox"
+      ],
+      "demos": [
+        {
+          "start": "NODO-7000",
+          "edges": [
+            [
+              "NODO-7002",
+              "nox",
+              "NODO-7003"
+            ],
+            [
+              "NODO-7013",
+              "lum",
+              "NODO-7014"
+            ],
+            [
+              "NODO-7000",
+              "lum",
+              "NODO-7012"
+            ],
+            [
+              "NODO-7000",
+              "dax",
+              "NODO-7001"
+            ],
+            [
+              "NODO-7012",
+              "vex",
+              "NODO-7013"
+            ],
+            [
+              "NODO-7015",
+              "nox",
+              "NODO-7016"
+            ],
+            [
+              "NODO-7016",
+              "vex",
+              "NODO-7017"
+            ],
+            [
+              "NODO-7001",
+              "lum",
+              "NODO-7002"
+            ]
+          ],
+          "targets": [
+            "NODO-7003"
+          ]
+        },
+        {
+          "start": "NODO-7030",
+          "edges": [
+            [
+              "NODO-7031",
+              "lum",
+              "NODO-7032"
+            ],
+            [
+              "NODO-7030",
+              "dax",
+              "NODO-7031"
+            ],
+            [
+              "NODO-7030",
+              "nox",
+              "NODO-7042"
+            ],
+            [
+              "NODO-7045",
+              "dax",
+              "NODO-7046"
+            ],
+            [
+              "NODO-7046",
+              "vex",
+              "NODO-7047"
+            ],
+            [
+              "NODO-7032",
+              "nox",
+              "NODO-7033"
+            ],
+            [
+              "NODO-7042",
+              "nox",
+              "NODO-7043"
+            ],
+            [
+              "NODO-7043",
+              "dax",
+              "NODO-7044"
+            ]
+          ],
+          "targets": [
+            "NODO-7033"
+          ]
+        },
+        {
+          "start": "NODO-7060",
+          "edges": [
+            [
+              "NODO-7060",
+              "nox",
+              "NODO-7072"
+            ],
+            [
+              "NODO-7061",
+              "lum",
+              "NODO-7062"
+            ],
+            [
+              "NODO-7072",
+              "nox",
+              "NODO-7073"
+            ],
+            [
+              "NODO-7073",
+              "lum",
+              "NODO-7074"
+            ],
+            [
+              "NODO-7060",
+              "dax",
+              "NODO-7061"
+            ],
+            [
+              "NODO-7075",
+              "vex",
+              "NODO-7076"
+            ],
+            [
+              "NODO-7062",
+              "nox",
+              "NODO-7063"
+            ],
+            [
+              "NODO-7076",
+              "dax",
+              "NODO-7077"
+            ]
+          ],
+          "targets": [
+            "NODO-7063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "gim",
+        "lum": "sul",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-7120",
+        "edges": [
+          [
+            "NODO-7122",
+            "pev",
+            "NODO-7123"
+          ],
+          [
+            "NODO-7120",
+            "tor",
+            "NODO-7121"
+          ],
+          [
+            "NODO-7121",
+            "sul",
+            "NODO-7122"
+          ],
+          [
+            "NODO-7136",
+            "gim",
+            "NODO-7137"
+          ],
+          [
+            "NODO-7135",
+            "tor",
+            "NODO-7136"
+          ],
+          [
+            "NODO-7120",
+            "sul",
+            "NODO-7132"
+          ],
+          [
+            "NODO-7133",
+            "tor",
+            "NODO-7134"
+          ],
+          [
+            "NODO-7132",
+            "tor",
+            "NODO-7133"
+          ]
+        ],
+        "targets": [
+          "NODO-7123"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "rule": [
+        "vex",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-8000",
+          "edges": [
+            [
+              "NODO-8000",
+              "lum",
+              "NODO-8012"
+            ],
+            [
+              "NODO-8015",
+              "lum",
+              "NODO-8016"
+            ],
+            [
+              "NODO-8001",
+              "dax",
+              "NODO-8002"
+            ],
+            [
+              "NODO-8000",
+              "vex",
+              "NODO-8001"
+            ],
+            [
+              "NODO-8016",
+              "vex",
+              "NODO-8017"
+            ],
+            [
+              "NODO-8012",
+              "lum",
+              "NODO-8013"
+            ]
+          ],
+          "targets": [
+            "NODO-8002"
+          ]
+        },
+        {
+          "start": "NODO-8030",
+          "edges": [
+            [
+              "NODO-8031",
+              "dax",
+              "NODO-8032"
+            ],
+            [
+              "NODO-8046",
+              "vex",
+              "NODO-8047"
+            ],
+            [
+              "NODO-8030",
+              "lum",
+              "NODO-8042"
+            ],
+            [
+              "NODO-8045",
+              "lum",
+              "NODO-8046"
+            ],
+            [
+              "NODO-8030",
+              "vex",
+              "NODO-8031"
+            ],
+            [
+              "NODO-8042",
+              "dax",
+              "NODO-8043"
+            ]
+          ],
+          "targets": [
+            "NODO-8032"
+          ]
+        },
+        {
+          "start": "NODO-8060",
+          "edges": [
+            [
+              "NODO-8072",
+              "vex",
+              "NODO-8073"
+            ],
+            [
+              "NODO-8076",
+              "dax",
+              "NODO-8077"
+            ],
+            [
+              "NODO-8075",
+              "nox",
+              "NODO-8076"
+            ],
+            [
+              "NODO-8060",
+              "lum",
+              "NODO-8072"
+            ],
+            [
+              "NODO-8061",
+              "dax",
+              "NODO-8062"
+            ],
+            [
+              "NODO-8060",
+              "vex",
+              "NODO-8061"
+            ]
+          ],
+          "targets": [
+            "NODO-8062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "sul",
+        "lum": "tor",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-8120",
+        "edges": [
+          [
+            "NODO-8121",
+            "gim",
+            "NODO-8122"
+          ],
+          [
+            "NODO-8120",
+            "sul",
+            "NODO-8121"
+          ],
+          [
+            "NODO-8136",
+            "pev",
+            "NODO-8137"
+          ],
+          [
+            "NODO-8120",
+            "tor",
+            "NODO-8132"
+          ],
+          [
+            "NODO-8132",
+            "sul",
+            "NODO-8133"
+          ],
+          [
+            "NODO-8135",
+            "sul",
+            "NODO-8136"
+          ]
+        ],
+        "targets": [
+          "NODO-8122"
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "rule": [
+        "vex",
+        "dax",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-9000",
+          "edges": [
+            [
+              "NODO-9015",
+              "vex",
+              "NODO-9016"
+            ],
+            [
+              "NODO-9016",
+              "dax",
+              "NODO-9017"
+            ],
+            [
+              "NODO-9002",
+              "lum",
+              "NODO-9003"
+            ],
+            [
+              "NODO-9000",
+              "dax",
+              "NODO-9012"
+            ],
+            [
+              "NODO-9001",
+              "dax",
+              "NODO-9002"
+            ],
+            [
+              "NODO-9000",
+              "vex",
+              "NODO-9001"
+            ],
+            [
+              "NODO-9013",
+              "nox",
+              "NODO-9014"
+            ],
+            [
+              "NODO-9012",
+              "dax",
+              "NODO-9013"
+            ]
+          ],
+          "targets": [
+            "NODO-9003"
+          ]
+        },
+        {
+          "start": "NODO-9030",
+          "edges": [
+            [
+              "NODO-9046",
+              "dax",
+              "NODO-9047"
+            ],
+            [
+              "NODO-9042",
+              "nox",
+              "NODO-9043"
+            ],
+            [
+              "NODO-9045",
+              "dax",
+              "NODO-9046"
+            ],
+            [
+              "NODO-9043",
+              "lum",
+              "NODO-9044"
+            ],
+            [
+              "NODO-9030",
+              "nox",
+              "NODO-9042"
+            ],
+            [
+              "NODO-9031",
+              "dax",
+              "NODO-9032"
+            ],
+            [
+              "NODO-9032",
+              "lum",
+              "NODO-9033"
+            ],
+            [
+              "NODO-9030",
+              "vex",
+              "NODO-9031"
+            ]
+          ],
+          "targets": [
+            "NODO-9033"
+          ]
+        },
+        {
+          "start": "NODO-9060",
+          "edges": [
+            [
+              "NODO-9072",
+              "vex",
+              "NODO-9073"
+            ],
+            [
+              "NODO-9062",
+              "lum",
+              "NODO-9063"
+            ],
+            [
+              "NODO-9076",
+              "dax",
+              "NODO-9077"
+            ],
+            [
+              "NODO-9060",
+              "vex",
+              "NODO-9061"
+            ],
+            [
+              "NODO-9060",
+              "nox",
+              "NODO-9072"
+            ],
+            [
+              "NODO-9073",
+              "dax",
+              "NODO-9074"
+            ],
+            [
+              "NODO-9061",
+              "dax",
+              "NODO-9062"
+            ],
+            [
+              "NODO-9075",
+              "dax",
+              "NODO-9076"
+            ]
+          ],
+          "targets": [
+            "NODO-9063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "pev",
+        "vex": "tor",
+        "lum": "gim",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-9120",
+        "edges": [
+          [
+            "NODO-9135",
+            "tor",
+            "NODO-9136"
+          ],
+          [
+            "NODO-9121",
+            "pev",
+            "NODO-9122"
+          ],
+          [
+            "NODO-9133",
+            "sul",
+            "NODO-9134"
+          ],
+          [
+            "NODO-9122",
+            "gim",
+            "NODO-9123"
+          ],
+          [
+            "NODO-9132",
+            "pev",
+            "NODO-9133"
+          ],
+          [
+            "NODO-9136",
+            "gim",
+            "NODO-9137"
+          ],
+          [
+            "NODO-9120",
+            "tor",
+            "NODO-9121"
+          ],
+          [
+            "NODO-9120",
+            "gim",
+            "NODO-9132"
+          ]
+        ],
+        "targets": [
+          "NODO-9123"
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "rule": [
+        "vex",
+        "nox"
+      ],
+      "demos": [
+        {
+          "start": "NODO-10000",
+          "edges": [
+            [
+              "NODO-10012",
+              "nox",
+              "NODO-10013"
+            ],
+            [
+              "NODO-10016",
+              "dax",
+              "NODO-10017"
+            ],
+            [
+              "NODO-10015",
+              "lum",
+              "NODO-10016"
+            ],
+            [
+              "NODO-10000",
+              "lum",
+              "NODO-10012"
+            ],
+            [
+              "NODO-10001",
+              "nox",
+              "NODO-10002"
+            ],
+            [
+              "NODO-10000",
+              "vex",
+              "NODO-10001"
+            ]
+          ],
+          "targets": [
+            "NODO-10002"
+          ]
+        },
+        {
+          "start": "NODO-10030",
+          "edges": [
+            [
+              "NODO-10030",
+              "vex",
+              "NODO-10031"
+            ],
+            [
+              "NODO-10031",
+              "nox",
+              "NODO-10032"
+            ],
+            [
+              "NODO-10045",
+              "lum",
+              "NODO-10046"
+            ],
+            [
+              "NODO-10042",
+              "nox",
+              "NODO-10043"
+            ],
+            [
+              "NODO-10046",
+              "lum",
+              "NODO-10047"
+            ],
+            [
+              "NODO-10030",
+              "lum",
+              "NODO-10042"
+            ]
+          ],
+          "targets": [
+            "NODO-10032"
+          ]
+        },
+        {
+          "start": "NODO-10060",
+          "edges": [
+            [
+              "NODO-10060",
+              "vex",
+              "NODO-10061"
+            ],
+            [
+              "NODO-10075",
+              "dax",
+              "NODO-10076"
+            ],
+            [
+              "NODO-10076",
+              "dax",
+              "NODO-10077"
+            ],
+            [
+              "NODO-10061",
+              "nox",
+              "NODO-10062"
+            ],
+            [
+              "NODO-10060",
+              "nox",
+              "NODO-10072"
+            ],
+            [
+              "NODO-10072",
+              "nox",
+              "NODO-10073"
+            ]
+          ],
+          "targets": [
+            "NODO-10062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "pev",
+        "vex": "sul",
+        "lum": "tor",
+        "nox": "gim"
+      },
+      "test": {
+        "start": "NODO-10120",
+        "edges": [
+          [
+            "NODO-10120",
+            "sul",
+            "NODO-10121"
+          ],
+          [
+            "NODO-10120",
+            "sul",
+            "NODO-10127"
+          ],
+          [
+            "NODO-10135",
+            "sul",
+            "NODO-10136"
+          ],
+          [
+            "NODO-10120",
+            "pev",
+            "NODO-10132"
+          ],
+          [
+            "NODO-10132",
+            "gim",
+            "NODO-10133"
+          ],
+          [
+            "NODO-10121",
+            "gim",
+            "NODO-10122"
+          ],
+          [
+            "NODO-10136",
+            "pev",
+            "NODO-10137"
+          ],
+          [
+            "NODO-10127",
+            "gim",
+            "NODO-10128"
+          ]
+        ],
+        "targets": [
+          "NODO-10122",
+          "NODO-10128"
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "rule": [
+        "vex",
+        "nox",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-11000",
+          "edges": [
+            [
+              "NODO-11015",
+              "vex",
+              "NODO-11016"
+            ],
+            [
+              "NODO-11002",
+              "dax",
+              "NODO-11003"
+            ],
+            [
+              "NODO-11013",
+              "lum",
+              "NODO-11014"
+            ],
+            [
+              "NODO-11001",
+              "nox",
+              "NODO-11002"
+            ],
+            [
+              "NODO-11000",
+              "vex",
+              "NODO-11001"
+            ],
+            [
+              "NODO-11000",
+              "lum",
+              "NODO-11012"
+            ],
+            [
+              "NODO-11012",
+              "nox",
+              "NODO-11013"
+            ],
+            [
+              "NODO-11016",
+              "lum",
+              "NODO-11017"
+            ]
+          ],
+          "targets": [
+            "NODO-11003"
+          ]
+        },
+        {
+          "start": "NODO-11030",
+          "edges": [
+            [
+              "NODO-11043",
+              "vex",
+              "NODO-11044"
+            ],
+            [
+              "NODO-11031",
+              "nox",
+              "NODO-11032"
+            ],
+            [
+              "NODO-11045",
+              "nox",
+              "NODO-11046"
+            ],
+            [
+              "NODO-11030",
+              "vex",
+              "NODO-11031"
+            ],
+            [
+              "NODO-11032",
+              "dax",
+              "NODO-11033"
+            ],
+            [
+              "NODO-11042",
+              "nox",
+              "NODO-11043"
+            ],
+            [
+              "NODO-11030",
+              "lum",
+              "NODO-11042"
+            ],
+            [
+              "NODO-11046",
+              "dax",
+              "NODO-11047"
+            ]
+          ],
+          "targets": [
+            "NODO-11033"
+          ]
+        },
+        {
+          "start": "NODO-11060",
+          "edges": [
+            [
+              "NODO-11076",
+              "lum",
+              "NODO-11077"
+            ],
+            [
+              "NODO-11061",
+              "nox",
+              "NODO-11062"
+            ],
+            [
+              "NODO-11072",
+              "nox",
+              "NODO-11073"
+            ],
+            [
+              "NODO-11060",
+              "dax",
+              "NODO-11072"
+            ],
+            [
+              "NODO-11075",
+              "dax",
+              "NODO-11076"
+            ],
+            [
+              "NODO-11062",
+              "dax",
+              "NODO-11063"
+            ],
+            [
+              "NODO-11073",
+              "lum",
+              "NODO-11074"
+            ],
+            [
+              "NODO-11060",
+              "vex",
+              "NODO-11061"
+            ]
+          ],
+          "targets": [
+            "NODO-11063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "pev",
+        "lum": "gim",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-11120",
+        "edges": [
+          [
+            "NODO-11132",
+            "gim",
+            "NODO-11133"
+          ],
+          [
+            "NODO-11120",
+            "pev",
+            "NODO-11127"
+          ],
+          [
+            "NODO-11120",
+            "tor",
+            "NODO-11132"
+          ],
+          [
+            "NODO-11121",
+            "sul",
+            "NODO-11122"
+          ],
+          [
+            "NODO-11122",
+            "tor",
+            "NODO-11123"
+          ],
+          [
+            "NODO-11135",
+            "pev",
+            "NODO-11136"
+          ],
+          [
+            "NODO-11128",
+            "tor",
+            "NODO-11129"
+          ],
+          [
+            "NODO-11133",
+            "pev",
+            "NODO-11134"
+          ],
+          [
+            "NODO-11127",
+            "sul",
+            "NODO-11128"
+          ],
+          [
+            "NODO-11120",
+            "pev",
+            "NODO-11121"
+          ],
+          [
+            "NODO-11136",
+            "pev",
+            "NODO-11137"
+          ]
+        ],
+        "targets": [
+          "NODO-11123",
+          "NODO-11129"
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "rule": [
+        "nox",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-12000",
+          "edges": [
+            [
+              "NODO-12016",
+              "dax",
+              "NODO-12017"
+            ],
+            [
+              "NODO-12000",
+              "nox",
+              "NODO-12001"
+            ],
+            [
+              "NODO-12000",
+              "dax",
+              "NODO-12012"
+            ],
+            [
+              "NODO-12012",
+              "dax",
+              "NODO-12013"
+            ],
+            [
+              "NODO-12001",
+              "dax",
+              "NODO-12002"
+            ],
+            [
+              "NODO-12015",
+              "vex",
+              "NODO-12016"
+            ]
+          ],
+          "targets": [
+            "NODO-12002"
+          ]
+        },
+        {
+          "start": "NODO-12030",
+          "edges": [
+            [
+              "NODO-12045",
+              "lum",
+              "NODO-12046"
+            ],
+            [
+              "NODO-12031",
+              "dax",
+              "NODO-12032"
+            ],
+            [
+              "NODO-12042",
+              "nox",
+              "NODO-12043"
+            ],
+            [
+              "NODO-12030",
+              "vex",
+              "NODO-12042"
+            ],
+            [
+              "NODO-12046",
+              "lum",
+              "NODO-12047"
+            ],
+            [
+              "NODO-12030",
+              "nox",
+              "NODO-12031"
+            ]
+          ],
+          "targets": [
+            "NODO-12032"
+          ]
+        },
+        {
+          "start": "NODO-12060",
+          "edges": [
+            [
+              "NODO-12061",
+              "dax",
+              "NODO-12062"
+            ],
+            [
+              "NODO-12060",
+              "nox",
+              "NODO-12061"
+            ],
+            [
+              "NODO-12072",
+              "dax",
+              "NODO-12073"
+            ],
+            [
+              "NODO-12075",
+              "nox",
+              "NODO-12076"
+            ],
+            [
+              "NODO-12060",
+              "dax",
+              "NODO-12072"
+            ],
+            [
+              "NODO-12076",
+              "lum",
+              "NODO-12077"
+            ]
+          ],
+          "targets": [
+            "NODO-12062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "tor",
+        "lum": "pev",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-12120",
+        "edges": [
+          [
+            "NODO-12135",
+            "sul",
+            "NODO-12136"
+          ],
+          [
+            "NODO-12132",
+            "tor",
+            "NODO-12133"
+          ],
+          [
+            "NODO-12120",
+            "sul",
+            "NODO-12127"
+          ],
+          [
+            "NODO-12136",
+            "sul",
+            "NODO-12137"
+          ],
+          [
+            "NODO-12121",
+            "gim",
+            "NODO-12122"
+          ],
+          [
+            "NODO-12120",
+            "tor",
+            "NODO-12132"
+          ],
+          [
+            "NODO-12127",
+            "gim",
+            "NODO-12128"
+          ],
+          [
+            "NODO-12120",
+            "sul",
+            "NODO-12121"
+          ]
+        ],
+        "targets": [
+          "NODO-12122",
+          "NODO-12128"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "rule": [
+        "nox",
+        "dax",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-13000",
+          "edges": [
+            [
+              "NODO-13016",
+              "vex",
+              "NODO-13017"
+            ],
+            [
+              "NODO-13000",
+              "nox",
+              "NODO-13001"
+            ],
+            [
+              "NODO-13013",
+              "vex",
+              "NODO-13014"
+            ],
+            [
+              "NODO-13015",
+              "lum",
+              "NODO-13016"
+            ],
+            [
+              "NODO-13002",
+              "vex",
+              "NODO-13003"
+            ],
+            [
+              "NODO-13012",
+              "nox",
+              "NODO-13013"
+            ],
+            [
+              "NODO-13001",
+              "dax",
+              "NODO-13002"
+            ],
+            [
+              "NODO-13000",
+              "dax",
+              "NODO-13012"
+            ]
+          ],
+          "targets": [
+            "NODO-13003"
+          ]
+        },
+        {
+          "start": "NODO-13030",
+          "edges": [
+            [
+              "NODO-13030",
+              "nox",
+              "NODO-13031"
+            ],
+            [
+              "NODO-13042",
+              "lum",
+              "NODO-13043"
+            ],
+            [
+              "NODO-13030",
+              "lum",
+              "NODO-13042"
+            ],
+            [
+              "NODO-13046",
+              "dax",
+              "NODO-13047"
+            ],
+            [
+              "NODO-13045",
+              "dax",
+              "NODO-13046"
+            ],
+            [
+              "NODO-13032",
+              "vex",
+              "NODO-13033"
+            ],
+            [
+              "NODO-13031",
+              "dax",
+              "NODO-13032"
+            ],
+            [
+              "NODO-13043",
+              "nox",
+              "NODO-13044"
+            ]
+          ],
+          "targets": [
+            "NODO-13033"
+          ]
+        },
+        {
+          "start": "NODO-13060",
+          "edges": [
+            [
+              "NODO-13072",
+              "vex",
+              "NODO-13073"
+            ],
+            [
+              "NODO-13061",
+              "dax",
+              "NODO-13062"
+            ],
+            [
+              "NODO-13060",
+              "lum",
+              "NODO-13072"
+            ],
+            [
+              "NODO-13076",
+              "vex",
+              "NODO-13077"
+            ],
+            [
+              "NODO-13075",
+              "dax",
+              "NODO-13076"
+            ],
+            [
+              "NODO-13073",
+              "lum",
+              "NODO-13074"
+            ],
+            [
+              "NODO-13060",
+              "nox",
+              "NODO-13061"
+            ],
+            [
+              "NODO-13062",
+              "vex",
+              "NODO-13063"
+            ]
+          ],
+          "targets": [
+            "NODO-13063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "tor",
+        "lum": "sul",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-13120",
+        "edges": [
+          [
+            "NODO-13136",
+            "tor",
+            "NODO-13137"
+          ],
+          [
+            "NODO-13133",
+            "tor",
+            "NODO-13134"
+          ],
+          [
+            "NODO-13121",
+            "gim",
+            "NODO-13122"
+          ],
+          [
+            "NODO-13120",
+            "sul",
+            "NODO-13132"
+          ],
+          [
+            "NODO-13132",
+            "gim",
+            "NODO-13133"
+          ],
+          [
+            "NODO-13135",
+            "sul",
+            "NODO-13136"
+          ],
+          [
+            "NODO-13120",
+            "pev",
+            "NODO-13121"
+          ]
+        ],
+        "targets": []
+      }
+    },
+    {
+      "id": 14,
+      "rule": [
+        "nox",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-14000",
+          "edges": [
+            [
+              "NODO-14001",
+              "lum",
+              "NODO-14002"
+            ],
+            [
+              "NODO-14000",
+              "nox",
+              "NODO-14001"
+            ],
+            [
+              "NODO-14000",
+              "lum",
+              "NODO-14012"
+            ],
+            [
+              "NODO-14015",
+              "nox",
+              "NODO-14016"
+            ],
+            [
+              "NODO-14012",
+              "nox",
+              "NODO-14013"
+            ],
+            [
+              "NODO-14016",
+              "vex",
+              "NODO-14017"
+            ]
+          ],
+          "targets": [
+            "NODO-14002"
+          ]
+        },
+        {
+          "start": "NODO-14030",
+          "edges": [
+            [
+              "NODO-14031",
+              "lum",
+              "NODO-14032"
+            ],
+            [
+              "NODO-14046",
+              "nox",
+              "NODO-14047"
+            ],
+            [
+              "NODO-14045",
+              "lum",
+              "NODO-14046"
+            ],
+            [
+              "NODO-14030",
+              "nox",
+              "NODO-14031"
+            ],
+            [
+              "NODO-14042",
+              "dax",
+              "NODO-14043"
+            ],
+            [
+              "NODO-14030",
+              "vex",
+              "NODO-14042"
+            ]
+          ],
+          "targets": [
+            "NODO-14032"
+          ]
+        },
+        {
+          "start": "NODO-14060",
+          "edges": [
+            [
+              "NODO-14072",
+              "nox",
+              "NODO-14073"
+            ],
+            [
+              "NODO-14075",
+              "nox",
+              "NODO-14076"
+            ],
+            [
+              "NODO-14060",
+              "lum",
+              "NODO-14072"
+            ],
+            [
+              "NODO-14060",
+              "nox",
+              "NODO-14061"
+            ],
+            [
+              "NODO-14061",
+              "lum",
+              "NODO-14062"
+            ],
+            [
+              "NODO-14076",
+              "nox",
+              "NODO-14077"
+            ]
+          ],
+          "targets": [
+            "NODO-14062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "tor",
+        "lum": "gim",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-14120",
+        "edges": [
+          [
+            "NODO-14135",
+            "tor",
+            "NODO-14136"
+          ],
+          [
+            "NODO-14120",
+            "pev",
+            "NODO-14121"
+          ],
+          [
+            "NODO-14132",
+            "gim",
+            "NODO-14133"
+          ],
+          [
+            "NODO-14120",
+            "sul",
+            "NODO-14132"
+          ],
+          [
+            "NODO-14136",
+            "tor",
+            "NODO-14137"
+          ]
+        ],
+        "targets": []
+      }
+    },
+    {
+      "id": 15,
+      "rule": [
+        "dax",
+        "nox",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-15000",
+          "edges": [
+            [
+              "NODO-15001",
+              "nox",
+              "NODO-15002"
+            ],
+            [
+              "NODO-15015",
+              "nox",
+              "NODO-15016"
+            ],
+            [
+              "NODO-15013",
+              "lum",
+              "NODO-15014"
+            ],
+            [
+              "NODO-15002",
+              "lum",
+              "NODO-15003"
+            ],
+            [
+              "NODO-15012",
+              "lum",
+              "NODO-15013"
+            ],
+            [
+              "NODO-15000",
+              "dax",
+              "NODO-15001"
+            ],
+            [
+              "NODO-15000",
+              "nox",
+              "NODO-15012"
+            ],
+            [
+              "NODO-15016",
+              "vex",
+              "NODO-15017"
+            ]
+          ],
+          "targets": [
+            "NODO-15003"
+          ]
+        },
+        {
+          "start": "NODO-15030",
+          "edges": [
+            [
+              "NODO-15031",
+              "nox",
+              "NODO-15032"
+            ],
+            [
+              "NODO-15030",
+              "dax",
+              "NODO-15031"
+            ],
+            [
+              "NODO-15046",
+              "vex",
+              "NODO-15047"
+            ],
+            [
+              "NODO-15032",
+              "lum",
+              "NODO-15033"
+            ],
+            [
+              "NODO-15030",
+              "nox",
+              "NODO-15042"
+            ],
+            [
+              "NODO-15042",
+              "lum",
+              "NODO-15043"
+            ],
+            [
+              "NODO-15045",
+              "dax",
+              "NODO-15046"
+            ],
+            [
+              "NODO-15043",
+              "lum",
+              "NODO-15044"
+            ]
+          ],
+          "targets": [
+            "NODO-15033"
+          ]
+        },
+        {
+          "start": "NODO-15060",
+          "edges": [
+            [
+              "NODO-15062",
+              "lum",
+              "NODO-15063"
+            ],
+            [
+              "NODO-15075",
+              "nox",
+              "NODO-15076"
+            ],
+            [
+              "NODO-15060",
+              "dax",
+              "NODO-15061"
+            ],
+            [
+              "NODO-15061",
+              "nox",
+              "NODO-15062"
+            ],
+            [
+              "NODO-15060",
+              "vex",
+              "NODO-15072"
+            ],
+            [
+              "NODO-15076",
+              "lum",
+              "NODO-15077"
+            ],
+            [
+              "NODO-15072",
+              "vex",
+              "NODO-15073"
+            ],
+            [
+              "NODO-15073",
+              "vex",
+              "NODO-15074"
+            ]
+          ],
+          "targets": [
+            "NODO-15063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "sul",
+        "lum": "gim",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-15120",
+        "edges": [
+          [
+            "NODO-15133",
+            "sul",
+            "NODO-15134"
+          ],
+          [
+            "NODO-15120",
+            "pev",
+            "NODO-15132"
+          ],
+          [
+            "NODO-15135",
+            "pev",
+            "NODO-15136"
+          ],
+          [
+            "NODO-15136",
+            "gim",
+            "NODO-15137"
+          ],
+          [
+            "NODO-15132",
+            "sul",
+            "NODO-15133"
+          ],
+          [
+            "NODO-15121",
+            "pev",
+            "NODO-15122"
+          ],
+          [
+            "NODO-15120",
+            "tor",
+            "NODO-15121"
+          ]
+        ],
+        "targets": []
+      }
+    }
+  ],
+  "holdout": [
+    {
+      "id": 0,
+      "rule": [
+        "dax",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-0000",
+          "edges": [
+            [
+              "NODO-0016",
+              "nox",
+              "NODO-0017"
+            ],
+            [
+              "NODO-0000",
+              "dax",
+              "NODO-0001"
+            ],
+            [
+              "NODO-0000",
+              "vex",
+              "NODO-0012"
+            ],
+            [
+              "NODO-0015",
+              "lum",
+              "NODO-0016"
+            ],
+            [
+              "NODO-0012",
+              "dax",
+              "NODO-0013"
+            ],
+            [
+              "NODO-0001",
+              "vex",
+              "NODO-0002"
+            ]
+          ],
+          "targets": [
+            "NODO-0002"
+          ]
+        },
+        {
+          "start": "NODO-0030",
+          "edges": [
+            [
+              "NODO-0031",
+              "vex",
+              "NODO-0032"
+            ],
+            [
+              "NODO-0045",
+              "nox",
+              "NODO-0046"
+            ],
+            [
+              "NODO-0042",
+              "lum",
+              "NODO-0043"
+            ],
+            [
+              "NODO-0030",
+              "nox",
+              "NODO-0042"
+            ],
+            [
+              "NODO-0030",
+              "dax",
+              "NODO-0031"
+            ],
+            [
+              "NODO-0046",
+              "vex",
+              "NODO-0047"
+            ]
+          ],
+          "targets": [
+            "NODO-0032"
+          ]
+        },
+        {
+          "start": "NODO-0060",
+          "edges": [
+            [
+              "NODO-0060",
+              "dax",
+              "NODO-0061"
+            ],
+            [
+              "NODO-0060",
+              "nox",
+              "NODO-0072"
+            ],
+            [
+              "NODO-0072",
+              "dax",
+              "NODO-0073"
+            ],
+            [
+              "NODO-0076",
+              "lum",
+              "NODO-0077"
+            ],
+            [
+              "NODO-0061",
+              "vex",
+              "NODO-0062"
+            ],
+            [
+              "NODO-0075",
+              "lum",
+              "NODO-0076"
+            ]
+          ],
+          "targets": [
+            "NODO-0062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "sul",
+        "lum": "gim",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-0120",
+        "edges": [
+          [
+            "NODO-0136",
+            "tor",
+            "NODO-0137"
+          ],
+          [
+            "NODO-0135",
+            "sul",
+            "NODO-0136"
+          ],
+          [
+            "NODO-0120",
+            "tor",
+            "NODO-0121"
+          ],
+          [
+            "NODO-0132",
+            "gim",
+            "NODO-0133"
+          ],
+          [
+            "NODO-0121",
+            "sul",
+            "NODO-0122"
+          ],
+          [
+            "NODO-0120",
+            "gim",
+            "NODO-0132"
+          ]
+        ],
+        "targets": [
+          "NODO-0122"
+        ]
+      }
+    },
+    {
+      "id": 1,
+      "rule": [
+        "vex",
+        "lum",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-1000",
+          "edges": [
+            [
+              "NODO-1002",
+              "dax",
+              "NODO-1003"
+            ],
+            [
+              "NODO-1000",
+              "dax",
+              "NODO-1012"
+            ],
+            [
+              "NODO-1001",
+              "lum",
+              "NODO-1002"
+            ],
+            [
+              "NODO-1000",
+              "vex",
+              "NODO-1001"
+            ],
+            [
+              "NODO-1015",
+              "lum",
+              "NODO-1016"
+            ],
+            [
+              "NODO-1013",
+              "dax",
+              "NODO-1014"
+            ],
+            [
+              "NODO-1016",
+              "dax",
+              "NODO-1017"
+            ],
+            [
+              "NODO-1012",
+              "nox",
+              "NODO-1013"
+            ]
+          ],
+          "targets": [
+            "NODO-1003"
+          ]
+        },
+        {
+          "start": "NODO-1030",
+          "edges": [
+            [
+              "NODO-1046",
+              "nox",
+              "NODO-1047"
+            ],
+            [
+              "NODO-1031",
+              "lum",
+              "NODO-1032"
+            ],
+            [
+              "NODO-1042",
+              "dax",
+              "NODO-1043"
+            ],
+            [
+              "NODO-1030",
+              "vex",
+              "NODO-1031"
+            ],
+            [
+              "NODO-1030",
+              "lum",
+              "NODO-1042"
+            ],
+            [
+              "NODO-1043",
+              "vex",
+              "NODO-1044"
+            ],
+            [
+              "NODO-1045",
+              "lum",
+              "NODO-1046"
+            ],
+            [
+              "NODO-1032",
+              "dax",
+              "NODO-1033"
+            ]
+          ],
+          "targets": [
+            "NODO-1033"
+          ]
+        },
+        {
+          "start": "NODO-1060",
+          "edges": [
+            [
+              "NODO-1075",
+              "dax",
+              "NODO-1076"
+            ],
+            [
+              "NODO-1076",
+              "dax",
+              "NODO-1077"
+            ],
+            [
+              "NODO-1060",
+              "vex",
+              "NODO-1061"
+            ],
+            [
+              "NODO-1062",
+              "dax",
+              "NODO-1063"
+            ],
+            [
+              "NODO-1073",
+              "dax",
+              "NODO-1074"
+            ],
+            [
+              "NODO-1072",
+              "nox",
+              "NODO-1073"
+            ],
+            [
+              "NODO-1060",
+              "nox",
+              "NODO-1072"
+            ],
+            [
+              "NODO-1061",
+              "lum",
+              "NODO-1062"
+            ]
+          ],
+          "targets": [
+            "NODO-1063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "pev",
+        "lum": "tor",
+        "nox": "gim"
+      },
+      "test": {
+        "start": "NODO-1120",
+        "edges": [
+          [
+            "NODO-1120",
+            "pev",
+            "NODO-1121"
+          ],
+          [
+            "NODO-1121",
+            "tor",
+            "NODO-1122"
+          ],
+          [
+            "NODO-1136",
+            "tor",
+            "NODO-1137"
+          ],
+          [
+            "NODO-1120",
+            "gim",
+            "NODO-1132"
+          ],
+          [
+            "NODO-1135",
+            "pev",
+            "NODO-1136"
+          ],
+          [
+            "NODO-1132",
+            "tor",
+            "NODO-1133"
+          ],
+          [
+            "NODO-1133",
+            "pev",
+            "NODO-1134"
+          ],
+          [
+            "NODO-1122",
+            "sul",
+            "NODO-1123"
+          ]
+        ],
+        "targets": [
+          "NODO-1123"
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "rule": [
+        "nox",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-2000",
+          "edges": [
+            [
+              "NODO-2016",
+              "lum",
+              "NODO-2017"
+            ],
+            [
+              "NODO-2015",
+              "dax",
+              "NODO-2016"
+            ],
+            [
+              "NODO-2012",
+              "nox",
+              "NODO-2013"
+            ],
+            [
+              "NODO-2001",
+              "vex",
+              "NODO-2002"
+            ],
+            [
+              "NODO-2000",
+              "lum",
+              "NODO-2012"
+            ],
+            [
+              "NODO-2000",
+              "nox",
+              "NODO-2001"
+            ]
+          ],
+          "targets": [
+            "NODO-2002"
+          ]
+        },
+        {
+          "start": "NODO-2030",
+          "edges": [
+            [
+              "NODO-2045",
+              "lum",
+              "NODO-2046"
+            ],
+            [
+              "NODO-2042",
+              "nox",
+              "NODO-2043"
+            ],
+            [
+              "NODO-2030",
+              "vex",
+              "NODO-2042"
+            ],
+            [
+              "NODO-2030",
+              "nox",
+              "NODO-2031"
+            ],
+            [
+              "NODO-2046",
+              "vex",
+              "NODO-2047"
+            ],
+            [
+              "NODO-2031",
+              "vex",
+              "NODO-2032"
+            ]
+          ],
+          "targets": [
+            "NODO-2032"
+          ]
+        },
+        {
+          "start": "NODO-2060",
+          "edges": [
+            [
+              "NODO-2061",
+              "vex",
+              "NODO-2062"
+            ],
+            [
+              "NODO-2076",
+              "nox",
+              "NODO-2077"
+            ],
+            [
+              "NODO-2072",
+              "lum",
+              "NODO-2073"
+            ],
+            [
+              "NODO-2075",
+              "nox",
+              "NODO-2076"
+            ],
+            [
+              "NODO-2060",
+              "nox",
+              "NODO-2061"
+            ],
+            [
+              "NODO-2060",
+              "vex",
+              "NODO-2072"
+            ]
+          ],
+          "targets": [
+            "NODO-2062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "gim",
+        "lum": "pev",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-2120",
+        "edges": [
+          [
+            "NODO-2132",
+            "pev",
+            "NODO-2133"
+          ],
+          [
+            "NODO-2120",
+            "gim",
+            "NODO-2132"
+          ],
+          [
+            "NODO-2135",
+            "sul",
+            "NODO-2136"
+          ],
+          [
+            "NODO-2121",
+            "gim",
+            "NODO-2122"
+          ],
+          [
+            "NODO-2120",
+            "sul",
+            "NODO-2121"
+          ],
+          [
+            "NODO-2136",
+            "gim",
+            "NODO-2137"
+          ]
+        ],
+        "targets": [
+          "NODO-2122"
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "rule": [
+        "vex",
+        "lum",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-3000",
+          "edges": [
+            [
+              "NODO-3002",
+              "dax",
+              "NODO-3003"
+            ],
+            [
+              "NODO-3000",
+              "vex",
+              "NODO-3001"
+            ],
+            [
+              "NODO-3015",
+              "lum",
+              "NODO-3016"
+            ],
+            [
+              "NODO-3013",
+              "vex",
+              "NODO-3014"
+            ],
+            [
+              "NODO-3016",
+              "vex",
+              "NODO-3017"
+            ],
+            [
+              "NODO-3000",
+              "lum",
+              "NODO-3012"
+            ],
+            [
+              "NODO-3012",
+              "dax",
+              "NODO-3013"
+            ],
+            [
+              "NODO-3001",
+              "lum",
+              "NODO-3002"
+            ]
+          ],
+          "targets": [
+            "NODO-3003"
+          ]
+        },
+        {
+          "start": "NODO-3030",
+          "edges": [
+            [
+              "NODO-3045",
+              "nox",
+              "NODO-3046"
+            ],
+            [
+              "NODO-3031",
+              "lum",
+              "NODO-3032"
+            ],
+            [
+              "NODO-3032",
+              "dax",
+              "NODO-3033"
+            ],
+            [
+              "NODO-3030",
+              "vex",
+              "NODO-3031"
+            ],
+            [
+              "NODO-3030",
+              "nox",
+              "NODO-3042"
+            ],
+            [
+              "NODO-3046",
+              "dax",
+              "NODO-3047"
+            ],
+            [
+              "NODO-3042",
+              "vex",
+              "NODO-3043"
+            ],
+            [
+              "NODO-3043",
+              "lum",
+              "NODO-3044"
+            ]
+          ],
+          "targets": [
+            "NODO-3033"
+          ]
+        },
+        {
+          "start": "NODO-3060",
+          "edges": [
+            [
+              "NODO-3061",
+              "lum",
+              "NODO-3062"
+            ],
+            [
+              "NODO-3073",
+              "vex",
+              "NODO-3074"
+            ],
+            [
+              "NODO-3076",
+              "lum",
+              "NODO-3077"
+            ],
+            [
+              "NODO-3072",
+              "vex",
+              "NODO-3073"
+            ],
+            [
+              "NODO-3060",
+              "lum",
+              "NODO-3072"
+            ],
+            [
+              "NODO-3060",
+              "vex",
+              "NODO-3061"
+            ],
+            [
+              "NODO-3062",
+              "dax",
+              "NODO-3063"
+            ],
+            [
+              "NODO-3075",
+              "nox",
+              "NODO-3076"
+            ]
+          ],
+          "targets": [
+            "NODO-3063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "gim",
+        "lum": "tor",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-3120",
+        "edges": [
+          [
+            "NODO-3132",
+            "sul",
+            "NODO-3133"
+          ],
+          [
+            "NODO-3120",
+            "tor",
+            "NODO-3132"
+          ],
+          [
+            "NODO-3136",
+            "tor",
+            "NODO-3137"
+          ],
+          [
+            "NODO-3135",
+            "pev",
+            "NODO-3136"
+          ],
+          [
+            "NODO-3122",
+            "sul",
+            "NODO-3123"
+          ],
+          [
+            "NODO-3133",
+            "gim",
+            "NODO-3134"
+          ],
+          [
+            "NODO-3121",
+            "tor",
+            "NODO-3122"
+          ],
+          [
+            "NODO-3120",
+            "gim",
+            "NODO-3121"
+          ]
+        ],
+        "targets": [
+          "NODO-3123"
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "rule": [
+        "nox",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-4000",
+          "edges": [
+            [
+              "NODO-4000",
+              "nox",
+              "NODO-4001"
+            ],
+            [
+              "NODO-4001",
+              "vex",
+              "NODO-4002"
+            ],
+            [
+              "NODO-4016",
+              "vex",
+              "NODO-4017"
+            ],
+            [
+              "NODO-4000",
+              "dax",
+              "NODO-4012"
+            ],
+            [
+              "NODO-4015",
+              "vex",
+              "NODO-4016"
+            ],
+            [
+              "NODO-4012",
+              "dax",
+              "NODO-4013"
+            ]
+          ],
+          "targets": [
+            "NODO-4002"
+          ]
+        },
+        {
+          "start": "NODO-4030",
+          "edges": [
+            [
+              "NODO-4031",
+              "vex",
+              "NODO-4032"
+            ],
+            [
+              "NODO-4042",
+              "dax",
+              "NODO-4043"
+            ],
+            [
+              "NODO-4030",
+              "lum",
+              "NODO-4042"
+            ],
+            [
+              "NODO-4030",
+              "nox",
+              "NODO-4031"
+            ],
+            [
+              "NODO-4045",
+              "nox",
+              "NODO-4046"
+            ],
+            [
+              "NODO-4046",
+              "nox",
+              "NODO-4047"
+            ]
+          ],
+          "targets": [
+            "NODO-4032"
+          ]
+        },
+        {
+          "start": "NODO-4060",
+          "edges": [
+            [
+              "NODO-4075",
+              "dax",
+              "NODO-4076"
+            ],
+            [
+              "NODO-4072",
+              "dax",
+              "NODO-4073"
+            ],
+            [
+              "NODO-4076",
+              "dax",
+              "NODO-4077"
+            ],
+            [
+              "NODO-4061",
+              "vex",
+              "NODO-4062"
+            ],
+            [
+              "NODO-4060",
+              "vex",
+              "NODO-4072"
+            ],
+            [
+              "NODO-4060",
+              "nox",
+              "NODO-4061"
+            ]
+          ],
+          "targets": [
+            "NODO-4062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "pev",
+        "vex": "gim",
+        "lum": "sul",
+        "nox": "tor"
+      },
+      "test": {
+        "start": "NODO-4120",
+        "edges": [
+          [
+            "NODO-4135",
+            "sul",
+            "NODO-4136"
+          ],
+          [
+            "NODO-4120",
+            "tor",
+            "NODO-4121"
+          ],
+          [
+            "NODO-4121",
+            "gim",
+            "NODO-4122"
+          ],
+          [
+            "NODO-4136",
+            "sul",
+            "NODO-4137"
+          ],
+          [
+            "NODO-4120",
+            "sul",
+            "NODO-4132"
+          ],
+          [
+            "NODO-4132",
+            "sul",
+            "NODO-4133"
+          ]
+        ],
+        "targets": [
+          "NODO-4122"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "rule": [
+        "dax",
+        "vex",
+        "nox"
+      ],
+      "demos": [
+        {
+          "start": "NODO-5000",
+          "edges": [
+            [
+              "NODO-5000",
+              "dax",
+              "NODO-5001"
+            ],
+            [
+              "NODO-5013",
+              "nox",
+              "NODO-5014"
+            ],
+            [
+              "NODO-5001",
+              "vex",
+              "NODO-5002"
+            ],
+            [
+              "NODO-5002",
+              "nox",
+              "NODO-5003"
+            ],
+            [
+              "NODO-5015",
+              "nox",
+              "NODO-5016"
+            ],
+            [
+              "NODO-5016",
+              "lum",
+              "NODO-5017"
+            ],
+            [
+              "NODO-5012",
+              "vex",
+              "NODO-5013"
+            ],
+            [
+              "NODO-5000",
+              "nox",
+              "NODO-5012"
+            ]
+          ],
+          "targets": [
+            "NODO-5003"
+          ]
+        },
+        {
+          "start": "NODO-5030",
+          "edges": [
+            [
+              "NODO-5031",
+              "vex",
+              "NODO-5032"
+            ],
+            [
+              "NODO-5030",
+              "dax",
+              "NODO-5031"
+            ],
+            [
+              "NODO-5046",
+              "lum",
+              "NODO-5047"
+            ],
+            [
+              "NODO-5045",
+              "vex",
+              "NODO-5046"
+            ],
+            [
+              "NODO-5032",
+              "nox",
+              "NODO-5033"
+            ],
+            [
+              "NODO-5043",
+              "lum",
+              "NODO-5044"
+            ],
+            [
+              "NODO-5030",
+              "vex",
+              "NODO-5042"
+            ],
+            [
+              "NODO-5042",
+              "nox",
+              "NODO-5043"
+            ]
+          ],
+          "targets": [
+            "NODO-5033"
+          ]
+        },
+        {
+          "start": "NODO-5060",
+          "edges": [
+            [
+              "NODO-5060",
+              "nox",
+              "NODO-5072"
+            ],
+            [
+              "NODO-5061",
+              "vex",
+              "NODO-5062"
+            ],
+            [
+              "NODO-5072",
+              "dax",
+              "NODO-5073"
+            ],
+            [
+              "NODO-5075",
+              "nox",
+              "NODO-5076"
+            ],
+            [
+              "NODO-5060",
+              "dax",
+              "NODO-5061"
+            ],
+            [
+              "NODO-5062",
+              "nox",
+              "NODO-5063"
+            ],
+            [
+              "NODO-5073",
+              "vex",
+              "NODO-5074"
+            ],
+            [
+              "NODO-5076",
+              "vex",
+              "NODO-5077"
+            ]
+          ],
+          "targets": [
+            "NODO-5063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "pev",
+        "lum": "sul",
+        "nox": "tor"
+      },
+      "test": {
+        "start": "NODO-5120",
+        "edges": [
+          [
+            "NODO-5122",
+            "tor",
+            "NODO-5123"
+          ],
+          [
+            "NODO-5132",
+            "sul",
+            "NODO-5133"
+          ],
+          [
+            "NODO-5120",
+            "gim",
+            "NODO-5121"
+          ],
+          [
+            "NODO-5136",
+            "gim",
+            "NODO-5137"
+          ],
+          [
+            "NODO-5133",
+            "tor",
+            "NODO-5134"
+          ],
+          [
+            "NODO-5120",
+            "tor",
+            "NODO-5132"
+          ],
+          [
+            "NODO-5135",
+            "gim",
+            "NODO-5136"
+          ],
+          [
+            "NODO-5121",
+            "pev",
+            "NODO-5122"
+          ]
+        ],
+        "targets": [
+          "NODO-5123"
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "rule": [
+        "nox",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-6000",
+          "edges": [
+            [
+              "NODO-6000",
+              "nox",
+              "NODO-6001"
+            ],
+            [
+              "NODO-6000",
+              "vex",
+              "NODO-6012"
+            ],
+            [
+              "NODO-6015",
+              "nox",
+              "NODO-6016"
+            ],
+            [
+              "NODO-6016",
+              "vex",
+              "NODO-6017"
+            ],
+            [
+              "NODO-6012",
+              "nox",
+              "NODO-6013"
+            ],
+            [
+              "NODO-6001",
+              "lum",
+              "NODO-6002"
+            ]
+          ],
+          "targets": [
+            "NODO-6002"
+          ]
+        },
+        {
+          "start": "NODO-6030",
+          "edges": [
+            [
+              "NODO-6046",
+              "nox",
+              "NODO-6047"
+            ],
+            [
+              "NODO-6042",
+              "vex",
+              "NODO-6043"
+            ],
+            [
+              "NODO-6030",
+              "dax",
+              "NODO-6042"
+            ],
+            [
+              "NODO-6045",
+              "lum",
+              "NODO-6046"
+            ],
+            [
+              "NODO-6031",
+              "lum",
+              "NODO-6032"
+            ],
+            [
+              "NODO-6030",
+              "nox",
+              "NODO-6031"
+            ]
+          ],
+          "targets": [
+            "NODO-6032"
+          ]
+        },
+        {
+          "start": "NODO-6060",
+          "edges": [
+            [
+              "NODO-6072",
+              "dax",
+              "NODO-6073"
+            ],
+            [
+              "NODO-6075",
+              "dax",
+              "NODO-6076"
+            ],
+            [
+              "NODO-6060",
+              "nox",
+              "NODO-6061"
+            ],
+            [
+              "NODO-6076",
+              "nox",
+              "NODO-6077"
+            ],
+            [
+              "NODO-6061",
+              "lum",
+              "NODO-6062"
+            ],
+            [
+              "NODO-6060",
+              "lum",
+              "NODO-6072"
+            ]
+          ],
+          "targets": [
+            "NODO-6062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "pev",
+        "lum": "tor",
+        "nox": "gim"
+      },
+      "test": {
+        "start": "NODO-6120",
+        "edges": [
+          [
+            "NODO-6120",
+            "gim",
+            "NODO-6121"
+          ],
+          [
+            "NODO-6136",
+            "sul",
+            "NODO-6137"
+          ],
+          [
+            "NODO-6132",
+            "gim",
+            "NODO-6133"
+          ],
+          [
+            "NODO-6135",
+            "sul",
+            "NODO-6136"
+          ],
+          [
+            "NODO-6120",
+            "sul",
+            "NODO-6132"
+          ],
+          [
+            "NODO-6121",
+            "tor",
+            "NODO-6122"
+          ]
+        ],
+        "targets": [
+          "NODO-6122"
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "rule": [
+        "dax",
+        "lum",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-7000",
+          "edges": [
+            [
+              "NODO-7002",
+              "vex",
+              "NODO-7003"
+            ],
+            [
+              "NODO-7012",
+              "nox",
+              "NODO-7013"
+            ],
+            [
+              "NODO-7000",
+              "nox",
+              "NODO-7012"
+            ],
+            [
+              "NODO-7001",
+              "lum",
+              "NODO-7002"
+            ],
+            [
+              "NODO-7015",
+              "nox",
+              "NODO-7016"
+            ],
+            [
+              "NODO-7013",
+              "dax",
+              "NODO-7014"
+            ],
+            [
+              "NODO-7016",
+              "nox",
+              "NODO-7017"
+            ],
+            [
+              "NODO-7000",
+              "dax",
+              "NODO-7001"
+            ]
+          ],
+          "targets": [
+            "NODO-7003"
+          ]
+        },
+        {
+          "start": "NODO-7030",
+          "edges": [
+            [
+              "NODO-7031",
+              "lum",
+              "NODO-7032"
+            ],
+            [
+              "NODO-7030",
+              "nox",
+              "NODO-7042"
+            ],
+            [
+              "NODO-7030",
+              "dax",
+              "NODO-7031"
+            ],
+            [
+              "NODO-7043",
+              "lum",
+              "NODO-7044"
+            ],
+            [
+              "NODO-7045",
+              "nox",
+              "NODO-7046"
+            ],
+            [
+              "NODO-7032",
+              "vex",
+              "NODO-7033"
+            ],
+            [
+              "NODO-7042",
+              "dax",
+              "NODO-7043"
+            ],
+            [
+              "NODO-7046",
+              "nox",
+              "NODO-7047"
+            ]
+          ],
+          "targets": [
+            "NODO-7033"
+          ]
+        },
+        {
+          "start": "NODO-7060",
+          "edges": [
+            [
+              "NODO-7073",
+              "dax",
+              "NODO-7074"
+            ],
+            [
+              "NODO-7060",
+              "nox",
+              "NODO-7072"
+            ],
+            [
+              "NODO-7075",
+              "dax",
+              "NODO-7076"
+            ],
+            [
+              "NODO-7061",
+              "lum",
+              "NODO-7062"
+            ],
+            [
+              "NODO-7076",
+              "dax",
+              "NODO-7077"
+            ],
+            [
+              "NODO-7072",
+              "lum",
+              "NODO-7073"
+            ],
+            [
+              "NODO-7062",
+              "vex",
+              "NODO-7063"
+            ],
+            [
+              "NODO-7060",
+              "dax",
+              "NODO-7061"
+            ]
+          ],
+          "targets": [
+            "NODO-7063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "gim",
+        "lum": "tor",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-7120",
+        "edges": [
+          [
+            "NODO-7121",
+            "tor",
+            "NODO-7122"
+          ],
+          [
+            "NODO-7135",
+            "tor",
+            "NODO-7136"
+          ],
+          [
+            "NODO-7136",
+            "tor",
+            "NODO-7137"
+          ],
+          [
+            "NODO-7120",
+            "gim",
+            "NODO-7132"
+          ],
+          [
+            "NODO-7132",
+            "gim",
+            "NODO-7133"
+          ],
+          [
+            "NODO-7133",
+            "tor",
+            "NODO-7134"
+          ],
+          [
+            "NODO-7120",
+            "sul",
+            "NODO-7121"
+          ],
+          [
+            "NODO-7122",
+            "gim",
+            "NODO-7123"
+          ]
+        ],
+        "targets": [
+          "NODO-7123"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "rule": [
+        "nox",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-8000",
+          "edges": [
+            [
+              "NODO-8000",
+              "nox",
+              "NODO-8001"
+            ],
+            [
+              "NODO-8015",
+              "lum",
+              "NODO-8016"
+            ],
+            [
+              "NODO-8001",
+              "dax",
+              "NODO-8002"
+            ],
+            [
+              "NODO-8016",
+              "nox",
+              "NODO-8017"
+            ],
+            [
+              "NODO-8000",
+              "vex",
+              "NODO-8012"
+            ],
+            [
+              "NODO-8012",
+              "dax",
+              "NODO-8013"
+            ]
+          ],
+          "targets": [
+            "NODO-8002"
+          ]
+        },
+        {
+          "start": "NODO-8030",
+          "edges": [
+            [
+              "NODO-8030",
+              "nox",
+              "NODO-8031"
+            ],
+            [
+              "NODO-8030",
+              "vex",
+              "NODO-8042"
+            ],
+            [
+              "NODO-8042",
+              "nox",
+              "NODO-8043"
+            ],
+            [
+              "NODO-8045",
+              "lum",
+              "NODO-8046"
+            ],
+            [
+              "NODO-8031",
+              "dax",
+              "NODO-8032"
+            ],
+            [
+              "NODO-8046",
+              "nox",
+              "NODO-8047"
+            ]
+          ],
+          "targets": [
+            "NODO-8032"
+          ]
+        },
+        {
+          "start": "NODO-8060",
+          "edges": [
+            [
+              "NODO-8075",
+              "vex",
+              "NODO-8076"
+            ],
+            [
+              "NODO-8060",
+              "lum",
+              "NODO-8072"
+            ],
+            [
+              "NODO-8061",
+              "dax",
+              "NODO-8062"
+            ],
+            [
+              "NODO-8072",
+              "vex",
+              "NODO-8073"
+            ],
+            [
+              "NODO-8060",
+              "nox",
+              "NODO-8061"
+            ],
+            [
+              "NODO-8076",
+              "dax",
+              "NODO-8077"
+            ]
+          ],
+          "targets": [
+            "NODO-8062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "pev",
+        "lum": "gim",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-8120",
+        "edges": [
+          [
+            "NODO-8135",
+            "pev",
+            "NODO-8136"
+          ],
+          [
+            "NODO-8132",
+            "tor",
+            "NODO-8133"
+          ],
+          [
+            "NODO-8136",
+            "pev",
+            "NODO-8137"
+          ],
+          [
+            "NODO-8120",
+            "tor",
+            "NODO-8132"
+          ],
+          [
+            "NODO-8121",
+            "tor",
+            "NODO-8122"
+          ],
+          [
+            "NODO-8120",
+            "sul",
+            "NODO-8121"
+          ]
+        ],
+        "targets": [
+          "NODO-8122"
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "rule": [
+        "dax",
+        "vex",
+        "nox"
+      ],
+      "demos": [
+        {
+          "start": "NODO-9000",
+          "edges": [
+            [
+              "NODO-9015",
+              "nox",
+              "NODO-9016"
+            ],
+            [
+              "NODO-9016",
+              "vex",
+              "NODO-9017"
+            ],
+            [
+              "NODO-9001",
+              "vex",
+              "NODO-9002"
+            ],
+            [
+              "NODO-9000",
+              "lum",
+              "NODO-9012"
+            ],
+            [
+              "NODO-9000",
+              "dax",
+              "NODO-9001"
+            ],
+            [
+              "NODO-9013",
+              "vex",
+              "NODO-9014"
+            ],
+            [
+              "NODO-9012",
+              "nox",
+              "NODO-9013"
+            ],
+            [
+              "NODO-9002",
+              "nox",
+              "NODO-9003"
+            ]
+          ],
+          "targets": [
+            "NODO-9003"
+          ]
+        },
+        {
+          "start": "NODO-9030",
+          "edges": [
+            [
+              "NODO-9031",
+              "vex",
+              "NODO-9032"
+            ],
+            [
+              "NODO-9046",
+              "lum",
+              "NODO-9047"
+            ],
+            [
+              "NODO-9030",
+              "nox",
+              "NODO-9042"
+            ],
+            [
+              "NODO-9045",
+              "lum",
+              "NODO-9046"
+            ],
+            [
+              "NODO-9030",
+              "dax",
+              "NODO-9031"
+            ],
+            [
+              "NODO-9042",
+              "nox",
+              "NODO-9043"
+            ],
+            [
+              "NODO-9043",
+              "lum",
+              "NODO-9044"
+            ],
+            [
+              "NODO-9032",
+              "nox",
+              "NODO-9033"
+            ]
+          ],
+          "targets": [
+            "NODO-9033"
+          ]
+        },
+        {
+          "start": "NODO-9060",
+          "edges": [
+            [
+              "NODO-9061",
+              "vex",
+              "NODO-9062"
+            ],
+            [
+              "NODO-9075",
+              "lum",
+              "NODO-9076"
+            ],
+            [
+              "NODO-9060",
+              "lum",
+              "NODO-9072"
+            ],
+            [
+              "NODO-9072",
+              "nox",
+              "NODO-9073"
+            ],
+            [
+              "NODO-9060",
+              "dax",
+              "NODO-9061"
+            ],
+            [
+              "NODO-9062",
+              "nox",
+              "NODO-9063"
+            ],
+            [
+              "NODO-9076",
+              "lum",
+              "NODO-9077"
+            ],
+            [
+              "NODO-9073",
+              "lum",
+              "NODO-9074"
+            ]
+          ],
+          "targets": [
+            "NODO-9063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "tor",
+        "lum": "sul",
+        "nox": "pev"
+      },
+      "test": {
+        "start": "NODO-9120",
+        "edges": [
+          [
+            "NODO-9122",
+            "pev",
+            "NODO-9123"
+          ],
+          [
+            "NODO-9121",
+            "tor",
+            "NODO-9122"
+          ],
+          [
+            "NODO-9135",
+            "pev",
+            "NODO-9136"
+          ],
+          [
+            "NODO-9132",
+            "sul",
+            "NODO-9133"
+          ],
+          [
+            "NODO-9120",
+            "gim",
+            "NODO-9121"
+          ],
+          [
+            "NODO-9120",
+            "tor",
+            "NODO-9132"
+          ],
+          [
+            "NODO-9136",
+            "pev",
+            "NODO-9137"
+          ],
+          [
+            "NODO-9133",
+            "pev",
+            "NODO-9134"
+          ]
+        ],
+        "targets": [
+          "NODO-9123"
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "rule": [
+        "vex",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-10000",
+          "edges": [
+            [
+              "NODO-10016",
+              "nox",
+              "NODO-10017"
+            ],
+            [
+              "NODO-10015",
+              "vex",
+              "NODO-10016"
+            ],
+            [
+              "NODO-10000",
+              "nox",
+              "NODO-10012"
+            ],
+            [
+              "NODO-10012",
+              "dax",
+              "NODO-10013"
+            ],
+            [
+              "NODO-10001",
+              "lum",
+              "NODO-10002"
+            ],
+            [
+              "NODO-10000",
+              "vex",
+              "NODO-10001"
+            ]
+          ],
+          "targets": [
+            "NODO-10002"
+          ]
+        },
+        {
+          "start": "NODO-10030",
+          "edges": [
+            [
+              "NODO-10030",
+              "vex",
+              "NODO-10031"
+            ],
+            [
+              "NODO-10045",
+              "dax",
+              "NODO-10046"
+            ],
+            [
+              "NODO-10042",
+              "dax",
+              "NODO-10043"
+            ],
+            [
+              "NODO-10030",
+              "nox",
+              "NODO-10042"
+            ],
+            [
+              "NODO-10046",
+              "lum",
+              "NODO-10047"
+            ],
+            [
+              "NODO-10031",
+              "lum",
+              "NODO-10032"
+            ]
+          ],
+          "targets": [
+            "NODO-10032"
+          ]
+        },
+        {
+          "start": "NODO-10060",
+          "edges": [
+            [
+              "NODO-10075",
+              "vex",
+              "NODO-10076"
+            ],
+            [
+              "NODO-10060",
+              "vex",
+              "NODO-10061"
+            ],
+            [
+              "NODO-10061",
+              "lum",
+              "NODO-10062"
+            ],
+            [
+              "NODO-10072",
+              "dax",
+              "NODO-10073"
+            ],
+            [
+              "NODO-10076",
+              "vex",
+              "NODO-10077"
+            ],
+            [
+              "NODO-10060",
+              "nox",
+              "NODO-10072"
+            ]
+          ],
+          "targets": [
+            "NODO-10062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "gim",
+        "lum": "pev",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-10120",
+        "edges": [
+          [
+            "NODO-10121",
+            "pev",
+            "NODO-10122"
+          ],
+          [
+            "NODO-10120",
+            "gim",
+            "NODO-10121"
+          ],
+          [
+            "NODO-10136",
+            "tor",
+            "NODO-10137"
+          ],
+          [
+            "NODO-10127",
+            "pev",
+            "NODO-10128"
+          ],
+          [
+            "NODO-10120",
+            "gim",
+            "NODO-10127"
+          ],
+          [
+            "NODO-10135",
+            "gim",
+            "NODO-10136"
+          ],
+          [
+            "NODO-10120",
+            "pev",
+            "NODO-10132"
+          ],
+          [
+            "NODO-10132",
+            "sul",
+            "NODO-10133"
+          ]
+        ],
+        "targets": [
+          "NODO-10122",
+          "NODO-10128"
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "rule": [
+        "vex",
+        "lum",
+        "dax"
+      ],
+      "demos": [
+        {
+          "start": "NODO-11000",
+          "edges": [
+            [
+              "NODO-11001",
+              "lum",
+              "NODO-11002"
+            ],
+            [
+              "NODO-11002",
+              "dax",
+              "NODO-11003"
+            ],
+            [
+              "NODO-11000",
+              "dax",
+              "NODO-11012"
+            ],
+            [
+              "NODO-11012",
+              "vex",
+              "NODO-11013"
+            ],
+            [
+              "NODO-11013",
+              "dax",
+              "NODO-11014"
+            ],
+            [
+              "NODO-11000",
+              "vex",
+              "NODO-11001"
+            ],
+            [
+              "NODO-11015",
+              "lum",
+              "NODO-11016"
+            ],
+            [
+              "NODO-11016",
+              "lum",
+              "NODO-11017"
+            ]
+          ],
+          "targets": [
+            "NODO-11003"
+          ]
+        },
+        {
+          "start": "NODO-11030",
+          "edges": [
+            [
+              "NODO-11030",
+              "vex",
+              "NODO-11031"
+            ],
+            [
+              "NODO-11046",
+              "nox",
+              "NODO-11047"
+            ],
+            [
+              "NODO-11042",
+              "vex",
+              "NODO-11043"
+            ],
+            [
+              "NODO-11045",
+              "dax",
+              "NODO-11046"
+            ],
+            [
+              "NODO-11030",
+              "dax",
+              "NODO-11042"
+            ],
+            [
+              "NODO-11032",
+              "dax",
+              "NODO-11033"
+            ],
+            [
+              "NODO-11031",
+              "lum",
+              "NODO-11032"
+            ],
+            [
+              "NODO-11043",
+              "dax",
+              "NODO-11044"
+            ]
+          ],
+          "targets": [
+            "NODO-11033"
+          ]
+        },
+        {
+          "start": "NODO-11060",
+          "edges": [
+            [
+              "NODO-11061",
+              "lum",
+              "NODO-11062"
+            ],
+            [
+              "NODO-11060",
+              "vex",
+              "NODO-11061"
+            ],
+            [
+              "NODO-11075",
+              "vex",
+              "NODO-11076"
+            ],
+            [
+              "NODO-11062",
+              "dax",
+              "NODO-11063"
+            ],
+            [
+              "NODO-11076",
+              "nox",
+              "NODO-11077"
+            ],
+            [
+              "NODO-11072",
+              "lum",
+              "NODO-11073"
+            ],
+            [
+              "NODO-11060",
+              "dax",
+              "NODO-11072"
+            ],
+            [
+              "NODO-11073",
+              "dax",
+              "NODO-11074"
+            ]
+          ],
+          "targets": [
+            "NODO-11063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "pev",
+        "lum": "sul",
+        "nox": "tor"
+      },
+      "test": {
+        "start": "NODO-11120",
+        "edges": [
+          [
+            "NODO-11135",
+            "tor",
+            "NODO-11136"
+          ],
+          [
+            "NODO-11133",
+            "pev",
+            "NODO-11134"
+          ],
+          [
+            "NODO-11122",
+            "gim",
+            "NODO-11123"
+          ],
+          [
+            "NODO-11121",
+            "sul",
+            "NODO-11122"
+          ],
+          [
+            "NODO-11120",
+            "pev",
+            "NODO-11127"
+          ],
+          [
+            "NODO-11120",
+            "tor",
+            "NODO-11132"
+          ],
+          [
+            "NODO-11128",
+            "gim",
+            "NODO-11129"
+          ],
+          [
+            "NODO-11127",
+            "sul",
+            "NODO-11128"
+          ],
+          [
+            "NODO-11120",
+            "pev",
+            "NODO-11121"
+          ],
+          [
+            "NODO-11132",
+            "gim",
+            "NODO-11133"
+          ],
+          [
+            "NODO-11136",
+            "gim",
+            "NODO-11137"
+          ]
+        ],
+        "targets": [
+          "NODO-11123",
+          "NODO-11129"
+        ]
+      }
+    },
+    {
+      "id": 12,
+      "rule": [
+        "lum",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-12000",
+          "edges": [
+            [
+              "NODO-12012",
+              "nox",
+              "NODO-12013"
+            ],
+            [
+              "NODO-12000",
+              "lum",
+              "NODO-12001"
+            ],
+            [
+              "NODO-12001",
+              "vex",
+              "NODO-12002"
+            ],
+            [
+              "NODO-12016",
+              "dax",
+              "NODO-12017"
+            ],
+            [
+              "NODO-12000",
+              "vex",
+              "NODO-12012"
+            ],
+            [
+              "NODO-12015",
+              "dax",
+              "NODO-12016"
+            ]
+          ],
+          "targets": [
+            "NODO-12002"
+          ]
+        },
+        {
+          "start": "NODO-12030",
+          "edges": [
+            [
+              "NODO-12030",
+              "lum",
+              "NODO-12031"
+            ],
+            [
+              "NODO-12042",
+              "vex",
+              "NODO-12043"
+            ],
+            [
+              "NODO-12030",
+              "vex",
+              "NODO-12042"
+            ],
+            [
+              "NODO-12046",
+              "vex",
+              "NODO-12047"
+            ],
+            [
+              "NODO-12045",
+              "dax",
+              "NODO-12046"
+            ],
+            [
+              "NODO-12031",
+              "vex",
+              "NODO-12032"
+            ]
+          ],
+          "targets": [
+            "NODO-12032"
+          ]
+        },
+        {
+          "start": "NODO-12060",
+          "edges": [
+            [
+              "NODO-12072",
+              "nox",
+              "NODO-12073"
+            ],
+            [
+              "NODO-12061",
+              "vex",
+              "NODO-12062"
+            ],
+            [
+              "NODO-12060",
+              "dax",
+              "NODO-12072"
+            ],
+            [
+              "NODO-12075",
+              "dax",
+              "NODO-12076"
+            ],
+            [
+              "NODO-12060",
+              "lum",
+              "NODO-12061"
+            ],
+            [
+              "NODO-12076",
+              "nox",
+              "NODO-12077"
+            ]
+          ],
+          "targets": [
+            "NODO-12062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "pev",
+        "lum": "tor",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-12120",
+        "edges": [
+          [
+            "NODO-12136",
+            "gim",
+            "NODO-12137"
+          ],
+          [
+            "NODO-12120",
+            "gim",
+            "NODO-12132"
+          ],
+          [
+            "NODO-12127",
+            "pev",
+            "NODO-12128"
+          ],
+          [
+            "NODO-12132",
+            "pev",
+            "NODO-12133"
+          ],
+          [
+            "NODO-12120",
+            "tor",
+            "NODO-12127"
+          ],
+          [
+            "NODO-12135",
+            "pev",
+            "NODO-12136"
+          ],
+          [
+            "NODO-12120",
+            "tor",
+            "NODO-12121"
+          ],
+          [
+            "NODO-12121",
+            "pev",
+            "NODO-12122"
+          ]
+        ],
+        "targets": [
+          "NODO-12122",
+          "NODO-12128"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "rule": [
+        "vex",
+        "dax",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-13000",
+          "edges": [
+            [
+              "NODO-13013",
+              "lum",
+              "NODO-13014"
+            ],
+            [
+              "NODO-13000",
+              "vex",
+              "NODO-13001"
+            ],
+            [
+              "NODO-13000",
+              "lum",
+              "NODO-13012"
+            ],
+            [
+              "NODO-13015",
+              "vex",
+              "NODO-13016"
+            ],
+            [
+              "NODO-13012",
+              "dax",
+              "NODO-13013"
+            ],
+            [
+              "NODO-13016",
+              "dax",
+              "NODO-13017"
+            ],
+            [
+              "NODO-13002",
+              "lum",
+              "NODO-13003"
+            ],
+            [
+              "NODO-13001",
+              "dax",
+              "NODO-13002"
+            ]
+          ],
+          "targets": [
+            "NODO-13003"
+          ]
+        },
+        {
+          "start": "NODO-13030",
+          "edges": [
+            [
+              "NODO-13031",
+              "dax",
+              "NODO-13032"
+            ],
+            [
+              "NODO-13042",
+              "lum",
+              "NODO-13043"
+            ],
+            [
+              "NODO-13030",
+              "vex",
+              "NODO-13031"
+            ],
+            [
+              "NODO-13043",
+              "lum",
+              "NODO-13044"
+            ],
+            [
+              "NODO-13032",
+              "lum",
+              "NODO-13033"
+            ],
+            [
+              "NODO-13046",
+              "lum",
+              "NODO-13047"
+            ],
+            [
+              "NODO-13030",
+              "dax",
+              "NODO-13042"
+            ],
+            [
+              "NODO-13045",
+              "nox",
+              "NODO-13046"
+            ]
+          ],
+          "targets": [
+            "NODO-13033"
+          ]
+        },
+        {
+          "start": "NODO-13060",
+          "edges": [
+            [
+              "NODO-13060",
+              "nox",
+              "NODO-13072"
+            ],
+            [
+              "NODO-13062",
+              "lum",
+              "NODO-13063"
+            ],
+            [
+              "NODO-13061",
+              "dax",
+              "NODO-13062"
+            ],
+            [
+              "NODO-13073",
+              "vex",
+              "NODO-13074"
+            ],
+            [
+              "NODO-13072",
+              "nox",
+              "NODO-13073"
+            ],
+            [
+              "NODO-13060",
+              "vex",
+              "NODO-13061"
+            ],
+            [
+              "NODO-13075",
+              "vex",
+              "NODO-13076"
+            ],
+            [
+              "NODO-13076",
+              "dax",
+              "NODO-13077"
+            ]
+          ],
+          "targets": [
+            "NODO-13063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "sul",
+        "vex": "pev",
+        "lum": "gim",
+        "nox": "tor"
+      },
+      "test": {
+        "start": "NODO-13120",
+        "edges": [
+          [
+            "NODO-13121",
+            "sul",
+            "NODO-13122"
+          ],
+          [
+            "NODO-13135",
+            "tor",
+            "NODO-13136"
+          ],
+          [
+            "NODO-13120",
+            "tor",
+            "NODO-13132"
+          ],
+          [
+            "NODO-13136",
+            "tor",
+            "NODO-13137"
+          ],
+          [
+            "NODO-13133",
+            "tor",
+            "NODO-13134"
+          ],
+          [
+            "NODO-13132",
+            "pev",
+            "NODO-13133"
+          ],
+          [
+            "NODO-13120",
+            "pev",
+            "NODO-13121"
+          ]
+        ],
+        "targets": []
+      }
+    },
+    {
+      "id": 14,
+      "rule": [
+        "dax",
+        "lum"
+      ],
+      "demos": [
+        {
+          "start": "NODO-14000",
+          "edges": [
+            [
+              "NODO-14000",
+              "dax",
+              "NODO-14001"
+            ],
+            [
+              "NODO-14015",
+              "lum",
+              "NODO-14016"
+            ],
+            [
+              "NODO-14016",
+              "nox",
+              "NODO-14017"
+            ],
+            [
+              "NODO-14012",
+              "nox",
+              "NODO-14013"
+            ],
+            [
+              "NODO-14001",
+              "lum",
+              "NODO-14002"
+            ],
+            [
+              "NODO-14000",
+              "nox",
+              "NODO-14012"
+            ]
+          ],
+          "targets": [
+            "NODO-14002"
+          ]
+        },
+        {
+          "start": "NODO-14030",
+          "edges": [
+            [
+              "NODO-14031",
+              "lum",
+              "NODO-14032"
+            ],
+            [
+              "NODO-14042",
+              "nox",
+              "NODO-14043"
+            ],
+            [
+              "NODO-14030",
+              "vex",
+              "NODO-14042"
+            ],
+            [
+              "NODO-14046",
+              "nox",
+              "NODO-14047"
+            ],
+            [
+              "NODO-14045",
+              "vex",
+              "NODO-14046"
+            ],
+            [
+              "NODO-14030",
+              "dax",
+              "NODO-14031"
+            ]
+          ],
+          "targets": [
+            "NODO-14032"
+          ]
+        },
+        {
+          "start": "NODO-14060",
+          "edges": [
+            [
+              "NODO-14072",
+              "lum",
+              "NODO-14073"
+            ],
+            [
+              "NODO-14075",
+              "vex",
+              "NODO-14076"
+            ],
+            [
+              "NODO-14061",
+              "lum",
+              "NODO-14062"
+            ],
+            [
+              "NODO-14060",
+              "dax",
+              "NODO-14061"
+            ],
+            [
+              "NODO-14076",
+              "nox",
+              "NODO-14077"
+            ],
+            [
+              "NODO-14060",
+              "nox",
+              "NODO-14072"
+            ]
+          ],
+          "targets": [
+            "NODO-14062"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "gim",
+        "vex": "tor",
+        "lum": "pev",
+        "nox": "sul"
+      },
+      "test": {
+        "start": "NODO-14120",
+        "edges": [
+          [
+            "NODO-14120",
+            "gim",
+            "NODO-14121"
+          ],
+          [
+            "NODO-14136",
+            "tor",
+            "NODO-14137"
+          ],
+          [
+            "NODO-14135",
+            "sul",
+            "NODO-14136"
+          ],
+          [
+            "NODO-14120",
+            "tor",
+            "NODO-14132"
+          ],
+          [
+            "NODO-14132",
+            "tor",
+            "NODO-14133"
+          ]
+        ],
+        "targets": []
+      }
+    },
+    {
+      "id": 15,
+      "rule": [
+        "lum",
+        "dax",
+        "vex"
+      ],
+      "demos": [
+        {
+          "start": "NODO-15000",
+          "edges": [
+            [
+              "NODO-15001",
+              "dax",
+              "NODO-15002"
+            ],
+            [
+              "NODO-15000",
+              "lum",
+              "NODO-15001"
+            ],
+            [
+              "NODO-15000",
+              "vex",
+              "NODO-15012"
+            ],
+            [
+              "NODO-15013",
+              "vex",
+              "NODO-15014"
+            ],
+            [
+              "NODO-15012",
+              "dax",
+              "NODO-15013"
+            ],
+            [
+              "NODO-15016",
+              "nox",
+              "NODO-15017"
+            ],
+            [
+              "NODO-15015",
+              "vex",
+              "NODO-15016"
+            ],
+            [
+              "NODO-15002",
+              "vex",
+              "NODO-15003"
+            ]
+          ],
+          "targets": [
+            "NODO-15003"
+          ]
+        },
+        {
+          "start": "NODO-15030",
+          "edges": [
+            [
+              "NODO-15031",
+              "dax",
+              "NODO-15032"
+            ],
+            [
+              "NODO-15030",
+              "lum",
+              "NODO-15031"
+            ],
+            [
+              "NODO-15032",
+              "vex",
+              "NODO-15033"
+            ],
+            [
+              "NODO-15030",
+              "dax",
+              "NODO-15042"
+            ],
+            [
+              "NODO-15042",
+              "dax",
+              "NODO-15043"
+            ],
+            [
+              "NODO-15046",
+              "dax",
+              "NODO-15047"
+            ],
+            [
+              "NODO-15043",
+              "vex",
+              "NODO-15044"
+            ],
+            [
+              "NODO-15045",
+              "vex",
+              "NODO-15046"
+            ]
+          ],
+          "targets": [
+            "NODO-15033"
+          ]
+        },
+        {
+          "start": "NODO-15060",
+          "edges": [
+            [
+              "NODO-15060",
+              "lum",
+              "NODO-15061"
+            ],
+            [
+              "NODO-15076",
+              "dax",
+              "NODO-15077"
+            ],
+            [
+              "NODO-15073",
+              "nox",
+              "NODO-15074"
+            ],
+            [
+              "NODO-15072",
+              "vex",
+              "NODO-15073"
+            ],
+            [
+              "NODO-15075",
+              "vex",
+              "NODO-15076"
+            ],
+            [
+              "NODO-15060",
+              "dax",
+              "NODO-15072"
+            ],
+            [
+              "NODO-15061",
+              "dax",
+              "NODO-15062"
+            ],
+            [
+              "NODO-15062",
+              "vex",
+              "NODO-15063"
+            ]
+          ],
+          "targets": [
+            "NODO-15063"
+          ]
+        }
+      ],
+      "rename": {
+        "dax": "tor",
+        "vex": "pev",
+        "lum": "sul",
+        "nox": "gim"
+      },
+      "test": {
+        "start": "NODO-15120",
+        "edges": [
+          [
+            "NODO-15121",
+            "tor",
+            "NODO-15122"
+          ],
+          [
+            "NODO-15133",
+            "pev",
+            "NODO-15134"
+          ],
+          [
+            "NODO-15135",
+            "pev",
+            "NODO-15136"
+          ],
+          [
+            "NODO-15136",
+            "pev",
+            "NODO-15137"
+          ],
+          [
+            "NODO-15120",
+            "gim",
+            "NODO-15132"
+          ],
+          [
+            "NODO-15120",
+            "sul",
+            "NODO-15121"
+          ],
+          [
+            "NODO-15132",
+            "pev",
+            "NODO-15133"
+          ]
+        ],
+        "targets": []
+      }
+    }
+  ]
+}
