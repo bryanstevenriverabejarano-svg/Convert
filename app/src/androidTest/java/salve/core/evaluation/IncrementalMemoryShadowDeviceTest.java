@@ -47,9 +47,41 @@ public class IncrementalMemoryShadowDeviceTest {
             android.util.Log.i("SalveShadowLab","near-duplicate stable top8/order and persistent deletion receipts PASS");
         }finally{SQLiteDatabase.deleteDatabase(f);}
     }
+    private static void encodePending(IncrementalMemoryShadow m){
+        List<IncrementalMemoryShadow.Encoded> out=new ArrayList<>();for(IncrementalMemoryShadow.Token t:m.pending(256))out.add(new IncrementalMemoryShadow.Encoded(t,vector(t.source.id,384)));if(!out.isEmpty())assertEquals(out.size(),m.commit(out));
+    }
+    private static void verifyAtomicSourceBridge(Context c){
+        File dir=c.getCacheDir();assertTrue(dir.isDirectory()||dir.mkdirs());String suffix=java.util.UUID.randomUUID().toString();
+        File sourceFile=new File(dir,"shadow-source-"+suffix+".db"),mirrorFile=new File(dir,"shadow-mirror-"+suffix+".db");
+        try(SyntheticSourceFeed source=new SyntheticSourceFeed(sourceFile)){
+            for(int id=1;id<=9;id++)source.insert(id,"synthetic source "+id,id);
+            String epoch=source.install();assertEquals(9,source.watermark().sequence);assertEquals(epoch,source.install());
+            SyntheticSourceFeed.Page initial=source.readPage(0);
+            try(IncrementalMemoryShadow m=new IncrementalMemoryShadow(mirrorFile,"synthetic-source-bridge",384)){
+                assertTrue(m.bindSourceEpoch(epoch));final int[] calls={0};
+                // Cancellation after a nested mutation rolls back BOTH vector metadata and checkpoint.
+                assertFalse(m.applySourceBatch(initial,()->++calls[0]>=4));assertEquals(0,m.count());assertEquals(0,m.sourceCheckpoint().sequence);
+                assertTrue(m.applySourceBatch(initial,()->false));assertEquals(9,m.count());assertEquals(9,m.sourceCheckpoint().sequence);assertFalse(m.readyForSource(source,true));encodePending(m);assertTrue(m.readyForSource(source,true));
+                ShadowSourceProtocol.Watermark captured=m.sourceCheckpoint();assertTrue(m.exactCandidateStillCurrent(3,source,captured,true));
+                source.edit(3,"edited synthetic source");source.delete(4);source.insert(4,"new synthetic source reused ID",4);
+                assertFalse(m.readyForSource(source,true));assertFalse(m.exactCandidateStillCurrent(3,source,captured,true));
+                SyntheticSourceFeed.Page updates=source.readPage(9);assertTrue(m.applySourceBatch(updates,()->false));assertEquals(12,m.sourceCheckpoint().sequence);assertFalse(m.applySourceBatch(initial,()->false));
+                encodePending(m);assertEquals(9,m.count());assertTrue(m.readyForSource(source,true));assertTrue(m.exactCandidateStillCurrent(4,source,m.sourceCheckpoint(),true));
+                source.delete(3);assertTrue(m.applySourceBatch(source.readPage(12),()->false));assertEquals(8,m.count());assertTrue(m.readyForSource(source,true));assertNull(source.current(3).fingerprint);
+            }
+            // Durable checkpoint and tombstone persist across reopening; stale source batch cannot revive ID 3.
+            try(IncrementalMemoryShadow m=new IncrementalMemoryShadow(mirrorFile,"synthetic-source-bridge",384)){
+                assertTrue(m.bindSourceEpoch(epoch));assertEquals(13,m.sourceCheckpoint().sequence);assertEquals(8,m.count());assertTrue(m.readyForSource(source,true));
+                assertFalse(m.applySourceBatch(initial,()->false));assertFalse(m.exactCandidateStillCurrent(3,source,m.sourceCheckpoint(),true));
+                source.restoring(false);assertFalse(m.readyForSource(source,true));assertNull(source.readPage(13));source.restoring(true);assertTrue(m.readyForSource(source,true));assertFalse(m.readyForSource(source,false));assertFalse(m.bindSourceEpoch("other-epoch"));
+            }
+            android.util.Log.i("SalveShadowLab","synthetic source bridge checkpoint rollback, resume and revalidation PASS");
+        }finally{SQLiteDatabase.deleteDatabase(sourceFile);SQLiteDatabase.deleteDatabase(mirrorFile);}
+    }
     @Test public void retainsOverFiftyThousandAndFindsOldestWithBoundedPages(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         verifyTiesAndTombstones(c);
+        verifyAtomicSourceBridge(c);
         File dir=c.getCacheDir();assertTrue(dir.isDirectory() || dir.mkdirs());
         File f=new File(dir,"shadow-capacity-"+java.util.UUID.randomUUID()+".db");
         long start=android.os.SystemClock.elapsedRealtime();

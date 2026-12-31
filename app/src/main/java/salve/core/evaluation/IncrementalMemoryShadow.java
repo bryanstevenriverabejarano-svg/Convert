@@ -150,6 +150,53 @@ public final class IncrementalMemoryShadow implements AutoCloseable {
             db.delete(TABLE,"id=?",new String[]{key(id)});bump();db.setTransactionSuccessful();return true;
         }finally{db.endTransaction();}
     }
+    /** Synthetic bridge only: the checkpoint and vector metadata share this same SQLite transaction. */
+    public synchronized boolean bindSourceEpoch(String epoch){
+        if(epoch==null||epoch.isEmpty()||epoch.length()>80)return false;
+        db.beginTransactionNonExclusive();try{
+            db.execSQL("CREATE TABLE IF NOT EXISTS shadow_source_checkpoint(singleton INTEGER PRIMARY KEY CHECK(singleton=1),epoch TEXT NOT NULL,seq INTEGER NOT NULL)");
+            try(Cursor c=db.rawQuery("SELECT epoch FROM shadow_source_checkpoint WHERE singleton=1",null)){if(c.moveToFirst()){boolean same=epoch.equals(c.getString(0));db.setTransactionSuccessful();return same;}}
+            if(count()!=0)return false;db.execSQL("INSERT INTO shadow_source_checkpoint VALUES(1,?,0)",new Object[]{epoch});db.setTransactionSuccessful();return true;
+        }finally{db.endTransaction();}
+    }
+    synchronized ShadowSourceProtocol.Watermark sourceCheckpoint(){
+        try(Cursor c=db.rawQuery("SELECT epoch,seq FROM shadow_source_checkpoint WHERE singleton=1",null)){
+            return c.moveToFirst()?new ShadowSourceProtocol.Watermark(c.getString(0),c.getLong(1),true):null;
+        }catch(RuntimeException unbound){return null;}
+    }
+    synchronized boolean applySourceBatch(SyntheticSourceFeed.Page page,BooleanSupplier cancelled){
+        if(page==null||cancelled==null||cancelled.getAsBoolean())return false;
+        db.beginTransactionNonExclusive();try{
+            ShadowSourceProtocol.Watermark before=sourceCheckpoint();
+            ShadowSourceProtocol.Plan plan=ShadowSourceProtocol.plan(before,page.watermark,page.receipts,cancelled.getAsBoolean());
+            if(plan.status!=ShadowSourceProtocol.Status.READY&&plan.status!=ShadowSourceProtocol.Status.MORE)return false;
+            for(ShadowSourceProtocol.Change change:plan.operations){
+                if(cancelled.getAsBoolean())return false;
+                if(change.kind==ShadowSourceProtocol.Kind.UPSERT){
+                    if(observe(Collections.singletonList(new Source(change.id,change.seq,change.fingerprint)))!=1)throw new IllegalStateException("Unexpected replay or revision divergence");
+                }else if(change.kind==ShadowSourceProtocol.Kind.DELETE){
+                    if(!delete(change.id,change.seq))throw new IllegalStateException("Unexpected deletion divergence");
+                }
+            }
+            if(cancelled.getAsBoolean())return false;
+            ContentValues v=new ContentValues();v.put("seq",plan.target.sequence);
+            if(db.update("shadow_source_checkpoint",v,"singleton=1 AND epoch=? AND seq=?",new String[]{before.epoch,Long.toString(before.sequence)})!=1)throw new IllegalStateException("Checkpoint changed");
+            db.setTransactionSuccessful();return true;
+        }finally{db.endTransaction();}
+    }
+    synchronized boolean readyForSource(SyntheticSourceFeed source,boolean authorized){
+        if(source==null)return false;
+        return ShadowSourceProtocol.canReadCandidates(sourceCheckpoint(),source.watermark(),pendingCount()!=0,true,authorized);
+    }
+    /** Re-read exact source metadata against the captured watermark. A newer source means fallback, not deletion. */
+    synchronized boolean exactCandidateStillCurrent(long id,SyntheticSourceFeed source,ShadowSourceProtocol.Watermark captured,boolean authorized){
+        if(source==null||!authorized||!readyForSource(source,true))return false;
+        try(Cursor c=db.rawQuery("SELECT rev,fp FROM "+TABLE+" WHERE id=? AND pending=0",new String[]{key(id)})){
+            if(!c.moveToFirst())return false;
+            ShadowSourceProtocol.Change selected=new ShadowSourceProtocol.Change(c.getLong(0),id,ShadowSourceProtocol.Kind.UPSERT,c.getString(1));
+            return ShadowSourceProtocol.matchesCurrent(selected,source.current(id),captured,source.watermark(),authorized);
+        }
+    }
     public synchronized long count(){return DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM "+TABLE,null);}
     public synchronized long pendingCount(){return DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM "+TABLE+" WHERE pending=1",null);}
     /** Indexed dirty queue; idle polls never read the vector payloads or unchanged rows. */
