@@ -1138,6 +1138,9 @@ public class MotorConversacional {
             deliverResponse(reportAccessDenial, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
+        // The completed, recent research receipt is the source of a requested PDF; never silently restart web search.
+        if (!fictionalAtDispatch && reportOwnerAuthorized()
+                && mesaInvestigacion.tryResearchReport(entrada,memoryDispatchStamp)) return;
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // A question about the memory policy is not a request for real family facts.

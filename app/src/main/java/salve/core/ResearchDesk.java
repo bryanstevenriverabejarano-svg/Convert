@@ -94,6 +94,50 @@ final class ResearchDesk {
 
     ResearchDesk(MotorConversacional m) { this.m = m; }
 
+    /** Local PDF from a recent completed research receipt, never inferred from chat or another search. */
+    boolean tryResearchReport(String input,long dispatchProof) {
+        if(!salve.core.reports.ResearchReportSnapshot.requested(input))return false;
+        final PendingResearch pending=pendingResearch;
+        if(pending==null||pending.expired()||pending.receipt==null){reportStatus("No tengo una investigación reciente comprobada para ese informe. No he creado ningún PDF.");return true;}
+        if(!salve.core.reports.ResearchReportSnapshot.sameTopic(input,pending.question)){reportStatus("La investigación reciente corresponde a otro tema. Dime cuál quieres usar. No he creado ningún PDF.");return true;}
+        final java.util.function.BooleanSupplier current=()-> dispatchProof>0&&!m.closed&&m.isVoiceContextCurrent()&&m.conversationForeground&&m.creatorSide()
+                &&m.reportOwnerAuthorized()&&salve.core.identity.IdentityManager.get(m.context).privateAccess()
+                &&salve.core.identity.IdentityManager.get(m.context).session().memoryVerificationStamp(System.currentTimeMillis())==dispatchProof
+                &&pendingResearch==pending&&!pending.expired();
+        if(!current.getAsBoolean()){reportStatus("La autorización o la investigación ya no están vigentes. No he creado ningún PDF.");return true;}
+        final boolean includeImage=salve.core.reports.ResearchReportSnapshot.wantsImage(input);
+        final salve.core.research.RecentPublicVisualReference.Item image=pending.image;
+        if(includeImage&&(image==null||image!=recentVisual.latest())){reportStatus("La fotografía de esa investigación ya no está disponible. No he creado un informe incompleto.");return true;}
+        if(m.isolatedPdfReceiptListener==null){reportStatus("Abre el chat para adjuntar el PDF comprobado. No he creado ningún archivo.");return true;}
+        Bitmap decoded=null;salve.core.reports.IllustratedReportDraft draft=null;
+        try{
+            pending.receipt.validate();
+            java.util.List<String> sources=new java.util.ArrayList<>();for(salve.core.tasks.ResearchReceipt.Source source:pending.receipt.sources)sources.add(source.url);
+            String body=salve.core.reports.ResearchReportSnapshot.body(input,pending.question,pending.receipt.status,pending.receipt.answer,sources,
+                    includeImage?image.pageUrl:null,includeImage?image.imageUrl:null);
+            if(!current.getAsBoolean())return true;
+            if(includeImage){
+                decoded=decodePublicBitmap(image.pixelsEncoded(),1024);
+                if(decoded==null){reportStatus("No pude abrir la fotografía ya recuperada. No he creado el informe.");return true;}
+                draft=salve.core.reports.IllustratedReportDraft.fromVerifiedResearch(body,decoded,"Fotografía pública de la fuente citada. Procedencia en el texto del informe.",current);
+            }
+            salve.core.reports.IsolatedReportReceipt receipt=includeImage?draft.saveConfirmed(m.context,current):salve.core.reports.AutonomousReportWriter.saveLiteralConfirmed(m.context,body,current);
+            if(!current.getAsBoolean())return true;
+            java.io.File directory=new java.io.File(m.context.getFilesDir(),salve.core.reports.IsolatedReportReceipt.DIRECTORY);
+            if(receipt==null||!receipt.matches(directory)){reportStatus("No pude verificar el archivo PDF. No lo doy por guardado.");return true;}
+            java.util.function.BiConsumer<salve.core.reports.IsolatedReportReceipt,Long> listener=m.isolatedPdfReceiptListener;
+            if(listener==null||!current.getAsBoolean())return true;
+            listener.accept(receipt,dispatchProof);
+            if(!current.getAsBoolean())return true;
+            reportStatus(includeImage?"He creado y comprobado el informe PDF con los resultados, las fuentes y la fotografía de la investigación reciente. No he realizado una búsqueda nueva.":"He creado y comprobado el informe PDF con los resultados y las fuentes de la investigación reciente. No he realizado una búsqueda nueva.");
+            return true;
+        }catch(IllegalArgumentException invalid){if(current.getAsBoolean())reportStatus("La investigación o la procedencia de la imagen no se pudieron comprobar para el informe. No he creado un PDF incompleto.");return true;}
+        catch(RuntimeException|OutOfMemoryError failed){if(current.getAsBoolean())reportStatus("No pude completar y comprobar el informe PDF. No lo doy por guardado.");return true;}
+        finally{if(draft!=null)draft.close();if(decoded!=null&&!decoded.isRecycled())decoded.recycle();}
+    }
+    private void reportStatus(String text){m.deliverResponse(text,AvatarMotionProtocol.parse(""),false,true,true);}
+
+
     boolean liveHintGiven;
 
     void responderInvestigacionPublica(salve.core.research.ResearchConversation.Route route) {
