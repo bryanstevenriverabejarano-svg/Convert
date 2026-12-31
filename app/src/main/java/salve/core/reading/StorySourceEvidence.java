@@ -23,19 +23,53 @@ public final class StorySourceEvidence {
     static String normalize(String s){if(s==null)return "";return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");}
     static Set<String> terms(String s){Set<String> out=new HashSet<>();for(String x:normalize(s).split(" "))if(x.length()>=3&&!STOP.contains(x))out.add(x);return out;}
     public static boolean requested(String current){String q=normalize(current);return q.length()<=1000&&NARRATIVE.matcher(q).find()&&!CREATE.matcher(q).find()&&(current.indexOf('?')>=0||ASK.matcher(q).find());}
-    /** Match a unique title, never source content or an invented title. Common-title ties abstain. */
-    public static int select(String current,String resolved,List<String> titles){
-        if(!requested(current)||titles==null||titles.isEmpty()||titles.size()>300)return -1;
-        String q=normalize(current+" "+(resolved==null?"":resolved));if(q.length()>1600)return -1;Set<String> words=terms(q);int winner=-1,best=0;boolean tied=false;
+    /** A single named title cue is accepted only when the current request explicitly references a work and the anchor is unique to one saved title. */
+    private static final Pattern ALIAS_CUE=Pattern.compile("(?iu)\\b(?:cuento|relato|historia|novela|leyenda|libro|documento|obra|lectura)\\s+(?:de|del|sobre|titulado|llamado)\\s+((?:la|el|los|las|un|una|unos|unas)\\s+)?([\\p{L}\\p{M}][\\p{L}\\p{M}\\p{N}-]{3,})\\b");
+    static int alias(String current,List<String> titles){
+        java.util.regex.Matcher m=ALIAS_CUE.matcher(current);int selected=-1;boolean found=false;
+        while(m.find()){
+            String raw=m.group(2),key=normalize(raw);if(key.length()<4||STOP.contains(key))continue;
+            if(!Character.isUpperCase(raw.codePointAt(0))){
+                // Lowercase single-word references are usable when the written title identifies a proper token, not a generic noun introduced by an article.
+                if(m.group(1)!=null)continue;boolean titledProper=false;
+                for(String title:titles)if(title!=null){for(String token:title.split("[^\\p{L}\\p{M}\\p{N}-]+"))if(!token.isEmpty()&&normalize(token).equals(key)&&Character.isUpperCase(token.codePointAt(0)))titledProper=true;}
+                if(!titledProper)continue;
+            }
+            int candidate=-1;for(int i=0;i<titles.size();i++)if(terms(titles.get(i)).contains(key)){if(candidate!=-1){candidate=-2;break;}candidate=i;}
+            if(candidate==-2)return -2;if(candidate<0)continue;if(found&&selected!=candidate)return -2;selected=candidate;found=true;
+        }
+        return selected;
+    }
+    private static int rank(String q,List<String> titles,boolean exactOnly){
+        Set<String> words=terms(q);int winner=-1,best=0;boolean tied=false;
         for(int i=0;i<titles.size();i++){
             String normalized=normalize(titles.get(i));Set<String> title=terms(normalized);if(title.isEmpty())continue;
             Set<String> matched=new HashSet<>(title);matched.retainAll(words);
             boolean exact=normalized.length()>=5&&(" "+q+" ").contains(" "+normalized+" ");
+            if(exactOnly&&!exact)continue;
             if(!exact&&(matched.size()<2||matched.size()*2<title.size()))continue;
             int score=(exact?100:0)+matched.size()*10-title.size();
             if(score>best){best=score;winner=i;tied=false;}else if(score==best&&winner>=0)tied=true;
         }
-        return tied?-1:winner;
+        return tied?-2:winner;
+    }
+    /** Current-turn exact names and unique explicit anchors take precedence over earlier conversation. Ambiguous names abstain. */
+    public static int select(String current,String resolved,List<String> titles){
+        if(!requested(current)||titles==null||titles.isEmpty()||titles.size()>300)return -1;
+        String q=normalize(current);if(q.length()>1000)return -1;
+        int exact=rank(q,titles,true);if(exact>=0)return exact;if(exact==-2)return -1;
+        int explicit=alias(current,titles);if(explicit>=0)return explicit;
+        int currentRank=rank(q,titles,false);
+        java.util.regex.Matcher cue=ALIAS_CUE.matcher(current);int cueCount=0;String cueWord="";
+        while(cue.find()){cueCount++;cueWord=normalize(cue.group(2));}
+        if(explicit==-2){
+            // A longer current title can disambiguate a single repeated anchor; never resolve two competing named cues by old context.
+            if(cueCount==1&&currentRank>=0&&terms(titles.get(currentRank)).contains(cueWord))return currentRank;
+            return -1;
+        }
+        if(currentRank>=0)return currentRank;if(currentRank==-2||cueCount>0||q.matches(".*\\b(?:cuento|relato|historia|novela|leyenda|libro|documento|obra|lectura) (?:de|del|sobre|titulado|llamado)\\b.*"))return -1;
+        String combined=normalize(current+" "+(resolved==null?"":resolved));if(combined.length()>1600)return -1;
+        return Math.max(-1,rank(combined,titles,false));
     }
     static class Span{final int start,end;final String text;final int score;Span(int s,int e,String t,int value){start=s;end=e;text=t;score=value;}}
     /** Entire short work or bounded overlapping windows from any part of the original file. Never alters the original. */
