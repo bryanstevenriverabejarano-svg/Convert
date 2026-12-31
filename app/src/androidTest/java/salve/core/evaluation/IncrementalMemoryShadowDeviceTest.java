@@ -48,7 +48,7 @@ public class IncrementalMemoryShadowDeviceTest {
         }finally{SQLiteDatabase.deleteDatabase(f);}
     }
     private static void encodePending(IncrementalMemoryShadow m){
-        List<IncrementalMemoryShadow.Encoded> out=new ArrayList<>();for(IncrementalMemoryShadow.Token t:m.pending(256))out.add(new IncrementalMemoryShadow.Encoded(t,vector(t.source.id,384)));if(!out.isEmpty())assertEquals(out.size(),m.commit(out));
+        List<IncrementalMemoryShadow.Encoded> out=new ArrayList<>();for(IncrementalMemoryShadow.Token t:m.pending(256))out.add(new IncrementalMemoryShadow.Encoded(t,vector(t.source.id)));if(!out.isEmpty())assertEquals(out.size(),m.commit(out));
     }
     private static void verifyAtomicSourceBridge(Context c){
         File dir=c.getCacheDir();assertTrue(dir.isDirectory()||dir.mkdirs());String suffix=java.util.UUID.randomUUID().toString();
