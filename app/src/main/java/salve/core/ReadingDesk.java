@@ -137,15 +137,34 @@ final class ReadingDesk {
         }
     }
 
-    /** Retrieve a uniquely named archived work as quoted data, separate from recollected reflections. */
+    /** Retrieve named archived works as separate quoted data, not merged recollections. */
     String storySourceContext(String input,String resolved,java.util.function.BooleanSupplier current){
         if(current==null||!current.getAsBoolean()||!salve.core.reading.StorySourceEvidence.requested(input))return "";
         try{
             java.util.List<StoryShelf.Story> stories=shelf().all();java.util.List<String> titles=new java.util.ArrayList<>();
             for(StoryShelf.Story s:stories)titles.add(s.title);
-            int selected=salve.core.reading.StorySourceEvidence.select(input,resolved,titles);
-            if(selected<0||!current.getAsBoolean())return "";
-            StoryShelf.Story story=stories.get(selected);String title=story.title,filename=story.file;long at=story.at;boolean told=story.told;
+            java.util.List<Integer> selected=salve.core.reading.StorySourceEvidence.selectCandidates(input,resolved,titles);
+            if(selected.isEmpty()||!current.getAsBoolean())return "";
+            java.util.ArrayList<String> contexts=new java.util.ArrayList<>();
+            for(int index:selected){
+                String fragment=readStoryContext(stories.get(index),input,resolved,current,selected.size()==1?1400:500);
+                if(!fragment.isEmpty())contexts.add(fragment);
+            }
+            if(contexts.isEmpty()||!current.getAsBoolean())return "";
+            if(selected.size()==1)return contexts.get(0);
+            String result="VARIAS OBRAS ARCHIVADAS COMPARTEN EL NOMBRE PEDIDO ("+selected.size()+
+                    " coincidencias, "+contexts.size()+" textos disponibles). Distingue los títulos y sus pasajes; " +
+                    "no mezcles relatos, no atribuyas autor sin evidencia y no sustituyas por otro recuerdo. " +
+                    "Si las dos obras tratan el mismo tema, explica lo que coincide y diferencia lo que no; " +
+                    "si no puedes determinar cuál quiere, pregunta sin inventar.\n"+String.join("\n",contexts);
+            return result.length()<=3000&&current.getAsBoolean()?result:"";
+        }catch(Exception unavailable){return "";}
+    }
+
+    private String readStoryContext(StoryShelf.Story story,String input,String resolved,
+                                    java.util.function.BooleanSupplier current,int maxExcerpt){
+        try {
+            String title=story.title,filename=story.file;long at=story.at;boolean told=story.told;
             if(filename==null||filename.contains("/")||filename.contains("\\")||filename.contains(".."))return "";
             File dir=new File(m.context.getFilesDir(),"library").getCanonicalFile(),file=new File(dir,filename).getCanonicalFile();
             if(!dir.equals(file.getParentFile())||!filename.equals(file.getName())||!file.isFile()||file.length()>4_000_000L)return "";
@@ -153,7 +172,7 @@ final class ReadingDesk {
             if(!current.getAsBoolean()||file.length()!=byteLength||file.lastModified()!=modified||story.at!=at||!java.util.Objects.equals(story.file,filename)||!java.util.Objects.equals(story.title,title))return "";
             boolean stillCatalogued=false;for(StoryShelf.Story live:shelf().all())if(live.at==at&&live.told==told&&java.util.Objects.equals(live.title,title)&&java.util.Objects.equals(live.file,filename)){stillCatalogued=true;break;}
             if(!stillCatalogued||!current.getAsBoolean())return "";
-            String result=salve.core.reading.StorySourceEvidence.context(title,at,told,text,input+" "+(resolved==null?"":resolved));
+            String result=salve.core.reading.StorySourceEvidence.context(title,at,told,text,input+" "+(resolved==null?"":resolved),maxExcerpt);
             // No new memory, tool command, or library write occurs in this lookup.
             return current.getAsBoolean()?result:"";
         }catch(Exception unavailable){return "";}
