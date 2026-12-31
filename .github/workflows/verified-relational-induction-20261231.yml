@@ -23,14 +23,23 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd tools/relational-induction-lab
-          echo '08669acd01c7f494a82526a154d47b0627a23b506c2a8bc5f1c72d8a7a7b4ca7  fixture.txt' | sha256sum -c -
+          echo '901968748f07f27f92dc3f1adec7b066059d83bc2b6cdae1e54345fddee44e1a  fixture.txt' | sha256sum -c -
           mkdir -p classes
           javac --release 8 -d classes RelationalInductionLab.java
           javac -cp classes -d classes RelationalInductionLabTest.java
           java -cp classes salve.experimental.reasoning.RelationalInductionLabTest fixture.txt | tee results.txt
           grep -Fx 'guarded=7; fixture=512/512; unique=176; absent_or_ambiguous=336' results.txt
+      - name: Evaluate active information selection on three independent seeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/relational-induction-lab
+          python3 active_induction.py | tee active_results.json
+          python3 -c 'import json; d=json.load(open("active_results.json")); assert len(d)==3; assert sum(x["random"]["correct"] for x in d)==2135; assert sum(x["active"]["correct"] for x in d)==2960; assert sum(x["active"].get("wrong",0) for x in d)==0'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: verified-relational-induction-${{ github.sha }}
-          path: tools/relational-induction-lab/results.txt
+          path: |
+            tools/relational-induction-lab/results.txt
+            tools/relational-induction-lab/active_results.json
           retention-days: 7
