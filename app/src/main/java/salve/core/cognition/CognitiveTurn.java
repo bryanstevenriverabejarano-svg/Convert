@@ -24,12 +24,26 @@ public final class CognitiveTurn {
         PreDispatchRejection() { super("Argumentos rechazados antes de ejecutar"); }
     }
     public static final class Receipt {
+        public enum EvidenceState { UNSPECIFIED, SOURCES_RETURNED, NO_SOURCE, NOT_EXECUTED }
         public final String data;
         public final boolean handoff;
-        public Receipt(String data) { this(data, false); }
-        private Receipt(String data, boolean handoff) { this.data = data; this.handoff = handoff; }
+        public final EvidenceState evidenceState;
+        private final String safeReason;
+        public Receipt(String data) { this(data,false,EvidenceState.UNSPECIFIED,""); }
+        private Receipt(String data,boolean handoff,EvidenceState evidence,String reason) {
+            this.data=data;this.handoff=handoff;this.evidenceState=evidence;this.safeReason=reason;
+        }
         /** Existing asynchronous approval/result UI owns completion; do not ask the model to claim success. */
-        public static Receipt handoff() { return new Receipt("Pendiente del controlador", true); }
+        public static Receipt handoff() { return new Receipt("Pendiente del controlador",true,EvidenceState.UNSPECIFIED,""); }
+        /** Source availability is not a proof of relevance, truth, or completed user objective. */
+        public static Receipt sourcesReturned(String data){return new Receipt(data,false,EvidenceState.SOURCES_RETURNED,"");}
+        /** An actual attempt yielded no usable source. Do not retry an identical call automatically. */
+        public static Receipt noSource(String data){return new Receipt(data,false,EvidenceState.NO_SOURCE,"");}
+        /** Trusted executor declined before dispatch, not a completed search. */
+        public static Receipt notExecuted(String data,String safeReason){
+            if(safeReason==null||safeReason.isEmpty()||safeReason.length()>300)throw new IllegalArgumentException();
+            return new Receipt(data,false,EvidenceState.NOT_EXECUTED,safeReason);
+        }
     }
     public static final class Outcome {
         public final ModelResult result;
@@ -293,9 +307,19 @@ public final class CognitiveTurn {
                     receipts.add(receipt);
                     return new Outcome(ModelResult.success("", last.getLatencyMillis()), true, receipts);
                 }
-                receipt.addProperty("status", "completed");
-                receipt.addProperty("data", result.data);
-                if (reply.name.equals(mustRun)) requiredSucceeded = true;
+                boolean notExecuted=result.evidenceState==Receipt.EvidenceState.NOT_EXECUTED;
+                receipt.addProperty("status",notExecuted?"failed":"completed");
+                receipt.addProperty("data",result.data);
+                if(result.evidenceState!=Receipt.EvidenceState.UNSPECIFIED)
+                    receipt.addProperty("evidence_status",result.evidenceState.name());
+                if (reply.name.equals(mustRun)) {
+                    if(notExecuted){
+                        receipts.add(receipt);
+                        return stopped(ModelResult.Status.ERROR,result.safeReason,receipts);
+                    }
+                    // An attempted search returning no source satisfies the action request, not the knowledge goal.
+                    requiredSucceeded=true;
+                }
             } catch (RuntimeException failure) {
                 // No exception text or model-generated arguments become higher-priority instructions.
                 receipt.addProperty("status", "failed");
