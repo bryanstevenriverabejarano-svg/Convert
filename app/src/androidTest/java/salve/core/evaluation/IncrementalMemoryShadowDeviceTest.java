@@ -20,8 +20,9 @@ public class IncrementalMemoryShadowDeviceTest {
         for(int i=0;i<v.length;i++)v[i]=r.nextFloat()*2f-1f;return v;
     }
     @Test public void retainsOverFiftyThousandAndFindsOldestWithBoundedPages(){
-        Context c=InstrumentationRegistry.getInstrumentation().getContext();
-        File f=new File(c.getCacheDir(),"shadow-capacity-test.db");SQLiteDatabase.deleteDatabase(f);
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File dir=c.getCacheDir();assertTrue(dir.isDirectory() || dir.mkdirs());
+        File f=new File(dir,"shadow-capacity-"+java.util.UUID.randomUUID()+".db");
         long start=android.os.SystemClock.elapsedRealtime();
         try(IncrementalMemoryShadow index=new IncrementalMemoryShadow(f,"synthetic-384",384)){
             for(int first=1;first<=60001;first+=256){
