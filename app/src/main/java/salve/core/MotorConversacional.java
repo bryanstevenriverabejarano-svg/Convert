@@ -1138,6 +1138,12 @@ public class MotorConversacional {
             deliverResponse(reportAccessDenial, AvatarMotionProtocol.parse(""), false, true, true);
             return;
         }
+        // An active, visible ObjectLab handles its own UI actions before ordinary dialogue;
+        // never claim a geometry mutation from this generic conversation route without an engine receipt.
+        if(!fictionalAtDispatch&&salve.core.scene.NaturalObjectRequest.explicitGeometryAction(entrada)){
+            deliverResponse("No tengo una escena de objetos activa en la que pueda comprobar ese cambio. Crea la escena o abre el laboratorio primero.",AvatarMotionProtocol.parse(""),false,true,true);
+            return;
+        }
         String privateCheckpoint = mesaIdentidad.puntoCriticoPrivado(entrada, entradaPorVoz, privateBudgetTurn, origin);
         if (privateCheckpoint != null) { hablar(privateCheckpoint); return; }
         // A question about the memory policy is not a request for real family facts.
