@@ -144,12 +144,15 @@ final class ReadingDesk {
             java.util.List<StoryShelf.Story> stories=shelf().all();java.util.List<String> titles=new java.util.ArrayList<>();
             for(StoryShelf.Story s:stories)titles.add(s.title);
             java.util.List<Integer> selected=salve.core.reading.StorySourceEvidence.selectCandidates(input,resolved,titles);
+            final boolean debug=(m.context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
+            if(debug && current.getAsBoolean()) Log.i("SalveRecallRoute", "selection count="+selected.size());
             if(selected.isEmpty()||!current.getAsBoolean())return "";
             java.util.ArrayList<String> contexts=new java.util.ArrayList<>();
             for(int index:selected){
                 String fragment=readStoryContext(stories.get(index),input,resolved,current,selected.size()==1?1400:500);
                 if(!fragment.isEmpty())contexts.add(fragment);
             }
+            if(debug && current.getAsBoolean()) Log.i("SalveRecallRoute", "read count="+contexts.size());
             if(contexts.isEmpty()||!current.getAsBoolean())return "";
             if(selected.size()==1)return contexts.get(0);
             String result="VARIAS OBRAS ARCHIVADAS COMPARTEN EL NOMBRE PEDIDO ("+selected.size()+

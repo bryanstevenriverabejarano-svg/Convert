@@ -2206,9 +2206,15 @@ public class MotorConversacional {
         final java.util.function.BooleanSupplier sourceCurrent=()-> !closed && isVoiceContextCurrent()
                 && salve.core.identity.IdentityManager.get(context).privateAccess()
                 && salve.core.identity.IdentityManager.get(context).session().memoryVerificationStamp(System.currentTimeMillis()) == memoryDispatchStamp;
+        final boolean archiveDebugRequested = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && salve.core.reading.StorySourceEvidence.requested(entrada);
+        final boolean archiveEligible = !storyTurn && directAnswer == null && !evidenceRequested && !independentEvidenceExercise
+                && !TurnFocus.independent(entrada) && memoryOpen && verifiedMemoryWriter;
+        if (archiveDebugRequested) Log.i("SalveRecallRoute", "gate eligible="+archiveEligible+" story="+storyTurn
+                +" direct="+(directAnswer!=null)+" evidence="+evidenceRequested+" independent="+(independentEvidenceExercise||TurnFocus.independent(entrada))
+                +" open="+memoryOpen+" verified="+verifiedMemoryWriter);
         String workContext="";
-        if (!storyTurn && directAnswer == null && !evidenceRequested && !independentEvidenceExercise
-                && !TurnFocus.independent(entrada) && memoryOpen && verifiedMemoryWriter) {
+        if (archiveEligible) {
             workContext=lectura.storySourceContext(entrada,consultaMemoria,sourceCurrent);
             if(!workContext.isEmpty()&&sourceCurrent.getAsBoolean()){
                 recordar=true;
@@ -2216,6 +2222,7 @@ public class MotorConversacional {
             }else workContext="";
         }
         final String archivedSource=workContext.isEmpty()?null:workContext;
+        if(archiveDebugRequested) Log.i("SalveRecallRoute", "lookup context="+(archivedSource!=null));
         if (!storyTurn && memoryOpen && evidence != null && evidence.hasEvidence())
             responseContext += "\n" + mind().memoryLayersForPrompt(consultaMemoria, evidence);
         final Boolean memoryFound = evidence == null ? null : (alcancePersonal
@@ -2228,6 +2235,7 @@ public class MotorConversacional {
                 activePhoto != null, storyTurn, entrada == null ? 0 : entrada.length());
         estado(storyTurn ? "Imaginando la historia…" : "Pensando qué responderte…");
         if (directAnswer == null && evidence != null && archivedSource == null) directAnswer = evidence.getDirectAnswer();
+        if(archiveDebugRequested) Log.i("SalveRecallRoute", "answer route="+(directAnswer!=null?"direct":"model"));
         if (directAnswer != null && evidence != null && evidence.getDirectAnswer() == directAnswer
                 && ConversationMemoryGrounding.chronologyDirection(entrada) < 0
                 && salve.data.sync.CloudSyncManager.isPCloudConfigured(context)
@@ -3339,6 +3347,12 @@ public class MotorConversacional {
             String prompt = CognitivePrompt.buildWithArchivedSource(literalSensoryExercise ? "" : mesaMente.cognitiveCore(), input, controllerState, literalSensoryExercise ? "" : mind().selfModelForPrompt(input, 1700, participant),
                     memory, hint + details, turnHistory != null ? turnHistory : conversationSession.snapshot(), tools, results, repair, remaining, budget, literalSensoryExercise,
                     literalSensoryExercise && contextInfo != null && contextInfo.startsWith(" | REVISION ("),archivedSource);
+            if ((context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                    && salve.core.reading.StorySourceEvidence.requested(input)) {
+                // Compare exact JSON value in memory; never emit the source or the prompt.
+                boolean admitted=archivedSource!=null && prompt.contains("\"ARCHIVED_WORK_SOURCE\":"+new com.google.gson.JsonPrimitive(archivedSource).toString());
+                Log.i("SalveRecallRoute", "prompt source="+(archivedSource!=null)+" admitted="+admitted+" budget="+budget);
+            }
             if(salve.core.mind.Interlocutor.asksAutobiographicalIdentity(input))
                 salve.core.trace.ExecutionTrace.note("ALCANCE DE IDENTIDAD",salve.core.conversation.IdentityReplyGuard.audit(prompt));
             if (literalSensoryExercise && CognitivePrompt.includesIndependentSensoryScope(prompt))
