@@ -137,6 +137,26 @@ final class ReadingDesk {
         }
     }
 
+    /** Clarify genuinely ambiguous explicit titles without running an unrelated memory inference.
+     * Only the authorized current catalog is evidence here; no authorship or content is assumed. */
+    String ambiguousStoryNotice(String input,String resolved,java.util.function.BooleanSupplier current){
+        if(current==null||!current.getAsBoolean()||!salve.core.reading.StorySourceEvidence.requested(input)
+                ||salve.core.reading.ArchivedStoryNotice.compare(input))return "";
+        try{
+            java.util.List<StoryShelf.Story> stories=shelf().all();
+            java.util.List<String> titles=new java.util.ArrayList<>();
+            for(StoryShelf.Story story:stories)titles.add(story.title);
+            java.util.List<Integer> selected=salve.core.reading.StorySourceEvidence.selectCandidates(input,resolved,titles);
+            if(selected.size()<2||!current.getAsBoolean())return "";
+            java.util.List<String> names=new java.util.ArrayList<>();
+            for(int i:selected)names.add(titles.get(i));
+            java.util.List<String> latest=new java.util.ArrayList<>();
+            for(StoryShelf.Story story:shelf().all())latest.add(story.title);
+            if(!titles.equals(latest)||!current.getAsBoolean())return "";
+            return salve.core.reading.ArchivedStoryNotice.clarify(names);
+        }catch(Exception unavailable){return "";}
+    }
+
     /** Retrieve named archived works as separate quoted data, not merged recollections. */
     String storySourceContext(String input,String resolved,java.util.function.BooleanSupplier current){
         if(current==null||!current.getAsBoolean()||!salve.core.reading.StorySourceEvidence.requested(input))return "";

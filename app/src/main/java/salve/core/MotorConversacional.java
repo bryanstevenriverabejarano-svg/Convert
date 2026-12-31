@@ -2215,6 +2215,19 @@ public class MotorConversacional {
                 +" open="+memoryOpen+" verified="+verifiedMemoryWriter);
         String workContext="";
         if (archiveEligible) {
+            String clarification=lectura.ambiguousStoryNotice(entrada,consultaMemoria,sourceCurrent);
+            if(!clarification.isEmpty()){
+                if(!sourceCurrent.getAsBoolean())return;
+                salve.core.trace.ExecutionTrace.note("FUENTE DE LECTURA LOCAL", "Título ambiguo: se aclaran las obras registradas sin atribuir contenido.");
+                String answer=ResponseLimiter.limit(clarification, VoiceResponsePolicy.maxResponseChars(entradaPorVoz,
+                        salve.core.driving.DrivingModeManager.get(context).isActive()));
+                TurnQualityAssessment quality=ConversationQualityEvaluator.evaluate(answer,false,
+                        !answer.equals(clarification),false,false,
+                        (System.nanoTime()-turnStartedAtNanos)/1_000_000L);
+                if(!sourceCurrent.getAsBoolean())return;
+                responderYRegistrarCalidad(entrada,answer,quality,AvatarMotionProtocol.parse(""),entradaPorVoz);
+                return;
+            }
             workContext=lectura.storySourceContext(entrada,consultaMemoria,sourceCurrent);
             if(!workContext.isEmpty()&&sourceCurrent.getAsBoolean()){
                 recordar=true;
