@@ -129,6 +129,12 @@ public final class CognitivePrompt {
                                String context, List<ChatMessage> history, Map<String, CognitiveTurn.Tool> tools,
                                JsonArray results, boolean repair, int callsLeft, int maxChars,
                                boolean independentSensoryExercise, boolean currentSensoryReview) {
+        return buildWithArchivedSource(fullCore,input,state,selfModel,memory,context,history,tools,results,repair,callsLeft,maxChars,independentSensoryExercise,currentSensoryReview,null);
+    }
+    /** Controller-only archived work evidence, never inferred from untrusted prompt strings. */
+    public static String buildWithArchivedSource(String fullCore,String input,JsonObject state,String selfModel,String memory,
+            String context,List<ChatMessage> history,Map<String,CognitiveTurn.Tool> tools,JsonArray results,
+            boolean repair,int callsLeft,int maxChars,boolean independentSensoryExercise,boolean currentSensoryReview,String archivedSource) {
         // The live controller marks non-diagnostic turns before assembly; keep the marker through isolated scopes.
         final boolean runtimeHidden = RuntimeDiagnosticScope.hidden(state);
         // The whole turn's catalog decides the rules and budgets, even on the last inference
@@ -315,6 +321,11 @@ public final class CognitivePrompt {
         // inferences of a turn goes first, so the local engine keeps it already read and
         // only reads what is new; what changes every inference (task state, receipts) goes last.
         boolean hasSelf = selfModel != null && !selfModel.trim().isEmpty();
+        final boolean sourceRequested=archivedSource!=null&&!archivedSource.isBlank()&&archivedSource.length()<=3000
+            && !textExercise&&!isolatedTranslation&&!isolatedSensory&&!social
+            && salve.core.reading.StorySourceEvidence.requested(input)
+            && ActionToolExpectation.requiredTool(input,tools)==null;
+        if(sourceRequested)data.addProperty("ARCHIVED_WORK_SOURCE","");
         if (hasSelf) data.addProperty("SELF_MODEL", "");
         data.add("HISTORY", new JsonArray());
         data.addProperty("MEMORY_CONTEXT", "");
@@ -458,6 +469,14 @@ public final class CognitivePrompt {
         int receiptsReserve = tools.isEmpty() ? 0 : Math.max(0, Math.min(stable / 6, RECEIPTS_RESERVE_MAX));
         int stableLeft = Math.max(0, Math.min(stable - receiptsReserve, remaining - receiptsReserve));
         int stableStart = stableLeft;
+        if(sourceRequested){
+            // Preserve a whole quoted source; never cut an excerpt/JSON through a sentence.
+            int complete=new JsonPrimitive(archivedSource).toString().length()-2;
+            if(complete<=stableLeft)stableLeft-=put(data,"ARCHIVED_WORK_SOURCE",archivedSource,complete);
+            else {String unavailable="Fuente archivada localizada, pero no cabe íntegra en este turno; no atribuyas a la obra una reflexión que no la cita.";
+                 final int cost=new JsonPrimitive(unavailable).toString().length()-2;
+                 if(cost<=stableLeft)stableLeft-=put(data,"ARCHIVED_WORK_SOURCE",unavailable,cost);}
+        }
         if (hasSelf) stableLeft -= put(data, "SELF_MODEL", selfModel, Math.min(1700, stableLeft / (personal ? 3 : 4)));
         // Keep antecedents for follow-ups such as "¿Por qué estás bien?" even with dense memory.
         // Prioritise the latest two quoted turns when memory is dense: a follow-up
