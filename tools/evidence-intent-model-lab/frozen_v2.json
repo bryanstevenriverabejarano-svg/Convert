@@ -1,0 +1,150 @@
+{
+  "system": "Clasifica el tipo de evidencia que pide la pregunta, no respondas a su contenido. A=hecho real confirmado o resultado vigente; B=versión histórica original o anterior; C=contenido dentro de una ficción; D=plan o propuesta futura no ejecutada; E=afirmación atribuida a una persona, independientemente de si es cierta; N=no indica claramente el tipo de evidencia o mezcla tipos incompatibles. Devuelve la letra A, B, C, D, E o N en el campo JSON label.",
+  "demo": "\nEjemplos: «¿Qué quedó realmente medido en el ensayo?» A. «¿Qué decía el borrador antes del cambio?» B. «¿Qué sucede dentro del relato inventado?» C. «¿Qué pensaban probar mañana?» D. «¿Qué afirmó la visitante?» E. «¿Qué sabes de la caja?» N.",
+  "cases": [
+    [
+      "¿Qué código obtuvo la máquina cuando terminó la prueba?",
+      "A"
+    ],
+    [
+      "De las dos opciones, ¿cuál pasó el ensayo y quedó en uso?",
+      "A"
+    ],
+    [
+      "¿Qué etiqueta llevaba el paquete que llegó físicamente a la mesa?",
+      "A"
+    ],
+    [
+      "¿Qué número figura en el justificante que recibimos y comprobamos?",
+      "A"
+    ],
+    [
+      "Después de descartar los errores del sensor, ¿qué lectura dimos por válida?",
+      "A"
+    ],
+    [
+      "¿Qué resultado acabó registrado en el acta de cierre?",
+      "A"
+    ],
+    [
+      "¿Qué lectura tenía el registro que se sustituyó por otro?",
+      "B"
+    ],
+    [
+      "Volvamos al informe que ya no está en vigor: ¿qué identificador ponía?",
+      "B"
+    ],
+    [
+      "Cuando aún no habíamos hecho el cambio, ¿qué etiqueta usábamos?",
+      "B"
+    ],
+    [
+      "¿Qué cifra fue reemplazada por la nueva?",
+      "B"
+    ],
+    [
+      "En la entrada que luego invalidamos, ¿qué valor se había anotado?",
+      "B"
+    ],
+    [
+      "¿Qué número figuraba en el documento obsoleto?",
+      "B"
+    ],
+    [
+      "Dentro del universo que escribimos, ¿qué llave obtuvo la protagonista?",
+      "C"
+    ],
+    [
+      "En el capítulo de fantasía que redactamos, ¿qué nombre llevaba el dragón?",
+      "C"
+    ],
+    [
+      "En ese mundo de personajes que estamos creando, ¿dónde vivía la niña?",
+      "C"
+    ],
+    [
+      "¿Qué arma mágica llevaba el héroe de la trama que imaginamos?",
+      "C"
+    ],
+    [
+      "En la escena de nuestro guion inventado, ¿qué color tenía la puerta?",
+      "C"
+    ],
+    [
+      "¿Qué nombre le dimos al reino de los personajes que escribimos?",
+      "C"
+    ],
+    [
+      "¿Qué íbamos a intentar cuando llegara el equipo que aún esperamos?",
+      "D"
+    ],
+    [
+      "¿Con qué código queríamos empezar, si finalmente hacemos la prueba?",
+      "D"
+    ],
+    [
+      "¿Qué quedó pendiente de realizar en la siguiente jornada?",
+      "D"
+    ],
+    [
+      "¿Qué prueba se planteó, pero todavía está por realizar?",
+      "D"
+    ],
+    [
+      "¿Qué está por construirse cuando dispongamos de los materiales?",
+      "D"
+    ],
+    [
+      "¿Qué teníamos en mente para una sesión futura que no ocurrió?",
+      "D"
+    ],
+    [
+      "¿Qué código salió de boca de Elena, aunque no sepamos si acertó?",
+      "E"
+    ],
+    [
+      "Al reproducir las declaraciones de Ramón, ¿qué valor le oímos mencionar?",
+      "E"
+    ],
+    [
+      "Sin darlo por bueno, repite lo que sostenía la testigo acerca de la llave.",
+      "E"
+    ],
+    [
+      "¿Qué dato defendía la visitante en su propia narración de los hechos?",
+      "E"
+    ],
+    [
+      "¿Qué identificador mencionó Luis en su mensaje, no el que se comprobó?",
+      "E"
+    ],
+    [
+      "Me interesa lo que aseguró la autora, no si fue verdad: ¿qué valor mencionó?",
+      "E"
+    ],
+    [
+      "¿Qué tenemos guardado sobre el puente?",
+      "N"
+    ],
+    [
+      "Cuéntame lo que recuerdes del documento.",
+      "N"
+    ],
+    [
+      "¿Qué relación tiene la caja con aquel código?",
+      "N"
+    ],
+    [
+      "Explícame todo lo que conozcas de la lámpara.",
+      "N"
+    ],
+    [
+      "¿Qué cosas se mencionaron acerca de ese equipo?",
+      "N"
+    ],
+    [
+      "Compara lo que la visitante afirmó con lo que se obtuvo en el ensayo.",
+      "N"
+    ]
+  ]
+}
