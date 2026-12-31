@@ -1,0 +1,10 @@
+package salve.core.reading;
+import java.util.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+public class StoryAliasBoundaryTest {
+ @Test public void actualMixedCueWinsAgainstPriorTitle(){List<String> ts=List.of("Salve, guía de la Torre de Babel","El guardián de los siglos");assertEquals(0,StorySourceEvidence.select("Que recuerdas del cuento de Babel y de la persona que te lo conto?","El guardián de los siglos",ts));assertEquals(0,StorySourceEvidence.select("Que recuerdas del cuento de babel?","El guardián de los siglos",ts));}
+ @Test public void uniqueNamedAliasAndGenericNo(){List<String> ts=List.of("El viaje de Atlas","La voz del bosque","La torre de cristal","La princesa de Nébula");assertEquals(0,StorySourceEvidence.select("Que paso en el relato de Atlas?","La voz del bosque",ts));assertEquals(3,StorySourceEvidence.select("Que recuerdas de la historia de Nébula?","La torre de cristal",ts));assertEquals(-1,StorySourceEvidence.select("Que recuerdas del cuento del bosque?","La torre de cristal",ts));assertEquals(-1,StorySourceEvidence.select("Que recuerdas del cuento de un dragón?","La torre de cristal",ts));assertEquals(-1,StorySourceEvidence.select("Que recuerdas del libro de Marte?","La torre de cristal",ts));}
+ @Test public void repeatedAnchorAbstainsOrLongNameDisambiguates(){List<String> ts=List.of("La guía de la Torre de Babel","La Torre de cristal","Babel y sus secretos");assertEquals(-1,StorySourceEvidence.select("Que recuerdas del cuento de Babel?",null,ts));assertEquals(0,StorySourceEvidence.select("Que paso en el relato de la Torre de Babel?",null,ts));assertEquals(1,StorySourceEvidence.select("Que pasó en el relato de la Torre de cristal?",null,ts));}
+ @Test public void noCrossTitleSuggestion(){List<String> ts=List.of("El viaje de Atlas","La princesa de Nébula");assertEquals(-1,StorySourceEvidence.select("Que recuerdas del cuento de Atlas y del cuento de Nébula?",null,ts));assertEquals(-1,StorySourceEvidence.select("Inventa una historia de Atlas",null,ts));assertEquals(-1,StorySourceEvidence.select("Que es Nébula?",null,ts));}
+}
