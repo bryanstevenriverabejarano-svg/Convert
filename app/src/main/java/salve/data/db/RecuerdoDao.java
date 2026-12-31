@@ -4,6 +4,8 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.Query;
 import androidx.room.Transaction;
+import androidx.room.RawQuery;
+import androidx.room.RoomRawQuery;
 
 import java.util.List;
 
@@ -109,12 +111,14 @@ public interface RecuerdoDao {
     RecuerdoEntity ultimoRecuerdoCompartido();
 
     /** Expressions are built from quoted tokens; Room binds them as data. */
-    @Query("SELECT recuerdos.* FROM recuerdos JOIN recuerdos_fts ON recuerdos.id = recuerdos_fts.rowid WHERE recuerdos_fts MATCH :expression AND (:personal = 0 OR (etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))) ORDER BY timestamp DESC, id DESC LIMIT :limite")
-    List<RecuerdoEntity> buscarIndice(String expression, boolean personal, int limite);
+    default List<RecuerdoEntity> buscarIndice(String expression, boolean personal,int limite){
+        return lexicalRows(bound("SELECT recuerdos.* FROM recuerdos JOIN recuerdos_fts ON recuerdos.id = recuerdos_fts.rowid WHERE recuerdos_fts MATCH ? AND (? = 0 OR (etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))) ORDER BY timestamp DESC, id DESC LIMIT ?",expression,personal,limite));
+    }
 
     /** Same authorization/source filter, but admit older dated matches before ranking. */
-    @Query("SELECT recuerdos.* FROM recuerdos JOIN recuerdos_fts ON recuerdos.id = recuerdos_fts.rowid WHERE recuerdos_fts MATCH :expression AND (:personal = 0 OR (etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))) ORDER BY CASE WHEN timestamp > 0 THEN 0 ELSE 1 END, timestamp ASC, id ASC LIMIT :limite")
-    List<RecuerdoEntity> buscarIndiceAntiguos(String expression, boolean personal, int limite);
+    default List<RecuerdoEntity> buscarIndiceAntiguos(String expression, boolean personal,int limite){
+        return lexicalRows(bound("SELECT recuerdos.* FROM recuerdos JOIN recuerdos_fts ON recuerdos.id = recuerdos_fts.rowid WHERE recuerdos_fts MATCH ? AND (? = 0 OR (etiquetas IS NULL OR (instr(etiquetas, '\"manifiesto\"') = 0 AND instr(etiquetas, '\"identidad_creativa\"') = 0 AND instr(etiquetas, '\"investigacion_publica\"') = 0 AND instr(etiquetas, '\"fuentes_externas\"') = 0 AND instr(etiquetas, '\"sintesis_agente\"') = 0))) ORDER BY CASE WHEN timestamp > 0 THEN 0 ELSE 1 END, timestamp ASC, id ASC LIMIT ?",expression,personal,limite));
+    }
 
     @Transaction
     default void reemplazarPorEtiqueta(String etiqueta, RecuerdoEntity recuerdo) {
@@ -125,38 +129,51 @@ public interface RecuerdoDao {
     // The map's graph is a bounded visual sample. The explorer reads the entire local catalog
     // through SQLite, using the existing FTS4 index and a stable (timestamp,id) keyset.
     // The max ID freezes insertions for this traversal; a new search refreshes it.
-    String BROWSE_FILTER = " id <= :maxId AND (:dated = 0 OR (timestamp >= :fromTime AND timestamp < :toTime))"
-            + " AND (:hasText = 0 OR id IN (SELECT rowid FROM recuerdos_fts WHERE recuerdos_fts MATCH :expression))";
+    String BROWSE_FILTER = " id <= ? AND (? = 0 OR (timestamp >= ? AND timestamp < ?))"
+            + " AND (? = 0 OR id IN (SELECT rowid FROM recuerdos_fts WHERE recuerdos_fts MATCH ?))";
     String BROWSE_COLUMNS = "SELECT * FROM recuerdos WHERE" + BROWSE_FILTER;
 
     @Query("SELECT COALESCE(MAX(id), 0) FROM recuerdos")
     int explorerMaxId();
 
-    @Query("SELECT COUNT(*) FROM recuerdos WHERE" + BROWSE_FILTER)
-    int explorerCount(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression);
-
-    @Query(BROWSE_COLUMNS + " ORDER BY timestamp DESC, id DESC LIMIT 1")
-    RecuerdoEntity explorerFirst(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression);
-
-    @Query(BROWSE_COLUMNS + " ORDER BY timestamp ASC, id ASC LIMIT 1")
-    RecuerdoEntity explorerLast(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression);
-
-    @Query(BROWSE_COLUMNS + " AND (timestamp < :at OR (timestamp = :at AND id < :cursorId))"
-            + " ORDER BY timestamp DESC, id DESC LIMIT 1")
-    RecuerdoEntity explorerNext(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
-                                String expression, long at, int cursorId);
-
-    @Query(BROWSE_COLUMNS + " AND (timestamp > :at OR (timestamp = :at AND id > :cursorId))"
-            + " ORDER BY timestamp ASC, id ASC LIMIT 1")
-    RecuerdoEntity explorerPrevious(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
-                                    String expression, long at, int cursorId);
-
-    @Query(BROWSE_COLUMNS + " AND id = :cursorId LIMIT 1")
-    RecuerdoEntity explorerCurrent(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
-                                   String expression, int cursorId);
-
-    @Query("SELECT COUNT(*) FROM recuerdos WHERE" + BROWSE_FILTER
-            + " AND (timestamp > :at OR (timestamp = :at AND id > :cursorId))")
-    int explorerCountNewer(int maxId, boolean dated, long fromTime, long toTime, boolean hasText,
-                           String expression, long at, int cursorId);
+    default int explorerCount(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression){
+        return lexicalCount(bound("SELECT COUNT(*) FROM recuerdos WHERE"+BROWSE_FILTER,maxId,dated,fromTime,toTime,hasText,expression));
+    }
+    default RecuerdoEntity explorerFirst(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression){
+        return lexicalRow(bound(BROWSE_COLUMNS+" ORDER BY timestamp DESC, id DESC LIMIT 1",maxId,dated,fromTime,toTime,hasText,expression));
+    }
+    default RecuerdoEntity explorerLast(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression){
+        return lexicalRow(bound(BROWSE_COLUMNS+" ORDER BY timestamp ASC, id ASC LIMIT 1",maxId,dated,fromTime,toTime,hasText,expression));
+    }
+    default RecuerdoEntity explorerNext(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression,long at,int cursorId){
+        return lexicalRow(bound(BROWSE_COLUMNS+" AND (timestamp < ? OR (timestamp = ? AND id < ?)) ORDER BY timestamp DESC, id DESC LIMIT 1",maxId,dated,fromTime,toTime,hasText,expression,at,at,cursorId));
+    }
+    default RecuerdoEntity explorerPrevious(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression,long at,int cursorId){
+        return lexicalRow(bound(BROWSE_COLUMNS+" AND (timestamp > ? OR (timestamp = ? AND id > ?)) ORDER BY timestamp ASC, id ASC LIMIT 1",maxId,dated,fromTime,toTime,hasText,expression,at,at,cursorId));
+    }
+    default RecuerdoEntity explorerCurrent(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression,int cursorId){
+        return lexicalRow(bound(BROWSE_COLUMNS+" AND id = ? LIMIT 1",maxId,dated,fromTime,toTime,hasText,expression,cursorId));
+    }
+    default int explorerCountNewer(int maxId, boolean dated, long fromTime, long toTime, boolean hasText, String expression,long at,int cursorId){
+        return lexicalCount(bound("SELECT COUNT(*) FROM recuerdos WHERE"+BROWSE_FILTER+" AND (timestamp > ? OR (timestamp = ? AND id > ?))",maxId,dated,fromTime,toTime,hasText,expression,at,at,cursorId));
+    }
+    @RawQuery(observedEntities=RecuerdoEntity.class)
+    List<RecuerdoEntity> lexicalRows(RoomRawQuery query);
+    @RawQuery(observedEntities=RecuerdoEntity.class)
+    RecuerdoEntity lexicalRow(RoomRawQuery query);
+    @RawQuery(observedEntities=RecuerdoEntity.class)
+    int lexicalCount(RoomRawQuery query);
+    static RoomRawQuery bound(String sql,Object... args){
+        return new RoomRawQuery(sql,statement->{
+            for(int i=0;i<args.length;i++){
+                Object value=args[i];int index=i+1;
+                if(value==null)statement.bindNull(index);
+                else if(value instanceof Boolean)statement.bindLong(index,(Boolean)value?1:0);
+                else if(value instanceof Number)statement.bindLong(index,((Number)value).longValue());
+                else if(value instanceof String)statement.bindText(index,(String)value);
+                else throw new IllegalArgumentException("Invalid bound argument");
+            }
+            return kotlin.Unit.INSTANCE;
+        });
+    }
 }
