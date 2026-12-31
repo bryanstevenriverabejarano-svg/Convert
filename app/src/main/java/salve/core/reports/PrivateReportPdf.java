@@ -116,6 +116,8 @@ final class PrivateReportPdf {
             paint.setTypeface(Typeface.create(Typeface.SANS_SERIF,Typeface.NORMAL));paint.setColor(0xff172335);paint.setTextSize(11);
             String source=draft.source==IllustratedReportDraft.Source.SYNTHETIC_TEST
                     ?"Fuente: imagen sintética de prueba."
+                    :draft.source==IllustratedReportDraft.Source.PUBLIC_RESEARCH_IMAGE
+                    ?"Fuente: fotografía pública recuperada; procedencia citada en el informe."
                     :"Fuente: dibujo que el propietario seleccionó expresamente; sin análisis añadido.";
             canvas.drawText(source,MARGIN,82,paint);
             List<ReportTextLayout.Line> caption=ReportTextLayout.lines(draft.caption,WIDTH-2*MARGIN-4,paint::measureText);
