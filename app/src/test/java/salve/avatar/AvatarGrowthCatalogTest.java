@@ -8,8 +8,8 @@ public class AvatarGrowthCatalogTest {
         for(AvatarGrowthTimeline.Stage stage:AvatarGrowthTimeline.Stage.values()){
             AvatarGrowthCatalog.Entry entry=AvatarGrowthCatalog.find(stage);
             assertNotNull(entry);assertEquals(stage,entry.stage);
-            assertTrue(entry.asset.startsWith("avatar/growth/"));if(stage==AvatarGrowthTimeline.Stage.ADULT)assertEquals(AvatarSleepPreviewSequence.ADULT_REFERENCE,entry.asset);
-            else assertTrue(entry.asset.endsWith(".webp"));
+            if(stage==AvatarGrowthTimeline.Stage.ADULT)assertEquals(AvatarAdultTurnaround.FRONT,entry.asset);
+            else {assertTrue(entry.asset.startsWith("avatar/growth/"));assertTrue(entry.asset.endsWith(".webp"));}
             assertTrue(paths.add(entry.asset));
         }
         assertEquals(5,paths.size());

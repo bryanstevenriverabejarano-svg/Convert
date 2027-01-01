@@ -12,7 +12,7 @@ public final class AvatarGrowthCatalog {
         public final Stage stage;
         public final String label, milestone, asset;
         private Entry(Stage stage,String label,String milestone,String name) {
-            this.stage=stage;this.label=label;this.milestone=milestone;asset=stage==Stage.ADULT?AvatarSleepPreviewSequence.ADULT_REFERENCE:"avatar/growth/"+name+".webp";
+            this.stage=stage;this.label=label;this.milestone=milestone;asset=stage==Stage.ADULT?AvatarAdultTurnaround.FRONT:"avatar/growth/"+name+".webp";
         }
     }
     private static final List<Entry> ENTRIES;

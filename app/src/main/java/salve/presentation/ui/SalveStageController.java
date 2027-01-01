@@ -118,10 +118,8 @@ final class SalveStageController {
         activity.findViewById(R.id.btnCloseChat).setOnClickListener(v -> closePanels());
         expandChat.setOnClickListener(v -> setChatExpanded(!chatFullScreen));
         activity.findViewById(R.id.chatDragHandle).setOnClickListener(v -> cycleChatHeight());
-        // El halo se centra a la altura del pecho de Salve, sea cual sea la pantalla.
-        View halo = activity.findViewById(R.id.salveHalo);
-        activity.findViewById(R.id.avatarFrame).addOnLayoutChangeListener((frame, l, t, r, b, ol, ot, or, ob) ->
-                halo.setTranslationY(Math.max(0, (b - t) * 0.30f - halo.getHeight() / 2f)));
+        // The soft cobalt glow is drawn inside the avatar stage and follows her actual location.
+        activity.findViewById(R.id.salveHalo).setVisibility(View.GONE);
         activity.findViewById(R.id.btnCloseOptions).setOnClickListener(v -> closePanels());
         activity.findViewById(R.id.btnMenuChat).setOnClickListener(v -> showChat(true));
         activity.findViewById(R.id.btnMenuVoice).setOnClickListener(v -> {

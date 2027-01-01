@@ -16,6 +16,22 @@ public final class AvatarStageLayout {
         return Math.max(100 * bedScale, Math.min(availableHeight - 8 * bedScale, base));
     }
 
+    /** Two circular presence marks behind the avatar. Keep the 2026 ring proportions,
+     * while following the live character position without clipping vertically. */
+    public float presenceOuterRadius(float availableHeight) {
+        return Math.max(0, Math.min(height * .33f, availableHeight * .45f));
+    }
+
+    public float presenceCenterX(boolean inBed) { return inBed ? bedCenterX : centerX; }
+
+    public float presenceCenterY(float availableHeight, boolean inBed) {
+        float radius = presenceOuterRadius(availableHeight);
+        float target = inBed ? bedFloor(availableHeight, true) - 48f * bedScale : floor - height * .75f;
+        return Math.max(radius, Math.min(availableHeight - radius, target));
+    }
+
+    public float presenceInnerRadius(float availableHeight) { return presenceOuterRadius(availableHeight) * (112f / 152f); }
+
     public static AvatarStageLayout fit(float width, float availableHeight, float position) {
         width = Math.max(0, width); availableHeight = Math.max(0, availableHeight);
         float height = Math.min(availableHeight * .94f, width * 1.20f);

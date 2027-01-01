@@ -121,7 +121,7 @@ final class RealisticSpriteRenderer {
             if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
             boolean hd=AvatarTurn.isAuthoredHd(name);
-            boolean preview=AvatarBodyVersions.PREVIEW.equals(folder);
+            boolean preview=AvatarBodyVersions.PREVIEW.equals(folder) || AvatarBodyVersions.BABEL.equals(folder) || AvatarBodyVersions.BABEL_LOOK.equals(folder);
             if(hd&&!includeHd)continue; // do not apply a new body's art to another variant
             JSONObject spec = manifest.getJSONObject(name);
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle

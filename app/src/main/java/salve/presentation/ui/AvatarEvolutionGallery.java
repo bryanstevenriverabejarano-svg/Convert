@@ -49,7 +49,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         addView(explanation);
         illustration=new ImageView(context);
         illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        illustration.setBackgroundColor(0xFF131D2D);
+        illustration.setBackgroundColor(0xFF08143D);
         addView(illustration,new LayoutParams(-1,dp(300)));
         label=new TextView(context);label.setTextColor(0xFFBFE4FF);label.setGravity(Gravity.CENTER_HORIZONTAL);
         addView(label,new LayoutParams(-1,-2));

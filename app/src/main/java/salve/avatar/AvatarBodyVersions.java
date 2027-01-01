@@ -23,6 +23,8 @@ public final class AvatarBodyVersions {
     public static final String CURRENT = "realistic";
     public static final String V1 = "realistic_v1";
     public static final String PREVIEW = "realistic_adult_preview";
+    public static final String BABEL = "realistic_babel_20270101";
+    public static final String BABEL_LOOK = "realistic_babel_look01_20270101";
     /** Variantes del Vestuario que comparten las animaciones de la actual y solo cambian su base. */
     public static final String TILTED = "realistic_inclinada", OPEN = "realistic_abierto", OCT26 = "realistic_2610";
     private static final List<Version> ALL = Collections.unmodifiableList(Arrays.asList(
@@ -37,7 +39,11 @@ public final class AvatarBodyVersions {
             new Version(OCT26, "Salve del 26 de octubre", "26 oct 2026",
                     "La base de las 32 ilustraciones, con las bocas H1–H3 dibujadas; mismas animaciones."),
             new Version(V1, "Salve v1", "12 oct 2026",
-                    "Su primer cuerpo realista: traje blanco y circuitos azules, con pasos, baile y posturas propios.")));
+                    "Su primer cuerpo realista: traje blanco y circuitos azules, con pasos, baile y posturas propios."),
+            new Version(BABEL, "Salve · Babel nueva", "1 ene 2027",
+                    "Frontal y ocho vistas anteriores preservadas. Conserva los gestos y el sueño originales."),
+            new Version(BABEL_LOOK, "Salve · Babel definitiva", "1 ene 2027",
+                    "Melena fluida 01, audífonos compactos, ocho ángulos. Conserva las antiguas animaciones de gestos y sueño; animación facial aún sin calibrar.")));
 
     private static final String PREFS = "salve_avatar_body", KEY = "version";
     private static volatile String selected;
@@ -56,17 +62,30 @@ public final class AvatarBodyVersions {
     public static String selected(Context context) {
         String value = selected;
         if (value == null) {
-            String saved = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, CURRENT);
-            value = find(saved) == null ? CURRENT : saved;
+            SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String saved = prefs.getString(KEY, CURRENT);
+            boolean migrated = prefs.getBoolean("babel_preview_migrated", false);
+            boolean newLookMigrated = prefs.getBoolean("babel_look01_migrated", false);
+            value = resolveLookVersion(resolveInitialVersion(saved, migrated), newLookMigrated);
+            if (!migrated || !newLookMigrated) prefs.edit().putString(KEY, value).putBoolean("babel_preview_migrated", true).putBoolean("babel_look01_migrated", true).apply();
             selected = value;
         }
         return value;
     }
 
+    static String resolveInitialVersion(String saved, boolean migrated) {
+        if (!migrated && PREVIEW.equals(saved)) return BABEL;
+        return find(saved) == null ? CURRENT : saved;
+    }
+
+    static String resolveLookVersion(String saved, boolean migrated) {
+        return !migrated && BABEL.equals(saved) ? BABEL_LOOK : saved;
+    }
+
     public static void select(Context context, String id) {
         if (find(id) == null) throw new IllegalArgumentException("Esa versión de Salve no existe.");
         SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        prefs.edit().putString(KEY, id).apply();
+        prefs.edit().putString(KEY, id).putBoolean("babel_preview_migrated", true).putBoolean("babel_look01_migrated", true).apply();
         selected = id;
         for (Runnable listener : LISTENERS) listener.run();
     }
