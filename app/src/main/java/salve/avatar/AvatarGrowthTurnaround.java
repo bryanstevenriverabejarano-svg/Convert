@@ -32,8 +32,10 @@ public final class AvatarGrowthTurnaround {
     }
     private static final List<Frame> INFANT=frames("infant",new int[][]{{0,640,675,22,42,618,629},{45,1024,1536,13,133,1011,1324},{90,1024,1536,23,203,993,1342},{135,1024,1536,23,208,993,1342},{180,1024,1536,28,221,996,1288},{225,1024,1536,23,223,1001,1286},{270,1024,1536,19,136,1005,1378},{315,1024,1536,11,187,1013,1303}});
     private static final List<Frame> MATURE=frames("mature",new int[][]{{0,640,960,31,7,609,953},{45,1024,1536,80,6,952,1529},{90,1024,1536,240,3,861,1520},{135,1024,1536,147,3,942,1521},{180,1024,1536,154,5,870,1527},{225,1024,1536,54,6,877,1518},{270,1024,1536,102,3,735,1526},{315,1024,1536,59,4,901,1524}});
+    private static final List<Frame> TEEN=frames("teen",new int[][]{{0,640,960,134,15,509,943},{90,1024,1536,305,28,786,1513},{270,1024,1536,246,29,724,1510}});
     public static List<Frame> frames(Stage stage){
         if(stage==Stage.INFANT)return INFANT;
+        if(stage==Stage.TEEN)return TEEN;
         if(stage==Stage.MATURE_ADULT)return MATURE;
         return Collections.emptyList();
     }

@@ -138,7 +138,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         if(next!=null)illustration.setImageBitmap(next);
     }
     private boolean hasTurn(){return selected!=null&&(selected.stage==AvatarGrowthTimeline.Stage.ADULT||!AvatarGrowthTurnaround.frames(selected.stage).isEmpty());}
-    private String turnLabel(){return "Giro 360°";}
+    private String turnLabel(){return selected!=null&&selected.stage==AvatarGrowthTimeline.Stage.TEEN?"Ver 3 vistas":"Giro 360°";}
     private void showAngle(int index){
         if(!hasTurn())return;
         if(selected.stage!=AvatarGrowthTimeline.Stage.ADULT){
@@ -148,7 +148,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
             if(displayed!=null&&(displayed.getWidth()!=g.width||displayed.getHeight()!=g.height)){illustration.setImageDrawable(null);displayed.recycle();displayed=null;}
             placeTurnaround();
             illustration.setContentDescription(selected.label+": "+g.label+" "+g.angle+" grados");
-            label.setText(selected.label+" · "+g.angle+"° · "+g.label+" · 8 de 8 vistas"+(displayed==null?" · imagen no disponible":" · previsualización, no equipada"));
+            label.setText(selected.label+" · "+g.angle+"° · "+g.label+" · "+AvatarGrowthTurnaround.frames(selected.stage).size()+" de 8 vistas"+(displayed==null?" · imagen no disponible":" · previsualización, no equipada"));
             if(displayed==null)stopTurn();return;
         }
         AvatarAdultTurnaround.Frame frame=AvatarAdultTurnaround.frame(index);angleIndex=frame.index;
