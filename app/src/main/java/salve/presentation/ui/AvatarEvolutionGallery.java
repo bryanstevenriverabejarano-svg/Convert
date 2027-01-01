@@ -124,7 +124,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         showBitmap(entry.asset);
         illustration.setContentDescription("Concepto visual: "+entry.label);
         label.setText(entry.label+" ┬À "+entry.milestone+(entry.stage==chronological?" ┬À etapa cronol├│gica":"")
-                +(displayed==null?" ┬À imagen no disponible":" ┬À concepto, no equipado"));
+                +(displayed==null?" ┬À imagen no disponible":" ┬À frontal original; giro pendiente"));
     }
     private void showBitmap(String asset){
         Bitmap next=null;
@@ -138,7 +138,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         if(next!=null)illustration.setImageBitmap(next);
     }
     private boolean hasTurn(){return selected!=null&&(selected.stage==AvatarGrowthTimeline.Stage.ADULT||!AvatarGrowthTurnaround.frames(selected.stage).isEmpty());}
-    private String turnLabel(){return selected!=null&&selected.stage==AvatarGrowthTimeline.Stage.INFANT?"Ver 6 vistas":"Giro 360°";}
+    private String turnLabel(){return "Giro 360°";}
     private void showAngle(int index){
         if(!hasTurn())return;
         if(selected.stage!=AvatarGrowthTimeline.Stage.ADULT){
@@ -148,7 +148,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
             if(displayed!=null&&(displayed.getWidth()!=g.width||displayed.getHeight()!=g.height)){illustration.setImageDrawable(null);displayed.recycle();displayed=null;}
             placeTurnaround();
             illustration.setContentDescription(selected.label+": "+g.label+" "+g.angle+" grados");
-            label.setText(selected.label+" · "+g.angle+"° · "+g.label+(selected.stage==AvatarGrowthTimeline.Stage.INFANT?" · 6 de 8 vistas":" · 8 de 8 vistas")+(displayed==null?" · imagen no disponible":" · previsualización, no equipada"));
+            label.setText(selected.label+" · "+g.angle+"° · "+g.label+" · 8 de 8 vistas"+(displayed==null?" · imagen no disponible":" · previsualización, no equipada"));
             if(displayed==null)stopTurn();return;
         }
         AvatarAdultTurnaround.Frame frame=AvatarAdultTurnaround.frame(index);angleIndex=frame.index;
@@ -175,7 +175,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
     private void turn(int delta){if(!hasTurn())return;showAngle(selected.stage==AvatarGrowthTimeline.Stage.ADULT?AvatarAdultTurnaround.step(angleIndex,delta):AvatarGrowthTurnaround.step(selected.stage,angleIndex,delta));}
     private void stopTurn(){
         if(pendingTurn!=null){removeCallbacks(pendingTurn);pendingTurn=null;}
-        if(turnPlay!=null)turnPlay.setText("Giro 360┬░");
+        if(turnPlay!=null)turnPlay.setText(turnLabel());
     }
     private void startTurn(){
         if(!hasTurn()||!isAttachedToWindow()||!hasWindowFocus()||displayed==null)return;

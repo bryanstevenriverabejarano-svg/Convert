@@ -4,14 +4,14 @@ import static org.junit.Assert.*;
 import salve.avatar.AvatarGrowthTimeline.Stage;
 public class AvatarGrowthTurnaroundTest {
     @Test public void reviewedViewsOnly(){
-        assertEquals(6,AvatarGrowthTurnaround.frames(Stage.INFANT).size());
+        assertEquals(8,AvatarGrowthTurnaround.frames(Stage.INFANT).size());
         assertEquals(8,AvatarGrowthTurnaround.frames(Stage.MATURE_ADULT).size());
         assertTrue(AvatarGrowthTurnaround.frames(Stage.CHILD).isEmpty());
         assertTrue(AvatarGrowthTurnaround.frames(Stage.TEEN).isEmpty());
         assertTrue(AvatarGrowthTurnaround.frames(Stage.ADULT).isEmpty());
-        assertEquals(180,AvatarGrowthTurnaround.frame(Stage.INFANT,3).angle);
+        assertEquals(180,AvatarGrowthTurnaround.frame(Stage.INFANT,4).angle);
         assertEquals(315,AvatarGrowthTurnaround.frame(Stage.INFANT,-1).angle);
-        assertEquals(0,AvatarGrowthTurnaround.step(Stage.INFANT,5,1));
+        assertEquals(0,AvatarGrowthTurnaround.step(Stage.INFANT,7,1));
         assertEquals(7,AvatarGrowthTurnaround.step(Stage.MATURE_ADULT,0,-1));
     }
     @Test public void allFramesFitAndShareFloor(){
