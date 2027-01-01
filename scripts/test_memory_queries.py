@@ -13,6 +13,11 @@ def query(dao, method):
     source = (DAO_ROOT / (dao + ".java")).read_text(encoding="utf-8")
     expression = r'@Query\("((?:\\.|[^"\\])*)"\)\s+[\w<>]+\s+' + re.escape(method) + r'\('
     match = re.search(expression, source)
+    if match:
+        return json.loads('"' + match.group(1) + '"')
+    # Persistent FTS5 lexical search uses the actual bound Room raw query rather than @Query.
+    bound = r'default\s+[\w<>]+\s+' + re.escape(method) + r'\([^)]*\)\s*\{\s*return lexicalRows\(bound\("((?:\\.|[^"\\])*)",expression,personal,limite\)\);'
+    match = re.search(bound, source)
     if not match:
         raise AssertionError("Missing actual DAO query: " + dao + "." + method)
     return json.loads('"' + match.group(1) + '"')
@@ -36,20 +41,29 @@ class MemoryQuerySqlTest(unittest.TestCase):
         self.db.executemany("INSERT INTO recuerdos VALUES (?, ?, ?, ?)", rows)
 
     def test_oldest_index_window_retains_personal_scope_and_dated_order(self):
-        self.db.execute("CREATE VIRTUAL TABLE recuerdos_fts USING fts4(frase)")
+        # Test the same SQL against the persistent FTS5 engine used by schema v9.
+        # The Android instrumentation tests separately validate the bundled driver and migration/trigger shape.
+        self.db.execute("CREATE VIRTUAL TABLE recuerdos_fts USING fts5(frase, tokenize=unicode61)")
         rows = [(1, "cobre antiguo", "[]", 1), (2, "cobre público", '["fuentes_externas"]', 2),
                 (3, "cobre sin fecha", "[]", 0)]
         rows += [(i, f"cobre reciente {i}", "[]", i) for i in range(4, 65)]
         self.records(*rows)
         self.db.executemany("INSERT INTO recuerdos_fts(rowid, frase) VALUES (?, ?)",
                             [(r[0], r[1]) for r in rows])
-        args = {"expression": '"cobre"', "personal": 1, "limite": 8}
+        # The DAO binds expression, personal, limit in this exact positional order.
+        args = ('"cobre"', 1, 8)
         old = self.db.execute(query("RecuerdoDao", "buscarIndiceAntiguos"), args).fetchall()
         recent = self.db.execute(query("RecuerdoDao", "buscarIndice"), args).fetchall()
         self.assertEqual(1, old[0][0])
         self.assertEqual(64, recent[0][0])
         self.assertNotIn(2, [row[0] for row in old])
+        self.assertNotIn(2, [row[0] for row in recent])
         self.assertNotIn(3, [row[0] for row in old])
+        self.assertEqual([1,4,5,6,7,8,9,10], [row[0] for row in old])
+        self.assertEqual(list(range(64,56,-1)), [row[0] for row in recent])
+        all_old = self.db.execute(query("RecuerdoDao", "buscarIndiceAntiguos"), ('"cobre"', 0, 100)).fetchall()
+        self.assertIn(2, [row[0] for row in all_old])
+        self.assertEqual(3, all_old[-1][0])  # Undated entries are not mistaken for the earliest dated episode.
         self.assertEqual(8, len(old))
         self.assertEqual(8, len(recent))
 
@@ -89,8 +103,10 @@ class MemoryQuerySqlTest(unittest.TestCase):
     def test_room_4_to_5_migration_preserves_memory_and_revision_state(self):
         self.records((7, "Mi nombre es Bryan", '["profile:name"]', 1234))
         source = (DAO_ROOT / "MemoryMigrations.java").read_text(encoding="utf-8")
-        sql = re.search(r'db.execSQL\("([^"\\]+)"\)', source).group(1)
-        self.db.execute(sql)
+        # Read the literal SQL in the exact versioned migration, not the generic migration executor.
+        match = re.search(r'FROM_4_TO_5\s*=\s*migration\(4,5,\s*"((?:\\.|[^"\\])*)"\);', source)
+        self.assertIsNotNone(match, "Missing exact Room 4->5 migration SQL")
+        self.db.execute(json.loads('"' + match.group(1) + '"'))
         self.db.execute("INSERT INTO memory_sync_state VALUES ('profile:name', 2000, 1)")
         row = self.db.execute(query("MemorySyncStateDao", "get"), {"key": "profile:name"}).fetchone()
         self.assertEqual(("profile:name", 2000, 1), row)

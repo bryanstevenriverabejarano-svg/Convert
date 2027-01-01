@@ -7,6 +7,15 @@ plugins {
 // The Qualcomm toolchain builds the two Hexagon libraries from the *pinned* llama.cpp
 // submodule. Gradle packages those prebuilt artifacts; it does not need proprietary
 // Hexagon compilers in the normal Android SDK or on every pull request.
+// The Android AAR cannot execute its Android JNI library inside Robolectric's host JVM.
+// Resolve the official matching desktop JVM JAR only for unit-test workers, not APK packaging.
+def salveHostSqlite = configurations.create('salveHostSqlite') {
+    canBeConsumed = false
+    canBeResolved = true
+    transitive = false
+}
+dependencies.add('salveHostSqlite', 'androidx.sqlite:sqlite-bundled-jvm:2.6.2@jar')
+
 def enableHexagon = System.getenv('SALVE_ENABLE_HEXAGON') == '1'
 def hexagonSkel = System.getenv('SALVE_HEXAGON_SKEL_V75')
 def hexagonHost = System.getenv('SALVE_HEXAGON_ARM64_LIB')
@@ -203,8 +212,14 @@ android {
     }
 
     testOptions {
-        unitTests.all {
-            jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED',
+        unitTests.all { test ->
+            // Preserve all Room/Android dependencies and replace only the bundled driver variant.
+            // The desktop driver has the same JNI contract and extracts a host native library.
+            def androidClasspath = test.classpath
+            test.classpath = project.files(salveHostSqlite, androidClasspath.filter { entry ->
+                !entry.absolutePath.replace('\\', '/').contains('sqlite-bundled-android-')
+            })
+            test.jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED',
                     '--add-opens=java.base/java.lang.reflect=ALL-UNNAMED'
             // Robolectric descarga el Android que simula; desde el espejo oficial de Google de Maven
             // Central, porque Maven Central devolvía 429 a los runners de GitHub (5/12/2026).

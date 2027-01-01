@@ -41,8 +41,16 @@ public class SalveContinuityTest {
         Files.write(new File(mind, "self_model.json").toPath(), text("{\"narrative\":\"Soy Salve\"}"));
         Files.write(new File(mind, "memory_vectors_x.bin").toPath(), new byte[]{1, 2});   // derivable: no viaja
         Files.write(new File(context.getNoBackupFilesDir(), "private-family.enc").toPath(), new byte[]{9});   // claves: nunca
-        MemoriaDatabase.getInstance(context).recuerdoDao().contarTodos();
-        Map<String, byte[]> entries = new SalveContinuity(context).collectUnchecked();
+        // Production Room deliberately forbids main-thread database I/O. Exercise the real
+        // database and snapshot on a background worker, not a relaxed test database.
+        java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        Map<String, byte[]> entries;
+        try {
+            entries = worker.submit(() -> {
+                MemoriaDatabase.getInstance(context).recuerdoDao().contarTodos();
+                return new SalveContinuity(context).collectUnchecked();
+            }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } finally { worker.shutdownNow(); }
         assertTrue(entries.containsKey(MemorySnapshot.DATABASE));
         assertEquals(SalveContinuity.SCHEMA, MemorySnapshot.userVersion(entries.get(MemorySnapshot.DATABASE)));
         assertEquals("{\"narrative\":\"Soy Salve\"}", new String(entries.get("nobackup/mind/self_model.json"), StandardCharsets.UTF_8));
