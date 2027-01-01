@@ -9,6 +9,20 @@ import salve.core.text.FastText;
 public final class TurnFocus {
     private TurnFocus() {}
     private static final Pattern COUNT = Pattern.compile("\\b(dos|tres|cuatro|cinco|[2-5]) (?:ejemplos|motivos|componentes|razones|alternativas|propuestas|diferencias|mejoras|pasos|ideas)\\b");
+    // Explicit request to enumerate a bounded number, independent of domain noun. Avoid
+    // treating quantities, arithmetic, delays or historic mentions as list requirements.
+    private static final Pattern EXPLICIT_COUNT = Pattern.compile(
+            "^[¿¡ ]*(?:(?:por favor|please|salve)[, ]+)*(?:dame|dime|enumera|sugiere|propon|describe|menciona|lista|"
+            + "(?:puedes|podrias) (?:darme|decirme|enumerar|sugerir)|me (?:das|darias|dices|dirias)|quisiera|me gustaria|i would like|i.d like|give me|tell me|list|name|suggest|describe|(?:can|would|could) you (?:give me|list|name|suggest|describe))\\s+"
+            + "(?:exactamente\\s+|al menos\\s+|exactly\\s+|at least\\s+)?(dos|tres|cuatro|cinco|two|three|four|five|[2-5])\\s+(?:(?:de (?:los|las|estos|estas|esos|esas|aquellos|aquellas|mis|tus|sus|nuestros|nuestras|vuestros|vuestras)|of (?:the|these|those|my|your|their|our))\\s+)?([\\p{L}]+)\\b");
+    private static final Pattern COUNT_PARTITIVE_PRONOUN = Pattern.compile(
+            "^[¿¡ ]*(?:(?:por favor|please|salve)[, ]+)*(?:dame|dime|enumera|menciona|lista|quisiera|me gustaria|give me|tell me|list|name|suggest|i would like|i.d like)\\s+"
+            + "(dos|tres|cuatro|cinco|two|three|four|five|[2-5])\\s+(?:de (?:ellos|ellas)|of them)\\b");
+    private static final Pattern COUNT_RANGE = Pattern.compile("\\b(?:dos|tres|cuatro|cinco|two|three|four|five|[2-5])\\s+(?:o|or|a|to)\\s+(?:dos|tres|cuatro|cinco|two|three|four|five|[2-5])\\b");
+    private static final Pattern NON_ITEMS = Pattern.compile("^(?:a|al|de|del|en|con|para|sin|hacia|hasta|por|mas|menos|entre|sobre|y|o|es|son|at|of|to|in|with|for|plus|minus|times|divided|and|or|"
+            + "segundos?|minutos?|horas?|dias?|semanas?|meses?|anos?|seconds?|minutes?|hours?|days?|weeks?|months?|years?|"
+            + "kilos?|kilogramos?|gramos?|litros?|mililitros?|metros?|centimetros?|euros?|dolares?|libras?|tazas?|onzas?|kilometros?|tercios?|cuartos?|medios?|kg|cm|ml|gb|mb|"
+            + "kilograms?|grams?|liters?|litres?|meters?|metres?|dollars?|pounds?|cups?|ounces?|kilometers?|kilometres?|thirds?|quarters?|halves?|mil|millones?|hundred|thousand|million|paginas?|pages?)$");
     private static final Pattern END = Pattern.compile("(?:^|\\s)([1-9])[.)](?:\\s*\\.*…?)$");
     private static final Pattern NEXT = Pattern.compile("^[¿ ]*([1-9])\\s*\\?+$");
     private static final Pattern SELF = Pattern.compile("\\b(tu propia|tu funcionamiento|sobre ti misma|tus propias|puedes hacer|has cambiado|has aprendido|tu desarrollo|tu ultimo error|tu arquitectura|dedujiste tu)\\b");
@@ -111,14 +125,34 @@ public final class TurnFocus {
 
     private static int count(String key) {
         Matcher m = COUNT.matcher(key);
-        if (!m.find()) return 0;
+        if (!m.find()) {
+            m = EXPLICIT_COUNT.matcher(key);
+            if (!m.find() || NON_ITEMS.matcher(m.group(2)).matches()) {
+                m = COUNT_PARTITIVE_PRONOUN.matcher(key);
+                if (!m.find()) return 0;
+            }
+        }
+        // A later range describing context is not an alternative to the requested count.
+        Matcher range = COUNT_RANGE.matcher(key);
+        while (range.find()) {
+            if (range.start() <= m.start(1) && m.end(1) <= range.end()) return 0;
+        }
         switch (m.group(1)) {
-            case "dos": return 2;
-            case "tres": return 3;
-            case "cuatro": return 4;
-            case "cinco": return 5;
+            case "dos": case "two": return 2;
+            case "tres": case "three": return 3;
+            case "cuatro": case "four": return 4;
+            case "cinco": case "five": return 5;
             default: return Integer.parseInt(m.group(1));
         }
+    }
+
+    /** A bare, single-clause intro ending in a colon supplies no requested items. This
+     * is only a trigger for a bounded model review, not a proof of semantic correctness. */
+    static boolean countedIntroOnly(int count, String answer) {
+        if (count < 2 || answer == null) return false;
+        String t = answer.trim();
+        return t.length() <= 160 && t.endsWith(":") && t.indexOf(':') == t.length()-1
+                && !t.contains("\n") && !t.contains(";") && !t.matches("(?s).*[.!?]\\s+\\S.*");
     }
 
     public static boolean unfinished(String answer) {
@@ -206,7 +240,10 @@ public final class TurnFocus {
                 .append(" de la lista pendiente. Usa la petición anterior del historial, sin repetir el inicio ni ejecutar acciones. ");
         }
         int n = count(q);
-        if (n > 0) b.append("Entrega los ").append(n).append(" apartados numerados, una frase concreta por punto antes de ampliar. ");
+        if (n > 0) {
+            if (COUNT.matcher(q).find()) b.append("Entrega los ").append(n).append(" apartados numerados, una frase concreta por punto antes de ampliar. ");
+            else b.append("Entrega los ").append(n).append(" elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. ");
+        }
         if (q.contains("sin que") && q.contains("aprendido"))
             b.append("Distingue observaciones e inferencias, con un ejemplo y una posible interpretación alternativa. ");
         if (q.contains("desconoces") && q.contains("dedujiste"))
@@ -252,6 +289,7 @@ public final class TurnFocus {
             return "revisa un fallo tuyo con un ejemplo de esta conversación y conserva los roles";
         if (q.contains("mis ideas") && d.contains("si asumes"))
             return "localiza una afirmación real del usuario antes de cuestionarla o reconoce que te falta";
+        if (countedIntroOnly(n, answer)) return "anunciaste los elementos pero no diste ninguno. Responde con los " + n + " elementos concretos solicitados, sin repetir la introducción";
         if (unfinished(answer)) return "la respuesta acaba al abrir un punto. Completa la lista de forma breve";
         if (n > 0 && answer.matches("(?s).*(?:^|\\s)1[.)]\\s+.*")
                 && !answer.matches("(?s).*(?:^|\\s)" + n + "[.)]\\s+\\S.*"))
