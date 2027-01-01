@@ -37,6 +37,8 @@ public class Fts5PostMigrationAuditDeviceTest {
   try(Fixture f=new Fixture()){
    var a=f.verify(new AtomicLong(100));assertEquals(30,a.before);assertEquals(30,a.current);assertEquals(30,a.unchanged);assertEquals(0,a.missing);assertEquals(0,a.changed);assertEquals(0,a.added);assertEquals(13,a.unchangedTables);
    assertEquals(30,f.live.recuerdoDao().contarTodos());
+   assertEquals(13,a.tables.size());assertEquals("Ninguna",a.changedTableSummary());
+   assertTrue(a.tables.stream().allMatch(t->t.unchanged));
   }
  }
  @Test public void newMemoryAfterBackupIsNotMistakenForLoss()throws Exception{
@@ -44,6 +46,20 @@ public class Fts5PostMigrationAuditDeviceTest {
    RecuerdoEntity r=new RecuerdoEntity();r.frase="synthetic new memory";r.timestamp=50;r.etiquetas="[]";f.live.recuerdoDao().insertRecuerdo(r);
    var a=f.verify(new AtomicLong(100));assertEquals(30,a.before);assertEquals(31,a.current);assertEquals(30,a.unchanged);assertEquals(0,a.missing);assertEquals(0,a.changed);assertEquals(1,a.added);assertEquals(12,a.unchangedTables);
    assertEquals(31,f.live.recuerdoDao().contarTodos());
+   assertEquals("recuerdos: 30 → 31",a.changedTableSummary());
+   assertEquals(30,a.tables.get(0).beforeRows);assertEquals(31,a.tables.get(0).currentRows);
+   assertFalse(a.tables.get(0).unchanged);
+  }
+ }
+ @Test public void tableDeltaNamesAndCountsOnlyWithoutLeakingContents()throws Exception{
+  try(Fixture f=new Fixture()){
+   var w=RoomSupportSQLite.getSupportWrapper(f.live);
+   w.execSQL("INSERT INTO misiones VALUES (88,'synthetic mission confidential marker')");
+   var a=f.verify(new AtomicLong(100));assertEquals(12,a.unchangedTables);assertEquals(13,a.totalTables);
+   assertEquals("misiones: 0 → 1",a.changedTableSummary());
+   assertFalse(a.changedTableSummary().contains("confidential marker"));
+   assertEquals(30,a.unchanged);assertEquals(0,a.missing);
+   assertThrows(UnsupportedOperationException.class,()->a.tables.clear());
   }
  }
  @Test public void changedAndMissingAreDetectedWithoutRestore()throws Exception{
