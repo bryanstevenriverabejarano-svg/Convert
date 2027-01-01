@@ -15,6 +15,7 @@ import android.view.ViewConfiguration;
 class IllustratedAvatarView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stageGlow = createStageGlow();
+    private final Paint presenceRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static Paint createStageGlow() {
         Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
         glow.setShader(new android.graphics.RadialGradient(0f,0f,1f,
@@ -268,6 +269,16 @@ class IllustratedAvatarView extends View {
         canvas.scale(layout.height * .56f, layout.height * (inBed ? .48f : .76f));
         canvas.drawCircle(0f,0f,1f,stageGlow);
         canvas.restore();
+        // Restore the two fine rings from the original monitor, above the soft glow
+        // and behind the sprite. They mark her actual position as she moves or rests.
+        float ringX = layout.presenceCenterX(inBed);
+        float ringY = layout.presenceCenterY(getHeight(), inBed);
+        presenceRing.setStyle(Paint.Style.STROKE);
+        presenceRing.setStrokeWidth(getResources().getDisplayMetrics().density);
+        presenceRing.setColor(0x704681D1);
+        canvas.drawCircle(ringX, ringY, layout.presenceOuterRadius(getHeight()), presenceRing);
+        presenceRing.setColor(0x504681D1);
+        canvas.drawCircle(ringX, ringY, layout.presenceInnerRadius(getHeight()), presenceRing);
         if (state.hasBed()) {
             canvas.save();
             canvas.translate(layout.bedCenterX, layout.bedFloor(getHeight(), sleeping || waking));
