@@ -1136,8 +1136,8 @@ public class MainActivity extends AppCompatActivity {
                 button.setEnabled(true);
                 if(!activityResumed||isFinishing()||isDestroyed()||owner.getAsLong()!=stamp)return;
                 String message=verified==null?"No se pudo completar la comprobación. No se restauró ni borró ningún recuerdo.":
-                    String.format(java.util.Locale.ROOT,"FTS5 persistente e índice íntegro. FTS4 no presente. Copia previa: %d recuerdos. Ahora: %d. Intactos: %d. Modificados desde la copia: %d. Faltantes: %d. Nuevos: %d. Tablas idénticas: %d/%d. Si hay cambios o faltantes, hay que investigarlos antes de continuar.",
-                        verified.before,verified.current,verified.unchanged,verified.changed,verified.missing,verified.added,verified.unchangedTables,verified.totalTables);
+                    String.format(java.util.Locale.ROOT,"FTS5 persistente e índice íntegro. FTS4 no presente. Copia previa: %d recuerdos. Ahora: %d. Intactos: %d. Modificados desde la copia: %d. Faltantes: %d. Nuevos: %d. Tablas idénticas: %d/%d. Si hay cambios o faltantes, hay que investigarlos antes de continuar.\n\nTablas con diferencias desde la copia (filas antes → ahora): %s.",
+                        verified.before,verified.current,verified.unchanged,verified.changed,verified.missing,verified.added,verified.unchangedTables,verified.totalTables,verified.changedTableSummary());
                 if(verified!=null)android.util.Log.i("SalveFts5PostAudit","verified=true before="+verified.before+" current="+verified.current+" unchanged="+verified.unchanged+" changed="+verified.changed+" missing="+verified.missing+" added="+verified.added+" equalTables="+verified.unchangedTables);
                 new android.app.AlertDialog.Builder(this).setTitle("Comprobación de migración FTS5").setMessage(message).setPositiveButton("Cerrar",null).show();
             });
