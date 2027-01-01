@@ -1293,8 +1293,13 @@ public class SalveLLM {
         if(path==null || !directAudioResourcesReady())return false;
         if(GgufLlm.hasVisionFor(path,false) || GgufLlm.hasVisionFor(path,true))return true;
         GgufLlm.releaseVisionForMemory();
-        ModelMemoryPolicy.Snapshot ram=DeviceModelMemory.read(appContext);
-        return salve.core.voice.AudioProjectorArtifact.canLoad(ram.available,ram.total,ram.threshold,ram.low,ModelMemoryPolicy.RESERVE);
+        // When the previous projector is already absent, its release does not reclaim KV.
+        // Recheck the real system snapshot after releasing only our own reusable idle caches.
+        return OwnedCacheAdmission.admit(this::directAudioResourcesReady, () -> {
+            ModelMemoryPolicy.Snapshot ram=DeviceModelMemory.read(appContext);
+            return salve.core.voice.AudioProjectorArtifact.canLoad(
+                    ram.available,ram.total,ram.threshold,ram.low,ModelMemoryPolicy.RESERVE);
+        }, GgufLlm::trimCache, EmbeddingsIndex::releaseExistingForMemory);
     }
     private String requestAudioPath(DirectAudioReadiness.Request request) {
         return request.legacyComparison()?ggufVisionPath():ggufAudioPath();

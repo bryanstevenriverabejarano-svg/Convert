@@ -64,6 +64,14 @@ public final class EmbeddingsIndex implements AutoCloseable {
         try { return passage ? engine.passage(text) : engine.query(text); }
         finally { release = idle.schedule(this::close, 90, TimeUnit.SECONDS); }
     }
+    /** Release the existing reusable session, without creating an index or modifying stored vectors.
+     * close() is synchronized with embedding inference, so it cannot interrupt a running embedding.
+     * This is intentionally a worker-only resource operation. */
+    static void releaseExistingForMemory() {
+        EmbeddingsIndex current = instance;
+        if (current != null) current.close();
+    }
+
     /** Releases native memory; the lightweight shared adapter remains reusable. */
     @Override public synchronized void close() {
         if (release != null) { release.cancel(false); release = null; }
