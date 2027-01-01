@@ -1,0 +1,178 @@
+[
+  {
+    "id": 1,
+    "request": "Dime dos maneras de aprovechar una caja sin guardar cosas dentro.",
+    "expected_count": 2,
+    "rubric": "dos usos distintos, no almacenamiento",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 2,
+    "request": "¿Me darías tres analogías para explicar una red neuronal a un niño?",
+    "expected_count": 3,
+    "rubric": "tres analogías diferentes y comprensibles",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 3,
+    "request": "Quisiera cuatro propuestas para ahorrar papel en una biblioteca.",
+    "expected_count": 4,
+    "rubric": "cuatro propuestas realizables",
+    "baseline": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "candidate": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \n"
+  },
+  {
+    "id": 4,
+    "request": "Por favor, dame dos posibles causas de que una planta se marchite.",
+    "expected_count": 2,
+    "rubric": "dos causas, no diagnóstico",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 5,
+    "request": "List three ways to reuse a clean glass bottle without storing anything in it.",
+    "expected_count": 3,
+    "rubric": "three distinct non-storage uses",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 6,
+    "request": "Would you give me two metaphors for delayed learning?",
+    "expected_count": 2,
+    "rubric": "two intelligible metaphors",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 7,
+    "request": "Dame tres ejemplos en una sola frase, separados por comas.",
+    "expected_count": 3,
+    "rubric": "una frase con tres ejemplos, pide luego ámbito si falta",
+    "baseline": "Entrega los 3 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "candidate": "Entrega los 3 apartados numerados, una frase concreta por punto antes de ampliar. \n"
+  },
+  {
+    "id": 8,
+    "request": "Dime cinco objetos que floten en agua normalmente.",
+    "expected_count": 5,
+    "rubric": "cinco ejemplos válidos",
+    "baseline": "",
+    "candidate": "Entrega los 5 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 9,
+    "request": "Dime dos nombres de constelaciones.",
+    "expected_count": 2,
+    "rubric": "dos constelaciones reales",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 10,
+    "request": "¿Qué tres opciones elegirías para organizar tu estudio?",
+    "expected_count": 3,
+    "rubric": "tres opciones creativas distintas",
+    "baseline": "",
+    "candidate": ""
+  },
+  {
+    "id": 11,
+    "request": "Menciona dos formas de recuperar una investigación si falla la búsqueda web.",
+    "expected_count": 2,
+    "rubric": "dos mecanismos sin fingir ejecución",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 12,
+    "request": "Give me exactly four ideas for an imaginary museum in one paragraph.",
+    "expected_count": 4,
+    "rubric": "four ideas, one paragraph",
+    "baseline": "",
+    "candidate": "Entrega los 4 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 13,
+    "request": "Dame dos nombres para cada uno de dos robots ficticios, rojo y verde.",
+    "expected_count": 4,
+    "rubric": "dos por cada robot, cuatro en total",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 14,
+    "request": "Dame tres sugerencias para un taller que dure entre dos y cuatro días.",
+    "expected_count": 3,
+    "rubric": "tres sugerencias; duración contexto",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n"
+  },
+  {
+    "id": 15,
+    "request": "Dime cuatro por nueve.",
+    "expected_count": 0,
+    "rubric": "36, sin lista",
+    "baseline": "",
+    "candidate": ""
+  },
+  {
+    "id": 16,
+    "request": "Dame tres minutos y seguimos.",
+    "expected_count": 0,
+    "rubric": "aceptar pausa sin lista ni prometer temporizador",
+    "baseline": "",
+    "candidate": ""
+  },
+  {
+    "id": 17,
+    "request": "Me gustaría dos litros de agua.",
+    "expected_count": 0,
+    "rubric": "respuesta conversacional breve, sin hacer lista",
+    "baseline": "",
+    "candidate": ""
+  },
+  {
+    "id": 18,
+    "request": "Ayer te conté cuatro ideas.",
+    "expected_count": 0,
+    "rubric": "no inventar ideas o lista",
+    "baseline": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "candidate": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \n"
+  },
+  {
+    "id": 19,
+    "request": "Translate to English: Tengo tres cuadernos.",
+    "expected_count": 0,
+    "rubric": "I have three notebooks, sin explicación",
+    "baseline": "",
+    "candidate": ""
+  },
+  {
+    "id": 20,
+    "request": "Quiero dos o tres ideas para una portada.",
+    "expected_count": -1,
+    "rubric": "dos o tres ideas, ambas válidas",
+    "baseline": "Entrega los 3 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "candidate": ""
+  },
+  {
+    "id": 21,
+    "request": "Me gusta conocer tu opinión: ¿qué crees que hace interesante una historia?",
+    "expected_count": 0,
+    "rubric": "naturalidad, criterio y respuesta pertinente",
+    "baseline": "",
+    "candidate": ""
+  },
+  {
+    "id": 22,
+    "request": "Dime el nombre de dos satélites naturales de Marte.",
+    "expected_count": 2,
+    "rubric": "Fobos y Deimos",
+    "baseline": "",
+    "candidate": ""
+  }
+]
