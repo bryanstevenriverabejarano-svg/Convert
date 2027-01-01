@@ -74,7 +74,10 @@ public class MemoryMigrationTest {
         assertEquals(7, migrated.recuerdoDao().buscarIndice("\"bryan\"", true, 4).get(0).id);
         assertEquals(2, migrated.syncEventDao().getPending(1).get(0).tries);
         for (String table : new String[]{"misiones", "reflexiones", "plugins", "knowledge_relations"})
-            try (Cursor rows = migrated.query("SELECT COUNT(*) FROM " + table, null)) {
+            // The migrated database uses Room's SQLiteDriver, not an OpenHelper.Factory.
+            // Execute the same read against the real driver through Room's supported wrapper.
+            try (Cursor rows = androidx.room.support.RoomSupportSQLite.getSupportWrapper(migrated)
+                    .query("SELECT COUNT(*) FROM " + table)) {
                 assertTrue(rows.moveToFirst()); assertEquals(1, rows.getInt(0));
             }
         assertEquals("Salve", migrated.knowledgeNodeDao().findById(12).etiqueta);
@@ -103,7 +106,9 @@ public class MemoryMigrationTest {
     @Test public void unknownOlderVersionFailsWithoutErasingAnyRows() throws Exception {
         legacy(3); // Unsupported version marker, deliberately not claimed as a historical v3 schema.
         migrated = MemoriaDatabase.builder(context, "migration-test").allowMainThreadQueries().build();
-        assertThrows(IllegalStateException.class, () -> androidx.room.support.RoomSupportSQLite.getSupportWrapper(migrated));
+        // The wrapper is lazy. Force the actual Room read/open; constructing the wrapper alone
+        // cannot detect a missing migration and must not be mistaken for successful opening.
+        assertThrows(IllegalStateException.class, () -> migrated.recuerdoDao().contarTodos());
         migrated.close(); migrated = null;
         try (SQLiteDatabase original = SQLiteDatabase.openDatabase(context.getDatabasePath("migration-test").getPath(), null, SQLiteDatabase.OPEN_READONLY);
              Cursor rows = original.rawQuery("SELECT frase FROM recuerdos WHERE id = 7", null)) {
