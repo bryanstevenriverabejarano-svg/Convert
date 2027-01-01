@@ -21,6 +21,7 @@ public class AvatarAdultTurnaroundTest {
             float baseline=Float.NaN,height=Float.NaN;
             for(int i=0;i<8;i++){var f=AvatarAdultTurnaround.frame(i);var p=AvatarAdultTurnaround.place(f,size[0],size[1]);assertNotNull(p);assertTrue(p.scale>0);assertEquals(size[0]/2f,p.x+f.feetX*p.scale,0.01f);
                 float floor=p.y+f.bottom*p.scale;float h=(f.bottom-f.top)*p.scale;
+                assertTrue(p.x+f.left*p.scale>=-.01f);assertTrue(p.x+f.right*p.scale<=size[0]+.01f);
                 if(i==0){baseline=floor;height=h;}else{assertEquals(baseline,floor,.01f);assertEquals(height,h,.01f);}
             }
         }

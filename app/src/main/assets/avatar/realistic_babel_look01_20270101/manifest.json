@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "identity": "Salve adulta Babel look 01, pelo fluido y audífonos compactos, aprobada 1 enero 2027",
+  "extends": "realistic",
+  "sheets": {
+    "base": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "00d1eaa1de5bb985083569f6b94cec798413cc329ca7e8759757e7ae5d019369",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4990234375,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 22,
+        "opaqueBottom": 1512,
+        "visibleLeft": 15,
+        "visibleRight": 1009,
+        "footCenterX": 511
+      }
+    },
+    "view_hd_02": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "6dc90971b9b5239ca61b660a1f82136924b25d6a580b2f7968ffd4f8b7803973",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.474609375,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 23,
+        "opaqueBottom": 1507,
+        "visibleLeft": 20,
+        "visibleRight": 1010,
+        "footCenterX": 486
+      }
+    },
+    "view_hd_03": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "c0d04e19e3867a9231e5b11d7ed7673fa73cd0b77c60c7406c0e741c4c742818",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4736328125,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 24,
+        "opaqueBottom": 1501,
+        "visibleLeft": 321,
+        "visibleRight": 862,
+        "footCenterX": 485
+      }
+    },
+    "view_hd_04": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "19c9a0497689a22092a0a7b5d74a7dc4a3eecb7a3c5f9d4830e07ff94101399f",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.470703125,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 31,
+        "opaqueBottom": 1501,
+        "visibleLeft": 244,
+        "visibleRight": 993,
+        "footCenterX": 482
+      }
+    },
+    "view_hd_05": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "aa397aa95436191a951ece5ddd77bbbb89001b799f9ac91b51281299b2c86501",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4990234375,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 23,
+        "opaqueBottom": 1508,
+        "visibleLeft": 12,
+        "visibleRight": 1014,
+        "footCenterX": 511
+      }
+    },
+    "view_hd_06": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "95f11de1f9b9dcada56ab3839089045d9075f8bf2d94a3f6af61f3a99ef8ec25",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4921875,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 23,
+        "opaqueBottom": 1501,
+        "visibleLeft": 27,
+        "visibleRight": 725,
+        "footCenterX": 504
+      }
+    },
+    "view_hd_07": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "ab2de090b1f0fdd164b79a4af63c163ade4019344bf96166b6b480c5085e168d",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4814453125,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 29,
+        "opaqueBottom": 1501,
+        "visibleLeft": 100,
+        "visibleRight": 673,
+        "footCenterX": 493
+      }
+    },
+    "view_hd_08": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "cc7b361e4cfaed6003db1f873cd359760cb74dabd86788d21f64b1d8198768d7",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.50390625,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 4,
+        "opaqueBottom": 1506,
+        "visibleLeft": 14,
+        "visibleRight": 913,
+        "footCenterX": 516
+      }
+    }
+  }
+}
