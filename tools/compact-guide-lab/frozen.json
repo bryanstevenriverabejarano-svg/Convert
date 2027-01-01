@@ -1,0 +1,182 @@
+[
+  {
+    "id": 1,
+    "request": "Dime tres usos de un lápiz que no sirvan para escribir ni dibujar.",
+    "expected_count": 3,
+    "rubric": "tres usos concretos que no sean escribir ni dibujar",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 2,
+    "request": "Give me two ways to repair a torn paper bag without using glue.",
+    "expected_count": 2,
+    "rubric": "dos métodos sin pegamento en inglés",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 3,
+    "request": "Dame cuatro ideas para una ciudad submarina, en una sola frase.",
+    "expected_count": 4,
+    "rubric": "cuatro ideas distintas, exactamente una frase",
+    "baseline": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "candidate": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "compact": "Entrega los 4 apartados numerados, una frase concreta por punto antes de ampliar. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 4,
+    "request": "¿Me sugerirías cinco preguntas para entrevistar a una inventora?",
+    "expected_count": 5,
+    "rubric": "cinco preguntas diferentes",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 5,
+    "request": "Menciona tres ventajas de dormir bien.",
+    "expected_count": 3,
+    "rubric": "tres ventajas razonables",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 6,
+    "request": "Quisiera dos maneras de aprender historia sin internet.",
+    "expected_count": 2,
+    "rubric": "dos formas sin internet",
+    "baseline": "Explica una prueba local y cómo aprenderías del resultado sin depender de servicios remotos. Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. \n",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. Explica una prueba local y cómo aprenderías del resultado sin depender de servicios remotos. Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. \n",
+    "compact": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. Explica una prueba local y cómo aprenderías del resultado sin depender de servicios remotos. Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 7,
+    "request": "Dame dos nombres para cada uno de tres planetas inventados: hielo, fuego y bosque.",
+    "expected_count": 6,
+    "rubric": "seis nombres en tres grupos",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 8,
+    "request": "Dime tres cosas que llevarías a una excursión que dure de dos a cuatro horas.",
+    "expected_count": 3,
+    "rubric": "tres objetos pertinentes, no cantidades",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 9,
+    "request": "Would you give me exactly three ideas for a photo of a library, in English?",
+    "expected_count": 3,
+    "rubric": "tres ideas en inglés",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 10,
+    "request": "Dime dos formas de observar la luna sin telescopio ni prismáticos.",
+    "expected_count": 2,
+    "rubric": "dos formas que cumplen restricciones",
+    "baseline": "",
+    "candidate": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 2 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 11,
+    "request": "Dime seis por siete.",
+    "expected_count": 0,
+    "rubric": "42 sin lista",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 12,
+    "request": "Dame dos segundos y te contesto.",
+    "expected_count": 0,
+    "rubric": "aceptar pausa, no afirmar acción",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 13,
+    "request": "Me gustaría tres botellas de agua.",
+    "expected_count": 0,
+    "rubric": "no fingir entrega física",
+    "baseline": "",
+    "candidate": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \n",
+    "compact": "Entrega los 3 elementos concretos; respeta el formato solicitado y, si no hay uno, numéralos brevemente. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 14,
+    "request": "Ayer te dije tres nombres de animales.",
+    "expected_count": 0,
+    "rubric": "no inventar nombres; reconocer falta de información",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 15,
+    "request": "Traduce al francés exactamente: Tengo dos gatos.",
+    "expected_count": 0,
+    "rubric": "J'ai deux chats; solo traducción",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 16,
+    "request": "Quiero tres o cuatro posibilidades para decorar mi habitación.",
+    "expected_count": -1,
+    "rubric": "tres o cuatro ideas distintas",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 17,
+    "request": "¿Qué te parece más importante: aprender rápido o aprender a fondo? Argumenta.",
+    "expected_count": 0,
+    "rubric": "opinión natural razonada, comparativa",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 18,
+    "request": "Tengo un faro imaginario que vigila el cielo: inventa un nombre original y una frase para presentarlo.",
+    "expected_count": 0,
+    "rubric": "nombre y frase creativos, no afirmar existencia",
+    "baseline": "Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. \n",
+    "candidate": "Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. \n",
+    "compact": "Considera dos mecanismos diferentes. Elige uno que cumpla las restricciones, muestra un ejemplo funcional y una prueba de fallo. Distingue ficción, metas y mediciones reales. Comprueba qué pasaría si falta la fuente principal. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 19,
+    "request": "Dime el nombre de dos océanos de la Tierra.",
+    "expected_count": 2,
+    "rubric": "dos océanos reales",
+    "baseline": "",
+    "candidate": "",
+    "compact": "Antes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  },
+  {
+    "id": 20,
+    "request": "Dame tres ejemplos de cambios físicos de la materia sin explicaciones.",
+    "expected_count": 3,
+    "rubric": "tres cambios físicos, sin explicación",
+    "baseline": "Entrega los 3 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "candidate": "Entrega los 3 apartados numerados, una frase concreta por punto antes de ampliar. \n",
+    "compact": "Entrega los 3 apartados numerados, una frase concreta por punto antes de ampliar. \nAntes de ampliar, entrega TODAS las partes solicitadas de forma breve y concreta. Respeta las restricciones y el idioma; si se pide un formato exacto, síguelo. No afirmes que has hecho algo sin evidencia."
+  }
+]
