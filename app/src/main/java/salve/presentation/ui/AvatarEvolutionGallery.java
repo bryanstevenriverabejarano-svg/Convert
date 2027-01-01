@@ -138,7 +138,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         if(next!=null)illustration.setImageBitmap(next);
     }
     private boolean hasTurn(){return selected!=null&&(selected.stage==AvatarGrowthTimeline.Stage.ADULT||!AvatarGrowthTurnaround.frames(selected.stage).isEmpty());}
-    private String turnLabel(){return selected!=null&&selected.stage==AvatarGrowthTimeline.Stage.TEEN?"Ver 3 vistas":"Giro 360°";}
+    private String turnLabel(){return "Giro 360°";}
     private void showAngle(int index){
         if(!hasTurn())return;
         if(selected.stage!=AvatarGrowthTimeline.Stage.ADULT){

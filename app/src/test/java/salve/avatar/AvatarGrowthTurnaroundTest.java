@@ -7,9 +7,9 @@ public class AvatarGrowthTurnaroundTest {
         assertEquals(8,AvatarGrowthTurnaround.frames(Stage.INFANT).size());
         assertEquals(8,AvatarGrowthTurnaround.frames(Stage.MATURE_ADULT).size());
         assertTrue(AvatarGrowthTurnaround.frames(Stage.CHILD).isEmpty());
-        assertEquals(3,AvatarGrowthTurnaround.frames(Stage.TEEN).size());
-        assertEquals(90,AvatarGrowthTurnaround.frame(Stage.TEEN,1).angle);
-        assertEquals(270,AvatarGrowthTurnaround.frame(Stage.TEEN,-1).angle);
+        assertEquals(8,AvatarGrowthTurnaround.frames(Stage.TEEN).size());
+        assertEquals(90,AvatarGrowthTurnaround.frame(Stage.TEEN,2).angle);
+        assertEquals(270,AvatarGrowthTurnaround.frame(Stage.TEEN,6).angle);
         assertTrue(AvatarGrowthTurnaround.frames(Stage.ADULT).isEmpty());
         assertEquals(180,AvatarGrowthTurnaround.frame(Stage.INFANT,4).angle);
         assertEquals(315,AvatarGrowthTurnaround.frame(Stage.INFANT,-1).angle);
