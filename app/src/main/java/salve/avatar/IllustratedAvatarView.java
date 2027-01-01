@@ -14,6 +14,14 @@ import android.view.ViewConfiguration;
 /** Shared room/overlay host for the approved illustrated character and its local motion rig. */
 class IllustratedAvatarView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stageGlow = createStageGlow();
+    private static Paint createStageGlow() {
+        Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        glow.setShader(new android.graphics.RadialGradient(0f,0f,1f,
+                new int[]{0xB02256D8,0x762049B4,0x280F2A9A,0x00080C2E},
+                new float[]{0f,.35f,.7f,1f},android.graphics.Shader.TileMode.CLAMP));
+        return glow;
+    }
     private final IllustratedAvatarRenderer portrait;
     private final IllustratedBedRenderer bed;
     private final CorePoseRenderer poses;
@@ -251,6 +259,15 @@ class IllustratedAvatarView extends View {
             if (entrance != null) manifestationSound.follow(getContext(), manifestation.started(), entrance.progress);
             else manifestationSound.stop();
         }
+        // Cobalt soft light follows the actual avatar (including the sleeping bed), not a fixed point.
+        boolean inBed = sleeping || waking;
+        float glowX = inBed ? layout.bedCenterX : layout.centerX;
+        float glowY = inBed ? layout.bedFloor(getHeight(), true) - 48f * layout.bedScale : layout.floor - layout.height * .58f;
+        canvas.save();
+        canvas.translate(glowX, glowY);
+        canvas.scale(layout.height * .56f, layout.height * (inBed ? .48f : .76f));
+        canvas.drawCircle(0f,0f,1f,stageGlow);
+        canvas.restore();
         if (state.hasBed()) {
             canvas.save();
             canvas.translate(layout.bedCenterX, layout.bedFloor(getHeight(), sleeping || waking));

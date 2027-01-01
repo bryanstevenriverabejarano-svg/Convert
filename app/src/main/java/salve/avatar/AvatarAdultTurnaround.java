@@ -1,20 +1,19 @@
 package salve.avatar;
 
-import java.util.Locale;
-
 /** Eight adult gallery-only sprites. The bitmap is never stretched, re-encoded or mirrored. */
 public final class AvatarAdultTurnaround {
     private AvatarAdultTurnaround(){}
     public static final int COUNT=8;
-    private static final int[] TOP={9,8,13,9,11,8,10,13};
-    private static final int[] BOTTOM={1514,1514,1513,1513,1519,1511,1512,1512};
-    private static final int[] FEET_X={512,532,530,539,512,470,472,491};
+    public static final String FRONT="avatar/realistic_babel_20270101/base.png";
+    private static final int[] TOP={16,11,10,15,17,11,12,13};
+    private static final int[] BOTTOM={1513,1507,1501,1500,1507,1499,1501,1506};
+    private static final int[] FEET_X={512,494,488,484,512,504,493,516};
     private static final String[] LABELS={"Frontal","Tres cuartos derecho","Perfil derecho","Tres cuartos trasero derecho","Posterior","Tres cuartos trasero izquierdo","Perfil izquierdo","Tres cuartos izquierdo"};
     public static final class Frame{
         public final int index,angle,top,bottom,feetX;
         public final String asset,label;
         private Frame(int index){this.index=index;angle=index*45;top=TOP[index];bottom=BOTTOM[index];feetX=FEET_X[index];label=LABELS[index];
-            asset=index==0?AvatarSleepPreviewSequence.ADULT_REFERENCE:"avatar/growth/turnaround/adult_"+String.format(Locale.ROOT,"%03d",angle)+".png";}
+            asset=index==0?FRONT:"avatar/realistic_babel_20270101/view_hd_0"+(index+1)+".png";}
     }
     public static final class Placement{
         public final float scale,x,y;

@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "identity": "Salve adulta Babel, referencia aprobada 1 enero 2027",
+  "extends": "realistic",
+  "sheets": {
+    "base": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "db0584408779f17732044d7b509a5050e2c9afbddb8445b41d7144f57d18e453",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.5,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 16,
+        "opaqueBottom": 1513,
+        "visibleLeft": 130,
+        "visibleRight": 894,
+        "footCenterX": 512
+      }
+    },
+    "view_hd_02": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "0fbd00adde06abbf1c000903e73c4122f76d97ebd269d18bd758dce8ee0434db",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.482421875,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 11,
+        "opaqueBottom": 1507,
+        "visibleLeft": 230,
+        "visibleRight": 840,
+        "footCenterX": 494
+      }
+    },
+    "view_hd_03": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "531d84f9ab86ce58057a8e6823b499e2e9890cf672f7120d7a7e7b02f049714b",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4765625,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 10,
+        "opaqueBottom": 1501,
+        "visibleLeft": 330,
+        "visibleRight": 783,
+        "footCenterX": 488
+      }
+    },
+    "view_hd_04": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "83ea95210c77b599b0137fff0c2d2ab5c7e131e1d438578ab7f139ee38977252",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.47265625,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 15,
+        "opaqueBottom": 1500,
+        "visibleLeft": 309,
+        "visibleRight": 828,
+        "footCenterX": 484
+      }
+    },
+    "view_hd_05": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "5fbbfb8f7e95612e1cc6d1976540f4e5751561bae6bf883c2d1092b61ed31464",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.5,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 17,
+        "opaqueBottom": 1507,
+        "visibleLeft": 142,
+        "visibleRight": 880,
+        "footCenterX": 512
+      }
+    },
+    "view_hd_06": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "2ee8653c7e554117404ddc22b5150873e0ed3d0da78251643fcfe312e5af4dde",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4921875,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 11,
+        "opaqueBottom": 1499,
+        "visibleLeft": 185,
+        "visibleRight": 724,
+        "footCenterX": 504
+      }
+    },
+    "view_hd_07": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "2c6cb9cf7322c5eb797bc7c9c0d0c8c50e07137b1d4f66352cc8737a3d80a82d",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.4814453125,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 12,
+        "opaqueBottom": 1501,
+        "visibleLeft": 159,
+        "visibleRight": 667,
+        "footCenterX": 493
+      }
+    },
+    "view_hd_08": {
+      "width": 1024,
+      "height": 1536,
+      "sha256": "0985657584c5ef63a33fa74bd1525870832f91fd013465ee20a595ad6f6f1505",
+      "frames": [
+        [
+          0,
+          0,
+          1024,
+          1536
+        ]
+      ],
+      "frameHeights": [
+        1536
+      ],
+      "anchorX": 0.50390625,
+      "turnGeometry": {
+        "collection": "original_gaze_360",
+        "opaqueTop": 13,
+        "opaqueBottom": 1506,
+        "visibleLeft": 153,
+        "visibleRight": 792,
+        "footCenterX": 516
+      }
+    }
+  }
+}

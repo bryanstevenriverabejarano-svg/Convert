@@ -8,7 +8,8 @@ public class AvatarAdultTurnaroundTest {
     @Test public void eightUniqueNativeFramesAndApprovedFrontal(){
         HashSet<String> assets=new HashSet<>();
         for(int i=0;i<8;i++){var f=AvatarAdultTurnaround.frame(i);assertEquals(i,f.index);assertEquals(i*45,f.angle);assertTrue(assets.add(f.asset));assertTrue(f.asset.endsWith(".png"));}
-        assertEquals(AvatarSleepPreviewSequence.ADULT_REFERENCE,AvatarAdultTurnaround.frame(0).asset);
+        assertEquals(AvatarAdultTurnaround.FRONT,AvatarAdultTurnaround.frame(0).asset);
+        assertNotEquals(AvatarSleepPreviewSequence.ADULT_REFERENCE,AvatarAdultTurnaround.frame(0).asset);
         assertEquals(AvatarGrowthCatalog.find(AvatarGrowthTimeline.Stage.ADULT).asset,AvatarAdultTurnaround.frame(0).asset);
     }
     @Test public void wrapWorksInBothDirectionsAndExtremeInputs(){
