@@ -1,0 +1,158 @@
+[
+  {
+    "query": "¿Qué usarías para pulir el brújula de faro aplicando lo aprendido con el lente?",
+    "ranked": [
+      "confirmed",
+      "plan",
+      "distractor",
+      "distractor"
+    ],
+    "needed": [
+      "procedure",
+      "confirmed"
+    ],
+    "other_development_checks": [
+      {
+        "category": "rare",
+        "covered": true
+      },
+      {
+        "category": "time",
+        "covered": true
+      },
+      {
+        "category": "association",
+        "covered": true
+      },
+      {
+        "category": "provenance",
+        "covered": true
+      },
+      {
+        "category": "absence",
+        "covered": true
+      },
+      {
+        "category": "missing",
+        "covered": true
+      }
+    ]
+  },
+  {
+    "query": "¿Qué usarías para medir el caja de taller aplicando lo aprendido con el pieza?",
+    "ranked": [
+      "confirmed",
+      "plan",
+      "distractor",
+      "distractor"
+    ],
+    "needed": [
+      "procedure",
+      "confirmed"
+    ],
+    "other_development_checks": [
+      {
+        "category": "rare",
+        "covered": true
+      },
+      {
+        "category": "time",
+        "covered": true
+      },
+      {
+        "category": "association",
+        "covered": true
+      },
+      {
+        "category": "provenance",
+        "covered": true
+      },
+      {
+        "category": "absence",
+        "covered": true
+      },
+      {
+        "category": "missing",
+        "covered": true
+      }
+    ]
+  },
+  {
+    "query": "¿Qué usarías para calibrar el trípode de observatorio aplicando lo aprendido con el filtro?",
+    "ranked": [
+      "confirmed",
+      "plan",
+      "distractor",
+      "distractor"
+    ],
+    "needed": [
+      "procedure",
+      "confirmed"
+    ],
+    "other_development_checks": [
+      {
+        "category": "rare",
+        "covered": true
+      },
+      {
+        "category": "time",
+        "covered": true
+      },
+      {
+        "category": "association",
+        "covered": true
+      },
+      {
+        "category": "provenance",
+        "covered": true
+      },
+      {
+        "category": "absence",
+        "covered": true
+      },
+      {
+        "category": "missing",
+        "covered": true
+      }
+    ]
+  },
+  {
+    "query": "¿Qué usarías para comprobar el termómetro de invernadero aplicando lo aprendido con el sensor?",
+    "ranked": [
+      "confirmed",
+      "plan",
+      "distractor",
+      "distractor"
+    ],
+    "needed": [
+      "procedure",
+      "confirmed"
+    ],
+    "other_development_checks": [
+      {
+        "category": "rare",
+        "covered": true
+      },
+      {
+        "category": "time",
+        "covered": true
+      },
+      {
+        "category": "association",
+        "covered": true
+      },
+      {
+        "category": "provenance",
+        "covered": true
+      },
+      {
+        "category": "absence",
+        "covered": true
+      },
+      {
+        "category": "missing",
+        "covered": true
+      }
+    ]
+  }
+]
