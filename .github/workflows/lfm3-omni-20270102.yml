@@ -1,0 +1,65 @@
+name: Salve LFM3 Omni candidate isolated comparison
+on:
+  push:
+    branches: ['candidate/lfm3-omni-20270102']
+permissions:
+  contents: read
+concurrency:
+  group: lfm3-omni-20270102
+  cancel-in-progress: true
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - name: Build exact Salve pinned CPU runtime
+        run: |
+          cmake -S third_party/llama.cpp -B build/e2b-cpu -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DLLAMA_CURL=OFF -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build build/e2b-cpu --target llama-server --parallel 2
+      - name: Download exact vendor model and multimodal component
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          mkdir -p build/lfm3-model build/lfm3-result
+          base=https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF/resolve/d508b88f08a5b4286f2d2805a6a8d69a0ff44c72
+          curl --fail --location --retry 2 -o build/lfm3-model/model.gguf "$base/LFM3-Omni-2B-Q4_K_M.gguf?download=true"
+          curl --fail --location --retry 2 -o build/lfm3-model/mmproj.gguf "$base/mmproj-LFM3-Omni-2B-Q4_K_M.gguf?download=true"
+          test "$(stat -c %s build/lfm3-model/model.gguf)" = 1099630080
+          test "$(stat -c %s build/lfm3-model/mmproj.gguf)" = 291586720
+          echo '9f8d30e9d4fd7a9349d586e077988229b3ca0a0e4ad730897563d1eccc9893e2  build/lfm3-model/model.gguf' | sha256sum --check
+          echo '0a746c0794782a16d4456b230c2a0b5888a2d94a6677211edbed7d7a4177a39a  build/lfm3-model/mmproj.gguf' | sha256sum --check
+          sha256sum build/lfm3-model/*.gguf > build/lfm3-result/model-sha.txt
+      - name: Test model loading and synthetic dialogue and tools
+        timeout-minutes: 43
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > build/lfm3-result/commit.txt
+          git -C third_party/llama.cpp rev-parse HEAD > build/lfm3-result/native-commit.txt
+          sha256sum tools/lfm3-lab/{intents,dialogue}.json > build/lfm3-result/fixture-sha.txt
+          free -m > build/lfm3-result/memory-before.txt
+          build/e2b-cpu/bin/llama-server -m build/lfm3-model/model.gguf --mmproj build/lfm3-model/mmproj.gguf --host 127.0.0.1 --port 8089 --ctx-size 4096 --batch-size 128 --ubatch-size 64 --parallel 1 --threads 4 --threads-batch 4 --n-gpu-layers 0 --no-webui --no-warmup --cache-ram 0 --reasoning off --api-key synthetic-local-only --n-predict 220 > build/lfm3-result/server-mmproj.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            if curl -fsS http://127.0.0.1:8089/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8089/health >/dev/null
+          python3 tools/lfm3-lab/experiment.py | tee build/lfm3-result/measurements.txt
+          cp tools/lfm3-lab/{intent-raw,dialogue-raw,vision,intents,dialogue}.json build/lfm3-result/
+      - name: Upload synthetic results only
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lfm3-omni-${{ github.sha }}
+          path: |
+            build/lfm3-result/
+            tools/lfm3-lab/*-raw.json
+          retention-days: 7
+          if-no-files-found: warn
