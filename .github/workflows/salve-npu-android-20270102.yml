@@ -1,0 +1,66 @@
+name: Salve isolated NPU Android laboratory
+on:
+  push:
+    branches: ['candidate/salve-npu-android-20270102']
+permissions:
+  contents: read
+jobs:
+  build-and-emulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-read-only: true
+      - name: Verify published Android artifacts and exact compiled model
+        run: |
+          set -euo pipefail
+          D=tools/salve-npu-android-lab
+          mkdir -p "$D/app/libs" build/npu-android-result
+          curl --fail --location --retry 2 -o "$D/app/libs/ort-cpu.aar" https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.2/onnxruntime-android-1.24.2.aar
+          curl --fail --location --retry 2 -o "$D/app/libs/ort-qnn.aar" https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android-qnn/1.24.2/onnxruntime-android-qnn-1.24.2.aar
+          curl --fail --location --retry 2 -o "$D/app/libs/qnn-runtime.aar" https://repo.maven.apache.org/maven2/com/qualcomm/qti/qnn-runtime/2.42.0/qnn-runtime-2.42.0.aar
+          cd "$D"
+          printf '%s\n' 'bc461499a735653dff285a6a3477d28b9cfd119a09c7753eaf003426b577f223  app/libs/ort-cpu.aar' '22c9ec9a6d86436fd0e4299dc2ee56e2a89b7285b4d5bde68a888fd6d695f60f  app/libs/ort-qnn.aar' 'ecb69bd6a7b1be4717ef10805199fb49ec6b60ca3f481d3068ed9605fba91d5b  app/libs/qnn-runtime.aar' '16b24315713492f5c2ac08dd55bc4507779e88c7f5df257b48211548b1b24ce2  app/src/main/assets/salve_step_u8_qdq.onnx' 'df7700ae723260ef8ba54ffbe61d8f4fd792edc1d42003cc441c568424f9f67d  app/src/main/assets/salve_step_u16_qdq.onnx' | sha256sum --check
+      - name: Prepare Android SDK
+        run: |
+          bash scripts/setup-android-sdk.sh
+          cp local.properties tools/salve-npu-android-lab/local.properties
+      - name: Build standalone CPU and HTP lab apps, no Salve production APK
+        run: |
+          bash ./gradlew -p tools/salve-npu-android-lab --no-daemon --console=plain --max-workers=2 :app:assembleCpuLabDebug :app:assembleQnnLabDebug :app:assembleCpuLabDebugAndroidTest
+          cp tools/salve-npu-android-lab/app/build/outputs/apk/cpuLab/debug/*.apk build/npu-android-result/
+          cp tools/salve-npu-android-lab/app/build/outputs/apk/qnnLab/debug/*.apk build/npu-android-result/
+          cp tools/salve-npu-android-lab/app/build/outputs/apk/androidTest/cpuLab/debug/*.apk build/npu-android-result/
+          git rev-parse HEAD > build/npu-android-result/commit.txt
+          sha256sum build/npu-android-result/*.apk > build/npu-android-result/apk-sha.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: CPU parity in 4 GB Android emulator (not NPU)
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096
+          script: bash tools/salve-npu-android-lab/test-emulator.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: salve-npu-android-${{ github.sha }}
+          path: build/npu-android-result/
+          retention-days: 7
+          if-no-files-found: warn
+

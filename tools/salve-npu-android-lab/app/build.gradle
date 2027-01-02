@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' version '9.4.1' }
+android {
+ namespace 'salve.lab.npu'
+ compileSdk 36
+ defaultConfig {
+  applicationId 'salve.lab.npu'
+  minSdk 31
+  targetSdk 36
+  versionCode 1
+  versionName '0.1-lab'
+  testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+ }
+ flavorDimensions += 'engine'
+ productFlavors {
+  cpuLab { dimension 'engine'; applicationIdSuffix '.cpu'; ndk { abiFilters 'x86_64', 'arm64-v8a' } }
+  qnnLab { dimension 'engine'; applicationIdSuffix '.htp'; ndk { abiFilters 'arm64-v8a' } }
+ }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ packaging { jniLibs { useLegacyPackaging = true } }
+}
+dependencies {
+ cpuLabImplementation files('libs/ort-cpu.aar')
+ qnnLabImplementation files('libs/ort-qnn.aar')
+ qnnLabImplementation files('libs/qnn-runtime.aar')
+ androidTestImplementation 'androidx.test:runner:1.6.2'
+ androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
+
+
