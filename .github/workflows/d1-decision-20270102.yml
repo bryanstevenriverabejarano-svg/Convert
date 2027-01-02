@@ -1,0 +1,94 @@
+name: Salve d1 native decision comparison
+on:
+  push:
+    branches: ['candidate/d1-decision-20270102']
+permissions:
+  contents: read
+concurrency:
+  group: d1-decision-20270102
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: d1-omni-600M
+            repo: d1-omni-600M-GGUF
+            rev: 8eb2d2a1c5404bba8a34a88bd8e159c242197d51
+            native: 07ec7c8af09b576792063411d7dc2ec60b2f3a6f
+            model_size: 407207584
+            projector_size: 262791232
+            model_sha: cd94463f4cac9c700ec6750df8df005bb6846de410e159d1f5e985e1171693d3
+            projector_sha: df887978550cdbb45f0f57d7b436a0f844689f9f561395a144ced500606c3a89
+            batch: 4096
+          - model: d1-Omni-2B
+            repo: d1-Omni-2B-GGUF
+            rev: 7caa4b216831f7bc2db635f1a8e996c4b0e2d2d7
+            native: 1d805e0b3f44cc782d8f2d67649626c67f042ac1
+            model_size: 1846242656
+            projector_size: 326104416
+            model_sha: a8c0c2ecddd5276b3301c1065f0a65b6146ac237864e6efdf778d70815160d53
+            projector_sha: df82c605f811ab76c6ad27dcdadb7573630a4e7fd8207b527bf5184beb2669b3
+            batch: 8192
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build exact runtime CPU server
+        env:
+          NATIVE: ${{ matrix.native }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/d1-result
+          git init -q build/d1-native
+          git -C build/d1-native fetch --depth 1 https://github.com/ggml-org/llama.cpp.git "$NATIVE"
+          git -C build/d1-native checkout --detach FETCH_HEAD
+          git -C build/d1-native rev-parse HEAD > build/d1-result/native-commit.txt
+          git rev-parse HEAD > build/d1-result/commit.txt
+          cmake -S build/d1-native -B build/d1-cpu -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DLLAMA_CURL=OFF -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build build/d1-cpu --target llama-server --parallel 2
+      - name: Verify weights and multimodal component
+        env:
+          MODEL: ${{ matrix.model }}
+          REPO: ${{ matrix.repo }}
+          REV: ${{ matrix.rev }}
+          MODEL_SIZE: ${{ matrix.model_size }}
+          PROJ_SIZE: ${{ matrix.projector_size }}
+          MODEL_SHA: ${{ matrix.model_sha }}
+          PROJ_SHA: ${{ matrix.projector_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/d1-model
+          curl --fail --location --retry 2 -o build/d1-model/model.gguf "https://huggingface.co/LiquidAI/$REPO/resolve/$REV/$MODEL-Q8_0.gguf"
+          curl --fail --location --retry 2 -o build/d1-model/mmproj.gguf "https://huggingface.co/LiquidAI/$REPO/resolve/$REV/mmproj-$MODEL-Q8_0.gguf"
+          test "$(stat -c %s build/d1-model/model.gguf)" = "$MODEL_SIZE"
+          test "$(stat -c %s build/d1-model/mmproj.gguf)" = "$PROJ_SIZE"
+          printf '%s  build/d1-model/model.gguf\n%s  build/d1-model/mmproj.gguf\n' "$MODEL_SHA" "$PROJ_SHA" | sha256sum --check
+          sha256sum build/d1-model/*.gguf > build/d1-result/model-sha.txt
+      - name: Evaluate native structured decisions and synthetic media
+        env:
+          BATCH: ${{ matrix.batch }}
+        run: |
+          set -euo pipefail
+          build/d1-cpu/bin/llama-server -m build/d1-model/model.gguf --mmproj build/d1-model/mmproj.gguf --host 127.0.0.1 --port 8089 --ctx-size "$BATCH" --batch-size "$BATCH" --ubatch-size "$BATCH" --parallel 1 --threads 4 --threads-batch 4 --n-gpu-layers 0 --no-webui --no-warmup --api-key synthetic-local-only > build/d1-result/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            kill -0 "$pid"
+            if curl -fsS http://127.0.0.1:8089/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8089/health >/dev/null
+          python3 tools/d1-lab/compare.py | tee build/d1-result/measurements.txt
+          cp tools/d1-lab/cases.json build/d1-result/cases.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: ${{ matrix.model }}-${{ github.sha }}
+          path: build/d1-result/
+          retention-days: 7
+          if-no-files-found: warn
