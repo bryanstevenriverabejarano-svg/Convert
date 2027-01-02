@@ -29,26 +29,38 @@ public final class ToolBridgeClient {
         Request request = new Request.Builder().url(config.endpoint + "/v1/execute")
                 .header("Authorization", "Bearer " + config.token).header("Idempotency-Key", call.id)
                 .post(RequestBody.create(payload.toString(), MediaType.get("application/json; charset=utf-8"))).build();
+        return AgentReceiptRecovery.once(() -> executeRequest(call, request, stopped), stopped);
+    }
+
+    private AgentRun.Observation executeRequest(AgentRun.Pending call, Request request,
+                                                 BooleanSupplier stopped) throws IOException {
         try (Response response = client.newCall(request).execute()) {
             if (stopped.getAsBoolean()) throw new java.util.concurrent.CancellationException();
-            if (!response.isSuccessful() || response.body() == null) throw new IOException("El puente no completó la petición.");
-            if (response.body().contentLength() > 24_000) throw new IOException("Respuesta demasiado grande");
+            if (!response.isSuccessful() || response.body() == null) throw new AgentReceiptRecovery.NonReceipt();
+            if (response.body().contentLength() > 24_000) throw new AgentReceiptRecovery.NonReceipt();
             java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
             java.io.InputStream input = response.body().byteStream();
             byte[] chunk = new byte[2048]; int count;
             while ((count = input.read(chunk)) != -1) {
-                if (buffer.size() + count > 24_000) throw new IOException("Respuesta demasiado grande");
+                if (buffer.size() + count > 24_000) throw new AgentReceiptRecovery.NonReceipt();
                 buffer.write(chunk, 0, count);
             }
             byte[] bytes = buffer.toByteArray();
             JsonObject json = JsonParser.parseString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             AgentRun.Observation receipt = new AgentRun.Observation(call.id, call.tool, json.get("status").getAsString(), json.get("text").getAsString());
+            if (!java.util.Arrays.asList("SUCCESS", "PARTIAL", "ERROR", "BLOCKED").contains(receipt.status))
+                throw new AgentReceiptRecovery.NonReceipt();
             for (String key : new String[]{"sources", "links"}) if (json.has(key)) for (JsonElement value : json.getAsJsonArray(key)) {
                 String url = value.getAsString();
-                if (url.length() > 500 || !NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) throw new IOException("Fuente no válida");
+                if (url.length() > 500 || !NetworkResourcePolicy.validateKnowledgeUrl(url).allowed) throw new AgentReceiptRecovery.NonReceipt();
                 (key.equals("sources") ? receipt.sources : receipt.links).add(url);
             }
             return receipt;
+        } catch (java.util.concurrent.CancellationException stoppedCall) {
+            throw stoppedCall;
+        } catch (com.google.gson.JsonParseException | IllegalStateException | NullPointerException malformed) {
+            // A malformed response is not evidence that the remote action failed.
+            throw new AgentReceiptRecovery.NonReceipt();
         }
     }
 }
