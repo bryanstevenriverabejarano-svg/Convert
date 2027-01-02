@@ -1,0 +1,81 @@
+name: Salve RWKV-7 candidate isolated text comparison
+on:
+  push:
+    branches: ['candidate/rwkv7-20270102']
+permissions:
+  contents: read
+concurrency:
+  group: rwkv7-20270102
+  cancel-in-progress: true
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned CPU runtime
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          mkdir -p build/rwkv-result
+          python3 -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install transformers==5.15.0 safetensors==0.7.0 jinja2==3.1.6
+          python3 -m pip freeze > build/rwkv-result/runtime.txt
+      - name: Download official pinned safetensors and verified runtime files
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          mkdir -p build/rwkv-model
+          cd build/rwkv-model
+          base=https://huggingface.co/RWKV/RWKV7-G1l-1.5B-20261031/resolve/5a3308bf1f3523b669c2f6121925019150ea5651
+          while read -r size hash file; do
+            curl -fsSL --retry 2 -o "$file" "$base/$file"
+            test "$(stat -c %s "$file")" = "$size"
+            echo "$hash  $file" | sha256sum --check
+          done <<'WEIGHTS'
+          969460240 236c03eb2ea11fd53c6d010dba5239fbe134875beebae482bb2aed987eedfa19 model-00001-of-00004.safetensors
+          999042600 4ccbeb2cfa5d605b0d6232bd68588d356cf8ce1362ede9c183c4839f3e9a7889 model-00002-of-00004.safetensors
+          818478576 c99ae80acd971d52aa47e2de84ac53a81297b6de8c990f967729ee33a0aa3512 model-00003-of-00004.safetensors
+          268435584 d437ccb25915965e97d6fb9546acb77cc992c75ce6b3d46b87f681babdee2221 model-00004-of-00004.safetensors
+          WEIGHTS
+          while read -r oid file; do
+            curl -fsSL --retry 2 -o "$file" "$base/$file"
+            test "$(git hash-object "$file")" = "$oid"
+          done <<'FILES'
+          fc62fae2fcb95699bb8823cd79b1aa8ca88c9f42 chat_template.jinja
+          58c755697ccb14c84b5c798ca3a368d4f4c8ae19 config.json
+          f838b36374a82a7722aa587560c1261cd3c13ba8 configuration_rwkv7.py
+          525b11c6a3f428d9addb83e8a88056af0e6ea677 generation_config.json
+          c65e779ba789ed5717898dd1d0a43e9400cbbcee model.safetensors.index.json
+          395a192ae86083bf18b7c3cbc99afca868085ca4 modeling_rwkv7.py
+          15de16b8b2c27c0c0114c16ab33a0701a7bb60c3 tokenization_rwkv7.py
+          c1bdb0eea4e8a9d45beae1a704491305e8e5187b tokenizer.json
+          87c1d014fbb202ddee51d53605c1d306d454e415 tokenizer_config.json
+          FILES
+          sha256sum *.safetensors *.py *.json *.jinja > ../rwkv-result/model-sha.txt
+      - name: Run real language generation, no actions
+        timeout-minutes: 40
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          OMP_NUM_THREADS: '4'
+          MKL_NUM_THREADS: '4'
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > build/rwkv-result/commit.txt
+          sha256sum tools/rwkv7-lab/{intents,dialogue}.json > build/rwkv-result/fixture-sha.txt
+          lscpu > build/rwkv-result/cpu.txt
+          free -m > build/rwkv-result/memory-before.txt
+          /usr/bin/time -v python3 tools/rwkv7-lab/experiment.py 2>&1 | tee build/rwkv-result/measurements.txt
+      - name: Upload synthetic results only
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: rwkv7-${{ github.sha }}
+          path: build/rwkv-result/
+          retention-days: 7
+          if-no-files-found: warn
