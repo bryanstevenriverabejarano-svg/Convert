@@ -43,6 +43,20 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(1, self.fetch.call_count)
         self.assertEqual(409, self.request({"tool": "api.get", "input": "https://example.org/"}, key)[0])
 
+    def test_code_receipt_recovery_after_response_lost_and_bridge_restart(self):
+        self.executor.available.return_value = True
+        self.executor.run.return_value = (0, "4")
+        key = str(uuid.uuid4())
+        payload = {"tool": "code.python", "input": "print(2+2)"}
+        # The first response is intentionally discarded, as if transport broke after commit.
+        self.assertEqual(200, self.request(payload, key)[0])
+        self.app = bridge.BridgeApplication("a" * 32, Path(self.temp.name) / "receipts.sqlite", self.executor, self.fetch)
+        status, receipt = self.request(payload, key)
+        self.assertEqual((200, "SUCCESS", "4"), (status, receipt["status"], receipt["text"]))
+        self.executor.run.assert_called_once()
+        self.assertEqual(409, self.request({"tool": "code.python", "input": "print(9)"}, key)[0])
+        self.executor.run.assert_called_once()
+
     def test_no_host_execution_when_sandbox_unconfigured(self):
         result = self.request({"tool": "code.python", "input": "print(42)"})
         self.assertEqual("BLOCKED", result[1]["status"])
