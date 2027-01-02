@@ -1,0 +1,72 @@
+name: Salve Attractor language research
+on:
+  push:
+    branches: ['candidate/attractor-20270102']
+permissions:
+  contents: read
+concurrency:
+  group: attractor-20270102
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: attractor-140m
+            revision: fb8ee71763fcbe26ca780661d2fd8622d1324e0e
+            sha: ea49a8d1aa841565c20bf2177e63843098071bbc3b7155b47b0646b40bfb2e43
+            size: 538020542
+          - model: attractor-770m
+            revision: 1178d1e6154488f890d63f994590bf08dc6b6fc8
+            sha: 85df55d6edc93d115bed07f173cd493da0850f3e5118578384021dcab0b26b03
+            size: 3079124215
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch exact official research code and dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p build/attractor-result build/attractor-model
+          git init -q build/attractor
+          git -C build/attractor fetch --depth 1 https://github.com/jacobfa/Attractor.git fcf045f9fb9d458f9e1574bd4036cd2fb63b3697
+          git -C build/attractor checkout --detach FETCH_HEAD
+          git -C build/attractor rev-parse HEAD > build/attractor-result/runtime-commit.txt
+          git rev-parse HEAD > build/attractor-result/commit.txt
+          python3 -m venv build/attractor-venv
+          source build/attractor-venv/bin/activate
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install einops==0.8.1 tokenizers==0.22.1 transformers==5.3.0 safetensors==0.8.0 sentencepiece==0.2.1 packaging ninja
+          python -m pip freeze > build/attractor-result/dependencies.txt
+      - name: Download exact public model
+        env:
+          MODEL: ${{ matrix.model }}
+          REVISION: ${{ matrix.revision }}
+          SHA: ${{ matrix.sha }}
+          SIZE: ${{ matrix.size }}
+        run: |
+          set -euo pipefail
+          cd build/attractor-model
+          for file in model.pt config.json tokenizer.json; do
+            curl --fail --location --retry 2 --output "$file" "https://huggingface.co/jacobfa1/$MODEL/resolve/$REVISION/$file"
+          done
+          test "$(stat -c %s model.pt)" = "$SIZE"
+          printf '%s  model.pt\n' "$SHA" | sha256sum --check
+          sha256sum model.pt config.json tokenizer.json > ../attractor-result/model-sha.txt
+      - name: Safe weight loading and fixed-depth controlled cloze comparison
+        run: |
+          set -euo pipefail
+          source build/attractor-venv/bin/activate
+          export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 TORCH_FORCE_WEIGHTS_ONLY_LOAD=1
+          /usr/bin/time -v python tools/attractor-lab/test.py 2>&1 | tee build/attractor-result/measurement.log
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: ${{ matrix.model }}-${{ github.sha }}
+          path: build/attractor-result/
+          retention-days: 7
+          if-no-files-found: warn
