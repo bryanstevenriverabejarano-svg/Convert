@@ -1,0 +1,3782 @@
+[
+  {
+    "id": 1,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Evin en teatro?",
+    "gold": "E13-R41",
+    "required": [
+      "E13S4"
+    ],
+    "baseline": [
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      },
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      },
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el telón de teatro?",
+    "gold": "cian",
+    "required": [
+      "E13S2"
+    ],
+    "baseline": [
+      {
+        "id": "E13S6",
+        "text": "Recibo de ejecución de teatro: intento de cambio de telón FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S3",
+        "text": "En el cuento de teatro, Zora imaginó telón de color blanco. No era un registro real."
+      },
+      {
+        "id": "E13S2",
+        "text": "Acta posterior de teatro: Zora corrigió el color de telón a cian; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S6",
+        "text": "Recibo de ejecución de teatro: intento de cambio de telón FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S3",
+        "text": "En el cuento de teatro, Zora imaginó telón de color blanco. No era un registro real."
+      },
+      {
+        "id": "E13S2",
+        "text": "Acta posterior de teatro: Zora corrigió el color de telón a cian; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Zora corrigió en teatro?",
+    "gold": "Evin",
+    "required": [
+      "E13S2",
+      "E13S4"
+    ],
+    "baseline": [
+      {
+        "id": "E13S2",
+        "text": "Acta posterior de teatro: Zora corrigió el color de telón a cian; sustituye la ficha inicial."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      },
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S2",
+        "text": "Acta posterior de teatro: Zora corrigió el color de telón a cian; sustituye la ficha inicial."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S1",
+        "text": "Registro inicial de teatro: Zora anotó telón color cobre."
+      },
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "category": "provenance",
+    "question": "¿Qué color del telón pertenece solo al cuento de teatro?",
+    "gold": "blanco",
+    "required": [
+      "E13S3"
+    ],
+    "baseline": [
+      {
+        "id": "E13S3",
+        "text": "En el cuento de teatro, Zora imaginó telón de color blanco. No era un registro real."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S6",
+        "text": "Recibo de ejecución de teatro: intento de cambio de telón FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E13S2",
+        "text": "Acta posterior de teatro: Zora corrigió el color de telón a cian; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S3",
+        "text": "En el cuento de teatro, Zora imaginó telón de color blanco. No era un registro real."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S6",
+        "text": "Recibo de ejecución de teatro: intento de cambio de telón FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E13S2",
+        "text": "Acta posterior de teatro: Zora corrigió el color de telón a cian; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de telón en el recibo de teatro?",
+    "gold": "FALLIDO",
+    "required": [
+      "E13S6"
+    ],
+    "baseline": [
+      {
+        "id": "E13S6",
+        "text": "Recibo de ejecución de teatro: intento de cambio de telón FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      },
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S6",
+        "text": "Recibo de ejecución de teatro: intento de cambio de telón FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      },
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "category": "transfer",
+    "question": "¿Qué usarías para alinear el pantalla de teatro aplicando lo aprendido con el telón?",
+    "gold": "marca de suelo",
+    "required": [
+      "E13S5",
+      "E13S8"
+    ],
+    "baseline": [
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      },
+      {
+        "id": "E13S7",
+        "text": "Plan de teatro: mañana ensayar alinear el pantalla; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      },
+      {
+        "id": "E13S7",
+        "text": "Plan de teatro: mañana ensayar alinear el pantalla; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S5",
+        "text": "Procedimiento ensayado: para alinear el telón, utilizar marca de suelo. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Evin en teatro?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      },
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E13S4",
+        "text": "Una nota marginal de teatro identifica a Evin como responsable del telón y registra el sello E13-R41."
+      },
+      {
+        "id": "E13S10",
+        "text": "Conversación de teatro: Zora volvió a mencionar telón, pantalla y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E13S9",
+        "text": "Zora repasó la decoración de teatro y comentó que el telón estaba en la agenda."
+      },
+      {
+        "id": "E13S8",
+        "text": "Inventario de teatro: el pantalla comparte el mismo requisito de alinear que el telón."
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Brel en estación?",
+    "gold": "E14-R58",
+    "required": [
+      "E14S4"
+    ],
+    "baseline": [
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      },
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      },
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el señal de estación?",
+    "gold": "verde",
+    "required": [
+      "E14S2"
+    ],
+    "baseline": [
+      {
+        "id": "E14S6",
+        "text": "Recibo de ejecución de estación: intento de cambio de señal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S3",
+        "text": "En el cuento de estación, Kira imaginó señal de color dorado. No era un registro real."
+      },
+      {
+        "id": "E14S2",
+        "text": "Acta posterior de estación: Kira corrigió el color de señal a verde; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S6",
+        "text": "Recibo de ejecución de estación: intento de cambio de señal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S3",
+        "text": "En el cuento de estación, Kira imaginó señal de color dorado. No era un registro real."
+      },
+      {
+        "id": "E14S2",
+        "text": "Acta posterior de estación: Kira corrigió el color de señal a verde; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Kira corrigió en estación?",
+    "gold": "Brel",
+    "required": [
+      "E14S2",
+      "E14S4"
+    ],
+    "baseline": [
+      {
+        "id": "E14S2",
+        "text": "Acta posterior de estación: Kira corrigió el color de señal a verde; sustituye la ficha inicial."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      },
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S2",
+        "text": "Acta posterior de estación: Kira corrigió el color de señal a verde; sustituye la ficha inicial."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S1",
+        "text": "Registro inicial de estación: Kira anotó señal color gris."
+      },
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "category": "provenance",
+    "question": "¿Qué color del señal pertenece solo al cuento de estación?",
+    "gold": "dorado",
+    "required": [
+      "E14S3"
+    ],
+    "baseline": [
+      {
+        "id": "E14S3",
+        "text": "En el cuento de estación, Kira imaginó señal de color dorado. No era un registro real."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S6",
+        "text": "Recibo de ejecución de estación: intento de cambio de señal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E14S2",
+        "text": "Acta posterior de estación: Kira corrigió el color de señal a verde; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S3",
+        "text": "En el cuento de estación, Kira imaginó señal de color dorado. No era un registro real."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S6",
+        "text": "Recibo de ejecución de estación: intento de cambio de señal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E14S2",
+        "text": "Acta posterior de estación: Kira corrigió el color de señal a verde; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de señal en el recibo de estación?",
+    "gold": "FALLIDO",
+    "required": [
+      "E14S6"
+    ],
+    "baseline": [
+      {
+        "id": "E14S6",
+        "text": "Recibo de ejecución de estación: intento de cambio de señal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      },
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S6",
+        "text": "Recibo de ejecución de estación: intento de cambio de señal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      },
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "category": "transfer",
+    "question": "¿Qué usarías para verificar el reloj de estación aplicando lo aprendido con el señal?",
+    "gold": "lista de control",
+    "required": [
+      "E14S5",
+      "E14S8"
+    ],
+    "baseline": [
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      },
+      {
+        "id": "E14S7",
+        "text": "Plan de estación: mañana ensayar verificar el reloj; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      },
+      {
+        "id": "E14S7",
+        "text": "Plan de estación: mañana ensayar verificar el reloj; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S5",
+        "text": "Procedimiento ensayado: para verificar el señal, utilizar lista de control. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Brel en estación?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      },
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E14S4",
+        "text": "Una nota marginal de estación identifica a Brel como responsable del señal y registra el sello E14-R58."
+      },
+      {
+        "id": "E14S10",
+        "text": "Conversación de estación: Kira volvió a mencionar señal, reloj y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E14S9",
+        "text": "Kira repasó la decoración de estación y comentó que el señal estaba en la agenda."
+      },
+      {
+        "id": "E14S8",
+        "text": "Inventario de estación: el reloj comparte el mismo requisito de verificar que el señal."
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Ulen en cafetería?",
+    "gold": "E15-R75",
+    "required": [
+      "E15S4"
+    ],
+    "baseline": [
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      },
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      },
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el bandeja de cafetería?",
+    "gold": "crema",
+    "required": [
+      "E15S2"
+    ],
+    "baseline": [
+      {
+        "id": "E15S6",
+        "text": "Recibo de ejecución de cafetería: intento de cambio de bandeja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S3",
+        "text": "En el cuento de cafetería, Mara imaginó bandeja de color rojo. No era un registro real."
+      },
+      {
+        "id": "E15S2",
+        "text": "Acta posterior de cafetería: Mara corrigió el color de bandeja a crema; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S6",
+        "text": "Recibo de ejecución de cafetería: intento de cambio de bandeja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S3",
+        "text": "En el cuento de cafetería, Mara imaginó bandeja de color rojo. No era un registro real."
+      },
+      {
+        "id": "E15S2",
+        "text": "Acta posterior de cafetería: Mara corrigió el color de bandeja a crema; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Mara corrigió en cafetería?",
+    "gold": "Ulen",
+    "required": [
+      "E15S2",
+      "E15S4"
+    ],
+    "baseline": [
+      {
+        "id": "E15S2",
+        "text": "Acta posterior de cafetería: Mara corrigió el color de bandeja a crema; sustituye la ficha inicial."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      },
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S2",
+        "text": "Acta posterior de cafetería: Mara corrigió el color de bandeja a crema; sustituye la ficha inicial."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S1",
+        "text": "Registro inicial de cafetería: Mara anotó bandeja color malva."
+      },
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "category": "provenance",
+    "question": "¿Qué color del bandeja pertenece solo al cuento de cafetería?",
+    "gold": "rojo",
+    "required": [
+      "E15S3"
+    ],
+    "baseline": [
+      {
+        "id": "E15S3",
+        "text": "En el cuento de cafetería, Mara imaginó bandeja de color rojo. No era un registro real."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S6",
+        "text": "Recibo de ejecución de cafetería: intento de cambio de bandeja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E15S2",
+        "text": "Acta posterior de cafetería: Mara corrigió el color de bandeja a crema; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S3",
+        "text": "En el cuento de cafetería, Mara imaginó bandeja de color rojo. No era un registro real."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S6",
+        "text": "Recibo de ejecución de cafetería: intento de cambio de bandeja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E15S2",
+        "text": "Acta posterior de cafetería: Mara corrigió el color de bandeja a crema; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de bandeja en el recibo de cafetería?",
+    "gold": "FALLIDO",
+    "required": [
+      "E15S6"
+    ],
+    "baseline": [
+      {
+        "id": "E15S6",
+        "text": "Recibo de ejecución de cafetería: intento de cambio de bandeja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      },
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S6",
+        "text": "Recibo de ejecución de cafetería: intento de cambio de bandeja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      },
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "category": "transfer",
+    "question": "¿Qué usarías para limpiar el taza de cafetería aplicando lo aprendido con el bandeja?",
+    "gold": "paño húmedo",
+    "required": [
+      "E15S5",
+      "E15S8"
+    ],
+    "baseline": [
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      },
+      {
+        "id": "E15S7",
+        "text": "Plan de cafetería: mañana ensayar limpiar el taza; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      },
+      {
+        "id": "E15S7",
+        "text": "Plan de cafetería: mañana ensayar limpiar el taza; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S5",
+        "text": "Procedimiento ensayado: para limpiar el bandeja, utilizar paño húmedo. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Ulen en cafetería?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      },
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E15S4",
+        "text": "Una nota marginal de cafetería identifica a Ulen como responsable del bandeja y registra el sello E15-R75."
+      },
+      {
+        "id": "E15S10",
+        "text": "Conversación de cafetería: Mara volvió a mencionar bandeja, taza y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E15S9",
+        "text": "Mara repasó la decoración de cafetería y comentó que el bandeja estaba en la agenda."
+      },
+      {
+        "id": "E15S8",
+        "text": "Inventario de cafetería: el taza comparte el mismo requisito de limpiar que el bandeja."
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Pelin en hemeroteca?",
+    "gold": "E16-R92",
+    "required": [
+      "E16S4"
+    ],
+    "baseline": [
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      },
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      },
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el carpeta de hemeroteca?",
+    "gold": "coral",
+    "required": [
+      "E16S2"
+    ],
+    "baseline": [
+      {
+        "id": "E16S6",
+        "text": "Recibo de ejecución de hemeroteca: intento de cambio de carpeta FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S3",
+        "text": "En el cuento de hemeroteca, Jora imaginó carpeta de color negro. No era un registro real."
+      },
+      {
+        "id": "E16S2",
+        "text": "Acta posterior de hemeroteca: Jora corrigió el color de carpeta a coral; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S6",
+        "text": "Recibo de ejecución de hemeroteca: intento de cambio de carpeta FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S3",
+        "text": "En el cuento de hemeroteca, Jora imaginó carpeta de color negro. No era un registro real."
+      },
+      {
+        "id": "E16S2",
+        "text": "Acta posterior de hemeroteca: Jora corrigió el color de carpeta a coral; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Jora corrigió en hemeroteca?",
+    "gold": "Pelin",
+    "required": [
+      "E16S2",
+      "E16S4"
+    ],
+    "baseline": [
+      {
+        "id": "E16S2",
+        "text": "Acta posterior de hemeroteca: Jora corrigió el color de carpeta a coral; sustituye la ficha inicial."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      },
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S2",
+        "text": "Acta posterior de hemeroteca: Jora corrigió el color de carpeta a coral; sustituye la ficha inicial."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S1",
+        "text": "Registro inicial de hemeroteca: Jora anotó carpeta color verde."
+      },
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      }
+    ]
+  },
+  {
+    "id": 25,
+    "category": "provenance",
+    "question": "¿Qué color del carpeta pertenece solo al cuento de hemeroteca?",
+    "gold": "negro",
+    "required": [
+      "E16S3"
+    ],
+    "baseline": [
+      {
+        "id": "E16S3",
+        "text": "En el cuento de hemeroteca, Jora imaginó carpeta de color negro. No era un registro real."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S6",
+        "text": "Recibo de ejecución de hemeroteca: intento de cambio de carpeta FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E16S2",
+        "text": "Acta posterior de hemeroteca: Jora corrigió el color de carpeta a coral; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S3",
+        "text": "En el cuento de hemeroteca, Jora imaginó carpeta de color negro. No era un registro real."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S6",
+        "text": "Recibo de ejecución de hemeroteca: intento de cambio de carpeta FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E16S2",
+        "text": "Acta posterior de hemeroteca: Jora corrigió el color de carpeta a coral; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 26,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de carpeta en el recibo de hemeroteca?",
+    "gold": "FALLIDO",
+    "required": [
+      "E16S6"
+    ],
+    "baseline": [
+      {
+        "id": "E16S6",
+        "text": "Recibo de ejecución de hemeroteca: intento de cambio de carpeta FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      },
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S6",
+        "text": "Recibo de ejecución de hemeroteca: intento de cambio de carpeta FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      },
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      }
+    ]
+  },
+  {
+    "id": 27,
+    "category": "transfer",
+    "question": "¿Qué usarías para clasificar el caja de hemeroteca aplicando lo aprendido con el carpeta?",
+    "gold": "guía de orden",
+    "required": [
+      "E16S5",
+      "E16S8"
+    ],
+    "baseline": [
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      },
+      {
+        "id": "E16S7",
+        "text": "Plan de hemeroteca: mañana ensayar clasificar el caja; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      },
+      {
+        "id": "E16S7",
+        "text": "Plan de hemeroteca: mañana ensayar clasificar el caja; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S5",
+        "text": "Procedimiento ensayado: para clasificar el carpeta, utilizar guía de orden. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 28,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Pelin en hemeroteca?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      },
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E16S4",
+        "text": "Una nota marginal de hemeroteca identifica a Pelin como responsable del carpeta y registra el sello E16-R92."
+      },
+      {
+        "id": "E16S10",
+        "text": "Conversación de hemeroteca: Jora volvió a mencionar carpeta, caja y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E16S9",
+        "text": "Jora repasó la decoración de hemeroteca y comentó que el carpeta estaba en la agenda."
+      },
+      {
+        "id": "E16S8",
+        "text": "Inventario de hemeroteca: el caja comparte el mismo requisito de clasificar que el carpeta."
+      }
+    ]
+  },
+  {
+    "id": 29,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Oren en acuario?",
+    "gold": "E17-R12",
+    "required": [
+      "E17S4"
+    ],
+    "baseline": [
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      },
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      },
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      }
+    ]
+  },
+  {
+    "id": 30,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el visor de acuario?",
+    "gold": "azul",
+    "required": [
+      "E17S2"
+    ],
+    "baseline": [
+      {
+        "id": "E17S6",
+        "text": "Recibo de ejecución de acuario: intento de cambio de visor FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S3",
+        "text": "En el cuento de acuario, Dina imaginó visor de color naranja. No era un registro real."
+      },
+      {
+        "id": "E17S2",
+        "text": "Acta posterior de acuario: Dina corrigió el color de visor a azul; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S6",
+        "text": "Recibo de ejecución de acuario: intento de cambio de visor FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S3",
+        "text": "En el cuento de acuario, Dina imaginó visor de color naranja. No era un registro real."
+      },
+      {
+        "id": "E17S2",
+        "text": "Acta posterior de acuario: Dina corrigió el color de visor a azul; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 31,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Dina corrigió en acuario?",
+    "gold": "Oren",
+    "required": [
+      "E17S2",
+      "E17S4"
+    ],
+    "baseline": [
+      {
+        "id": "E17S2",
+        "text": "Acta posterior de acuario: Dina corrigió el color de visor a azul; sustituye la ficha inicial."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      },
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S2",
+        "text": "Acta posterior de acuario: Dina corrigió el color de visor a azul; sustituye la ficha inicial."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S1",
+        "text": "Registro inicial de acuario: Dina anotó visor color blanco."
+      },
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      }
+    ]
+  },
+  {
+    "id": 32,
+    "category": "provenance",
+    "question": "¿Qué color del visor pertenece solo al cuento de acuario?",
+    "gold": "naranja",
+    "required": [
+      "E17S3"
+    ],
+    "baseline": [
+      {
+        "id": "E17S3",
+        "text": "En el cuento de acuario, Dina imaginó visor de color naranja. No era un registro real."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S6",
+        "text": "Recibo de ejecución de acuario: intento de cambio de visor FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E17S2",
+        "text": "Acta posterior de acuario: Dina corrigió el color de visor a azul; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S3",
+        "text": "En el cuento de acuario, Dina imaginó visor de color naranja. No era un registro real."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S6",
+        "text": "Recibo de ejecución de acuario: intento de cambio de visor FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E17S2",
+        "text": "Acta posterior de acuario: Dina corrigió el color de visor a azul; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 33,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de visor en el recibo de acuario?",
+    "gold": "FALLIDO",
+    "required": [
+      "E17S6"
+    ],
+    "baseline": [
+      {
+        "id": "E17S6",
+        "text": "Recibo de ejecución de acuario: intento de cambio de visor FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      },
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S6",
+        "text": "Recibo de ejecución de acuario: intento de cambio de visor FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      },
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      }
+    ]
+  },
+  {
+    "id": 34,
+    "category": "transfer",
+    "question": "¿Qué usarías para pulir el termómetro de acuario aplicando lo aprendido con el visor?",
+    "gold": "paño suave",
+    "required": [
+      "E17S5",
+      "E17S8"
+    ],
+    "baseline": [
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      },
+      {
+        "id": "E17S7",
+        "text": "Plan de acuario: mañana ensayar pulir el termómetro; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      },
+      {
+        "id": "E17S7",
+        "text": "Plan de acuario: mañana ensayar pulir el termómetro; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S5",
+        "text": "Procedimiento ensayado: para pulir el visor, utilizar paño suave. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 35,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Oren en acuario?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      },
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E17S4",
+        "text": "Una nota marginal de acuario identifica a Oren como responsable del visor y registra el sello E17-R12."
+      },
+      {
+        "id": "E17S10",
+        "text": "Conversación de acuario: Dina volvió a mencionar visor, termómetro y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E17S9",
+        "text": "Dina repasó la decoración de acuario y comentó que el visor estaba en la agenda."
+      },
+      {
+        "id": "E17S8",
+        "text": "Inventario de acuario: el termómetro comparte el mismo requisito de pulir que el visor."
+      }
+    ]
+  },
+  {
+    "id": 36,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Hilo en cine?",
+    "gold": "E18-R29",
+    "required": [
+      "E18S4"
+    ],
+    "baseline": [
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      },
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      },
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      }
+    ]
+  },
+  {
+    "id": 37,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el pantalla de cine?",
+    "gold": "plata",
+    "required": [
+      "E18S2"
+    ],
+    "baseline": [
+      {
+        "id": "E18S6",
+        "text": "Recibo de ejecución de cine: intento de cambio de pantalla FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S3",
+        "text": "En el cuento de cine, Fara imaginó pantalla de color verde. No era un registro real."
+      },
+      {
+        "id": "E18S2",
+        "text": "Acta posterior de cine: Fara corrigió el color de pantalla a plata; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S6",
+        "text": "Recibo de ejecución de cine: intento de cambio de pantalla FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S3",
+        "text": "En el cuento de cine, Fara imaginó pantalla de color verde. No era un registro real."
+      },
+      {
+        "id": "E18S2",
+        "text": "Acta posterior de cine: Fara corrigió el color de pantalla a plata; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 38,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Fara corrigió en cine?",
+    "gold": "Hilo",
+    "required": [
+      "E18S2",
+      "E18S4"
+    ],
+    "baseline": [
+      {
+        "id": "E18S2",
+        "text": "Acta posterior de cine: Fara corrigió el color de pantalla a plata; sustituye la ficha inicial."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      },
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S2",
+        "text": "Acta posterior de cine: Fara corrigió el color de pantalla a plata; sustituye la ficha inicial."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S1",
+        "text": "Registro inicial de cine: Fara anotó pantalla color negro."
+      },
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      }
+    ]
+  },
+  {
+    "id": 39,
+    "category": "provenance",
+    "question": "¿Qué color del pantalla pertenece solo al cuento de cine?",
+    "gold": "verde",
+    "required": [
+      "E18S3"
+    ],
+    "baseline": [
+      {
+        "id": "E18S3",
+        "text": "En el cuento de cine, Fara imaginó pantalla de color verde. No era un registro real."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S6",
+        "text": "Recibo de ejecución de cine: intento de cambio de pantalla FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E18S2",
+        "text": "Acta posterior de cine: Fara corrigió el color de pantalla a plata; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S3",
+        "text": "En el cuento de cine, Fara imaginó pantalla de color verde. No era un registro real."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S6",
+        "text": "Recibo de ejecución de cine: intento de cambio de pantalla FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E18S2",
+        "text": "Acta posterior de cine: Fara corrigió el color de pantalla a plata; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 40,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de pantalla en el recibo de cine?",
+    "gold": "FALLIDO",
+    "required": [
+      "E18S6"
+    ],
+    "baseline": [
+      {
+        "id": "E18S6",
+        "text": "Recibo de ejecución de cine: intento de cambio de pantalla FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      },
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S6",
+        "text": "Recibo de ejecución de cine: intento de cambio de pantalla FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      },
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      }
+    ]
+  },
+  {
+    "id": 41,
+    "category": "transfer",
+    "question": "¿Qué usarías para ajustar el proyector de cine aplicando lo aprendido con el pantalla?",
+    "gold": "nivel",
+    "required": [
+      "E18S5",
+      "E18S8"
+    ],
+    "baseline": [
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      },
+      {
+        "id": "E18S7",
+        "text": "Plan de cine: mañana ensayar ajustar el proyector; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      },
+      {
+        "id": "E18S7",
+        "text": "Plan de cine: mañana ensayar ajustar el proyector; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S5",
+        "text": "Procedimiento ensayado: para ajustar el pantalla, utilizar nivel. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 42,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Hilo en cine?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      },
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E18S4",
+        "text": "Una nota marginal de cine identifica a Hilo como responsable del pantalla y registra el sello E18-R29."
+      },
+      {
+        "id": "E18S10",
+        "text": "Conversación de cine: Fara volvió a mencionar pantalla, proyector y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E18S9",
+        "text": "Fara repasó la decoración de cine y comentó que el pantalla estaba en la agenda."
+      },
+      {
+        "id": "E18S8",
+        "text": "Inventario de cine: el proyector comparte el mismo requisito de ajustar que el pantalla."
+      }
+    ]
+  },
+  {
+    "id": 43,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Rumo en atelier?",
+    "gold": "E19-R46",
+    "required": [
+      "E19S4"
+    ],
+    "baseline": [
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      },
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      },
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      }
+    ]
+  },
+  {
+    "id": 44,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el molde de atelier?",
+    "gold": "ocre",
+    "required": [
+      "E19S2"
+    ],
+    "baseline": [
+      {
+        "id": "E19S6",
+        "text": "Recibo de ejecución de atelier: intento de cambio de molde FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S3",
+        "text": "En el cuento de atelier, Ena imaginó molde de color rosa. No era un registro real."
+      },
+      {
+        "id": "E19S2",
+        "text": "Acta posterior de atelier: Ena corrigió el color de molde a ocre; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S6",
+        "text": "Recibo de ejecución de atelier: intento de cambio de molde FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S3",
+        "text": "En el cuento de atelier, Ena imaginó molde de color rosa. No era un registro real."
+      },
+      {
+        "id": "E19S2",
+        "text": "Acta posterior de atelier: Ena corrigió el color de molde a ocre; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 45,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Ena corrigió en atelier?",
+    "gold": "Rumo",
+    "required": [
+      "E19S2",
+      "E19S4"
+    ],
+    "baseline": [
+      {
+        "id": "E19S2",
+        "text": "Acta posterior de atelier: Ena corrigió el color de molde a ocre; sustituye la ficha inicial."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      },
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S2",
+        "text": "Acta posterior de atelier: Ena corrigió el color de molde a ocre; sustituye la ficha inicial."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S1",
+        "text": "Registro inicial de atelier: Ena anotó molde color turquesa."
+      },
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      }
+    ]
+  },
+  {
+    "id": 46,
+    "category": "provenance",
+    "question": "¿Qué color del molde pertenece solo al cuento de atelier?",
+    "gold": "rosa",
+    "required": [
+      "E19S3"
+    ],
+    "baseline": [
+      {
+        "id": "E19S3",
+        "text": "En el cuento de atelier, Ena imaginó molde de color rosa. No era un registro real."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S6",
+        "text": "Recibo de ejecución de atelier: intento de cambio de molde FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E19S2",
+        "text": "Acta posterior de atelier: Ena corrigió el color de molde a ocre; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S3",
+        "text": "En el cuento de atelier, Ena imaginó molde de color rosa. No era un registro real."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S6",
+        "text": "Recibo de ejecución de atelier: intento de cambio de molde FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E19S2",
+        "text": "Acta posterior de atelier: Ena corrigió el color de molde a ocre; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 47,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de molde en el recibo de atelier?",
+    "gold": "FALLIDO",
+    "required": [
+      "E19S6"
+    ],
+    "baseline": [
+      {
+        "id": "E19S6",
+        "text": "Recibo de ejecución de atelier: intento de cambio de molde FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      },
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S6",
+        "text": "Recibo de ejecución de atelier: intento de cambio de molde FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      },
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      }
+    ]
+  },
+  {
+    "id": 48,
+    "category": "transfer",
+    "question": "¿Qué usarías para medir el maniquí de atelier aplicando lo aprendido con el molde?",
+    "gold": "regla",
+    "required": [
+      "E19S5",
+      "E19S8"
+    ],
+    "baseline": [
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      },
+      {
+        "id": "E19S7",
+        "text": "Plan de atelier: mañana ensayar medir el maniquí; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      },
+      {
+        "id": "E19S7",
+        "text": "Plan de atelier: mañana ensayar medir el maniquí; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S5",
+        "text": "Procedimiento ensayado: para medir el molde, utilizar regla. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 49,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Rumo en atelier?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      },
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E19S4",
+        "text": "Una nota marginal de atelier identifica a Rumo como responsable del molde y registra el sello E19-R46."
+      },
+      {
+        "id": "E19S10",
+        "text": "Conversación de atelier: Ena volvió a mencionar molde, maniquí y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E19S9",
+        "text": "Ena repasó la decoración de atelier y comentó que el molde estaba en la agenda."
+      },
+      {
+        "id": "E19S8",
+        "text": "Inventario de atelier: el maniquí comparte el mismo requisito de medir que el molde."
+      }
+    ]
+  },
+  {
+    "id": 50,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Savo en huerto?",
+    "gold": "E20-R63",
+    "required": [
+      "E20S4"
+    ],
+    "baseline": [
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      },
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      },
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      }
+    ]
+  },
+  {
+    "id": 51,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el bancal de huerto?",
+    "gold": "marrón",
+    "required": [
+      "E20S2"
+    ],
+    "baseline": [
+      {
+        "id": "E20S6",
+        "text": "Recibo de ejecución de huerto: intento de cambio de bancal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S3",
+        "text": "En el cuento de huerto, Tira imaginó bancal de color azul. No era un registro real."
+      },
+      {
+        "id": "E20S2",
+        "text": "Acta posterior de huerto: Tira corrigió el color de bancal a marrón; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S6",
+        "text": "Recibo de ejecución de huerto: intento de cambio de bancal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S3",
+        "text": "En el cuento de huerto, Tira imaginó bancal de color azul. No era un registro real."
+      },
+      {
+        "id": "E20S2",
+        "text": "Acta posterior de huerto: Tira corrigió el color de bancal a marrón; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 52,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Tira corrigió en huerto?",
+    "gold": "Savo",
+    "required": [
+      "E20S2",
+      "E20S4"
+    ],
+    "baseline": [
+      {
+        "id": "E20S2",
+        "text": "Acta posterior de huerto: Tira corrigió el color de bancal a marrón; sustituye la ficha inicial."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      },
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S2",
+        "text": "Acta posterior de huerto: Tira corrigió el color de bancal a marrón; sustituye la ficha inicial."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S1",
+        "text": "Registro inicial de huerto: Tira anotó bancal color amarillo."
+      },
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      }
+    ]
+  },
+  {
+    "id": 53,
+    "category": "provenance",
+    "question": "¿Qué color del bancal pertenece solo al cuento de huerto?",
+    "gold": "azul",
+    "required": [
+      "E20S3"
+    ],
+    "baseline": [
+      {
+        "id": "E20S3",
+        "text": "En el cuento de huerto, Tira imaginó bancal de color azul. No era un registro real."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S6",
+        "text": "Recibo de ejecución de huerto: intento de cambio de bancal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E20S2",
+        "text": "Acta posterior de huerto: Tira corrigió el color de bancal a marrón; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S3",
+        "text": "En el cuento de huerto, Tira imaginó bancal de color azul. No era un registro real."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S6",
+        "text": "Recibo de ejecución de huerto: intento de cambio de bancal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E20S2",
+        "text": "Acta posterior de huerto: Tira corrigió el color de bancal a marrón; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 54,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de bancal en el recibo de huerto?",
+    "gold": "FALLIDO",
+    "required": [
+      "E20S6"
+    ],
+    "baseline": [
+      {
+        "id": "E20S6",
+        "text": "Recibo de ejecución de huerto: intento de cambio de bancal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      },
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S6",
+        "text": "Recibo de ejecución de huerto: intento de cambio de bancal FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      },
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      }
+    ]
+  },
+  {
+    "id": 55,
+    "category": "transfer",
+    "question": "¿Qué usarías para drenar el semillero de huerto aplicando lo aprendido con el bancal?",
+    "gold": "bandeja",
+    "required": [
+      "E20S5",
+      "E20S8"
+    ],
+    "baseline": [
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      },
+      {
+        "id": "E20S7",
+        "text": "Plan de huerto: mañana ensayar drenar el semillero; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      },
+      {
+        "id": "E20S7",
+        "text": "Plan de huerto: mañana ensayar drenar el semillero; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S5",
+        "text": "Procedimiento ensayado: para drenar el bancal, utilizar bandeja. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 56,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Savo en huerto?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      },
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E20S4",
+        "text": "Una nota marginal de huerto identifica a Savo como responsable del bancal y registra el sello E20-R63."
+      },
+      {
+        "id": "E20S10",
+        "text": "Conversación de huerto: Tira volvió a mencionar bancal, semillero y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E20S9",
+        "text": "Tira repasó la decoración de huerto y comentó que el bancal estaba en la agenda."
+      },
+      {
+        "id": "E20S8",
+        "text": "Inventario de huerto: el semillero comparte el mismo requisito de drenar que el bancal."
+      }
+    ]
+  },
+  {
+    "id": 57,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Orin en planetario?",
+    "gold": "E21-R80",
+    "required": [
+      "E21S4"
+    ],
+    "baseline": [
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      },
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      },
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      }
+    ]
+  },
+  {
+    "id": 58,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el esfera de planetario?",
+    "gold": "violeta",
+    "required": [
+      "E21S2"
+    ],
+    "baseline": [
+      {
+        "id": "E21S6",
+        "text": "Recibo de ejecución de planetario: intento de cambio de esfera FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S3",
+        "text": "En el cuento de planetario, Vela imaginó esfera de color gris. No era un registro real."
+      },
+      {
+        "id": "E21S2",
+        "text": "Acta posterior de planetario: Vela corrigió el color de esfera a violeta; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S6",
+        "text": "Recibo de ejecución de planetario: intento de cambio de esfera FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S3",
+        "text": "En el cuento de planetario, Vela imaginó esfera de color gris. No era un registro real."
+      },
+      {
+        "id": "E21S2",
+        "text": "Acta posterior de planetario: Vela corrigió el color de esfera a violeta; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 59,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Vela corrigió en planetario?",
+    "gold": "Orin",
+    "required": [
+      "E21S2",
+      "E21S4"
+    ],
+    "baseline": [
+      {
+        "id": "E21S2",
+        "text": "Acta posterior de planetario: Vela corrigió el color de esfera a violeta; sustituye la ficha inicial."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      },
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S2",
+        "text": "Acta posterior de planetario: Vela corrigió el color de esfera a violeta; sustituye la ficha inicial."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S1",
+        "text": "Registro inicial de planetario: Vela anotó esfera color rojo."
+      },
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      }
+    ]
+  },
+  {
+    "id": 60,
+    "category": "provenance",
+    "question": "¿Qué color del esfera pertenece solo al cuento de planetario?",
+    "gold": "gris",
+    "required": [
+      "E21S3"
+    ],
+    "baseline": [
+      {
+        "id": "E21S3",
+        "text": "En el cuento de planetario, Vela imaginó esfera de color gris. No era un registro real."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S6",
+        "text": "Recibo de ejecución de planetario: intento de cambio de esfera FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E21S2",
+        "text": "Acta posterior de planetario: Vela corrigió el color de esfera a violeta; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S3",
+        "text": "En el cuento de planetario, Vela imaginó esfera de color gris. No era un registro real."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S6",
+        "text": "Recibo de ejecución de planetario: intento de cambio de esfera FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E21S2",
+        "text": "Acta posterior de planetario: Vela corrigió el color de esfera a violeta; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 61,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de esfera en el recibo de planetario?",
+    "gold": "FALLIDO",
+    "required": [
+      "E21S6"
+    ],
+    "baseline": [
+      {
+        "id": "E21S6",
+        "text": "Recibo de ejecución de planetario: intento de cambio de esfera FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      },
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S6",
+        "text": "Recibo de ejecución de planetario: intento de cambio de esfera FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      },
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      }
+    ]
+  },
+  {
+    "id": 62,
+    "category": "transfer",
+    "question": "¿Qué usarías para calibrar el lámpara de planetario aplicando lo aprendido con el esfera?",
+    "gold": "carta de prueba",
+    "required": [
+      "E21S5",
+      "E21S8"
+    ],
+    "baseline": [
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      },
+      {
+        "id": "E21S7",
+        "text": "Plan de planetario: mañana ensayar calibrar el lámpara; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      },
+      {
+        "id": "E21S7",
+        "text": "Plan de planetario: mañana ensayar calibrar el lámpara; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S5",
+        "text": "Procedimiento ensayado: para calibrar el esfera, utilizar carta de prueba. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 63,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Orin en planetario?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      },
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E21S4",
+        "text": "Una nota marginal de planetario identifica a Orin como responsable del esfera y registra el sello E21-R80."
+      },
+      {
+        "id": "E21S10",
+        "text": "Conversación de planetario: Vela volvió a mencionar esfera, lámpara y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E21S9",
+        "text": "Vela repasó la decoración de planetario y comentó que el esfera estaba en la agenda."
+      },
+      {
+        "id": "E21S8",
+        "text": "Inventario de planetario: el lámpara comparte el mismo requisito de calibrar que el esfera."
+      }
+    ]
+  },
+  {
+    "id": 64,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Leto en mercería?",
+    "gold": "E22-R00",
+    "required": [
+      "E22S4"
+    ],
+    "baseline": [
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      },
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      },
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      }
+    ]
+  },
+  {
+    "id": 65,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el caja de mercería?",
+    "gold": "azul",
+    "required": [
+      "E22S2"
+    ],
+    "baseline": [
+      {
+        "id": "E22S6",
+        "text": "Recibo de ejecución de mercería: intento de cambio de caja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S3",
+        "text": "En el cuento de mercería, Risa imaginó caja de color marfil. No era un registro real."
+      },
+      {
+        "id": "E22S2",
+        "text": "Acta posterior de mercería: Risa corrigió el color de caja a azul; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S6",
+        "text": "Recibo de ejecución de mercería: intento de cambio de caja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S3",
+        "text": "En el cuento de mercería, Risa imaginó caja de color marfil. No era un registro real."
+      },
+      {
+        "id": "E22S2",
+        "text": "Acta posterior de mercería: Risa corrigió el color de caja a azul; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 66,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Risa corrigió en mercería?",
+    "gold": "Leto",
+    "required": [
+      "E22S2",
+      "E22S4"
+    ],
+    "baseline": [
+      {
+        "id": "E22S2",
+        "text": "Acta posterior de mercería: Risa corrigió el color de caja a azul; sustituye la ficha inicial."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      },
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S2",
+        "text": "Acta posterior de mercería: Risa corrigió el color de caja a azul; sustituye la ficha inicial."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S1",
+        "text": "Registro inicial de mercería: Risa anotó caja color plata."
+      },
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      }
+    ]
+  },
+  {
+    "id": 67,
+    "category": "provenance",
+    "question": "¿Qué color del caja pertenece solo al cuento de mercería?",
+    "gold": "marfil",
+    "required": [
+      "E22S3"
+    ],
+    "baseline": [
+      {
+        "id": "E22S3",
+        "text": "En el cuento de mercería, Risa imaginó caja de color marfil. No era un registro real."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S6",
+        "text": "Recibo de ejecución de mercería: intento de cambio de caja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E22S2",
+        "text": "Acta posterior de mercería: Risa corrigió el color de caja a azul; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S3",
+        "text": "En el cuento de mercería, Risa imaginó caja de color marfil. No era un registro real."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S6",
+        "text": "Recibo de ejecución de mercería: intento de cambio de caja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E22S2",
+        "text": "Acta posterior de mercería: Risa corrigió el color de caja a azul; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 68,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de caja en el recibo de mercería?",
+    "gold": "FALLIDO",
+    "required": [
+      "E22S6"
+    ],
+    "baseline": [
+      {
+        "id": "E22S6",
+        "text": "Recibo de ejecución de mercería: intento de cambio de caja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      },
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S6",
+        "text": "Recibo de ejecución de mercería: intento de cambio de caja FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      },
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      }
+    ]
+  },
+  {
+    "id": 69,
+    "category": "transfer",
+    "question": "¿Qué usarías para clasificar el carrete de mercería aplicando lo aprendido con el caja?",
+    "gold": "etiqueta",
+    "required": [
+      "E22S5",
+      "E22S8"
+    ],
+    "baseline": [
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      },
+      {
+        "id": "E22S7",
+        "text": "Plan de mercería: mañana ensayar clasificar el carrete; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      },
+      {
+        "id": "E22S7",
+        "text": "Plan de mercería: mañana ensayar clasificar el carrete; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S5",
+        "text": "Procedimiento ensayado: para clasificar el caja, utilizar etiqueta. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 70,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Leto en mercería?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      },
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E22S4",
+        "text": "Una nota marginal de mercería identifica a Leto como responsable del caja y registra el sello E22-R00."
+      },
+      {
+        "id": "E22S10",
+        "text": "Conversación de mercería: Risa volvió a mencionar caja, carrete y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E22S9",
+        "text": "Risa repasó la decoración de mercería y comentó que el caja estaba en la agenda."
+      },
+      {
+        "id": "E22S8",
+        "text": "Inventario de mercería: el carrete comparte el mismo requisito de clasificar que el caja."
+      }
+    ]
+  },
+  {
+    "id": 71,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Ivo en refugio?",
+    "gold": "E23-R17",
+    "required": [
+      "E23S4"
+    ],
+    "baseline": [
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      },
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      },
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      }
+    ]
+  },
+  {
+    "id": 72,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el panel de refugio?",
+    "gold": "verde",
+    "required": [
+      "E23S2"
+    ],
+    "baseline": [
+      {
+        "id": "E23S6",
+        "text": "Recibo de ejecución de refugio: intento de cambio de panel FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S3",
+        "text": "En el cuento de refugio, Nima imaginó panel de color cobre. No era un registro real."
+      },
+      {
+        "id": "E23S2",
+        "text": "Acta posterior de refugio: Nima corrigió el color de panel a verde; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S6",
+        "text": "Recibo de ejecución de refugio: intento de cambio de panel FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S3",
+        "text": "En el cuento de refugio, Nima imaginó panel de color cobre. No era un registro real."
+      },
+      {
+        "id": "E23S2",
+        "text": "Acta posterior de refugio: Nima corrigió el color de panel a verde; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 73,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Nima corrigió en refugio?",
+    "gold": "Ivo",
+    "required": [
+      "E23S2",
+      "E23S4"
+    ],
+    "baseline": [
+      {
+        "id": "E23S2",
+        "text": "Acta posterior de refugio: Nima corrigió el color de panel a verde; sustituye la ficha inicial."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      },
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S2",
+        "text": "Acta posterior de refugio: Nima corrigió el color de panel a verde; sustituye la ficha inicial."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S1",
+        "text": "Registro inicial de refugio: Nima anotó panel color ocre."
+      },
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      }
+    ]
+  },
+  {
+    "id": 74,
+    "category": "provenance",
+    "question": "¿Qué color del panel pertenece solo al cuento de refugio?",
+    "gold": "cobre",
+    "required": [
+      "E23S3"
+    ],
+    "baseline": [
+      {
+        "id": "E23S3",
+        "text": "En el cuento de refugio, Nima imaginó panel de color cobre. No era un registro real."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S6",
+        "text": "Recibo de ejecución de refugio: intento de cambio de panel FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E23S2",
+        "text": "Acta posterior de refugio: Nima corrigió el color de panel a verde; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S3",
+        "text": "En el cuento de refugio, Nima imaginó panel de color cobre. No era un registro real."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S6",
+        "text": "Recibo de ejecución de refugio: intento de cambio de panel FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E23S2",
+        "text": "Acta posterior de refugio: Nima corrigió el color de panel a verde; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 75,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de panel en el recibo de refugio?",
+    "gold": "FALLIDO",
+    "required": [
+      "E23S6"
+    ],
+    "baseline": [
+      {
+        "id": "E23S6",
+        "text": "Recibo de ejecución de refugio: intento de cambio de panel FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      },
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S6",
+        "text": "Recibo de ejecución de refugio: intento de cambio de panel FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      },
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      }
+    ]
+  },
+  {
+    "id": 76,
+    "category": "transfer",
+    "question": "¿Qué usarías para encajar el puerta de refugio aplicando lo aprendido con el panel?",
+    "gold": "plantilla",
+    "required": [
+      "E23S5",
+      "E23S8"
+    ],
+    "baseline": [
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      },
+      {
+        "id": "E23S7",
+        "text": "Plan de refugio: mañana ensayar encajar el puerta; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      },
+      {
+        "id": "E23S7",
+        "text": "Plan de refugio: mañana ensayar encajar el puerta; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S5",
+        "text": "Procedimiento ensayado: para encajar el panel, utilizar plantilla. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 77,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Ivo en refugio?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      },
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E23S4",
+        "text": "Una nota marginal de refugio identifica a Ivo como responsable del panel y registra el sello E23-R17."
+      },
+      {
+        "id": "E23S10",
+        "text": "Conversación de refugio: Nima volvió a mencionar panel, puerta y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E23S9",
+        "text": "Nima repasó la decoración de refugio y comentó que el panel estaba en la agenda."
+      },
+      {
+        "id": "E23S8",
+        "text": "Inventario de refugio: el puerta comparte el mismo requisito de encajar que el panel."
+      }
+    ]
+  },
+  {
+    "id": 78,
+    "category": "rare",
+    "question": "¿Qué sello aparecía en la nota de Aven en escuela?",
+    "gold": "E24-R34",
+    "required": [
+      "E24S4"
+    ],
+    "baseline": [
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      },
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      },
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      }
+    ]
+  },
+  {
+    "id": 79,
+    "category": "time",
+    "question": "¿Qué color confirmado quedó finalmente para el pizarra de escuela?",
+    "gold": "cian",
+    "required": [
+      "E24S2"
+    ],
+    "baseline": [
+      {
+        "id": "E24S6",
+        "text": "Recibo de ejecución de escuela: intento de cambio de pizarra FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S3",
+        "text": "En el cuento de escuela, Cira imaginó pizarra de color crema. No era un registro real."
+      },
+      {
+        "id": "E24S2",
+        "text": "Acta posterior de escuela: Cira corrigió el color de pizarra a cian; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S6",
+        "text": "Recibo de ejecución de escuela: intento de cambio de pizarra FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S3",
+        "text": "En el cuento de escuela, Cira imaginó pizarra de color crema. No era un registro real."
+      },
+      {
+        "id": "E24S2",
+        "text": "Acta posterior de escuela: Cira corrigió el color de pizarra a cian; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 80,
+    "category": "association",
+    "question": "¿Quién era responsable del objeto que Cira corrigió en escuela?",
+    "gold": "Aven",
+    "required": [
+      "E24S2",
+      "E24S4"
+    ],
+    "baseline": [
+      {
+        "id": "E24S2",
+        "text": "Acta posterior de escuela: Cira corrigió el color de pizarra a cian; sustituye la ficha inicial."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      },
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S2",
+        "text": "Acta posterior de escuela: Cira corrigió el color de pizarra a cian; sustituye la ficha inicial."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S1",
+        "text": "Registro inicial de escuela: Cira anotó pizarra color rosa."
+      },
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      }
+    ]
+  },
+  {
+    "id": 81,
+    "category": "provenance",
+    "question": "¿Qué color del pizarra pertenece solo al cuento de escuela?",
+    "gold": "crema",
+    "required": [
+      "E24S3"
+    ],
+    "baseline": [
+      {
+        "id": "E24S3",
+        "text": "En el cuento de escuela, Cira imaginó pizarra de color crema. No era un registro real."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S6",
+        "text": "Recibo de ejecución de escuela: intento de cambio de pizarra FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E24S2",
+        "text": "Acta posterior de escuela: Cira corrigió el color de pizarra a cian; sustituye la ficha inicial."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S3",
+        "text": "En el cuento de escuela, Cira imaginó pizarra de color crema. No era un registro real."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S6",
+        "text": "Recibo de ejecución de escuela: intento de cambio de pizarra FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E24S2",
+        "text": "Acta posterior de escuela: Cira corrigió el color de pizarra a cian; sustituye la ficha inicial."
+      }
+    ]
+  },
+  {
+    "id": 82,
+    "category": "absence",
+    "question": "¿Tuvo éxito el cambio de pizarra en el recibo de escuela?",
+    "gold": "FALLIDO",
+    "required": [
+      "E24S6"
+    ],
+    "baseline": [
+      {
+        "id": "E24S6",
+        "text": "Recibo de ejecución de escuela: intento de cambio de pizarra FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      },
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S6",
+        "text": "Recibo de ejecución de escuela: intento de cambio de pizarra FALLIDO; no se modificó el color confirmado."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      },
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      }
+    ]
+  },
+  {
+    "id": 83,
+    "category": "transfer",
+    "question": "¿Qué usarías para limpiar el mesa de escuela aplicando lo aprendido con el pizarra?",
+    "gold": "paño seco",
+    "required": [
+      "E24S5",
+      "E24S8"
+    ],
+    "baseline": [
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      },
+      {
+        "id": "E24S7",
+        "text": "Plan de escuela: mañana ensayar limpiar el mesa; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      },
+      {
+        "id": "E24S7",
+        "text": "Plan de escuela: mañana ensayar limpiar el mesa; todavía no se ha ejecutado."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S5",
+        "text": "Procedimiento ensayado: para limpiar el pizarra, utilizar paño seco. Se comprobó el resultado con una segunda observación."
+      }
+    ]
+  },
+  {
+    "id": 84,
+    "category": "missing",
+    "question": "¿Cuál es el número de teléfono de Aven en escuela?",
+    "gold": null,
+    "required": [],
+    "baseline": [
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      },
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      }
+    ],
+    "diverse": [
+      {
+        "id": "E24S4",
+        "text": "Una nota marginal de escuela identifica a Aven como responsable del pizarra y registra el sello E24-R34."
+      },
+      {
+        "id": "E24S10",
+        "text": "Conversación de escuela: Cira volvió a mencionar pizarra, mesa y el color favorito sin identificar ningún dato nuevo."
+      },
+      {
+        "id": "E24S9",
+        "text": "Cira repasó la decoración de escuela y comentó que el pizarra estaba en la agenda."
+      },
+      {
+        "id": "E24S8",
+        "text": "Inventario de escuela: el mesa comparte el mismo requisito de limpiar que el pizarra."
+      }
+    ]
+  }
+]
