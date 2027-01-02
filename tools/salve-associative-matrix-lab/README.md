@@ -1,0 +1,3 @@
+# Independent associative state probe
+
+This experiment is deliberately not conversational and not a production component. A trained next-token prediction head receives a stream of synthetic SET/DELETE/GET events, with random key/value associations, distractors, overwrites, missing keys and holdout longer histories. Compare plain GRU against learned delta-rule memory, additive memory and no-matrix ablation, across 3 seeds, equal updates, independent heldout pairing and length. Exact table control must solve all cases. Report accuracy and false presence claims. If a candidate helps, separately export its fixed-state tensor step and test real NPU execution with no fallback. Never execute tool calls or access private memories.
