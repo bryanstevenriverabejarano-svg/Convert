@@ -1,0 +1,36 @@
+name: Salve fixed matrix associative memory probe
+on:
+  push:
+    branches: ['candidate/salve-matrix-probe-20270102']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned public libraries
+        run: |
+          mkdir -p build/salve-matrix-probe
+          git rev-parse HEAD > build/salve-matrix-probe/commit.txt
+          python3 -m venv build/ort
+          source build/ort/bin/activate
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.2.6
+          python -m pip freeze > build/salve-matrix-probe/dependencies.txt
+      - name: Train fixed recurrent states on synthetic memory and evaluate transfer
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+          python tools/salve-associative-matrix-lab/probe.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: salve-matrix-probe-${{ github.sha }}
+          path: build/salve-matrix-probe/
+          retention-days: 7
+          if-no-files-found: warn
