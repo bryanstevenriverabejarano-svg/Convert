@@ -41,19 +41,22 @@ jobs:
           818478576 c99ae80acd971d52aa47e2de84ac53a81297b6de8c990f967729ee33a0aa3512 model-00003-of-00004.safetensors
           268435584 d437ccb25915965e97d6fb9546acb77cc992c75ce6b3d46b87f681babdee2221 model-00004-of-00004.safetensors
           WEIGHTS
-          while read -r oid file; do
+          while read -r oid sha256 file; do
             curl -fsSL --retry 2 -o "$file" "$base/$file"
-            test "$(git hash-object "$file")" = "$oid"
+            echo "$sha256  $file" | sha256sum --check
+            actual_oid="$(git hash-object --no-filters "$file")"
+            echo "$file verified SHA256, blob $actual_oid (expected $oid)"
+            test "$actual_oid" = "$oid"
           done <<'FILES'
-          fc62fae2fcb95699bb8823cd79b1aa8ca88c9f42 chat_template.jinja
-          58c755697ccb14c84b5c798ca3a368d4f4c8ae19 config.json
-          f838b36374a82a7722aa587560c1261cd3c13ba8 configuration_rwkv7.py
-          525b11c6a3f428d9addb83e8a88056af0e6ea677 generation_config.json
-          c65e779ba789ed5717898dd1d0a43e9400cbbcee model.safetensors.index.json
-          395a192ae86083bf18b7c3cbc99afca868085ca4 modeling_rwkv7.py
-          15de16b8b2c27c0c0114c16ab33a0701a7bb60c3 tokenization_rwkv7.py
-          c1bdb0eea4e8a9d45beae1a704491305e8e5187b tokenizer.json
-          87c1d014fbb202ddee51d53605c1d306d454e415 tokenizer_config.json
+          fc62fae2fcb95699bb8823cd79b1aa8ca88c9f42 c16f69e123db081df35639bf95fa0b4689ebd8325b0c52434299926c8b21ff71 chat_template.jinja
+          58c755697ccb14c84b5c798ca3a368d4f4c8ae19 95f3524181116fca466ce5b2e8c827dcf1a026ebfb4967d3ad28af9feee96d1f config.json
+          f838b36374a82a7722aa587560c1261cd3c13ba8 14050c631e27d66cd2f52ca5ec53b62eef04e602c4f1fc4e3696c328bc8e200e configuration_rwkv7.py
+          525b11c6a3f428d9addb83e8a88056af0e6ea677 77a6775652e382c1e32d0591b2f92b1ec265976dab4bd29b534a6c2b2912b474 generation_config.json
+          c65e779ba789ed5717898dd1d0a43e9400cbbcee 9466d25dd34ea227d5056b599ec7afa80a22c645ffc93aceb3f61262a3520d8a model.safetensors.index.json
+          395a192ae86083bf18b7c3cbc99afca868085ca4 28fc373673b2c98805275cc55381db0dd1dd9325ec0c1b34264d49ca1bc16958 modeling_rwkv7.py
+          15de16b8b2c27c0c0114c16ab33a0701a7bb60c3 58406b0aa5f51d5ca3a698602825ae9b299f6621e6c20bb0a2915d43c9f8bf65 tokenization_rwkv7.py
+          c1bdb0eea4e8a9d45beae1a704491305e8e5187b 1c0bc8e5f355de60a4587a1e9abb9aa4ef65508ff59641344e7f9f10f76feacf tokenizer.json
+          87c1d014fbb202ddee51d53605c1d306d454e415 2b5e075c2c16780061ae272c9f0b52ff620ddd8e87fdf7fa82fc425661667329 tokenizer_config.json
           FILES
           sha256sum *.safetensors *.py *.json *.jinja > ../rwkv-result/model-sha.txt
       - name: Run real language generation, no actions
