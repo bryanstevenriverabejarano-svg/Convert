@@ -178,4 +178,8 @@ for i in range(3,7):
     with Image.open(path) as im:
         assert im.size==(1024,1536) and im.mode=='RGBA',path
         assert im.getpixel((0,0))[3]==0,path
-        assert im.getchannel('A').getextrema()==(0,255),path
+        # Approved art uses near-opaque alpha (not necessarily exact 255).
+        # Apply the same coverage requirements as the original wake atlas.
+        hist=im.getchannel('A').histogram()
+        assert hist[0] > im.width * im.height * .25, (path, 'background is not transparent')
+        assert sum(hist[240:]) > im.width * im.height * .10, (path, 'missing opaque character')
