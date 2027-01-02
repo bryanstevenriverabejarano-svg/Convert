@@ -140,5 +140,28 @@
       "199445b47e382c3cac865a38fcdfbece4334ef8bbfc088f7f71e69c238c8a4d2",
       "1e8090df22d8ff95db624b40006d6f661ec4d68beeccc2f242bf039e1904f7b6"
     ]
+  },
+  "owner_authorized_babel_armour_20270102": {
+    "source": "Owner approved frontal in conversation, 05:34 CET; costume only, without side flaps.",
+    "previousSHA256": {
+      "base": "00d1eaa1de5bb985083569f6b94cec798413cc329ca7e8759757e7ae5d019369",
+      "view_hd_02": "6dc90971b9b5239ca61b660a1f82136924b25d6a580b2f7968ffd4f8b7803973",
+      "view_hd_03": "c0d04e19e3867a9231e5b11d7ed7673fa73cd0b77c60c7406c0e741c4c742818",
+      "view_hd_07": "ab2de090b1f0fdd164b79a4af63c163ade4019344bf96166b6b480c5085e168d",
+      "view_hd_08": "cc7b361e4cfaed6003db1f873cd359760cb74dabd86788d21f64b1d8198768d7"
+    },
+    "newSHA256": {
+      "base": "d371a9b9b70a03957a71bf02b5b14249883971b2f6a147fe7808364f622dd1af",
+      "view_hd_02": "d2ee69562c97e0a8d82412b387f5757e03a7798f10f9bf16f92ba4d087bb5749",
+      "view_hd_03": "c659f9a4c2f8e3f71c2a0e97402612755aa772d387b1174aa50108c2f6195ef4",
+      "view_hd_07": "45d10c6855a1c7101ca9bc52b008ec16e404989f19eb8acc9cd55c66bd0960d7",
+      "view_hd_08": "4449ca585e146d6672898cfada1d44a7d8b35209294b76ef9e77646003b8e933"
+    },
+    "retainedSHA256": {
+      "view_hd_04": "19c9a0497689a22092a0a7b5d74a7dc4a3eecb7a3c5f9d4830e07ff94101399f",
+      "view_hd_05": "aa397aa95436191a951ece5ddd77bbbb89001b799f9ac91b51281299b2c86501",
+      "view_hd_06": "95f11de1f9b9dcada56ab3839089045d9075f8bf2d94a3f6af61f3a99ef8ec25"
+    },
+    "notes": "Rear three views remain byte-identical; visible front and side views changed, four repaired wake poses and all other protected assets unchanged."
   }
 }

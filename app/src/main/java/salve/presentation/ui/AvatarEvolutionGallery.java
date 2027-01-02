@@ -40,14 +40,14 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         setPadding(dp(6),dp(8),dp(6),dp(8));
         chronological=AvatarGrowthTimeline.chronological(firstAwakeAt,now);
         TextView title=new TextView(context);
-        title.setText("Salve ┬À Historia visual");
+        title.setText("Salve · Historia visual");
         title.setTextSize(20);title.setTextColor(Color.WHITE);
         addView(title);
         TextView explanation=new TextView(context);
         explanation.setText(firstAwakeAt<=0||now<firstAwakeAt
-                ? "No hay fecha de primer despertar confirmada. Explora las etapas art├¡sticas."
-                : "D├¡a digital "+(1+(now-firstAwakeAt)/AvatarGrowthTimeline.DAY)
-                    +" ┬À Etapas art├¡sticas, no edad humana. Tu avatar activo no cambia.");
+                ? "No hay fecha de primer despertar confirmada. Explora las etapas artísticas."
+                : "Día digital "+(1+(now-firstAwakeAt)/AvatarGrowthTimeline.DAY)
+                    +" · Etapas artísticas, no edad humana. Tu avatar activo no cambia.");
         explanation.setTextColor(0xFFB3C5D1);explanation.setTextSize(14);
         addView(explanation);
         TextView hint=new TextView(context);hint.setText("Arrastre corto: giro. Arrastre largo: otra etapa.");hint.setTextColor(0xFFB3C5D1);addView(hint);
@@ -58,9 +58,9 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         label=new TextView(context);label.setTextColor(0xFFBFE4FF);label.setGravity(Gravity.CENTER_HORIZONTAL);
         addView(label,new LayoutParams(-1,-2));
         turnControls=new LinearLayout(context);turnControls.setOrientation(HORIZONTAL);
-        Button left=new Button(context);left.setText("ÔåÉ Anterior");left.setAllCaps(false);left.setOnClickListener(v->{stopTurn();turn(-1);});
-        Button right=new Button(context);right.setText("Siguiente ÔåÆ");right.setAllCaps(false);right.setOnClickListener(v->{stopTurn();turn(1);});
-        turnPlay=new Button(context);turnPlay.setText("Giro 360┬░");turnPlay.setAllCaps(false);turnPlay.setOnClickListener(v->{if(pendingTurn!=null)stopTurn();else startTurn();});
+        Button left=new Button(context);left.setText("← Anterior");left.setAllCaps(false);left.setOnClickListener(v->{stopTurn();turn(-1);});
+        Button right=new Button(context);right.setText("Siguiente →");right.setAllCaps(false);right.setOnClickListener(v->{stopTurn();turn(1);});
+        turnPlay=new Button(context);turnPlay.setText("Giro 360°");turnPlay.setAllCaps(false);turnPlay.setOnClickListener(v->{if(pendingTurn!=null)stopTurn();else startTurn();});
         turnControls.addView(left,new LayoutParams(0,-2,1));turnControls.addView(turnPlay,new LayoutParams(0,-2,1));turnControls.addView(right,new LayoutParams(0,-2,1));addView(turnControls,new LayoutParams(-1,-2));
         illustration.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,orr,ob)->placeTurnaround());
         illustration.setOnTouchListener((v,event)->{
@@ -95,7 +95,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         });
         for(AvatarGrowthCatalog.Entry entry:AvatarGrowthCatalog.entries()){
             Button button=new Button(context);
-            button.setText((entry.stage==chronological?"ÔûÂ ":"")+entry.label+" ┬À "+entry.milestone);
+            button.setText((entry.stage==chronological?"▶ ":"")+entry.label+" · "+entry.milestone);
             button.setOnClickListener(v->show(entry));
             addView(button);
         }
@@ -123,8 +123,8 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
         showBitmap(entry.asset);
         illustration.setContentDescription("Concepto visual: "+entry.label);
-        label.setText(entry.label+" ┬À "+entry.milestone+(entry.stage==chronological?" ┬À etapa cronol├│gica":"")
-                +(displayed==null?" ┬À imagen no disponible":" ┬À frontal original; giro pendiente"));
+        label.setText(entry.label+" · "+entry.milestone+(entry.stage==chronological?" · etapa cronológica":"")
+                +(displayed==null?" · imagen no disponible":" · frontal original; giro pendiente"));
     }
     private void showBitmap(String asset){
         Bitmap next=null;
@@ -156,7 +156,7 @@ public final class AvatarEvolutionGallery extends LinearLayout {
         if(displayed!=null&&(displayed.getWidth()!=1024||displayed.getHeight()!=1536)){illustration.setImageDrawable(null);displayed.recycle();displayed=null;}
         placeTurnaround();
         illustration.setContentDescription("Salve adulta: "+frame.label+" "+frame.angle+" grados");
-        label.setText(selected.label+" ┬À "+frame.angle+"┬░ ┬À "+frame.label+(displayed==null?" ┬À imagen no disponible":" ┬À previsualizaci├│n, no equipada"));
+        label.setText(selected.label+" · "+frame.angle+"° · "+frame.label+(displayed==null?" · imagen no disponible":" · previsualización, no equipada"));
         if(displayed==null)stopTurn();
     }
     private void placeTurnaround(){

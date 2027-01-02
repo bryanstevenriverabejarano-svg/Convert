@@ -5,10 +5,10 @@ public final class AvatarAdultTurnaround {
     private AvatarAdultTurnaround(){}
     public static final int COUNT=8;
     public static final String FRONT="avatar/realistic_babel_look01_20270101/base.png";
-    private static final int[] TOP={22,23,24,31,23,23,29,4};
-    private static final int[] BOTTOM={1512,1507,1501,1501,1508,1501,1501,1506};
-    private static final int[] FEET_X={511,486,485,482,511,504,493,516};
-    private static final int[] LEFT={15,20,321,244,12,27,100,14}, RIGHT={1009,1010,862,993,1014,725,673,913};
+    private static final int[] TOP={20,22,20,31,23,23,28,4};
+    private static final int[] BOTTOM={1514,1508,1502,1501,1508,1501,1501,1506};
+    private static final int[] FEET_X={512,468,469,482,511,504,513,530};
+    private static final int[] LEFT={15,18,320,244,12,27,94,13}, RIGHT={1011,1009,862,993,1014,725,676,912};
     private static final float MAX_EXTENT=computeExtent();
     private static float computeExtent(){float m=0; for(int i=0;i<COUNT;i++){float scale=1496f/(BOTTOM[i]-TOP[i]);m=Math.max(m,Math.max(FEET_X[i]-LEFT[i],RIGHT[i]-FEET_X[i])*scale);}return m;}
     private static final String[] LABELS={"Frontal","Tres cuartos derecho","Perfil derecho","Tres cuartos trasero derecho","Posterior","Tres cuartos trasero izquierdo","Perfil izquierdo","Tres cuartos izquierdo"};
