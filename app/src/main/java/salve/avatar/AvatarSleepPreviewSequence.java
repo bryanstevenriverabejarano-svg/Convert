@@ -9,7 +9,7 @@ import static salve.avatar.AvatarGrowthTimeline.Stage;
 /** Gallery-only motion studies. Live avatar state and historical age are never modified. */
 public final class AvatarSleepPreviewSequence {
     private AvatarSleepPreviewSequence() {}
-    public static final String ADULT_REFERENCE = "avatar/growth/sleep-preview/adult_10.png";
+    public static final String ADULT_REFERENCE = AvatarAdultTurnaround.FRONT;
     private static final String ROOT="avatar/growth/sleep-preview/";
     private static final int[] ADULT_TIMES={1600,1000,700,1000,1000,900,800,1400,140,140,140};
     // Experimental stage framing uses the original kneeling scale family; the art is unchanged.
@@ -47,7 +47,7 @@ public final class AvatarSleepPreviewSequence {
         List<Frame> out=new ArrayList<>();
         for(int i=0;i<times.length;i++){
             int k=waking?i:times.length-1-i;
-            String path=ROOT+key+"_"+String.format(Locale.ROOT,"%02d",k)+(adult?".png":".webp");
+            String path=adult&&k==times.length-1?ADULT_REFERENCE:ROOT+key+"_"+String.format(Locale.ROOT,"%02d",k)+(adult?".png":".webp");
             out.add(new Frame(path,waking?times[k]:times[k]*6/5,adult?ADULT_SCALES[k]:1f));
         }
         if(adult&&!waking)out.add(new Frame(ROOT+"adult_asleep.png",800,.80f));

@@ -35,7 +35,7 @@ public class SleepWakeAnimationTest {
             if (!key.equals(last)) { seen.append(key).append(' '); last = key; }
             assertTrue(f.heightScale > .5f && f.heightScale <= 1);
         }
-        assertEquals("sleep3 wake0 wake1 wake2 wake3 wake4 wake5 wake6 bend4 bend3 bend0 ", seen.toString());
+        assertEquals("sleep3 wake0 wake1 wake2 wake3 wake4 wake5 wake6 bend4 bend3 base0 ", seen.toString());
         assertNull(SleepWakeAnimation.wake(SleepWakeAnimation.wakeLength() + .01f));
         assertNull(SleepWakeAnimation.wake(-1));
     }

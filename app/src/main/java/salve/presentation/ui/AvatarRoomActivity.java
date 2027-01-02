@@ -113,7 +113,7 @@ public final class AvatarRoomActivity extends Activity {
                 "Restablecer", () -> movementFeedback(MotionPreferenceProfile.Feedback.RESET));
         root.addView(new AvatarEvolutionGallery(this, salve.core.MindRuntime.get(this).avatarFirstAwakeAt(), System.currentTimeMillis()));
         root.addView(label("Archivo de cuerpos anteriores", 19, Color.WHITE));
-        root.addView(label("Cada cuerpo que ha tenido Salve se conserva aquí como registro. Elige cuál quieres ver; la ropa y los gestos no cambian.", 14, 0xFFB3C5D1));
+        root.addView(label("Aquí puedes ver los cuerpos de Salve que se conservan en la aplicación. Elige cuál quieres ver; la ropa y los gestos no cambian.", 14, 0xFFB3C5D1));
         bodyRows = new LinearLayout(this); bodyRows.setOrientation(LinearLayout.VERTICAL); root.addView(bodyRows);
         updateBodies();
         root.addView(label("Vestuario", 19, Color.WHITE));
