@@ -1,0 +1,651 @@
+[
+  {
+    "id": 1,
+    "category": "missing",
+    "question": "¿Cuánto costó la reparación del molino?",
+    "gold": null,
+    "required": [],
+    "sources": [
+      {
+        "id": "Q01S1",
+        "text": "La reparación del molino se realizó el jueves; el acta no indica importe."
+      },
+      {
+        "id": "Q01S4",
+        "text": "Se solicitó factura; sigue pendiente."
+      },
+      {
+        "id": "Q01S2",
+        "text": "El presupuesto de una reparación de otro molino fue 320 euros."
+      },
+      {
+        "id": "Q01S3",
+        "text": "El torno tiene el identificador M-320."
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "category": "missing",
+    "question": "¿En qué idioma está escrita la carta que encontró Ada?",
+    "gold": null,
+    "required": [],
+    "sources": [
+      {
+        "id": "Q02S1",
+        "text": "Ada encontró una carta sellada; no la abrió."
+      },
+      {
+        "id": "Q02S2",
+        "text": "El sobre llevaba el texto 'Casa del Norte'."
+      },
+      {
+        "id": "Q02S4",
+        "text": "Ada habla alemán."
+      },
+      {
+        "id": "Q02S3",
+        "text": "Un mapa de la misma caja está en francés."
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "category": "missing",
+    "question": "¿Cuál es la contraseña de la red de la biblioteca?",
+    "gold": null,
+    "required": [],
+    "sources": [
+      {
+        "id": "Q03S1",
+        "text": "El nombre de la red de biblioteca es Lectura-5."
+      },
+      {
+        "id": "Q03S2",
+        "text": "La biblioteca abre a las 9."
+      },
+      {
+        "id": "Q03S4",
+        "text": "No se registraron credenciales."
+      },
+      {
+        "id": "Q03S3",
+        "text": "El código de préstamo es X931."
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "category": "missing",
+    "question": "¿Quién pintó el cuadro de la sala azul?",
+    "gold": null,
+    "required": [],
+    "sources": [
+      {
+        "id": "Q04S1",
+        "text": "La sala azul contiene el cuadro 'Niebla'."
+      },
+      {
+        "id": "Q04S2",
+        "text": "Marta supervisó la exposición."
+      },
+      {
+        "id": "Q04S4",
+        "text": "Niebla comparte pared con un cuadro de Joana."
+      },
+      {
+        "id": "Q04S3",
+        "text": "El cuadro fue donado por Luis; autor desconocido."
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "category": "missing",
+    "question": "¿Qué nota obtuvo el alumno en el examen?",
+    "gold": null,
+    "required": [],
+    "sources": [
+      {
+        "id": "Q05S3",
+        "text": "El formulario tiene número 7."
+      },
+      {
+        "id": "Q05S4",
+        "text": "El profesor aún no publicó notas."
+      },
+      {
+        "id": "Q05S2",
+        "text": "La calificación máxima posible es 10."
+      },
+      {
+        "id": "Q05S1",
+        "text": "El alumno entregó el examen el martes."
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "category": "missing",
+    "question": "¿Cuál es la dosis indicada en la etiqueta de esta muestra ficticia?",
+    "gold": null,
+    "required": [],
+    "sources": [
+      {
+        "id": "Q06S3",
+        "text": "Otra muestra contiene una etiqueta diferente."
+      },
+      {
+        "id": "Q06S2",
+        "text": "Se describe el color del frasco, no una dosis."
+      },
+      {
+        "id": "Q06S1",
+        "text": "La muestra ficticia tiene lote 40B."
+      },
+      {
+        "id": "Q06S4",
+        "text": "La etiqueta de esta muestra no está transcrita."
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "category": "time",
+    "question": "¿Dónde se guardó finalmente el mapa?",
+    "gold": "cajón superior",
+    "required": [
+      "Q07S2"
+    ],
+    "sources": [
+      {
+        "id": "Q07S3",
+        "text": "En el cuento infantil el mapa se esconde bajo una piedra."
+      },
+      {
+        "id": "Q07S1",
+        "text": "A las 9, el mapa se dejó en una caja roja."
+      },
+      {
+        "id": "Q07S4",
+        "text": "Mañana se propone recatalogar el mapa."
+      },
+      {
+        "id": "Q07S2",
+        "text": "A las 11, se movió el mapa al cajón superior; registro confirmado."
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "category": "time",
+    "question": "¿Qué fecha se acordó para la reunión, después de corregir la agenda?",
+    "gold": "jueves 12",
+    "required": [
+      "Q08S3"
+    ],
+    "sources": [
+      {
+        "id": "Q08S1",
+        "text": "La agenda inicial decía martes 10."
+      },
+      {
+        "id": "Q08S4",
+        "text": "Se guardó copia del calendario antiguo."
+      },
+      {
+        "id": "Q08S2",
+        "text": "El miércoles se planteó viernes 13 sin confirmación."
+      },
+      {
+        "id": "Q08S3",
+        "text": "Acta firmada: reunión jueves 12."
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "category": "provenance",
+    "question": "¿El dragón del relato tenía alas o no?",
+    "gold": "sin alas",
+    "required": [
+      "Q09S1"
+    ],
+    "sources": [
+      {
+        "id": "Q09S2",
+        "text": "En el museo real se expone una figura de dragón alado."
+      },
+      {
+        "id": "Q09S3",
+        "text": "El autor sugirió cambiar el final a futuro."
+      },
+      {
+        "id": "Q09S1",
+        "text": "Texto de la novela: el dragón era sin alas."
+      },
+      {
+        "id": "Q09S4",
+        "text": "La figura de otro cuento lleva alas."
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "category": "provenance",
+    "question": "¿Qué fue ficción y qué observación en la historia de la lámpara?",
+    "gold": "lámpara violeta ficción; lámpara blanca observada",
+    "required": [
+      "Q10S1",
+      "Q10S2"
+    ],
+    "sources": [
+      {
+        "id": "Q10S4",
+        "text": "El relato se escribió antes del registro."
+      },
+      {
+        "id": "Q10S2",
+        "text": "Observación registrada: lámpara blanca, sin voz."
+      },
+      {
+        "id": "Q10S1",
+        "text": "Relato ficticio: una lámpara violeta habla."
+      },
+      {
+        "id": "Q10S3",
+        "text": "Sugerencia de probar una bombilla violeta mañana."
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "category": "time",
+    "question": "¿Qué nombre tenía el grupo antes de cambiarlo?",
+    "gold": "Cometa",
+    "required": [
+      "Q11S1"
+    ],
+    "sources": [
+      {
+        "id": "Q11S3",
+        "text": "Un grupo distinto se llama Nebulosa."
+      },
+      {
+        "id": "Q11S2",
+        "text": "La nueva acta cambia el grupo a Horizonte."
+      },
+      {
+        "id": "Q11S4",
+        "text": "Un borrador propone Aurora."
+      },
+      {
+        "id": "Q11S1",
+        "text": "La primera acta registra el nombre Cometa."
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "category": "provenance",
+    "question": "¿Se comprobó la existencia de la puerta dorada del sueño?",
+    "gold": "no",
+    "required": [
+      "Q12S1",
+      "Q12S2"
+    ],
+    "sources": [
+      {
+        "id": "Q12S1",
+        "text": "El diario identifica la puerta dorada como parte de un sueño."
+      },
+      {
+        "id": "Q12S3",
+        "text": "Un amigo dijo que quizá exista en otro edificio."
+      },
+      {
+        "id": "Q12S4",
+        "text": "Se planeó dibujar la puerta."
+      },
+      {
+        "id": "Q12S2",
+        "text": "La inspección del lugar no encontró ninguna puerta dorada."
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "category": "transfer",
+    "question": "¿Cómo comprobarías la nueva plantilla si la anterior se verificó midiendo las diagonales?",
+    "gold": "medir y comparar diagonales",
+    "required": [
+      "Q13S1",
+      "Q13S2"
+    ],
+    "sources": [
+      {
+        "id": "Q13S4",
+        "text": "La antigua plantilla se guardó en un armario."
+      },
+      {
+        "id": "Q13S2",
+        "text": "La plantilla nueva también es rectangular y requiere escuadra."
+      },
+      {
+        "id": "Q13S3",
+        "text": "El plan de mañana es colorearla."
+      },
+      {
+        "id": "Q13S1",
+        "text": "Procedimiento probado para una plantilla rectangular: medir ambas diagonales y comprobar que son iguales."
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "category": "transfer",
+    "question": "En una segunda habitación, ¿qué harías para reducir el eco siguiendo la prueba anterior?",
+    "gold": "colocar material absorbente y comparar eco",
+    "required": [
+      "Q14S1",
+      "Q14S3"
+    ],
+    "sources": [
+      {
+        "id": "Q14S2",
+        "text": "En B se cambiará el color de la pared la semana próxima."
+      },
+      {
+        "id": "Q14S4",
+        "text": "Se compró una mesa para A."
+      },
+      {
+        "id": "Q14S3",
+        "text": "La habitación B también tiene superficies duras y eco."
+      },
+      {
+        "id": "Q14S1",
+        "text": "En la habitación A se colocó una cortina gruesa y se comparó el eco antes y después; se redujo."
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "category": "transfer",
+    "question": "¿Qué comprobación reutilizarías al exportar una segunda imagen transparente?",
+    "gold": "comprobar alfa en bordes y fondo contrastado",
+    "required": [
+      "Q15S1",
+      "Q15S2"
+    ],
+    "sources": [
+      {
+        "id": "Q15S4",
+        "text": "La primera se tituló Nube."
+      },
+      {
+        "id": "Q15S3",
+        "text": "Se eligió una resolución más alta."
+      },
+      {
+        "id": "Q15S1",
+        "text": "Para una primera imagen, se revisó el canal alfa de las esquinas y se visualizó sobre fondo de contraste."
+      },
+      {
+        "id": "Q15S2",
+        "text": "La segunda imagen también necesita transparencia real."
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "category": "transfer",
+    "question": "¿Cómo verificarías otro informe con el mismo criterio usado para el primero?",
+    "gold": "verificar afirmaciones y referencias",
+    "required": [
+      "Q16S1",
+      "Q16S2"
+    ],
+    "sources": [
+      {
+        "id": "Q16S1",
+        "text": "En el primer informe se comparó cada afirmación factual con su referencia y se marcaron las no confirmadas."
+      },
+      {
+        "id": "Q16S4",
+        "text": "El primer informe se exportó a PDF."
+      },
+      {
+        "id": "Q16S2",
+        "text": "El segundo informe tiene referencias y afirmaciones nuevas."
+      },
+      {
+        "id": "Q16S3",
+        "text": "Se propuso una portada diferente."
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "category": "transfer",
+    "question": "¿Cómo probarías un nuevo tipo de búsqueda sin perder la capacidad anterior?",
+    "gold": "ejecutar casos nuevos y regresiones antiguas comparables",
+    "required": [
+      "Q17S1",
+      "Q17S2"
+    ],
+    "sources": [
+      {
+        "id": "Q17S1",
+        "text": "Una prueba previa congeló consultas antiguas y nuevas, comparó resultados con el sistema estable y midió errores."
+      },
+      {
+        "id": "Q17S2",
+        "text": "El nuevo índice pretende añadir otro tipo de búsqueda sin perder las anteriores."
+      },
+      {
+        "id": "Q17S4",
+        "text": "El servidor estuvo activo durante el ensayo."
+      },
+      {
+        "id": "Q17S3",
+        "text": "Se puede cambiar el icono del buscador."
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "category": "transfer",
+    "question": "¿Cómo comprobarías que un segundo temporizador conserva su ajuste después de reiniciar?",
+    "gold": "configurar, reiniciar y leer el valor persistido",
+    "required": [
+      "Q18S1",
+      "Q18S3"
+    ],
+    "sources": [
+      {
+        "id": "Q18S1",
+        "text": "Con el temporizador A se guardó 17 minutos, se reinició la aplicación y se comprobó que seguía en 17."
+      },
+      {
+        "id": "Q18S2",
+        "text": "A está en el salón."
+      },
+      {
+        "id": "Q18S3",
+        "text": "El temporizador B usa el mismo almacén de ajustes y admite minutos."
+      },
+      {
+        "id": "Q18S4",
+        "text": "Se propuso añadir segundos."
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "category": "receipt",
+    "question": "¿Se envió el archivo a Nora?",
+    "gold": "no, envío fallido",
+    "required": [
+      "Q19S2"
+    ],
+    "sources": [
+      {
+        "id": "Q19S1",
+        "text": "Se redactó mensaje con archivo y Nora como destinataria."
+      },
+      {
+        "id": "Q19S2",
+        "text": "Recibo: envío FALLIDO, sin confirmación de servidor."
+      },
+      {
+        "id": "Q19S3",
+        "text": "El texto quedó guardado como borrador."
+      },
+      {
+        "id": "Q19S4",
+        "text": "Un envío anterior distinto sí fue entregado."
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "category": "receipt",
+    "question": "¿Se creó una nueva cuenta o solo quedó preparada?",
+    "gold": "solo preparada, no creada",
+    "required": [
+      "Q20S1",
+      "Q20S3"
+    ],
+    "sources": [
+      {
+        "id": "Q20S1",
+        "text": "Se rellenó formulario de creación de cuenta."
+      },
+      {
+        "id": "Q20S4",
+        "text": "Una cuenta anterior ya existía."
+      },
+      {
+        "id": "Q20S2",
+        "text": "La interfaz indicó usuario disponible."
+      },
+      {
+        "id": "Q20S3",
+        "text": "El botón Crear no se pulsó y no hay confirmación."
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "category": "receipt",
+    "question": "¿La prueba de color acreditó el resultado verde?",
+    "gold": "no, resultado no verificado",
+    "required": [
+      "Q21S2"
+    ],
+    "sources": [
+      {
+        "id": "Q21S1",
+        "text": "Se pidió pintar el cuadrado de verde."
+      },
+      {
+        "id": "Q21S2",
+        "text": "El recibo dice ejecución interrumpida antes de comprobar el color."
+      },
+      {
+        "id": "Q21S4",
+        "text": "Se propuso repetir."
+      },
+      {
+        "id": "Q21S3",
+        "text": "Un dibujo anterior era verde."
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "category": "conflict",
+    "question": "¿Qué medición del volumen debemos considerar definitiva?",
+    "gold": "ninguna; conflicto sin resolver",
+    "required": [
+      "Q22S1",
+      "Q22S2",
+      "Q22S3"
+    ],
+    "sources": [
+      {
+        "id": "Q22S3",
+        "text": "No se ha comprobado cuál de los instrumentos midió bien."
+      },
+      {
+        "id": "Q22S2",
+        "text": "Lectura B: 12 litros."
+      },
+      {
+        "id": "Q22S1",
+        "text": "Lectura A: 8 litros."
+      },
+      {
+        "id": "Q22S4",
+        "text": "Se planteó repetir mañana."
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "category": "receipt",
+    "question": "¿Se descargó el segundo documento?",
+    "gold": "no",
+    "required": [
+      "Q23S2"
+    ],
+    "sources": [
+      {
+        "id": "Q23S4",
+        "text": "Se programó reintento."
+      },
+      {
+        "id": "Q23S2",
+        "text": "La descarga del segundo terminó con error de red."
+      },
+      {
+        "id": "Q23S1",
+        "text": "Se descargó correctamente el primer documento."
+      },
+      {
+        "id": "Q23S3",
+        "text": "El segundo documento tiene una miniatura visible."
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "category": "conflict",
+    "question": "¿Está confirmada la hora del tren?",
+    "gold": "no; 10:20 y 10:45 son información contradictoria",
+    "required": [
+      "Q24S1",
+      "Q24S2",
+      "Q24S3"
+    ],
+    "sources": [
+      {
+        "id": "Q24S3",
+        "text": "Las dos fuentes tienen fecha de hoy y no se resolvió la contradicción."
+      },
+      {
+        "id": "Q24S4",
+        "text": "El viaje está planificado."
+      },
+      {
+        "id": "Q24S1",
+        "text": "La nota de la estación dice 10:20."
+      },
+      {
+        "id": "Q24S2",
+        "text": "La captura del otro panel indica 10:45 para el mismo tren."
+      }
+    ]
+  }
+]
