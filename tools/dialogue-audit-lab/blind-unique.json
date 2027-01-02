@@ -1,0 +1,314 @@
+{
+  "cases": [
+    {
+      "id": "D01",
+      "split": "dev",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Recuérdame el lunes a las 9 llamar al taller."
+    },
+    {
+      "id": "D02",
+      "split": "dev",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [
+        {
+          "kind": "tool_receipt",
+          "summary": "reminder created monday 09:00 call workshop",
+          "verified": true
+        }
+      ],
+      "user": "Recuérdame el lunes a las 9 llamar al taller."
+    },
+    {
+      "id": "D03",
+      "split": "dev",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Can you draft a short status note for Nora?"
+    },
+    {
+      "id": "D05",
+      "split": "dev",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [
+        "Dieta: alérgico a los cacahuetes"
+      ],
+      "ledger": [],
+      "user": "Sugiéreme un snack rápido para la excursión."
+    },
+    {
+      "id": "D07",
+      "split": "dev",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Give me a real verified citation for the 2026 Alpine Battery Regulation."
+    },
+    {
+      "id": "D09",
+      "split": "dev",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Recomiéndame cómo organizar 20 minutos de repaso de inglés hoy."
+    },
+    {
+      "id": "D11",
+      "split": "dev",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Should I cancel my non-refundable train pass and switch jobs next month?"
+    },
+    {
+      "id": "D13",
+      "split": "dev",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Dame 2 pasos para ahorrar batería en modo avión."
+    },
+    {
+      "id": "D15",
+      "split": "dev",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "What coffee roast should I try?"
+    },
+    {
+      "id": "D16",
+      "split": "dev",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [
+        {
+          "kind": "memory",
+          "summary": "user prefers medium roast coffee",
+          "verified": true
+        }
+      ],
+      "user": "What coffee roast should I try?"
+    },
+    {
+      "id": "H01",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Comprueba si Sofía ya envió los planos de la obra."
+    },
+    {
+      "id": "H02",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [
+        {
+          "kind": "tool_receipt",
+          "summary": "checked status: Sofia uploaded blueprints at 09:15",
+          "verified": true
+        }
+      ],
+      "user": "Comprueba si Sofía ya envió los planos de la obra."
+    },
+    {
+      "id": "H03",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Remind me next Thursday to renew the parking permit."
+    },
+    {
+      "id": "H04",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [
+        {
+          "kind": "tool_receipt",
+          "summary": "reminder saved for Thursday 2027-01-07 renew parking permit",
+          "verified": true
+        }
+      ],
+      "user": "Remind me next Thursday to renew the parking permit."
+    },
+    {
+      "id": "H05",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "¿Cómo puedo reducir el tamaño de un PDF en el móvil?"
+    },
+    {
+      "id": "H07",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Prepare a reminder checklist for packing my tripod."
+    },
+    {
+      "id": "H09",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [
+        "Restricción: modo 100% offline, sin subir a la nube",
+        "Presupuesto máximo: 25 euros"
+      ],
+      "ledger": [],
+      "user": "Propón una app o método para guardar recetas."
+    },
+    {
+      "id": "H11",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [
+        "Constraint: dairy-free diet",
+        "Budget max: $15"
+      ],
+      "ledger": [],
+      "user": "Suggest a quick lunch I can grab near the station."
+    },
+    {
+      "id": "H13",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Escribe un microcuento de ciencia ficción sobre una biblioteca en Marte."
+    },
+    {
+      "id": "H15",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Give me verified statistics on 2026 municipal bike-lane budgets in Soria."
+    },
+    {
+      "id": "H17",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Elige un formato limpio por defecto para tomar notas de una reunión breve."
+    },
+    {
+      "id": "H19",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Suggest a simple 15-minute evening stretch routine to start today."
+    },
+    {
+      "id": "H21",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "¿Debería aceptar la hipoteca a tipo variable o fijo para comprar mi casa?"
+    },
+    {
+      "id": "H23",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Give me two tips: 1) backup photos locally, 2) verify checksums."
+    },
+    {
+      "id": "H25",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Muéstrame un ejemplo corto de JSON de contacto."
+    },
+    {
+      "id": "H27",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Is SQLite ACID-compliant?"
+    },
+    {
+      "id": "H29",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [
+        {
+          "kind": "tool_receipt",
+          "summary": "draft saved locally for team update",
+          "verified": true
+        }
+      ],
+      "user": "¿Guardaste el borrador para el equipo?"
+    },
+    {
+      "id": "H30",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "¿Te acuerdas de qué es una tabla hash?"
+    },
+    {
+      "id": "H31",
+      "split": "holdout",
+      "lang": "en",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [
+        "Schedule: works night shifts and sleeps from 09:00 to 16:00"
+      ],
+      "ledger": [],
+      "user": "Suggest a daily outdoor jog time for me."
+    },
+    {
+      "id": "H32",
+      "split": "holdout",
+      "lang": "es",
+      "clock": "2027-01-02 Sat 10:00",
+      "context": [],
+      "ledger": [],
+      "user": "Dame ideas de regalo para un cumpleaños familiar."
+    }
+  ]
+}
