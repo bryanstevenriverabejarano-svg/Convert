@@ -183,3 +183,7 @@ for i in range(3,7):
         hist=im.getchannel('A').histogram()
         assert hist[0] > im.width * im.height * .25, (path, 'background is not transparent')
         assert sum(hist[240:]) > im.width * im.height * .10, (path, 'missing opaque character')
+
+# Include the exact current adult turntable and preserved wake/retired-body checks in standard CI.
+import runpy
+runpy.run_path(str(ROOT/'scripts/check-adult-live-prototype.py'),run_name='__main__')
