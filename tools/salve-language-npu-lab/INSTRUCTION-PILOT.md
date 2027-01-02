@@ -1,0 +1,3 @@
+# Synthetic instruction pilot
+
+No real user data and no execution of predicted actions. Eight synthetic task families (arithmetic, state, ordering, evidence, tool repair, composition and absence) balanced by language during sampling, disjoint prompts and numerical ranges. Compare pre-trained BPE baseline with answer-masked fine-tuning, with and without literature replay. Evaluate free generation, not merely teacher-forced loss, and report language retention on separate authors. Selection uses validation; report held-out test once. Corpus fixture seeds and hashes preserved. Not a general intelligence or safety certification. Never execute generated tool IDs.
