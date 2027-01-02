@@ -1,0 +1,45 @@
+name: Salve language v2 longer and subword training
+on:
+  push:
+    branches: ['candidate/salve-language-v2-20270102']
+permissions:
+  contents: read
+jobs:
+  train-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch and hash-validate public-domain authored corpus
+        run: |
+          python3 tools/salve-language-npu-lab/prepare_corpus.py
+          mkdir -p build/salve-language-v2-result
+          cp tools/salve-language-npu-lab/corpus.json build/salve-language-v2-result/
+          git rev-parse HEAD > build/salve-language-v2-result/commit.txt
+      - name: Install pinned public libraries
+        run: |
+          python3 -m venv build/ort
+          source build/ort/bin/activate
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.1 tokenizers==0.21.4
+          python -m pip freeze > build/salve-language-v2-result/dependencies.txt
+      - name: Train longer byte model and subword candidates
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+          python tools/salve-language-npu-lab/train_language_v2.py
+      - name: Export Torch-parity static steps and validate U8 and U16 CPU
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+          python tools/salve-language-npu-lab/export_language_v2.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: salve-language-v2-${{ github.sha }}
+          path: build/salve-language-v2-result/
+          retention-days: 7
+          if-no-files-found: warn
