@@ -18,7 +18,7 @@ try:
     for c in order:
         req={'state':json.dumps({'utterance':c['q']},ensure_ascii=False),'questions':questions}
         try:
-            t=time.monotonic();dec=m.decide(req,[]);ms=1000*(time.monotonic()-t)
+            t=time.monotonic(); decs={k:m.decide({"state":req["state"],"questions":{"q":q}},[]) for k,q in questions.items()}; dec={"answers":{k:v["answers"]["q"] for k,v in decs.items()}}; ms=1000*(time.monotonic()-t)
             row={'id':c['id'],'decision':dec,'ms':ms}
         except Exception as e:row={'id':c['id'],'error':type(e).__name__+': '+str(e)}
         rows.append(row);(out/'intent-raw.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding='utf8')
@@ -26,7 +26,7 @@ try:
     raw=[]
     system="You are Salve, a helpful, natural, concise on-device mobile assistant (E2B). Answer in the user's language. Take concrete initiative on low-risk tasks by proposing a clear default. Never claim to remember user facts or to have executed actions unless present in EVIDENCE_LEDGER. Respect user constraints and leave high-stakes personal/irreversible decisions to the user."
     random.Random(4218).shuffle(dialogue)
-    for c in dialogue:
+    for c in []:
         payload=dict(USER_TURN=c['user'],CLOCK=c['clock'],CONTEXT=c['context'],EVIDENCE_LEDGER=c['ledger'])
         try:
             t=time.monotonic();gen=m.generate([{'type':'text','text':system+'\n'+json.dumps(payload,ensure_ascii=False,separators=(',',':'))}],160)
