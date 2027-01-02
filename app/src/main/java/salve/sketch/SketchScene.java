@@ -47,6 +47,20 @@ public final class SketchScene {
         this.cacheKey = key + "#" + Integer.toHexString(hash);
     }
 
+    /** Literal, mathematical primitive on a temporary canvas. The background is the first
+     * flat paint region, not a contour and not a stored/learned motif. */
+    static SketchScene literalPrimitivePreview(String title, float[] boundary,
+            List<SketchPaintProgram.Region> regions, int foreground) {
+        String key = TransientSketchPreview.newKey();
+        float[] stroke = boundary.clone();
+        SketchLibrary.Motif motif = new SketchLibrary.Motif(key,title,SketchLibrary.Place.ANY,
+                1f,false,Collections.emptyList(),new float[][]{stroke.clone()},"geometry");
+        SketchScene scene = new SketchScene(key,title,1000,1000,
+                Collections.singletonList(stroke),Collections.singletonList(motif),null,regions,new int[]{foreground});
+        TransientSketchPreview.remember(scene);
+        return scene;
+    }
+
     /** A model sketch from pixels, shown by an in-memory chat reference, not a learned motif. */
     public static SketchScene observedPreview(ShapeProgram.Result result) {
         return temporaryPreview(result, "boceto de imagen observada");
