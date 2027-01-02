@@ -6,7 +6,11 @@ public class AvatarGrowthTurnaroundTest {
     @Test public void reviewedViewsOnly(){
         assertEquals(8,AvatarGrowthTurnaround.frames(Stage.INFANT).size());
         assertEquals(8,AvatarGrowthTurnaround.frames(Stage.MATURE_ADULT).size());
-        assertTrue(AvatarGrowthTurnaround.frames(Stage.CHILD).isEmpty());
+        assertEquals(5,AvatarGrowthTurnaround.frames(Stage.CHILD).size());
+        assertEquals(180,AvatarGrowthTurnaround.frame(Stage.CHILD,2).angle);
+        assertEquals(270,AvatarGrowthTurnaround.frame(Stage.CHILD,3).angle);
+        assertEquals(315,AvatarGrowthTurnaround.frame(Stage.CHILD,-1).angle);
+        assertEquals(0,AvatarGrowthTurnaround.step(Stage.CHILD,4,1));
         assertEquals(8,AvatarGrowthTurnaround.frames(Stage.TEEN).size());
         assertEquals(90,AvatarGrowthTurnaround.frame(Stage.TEEN,2).angle);
         assertEquals(270,AvatarGrowthTurnaround.frame(Stage.TEEN,6).angle);
@@ -17,7 +21,7 @@ public class AvatarGrowthTurnaroundTest {
         assertEquals(7,AvatarGrowthTurnaround.step(Stage.MATURE_ADULT,0,-1));
     }
     @Test public void allFramesFitAndShareFloor(){
-        for(Stage s:new Stage[]{Stage.INFANT,Stage.TEEN,Stage.MATURE_ADULT}){
+        for(Stage s:new Stage[]{Stage.INFANT,Stage.CHILD,Stage.TEEN,Stage.MATURE_ADULT}){
             for(int[] size:new int[][]{{320,300},{1080,900},{240,360}}){
                 float sameHeight=-1;
                 for(int i=0;i<AvatarGrowthTurnaround.frames(s).size();i++){
@@ -31,6 +35,6 @@ public class AvatarGrowthTurnaroundTest {
                 }
             }
         }
-        assertNull(AvatarGrowthTurnaround.place(Stage.CHILD,0,320,300));
+        assertNull(AvatarGrowthTurnaround.place(Stage.CHILD,0,0,300));
     }
 }
