@@ -33,11 +33,10 @@ jobs:
         run: |
           bash scripts/setup-android-sdk.sh
           cp local.properties tools/salve-npu-android-lab/local.properties
-      - name: Build standalone CPU and HTP lab apps, no Salve production APK
+      - name: Build standalone CPU lab and its test APK
         run: |
-          bash ./gradlew -p tools/salve-npu-android-lab --no-daemon --console=plain --max-workers=2 :app:assembleCpuLabDebug :app:assembleQnnLabDebug :app:assembleCpuLabDebugAndroidTest
+          bash ./gradlew -p tools/salve-npu-android-lab --no-daemon --console=plain --stacktrace --max-workers=1 :app:assembleCpuLabDebug :app:assembleCpuLabDebugAndroidTest
           cp tools/salve-npu-android-lab/app/build/outputs/apk/cpuLab/debug/*.apk build/npu-android-result/
-          cp tools/salve-npu-android-lab/app/build/outputs/apk/qnnLab/debug/*.apk build/npu-android-result/
           cp tools/salve-npu-android-lab/app/build/outputs/apk/androidTest/cpuLab/debug/*.apk build/npu-android-result/
           git rev-parse HEAD > build/npu-android-result/commit.txt
           sha256sum build/npu-android-result/*.apk > build/npu-android-result/apk-sha.txt
@@ -56,6 +55,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096
           script: bash tools/salve-npu-android-lab/test-emulator.sh
+      - name: Build standalone HTP lab with full error diagnostics
+        if: always()
+        run: |
+          set -o pipefail
+          bash ./gradlew -p tools/salve-npu-android-lab --no-daemon --console=plain --stacktrace --max-workers=1 -Dorg.gradle.jvmargs=-Xmx2048m :app:assembleQnnLabDebug 2>&1 | tee build/npu-android-result/htp-build.log
+          cp tools/salve-npu-android-lab/app/build/outputs/apk/qnnLab/debug/*.apk build/npu-android-result/
+          sha256sum build/npu-android-result/*.apk > build/npu-android-result/apk-sha.txt
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
