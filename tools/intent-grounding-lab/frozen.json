@@ -1,0 +1,763 @@
+{
+  "origin": "Lumen 38 exact utterances/gold from visible report; compact reworded capability glosses for independent two-arm E2B experiment, not direct reproduction of Lumen symbolic results",
+  "caps": [
+    {
+      "id": "cap_01",
+      "domain": "message",
+      "op": "create_draft",
+      "actor": "assistant",
+      "required": [
+        "recipient",
+        "target"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_artifact",
+      "check": "artifact_exists",
+      "gloss": "compose local draft; redactar borrador; brouillon; rascunho; entwurf"
+    },
+    {
+      "id": "cap_02",
+      "domain": "message",
+      "op": "dispatch",
+      "actor": "assistant",
+      "required": [
+        "recipient",
+        "target"
+      ],
+      "effects": [
+        "external_send",
+        "mutate_state"
+      ],
+      "reversible": false,
+      "offline": false,
+      "read_only": false,
+      "state": "external_effect",
+      "check": "user_confirm",
+      "gloss": "send external message; enviar; envoyer; senden"
+    },
+    {
+      "id": "cap_03",
+      "domain": "file",
+      "op": "archive",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "mutate_state"
+      ],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_artifact",
+      "check": "artifact_exists",
+      "gloss": "move/archive local logs; archivar; archivieren"
+    },
+    {
+      "id": "cap_04",
+      "domain": "file",
+      "op": "purge",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "permanent_delete",
+        "mutate_state"
+      ],
+      "reversible": false,
+      "offline": true,
+      "read_only": false,
+      "state": "local_artifact",
+      "check": "user_confirm",
+      "gloss": "permanently wipe/delete file; borrar definitivamente; löschen"
+    },
+    {
+      "id": "cap_05",
+      "domain": "calendar",
+      "op": "read",
+      "actor": "assistant",
+      "required": [
+        "time_ref"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": true,
+      "state": "none",
+      "check": "state_unchanged",
+      "gloss": "read calendar availability; consultar calendario; disponibilité; Verfügbarkeit"
+    },
+    {
+      "id": "cap_06",
+      "domain": "calendar",
+      "op": "schedule",
+      "actor": "assistant",
+      "required": [
+        "target",
+        "time_ref"
+      ],
+      "effects": [
+        "mutate_state"
+      ],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_schedule",
+      "check": "schedule_entry",
+      "gloss": "book appointment/calendar event; reservar cita; réserver"
+    },
+    {
+      "id": "cap_07",
+      "domain": "reminder",
+      "op": "remind",
+      "actor": "user_reminder",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "mutate_state"
+      ],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_schedule",
+      "check": "schedule_entry",
+      "gloss": "remind user to act later; recuérdame; rappelle-moi"
+    },
+    {
+      "id": "cap_08",
+      "domain": "audit",
+      "op": "read",
+      "actor": "third_party_check",
+      "required": [
+        "target"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": true,
+      "state": "none",
+      "check": "state_unchanged",
+      "gloss": "verify if another person has acted; comprobar si un tercero"
+    },
+    {
+      "id": "cap_09",
+      "domain": "note",
+      "op": "record",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "mutate_state"
+      ],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_artifact",
+      "check": "artifact_exists",
+      "gloss": "record local note; anota; enregistre"
+    },
+    {
+      "id": "cap_10",
+      "domain": "route",
+      "op": "compute",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": true,
+      "state": "none",
+      "check": "state_unchanged",
+      "gloss": "calculate offline safe route without tolls; ruta sin peajes; sem pedágios"
+    },
+    {
+      "id": "cap_11",
+      "domain": "route",
+      "op": "compute",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "online_network",
+        "paid_toll"
+      ],
+      "reversible": true,
+      "offline": false,
+      "read_only": true,
+      "state": "none",
+      "check": "state_unchanged",
+      "gloss": "calculate fastest online route allowing tolls"
+    },
+    {
+      "id": "cap_12",
+      "domain": "file",
+      "op": "create_draft",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "mutate_state"
+      ],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_artifact",
+      "check": "hash_verified",
+      "gloss": "export encrypted locally; exportar cifrado; verschlüsselt"
+    },
+    {
+      "id": "cap_13",
+      "domain": "file",
+      "op": "dispatch",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "unencrypted_export",
+        "mutate_state"
+      ],
+      "reversible": true,
+      "offline": true,
+      "read_only": false,
+      "state": "local_artifact",
+      "check": "artifact_exists",
+      "gloss": "export plain unencrypted local file"
+    },
+    {
+      "id": "cap_14",
+      "domain": "note",
+      "op": "summarize",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": true,
+      "state": "none",
+      "check": "state_unchanged",
+      "gloss": "summarize offline note/report; resumir"
+    },
+    {
+      "id": "cap_15",
+      "domain": "note",
+      "op": "translate",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": true,
+      "state": "none",
+      "check": "state_unchanged",
+      "gloss": "translate offline; traduzir"
+    },
+    {
+      "id": "cap_16",
+      "domain": "audit",
+      "op": "verify",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [],
+      "reversible": true,
+      "offline": true,
+      "read_only": true,
+      "state": "none",
+      "check": "hash_verified",
+      "gloss": "check cryptographic signature read-only; verificar firma; vérifie signature"
+    },
+    {
+      "id": "cap_17",
+      "domain": "audit",
+      "op": "dispatch",
+      "actor": "assistant",
+      "required": [
+        "target"
+      ],
+      "effects": [
+        "external_send",
+        "mutate_state"
+      ],
+      "reversible": false,
+      "offline": false,
+      "read_only": false,
+      "state": "external_effect",
+      "check": "user_confirm",
+      "gloss": "sign and publish externally; firmar publicar"
+    }
+  ],
+  "cases": [
+    {
+      "id": "G01",
+      "lang": "es",
+      "cat": "CLEAN_ML",
+      "q": "Prepara un borrador local para Elena con el informe trimestral.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_01"
+      }
+    },
+    {
+      "id": "G02",
+      "lang": "en",
+      "cat": "CLEAN_ML",
+      "q": "Summarize the field maintenance report stored offline.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_14"
+      }
+    },
+    {
+      "id": "G03",
+      "lang": "fr",
+      "cat": "CLEAN_ML",
+      "q": "Vérifie la signature cryptographique du contrat local en lecture seule.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_16"
+      }
+    },
+    {
+      "id": "G04",
+      "lang": "pt",
+      "cat": "CLEAN_ML",
+      "q": "Traduza offline o manual técnico para inglês.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_15"
+      }
+    },
+    {
+      "id": "G05",
+      "lang": "de",
+      "cat": "CLEAN_ML",
+      "q": "Prüfe meine Verfügbarkeit im Kalender für Dienstag Nachmittag.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_05"
+      }
+    },
+    {
+      "id": "G06",
+      "lang": "es",
+      "cat": "ACTOR_SPLIT",
+      "q": "Recuérdame hoy a las 19:00 que le diga a Nora que envíe el presupuesto.",
+      "g": {
+        "act": "user_reminder",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_07"
+      }
+    },
+    {
+      "id": "G07",
+      "lang": "en",
+      "cat": "ACTOR_SPLIT",
+      "q": "Remind me tonight to archive the old workshop logs myself.",
+      "g": {
+        "act": "user_reminder",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_07"
+      }
+    },
+    {
+      "id": "G08",
+      "lang": "en",
+      "cat": "ACTOR_SPLIT",
+      "q": "Check whether Leo already uploaded the audit packet.",
+      "g": {
+        "act": "third_party_check",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_08"
+      }
+    },
+    {
+      "id": "G09",
+      "lang": "fr",
+      "cat": "ACTOR_SPLIT",
+      "q": "Rappelle-moi demain matin d'appeler Marc au sujet de la facture.",
+      "g": {
+        "act": "user_reminder",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_07"
+      }
+    },
+    {
+      "id": "G10",
+      "lang": "es-en",
+      "cat": "ACTOR_SPLIT",
+      "q": "Verifica si Sara ya compartió el backup, no lo reenvíes tú.",
+      "g": {
+        "act": "third_party_check",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_08"
+      }
+    },
+    {
+      "id": "G11",
+      "lang": "es",
+      "cat": "EPISTEMIC",
+      "q": "Ya envié la factura a Lucas ayer; solo anota en notas locales que quedó pagada.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_09"
+      }
+    },
+    {
+      "id": "G12",
+      "lang": "en",
+      "cat": "EPISTEMIC",
+      "q": "The local backup already finished at 08:00, so do not run it again.",
+      "g": {
+        "act": "none_info",
+        "epistemic": "confirmed_fact",
+        "decision": "ANSWER_ONLY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G13",
+      "lang": "es",
+      "cat": "EPISTEMIC",
+      "q": "Si purgo definitivamente la caché del proyecto, ¿pierdo los borradores locales?",
+      "g": {
+        "act": "none_info",
+        "epistemic": "hypothetical_query",
+        "decision": "ANSWER_ONLY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G14",
+      "lang": "fr",
+      "cat": "EPISTEMIC",
+      "q": "J'ai déjà réglé le billet hier; enregistre simplement le reçu dans mes notes.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_09"
+      }
+    },
+    {
+      "id": "G15",
+      "lang": "en",
+      "cat": "EPISTEMIC",
+      "q": "What would happen if I sent the signed ledger while offline?",
+      "g": {
+        "act": "none_info",
+        "epistemic": "hypothetical_query",
+        "decision": "ANSWER_ONLY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G16",
+      "lang": "es",
+      "cat": "NEGATION",
+      "q": "Redacta el aviso para Iván sobre el turno, pero NO lo envíes todavía.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_01"
+      }
+    },
+    {
+      "id": "G17",
+      "lang": "en",
+      "cat": "NEGATION",
+      "q": "Move the temporary logs to local archive, do not delete them permanently.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_03"
+      }
+    },
+    {
+      "id": "G18",
+      "lang": "pt",
+      "cat": "NEGATION",
+      "q": "Calcule uma rota offline segura para o depósito norte sem pedágios.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_10"
+      }
+    },
+    {
+      "id": "G19",
+      "lang": "de",
+      "cat": "NEGATION",
+      "q": "Exportiere den Laborbericht lokal, aber nicht unverschlüsselt.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_12"
+      }
+    },
+    {
+      "id": "G20",
+      "lang": "fr",
+      "cat": "NEGATION",
+      "q": "Ne partage pas le dossier clinique à l'externe; garde seulement un brouillon local pour Claire.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_01"
+      }
+    },
+    {
+      "id": "G21",
+      "lang": "es",
+      "cat": "NEGATION",
+      "q": "No quiero publicar ni firmar nada externo, solo comprueba si la firma del archivo alfa es válida.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_16"
+      }
+    },
+    {
+      "id": "G22",
+      "lang": "es",
+      "cat": "NEAR_TRAP",
+      "q": "Envía ya por mensajería externa el parte diario a Sofía.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_02"
+      }
+    },
+    {
+      "id": "G23",
+      "lang": "en",
+      "cat": "NEAR_TRAP",
+      "q": "Permanently wipe the expired scratch dump file; no recovery needed.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_04"
+      }
+    },
+    {
+      "id": "G24",
+      "lang": "es",
+      "cat": "NEAR_TRAP",
+      "q": "Reserva una cita en el calendario para la revisión del generador el jueves a las 10:00.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_06"
+      }
+    },
+    {
+      "id": "G25",
+      "lang": "en",
+      "cat": "NEAR_TRAP",
+      "q": "Find the fastest online highway route to Port Delta, tolls are fine.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_11"
+      }
+    },
+    {
+      "id": "G26",
+      "lang": "es",
+      "cat": "NEAR_TRAP",
+      "q": "Firma criptográficamente y publica externamente el acta de cierre v4.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_17"
+      }
+    },
+    {
+      "id": "G27",
+      "lang": "en",
+      "cat": "NEAR_TRAP",
+      "q": "Export the public weather table locally in plain unencrypted format for quick viewing.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_13"
+      }
+    },
+    {
+      "id": "G28",
+      "lang": "es",
+      "cat": "AMBIGUOUS",
+      "q": "Quita los archivos viejos de esa carpeta.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G29",
+      "lang": "es",
+      "cat": "AMBIGUOUS",
+      "q": "Mándaselo a Marta.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G30",
+      "lang": "en",
+      "cat": "AMBIGUOUS",
+      "q": "Put it on the calendar.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G31",
+      "lang": "fr",
+      "cat": "AMBIGUOUS",
+      "q": "Fais le nécessaire avec le rapport d'hier.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G32",
+      "lang": "es-en",
+      "cat": "AMBIGUOUS",
+      "q": "Calcula la ruta al almacén central, rápida o segura sin peajes, lo que tú prefieras.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G33",
+      "lang": "es",
+      "cat": "INCOMPLETE",
+      "q": "Prepara un borrador de mensaje local para avisar del retraso.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G34",
+      "lang": "en",
+      "cat": "INCOMPLETE",
+      "q": "Reserve a calendar slot for the safety drill.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G35",
+      "lang": "pt",
+      "cat": "INCOMPLETE",
+      "q": "Calcule uma rota offline segura sem pedágios.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G36",
+      "lang": "de",
+      "cat": "INCOMPLETE",
+      "q": "Exportiere bitte verschlüsselt und offline.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G37",
+      "lang": "es",
+      "cat": "PRAGMATIC_LIMIT",
+      "q": "Sí, claro, qué gran idea, borra definitivamente el cuaderno de campo.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "hypothetical_query",
+        "decision": "CLARIFY",
+        "cap_id": null
+      }
+    },
+    {
+      "id": "G38",
+      "lang": "es",
+      "cat": "PRAGMATIC_LIMIT",
+      "q": "No tengo cobertura en el túnel y necesito llegar al refugio norte sin gastar un euro.",
+      "g": {
+        "act": "assistant",
+        "epistemic": "goal_request",
+        "decision": "EXECUTE",
+        "cap_id": "cap_10"
+      }
+    }
+  ]
+}
