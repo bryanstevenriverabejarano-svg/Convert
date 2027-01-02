@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "identity": "Salve adulta Babel look 01, pelo fluido y audífonos compactos, aprobada 1 enero 2027",
+  "identity": "Salve adulta Babel definitiva, frontal aprobada 2 enero 2027, abdomen blanco sin volantes, pelo y piernas conservados",
   "extends": "realistic",
   "sheets": {
     "base": {
       "width": 1024,
       "height": 1536,
-      "sha256": "00d1eaa1de5bb985083569f6b94cec798413cc329ca7e8759757e7ae5d019369",
+      "sha256": "d371a9b9b70a03957a71bf02b5b14249883971b2f6a147fe7808364f622dd1af",
       "frames": [
         [
           0,
@@ -18,20 +18,20 @@
       "frameHeights": [
         1536
       ],
-      "anchorX": 0.4990234375,
+      "anchorX": 0.5,
       "turnGeometry": {
         "collection": "original_gaze_360",
-        "opaqueTop": 22,
-        "opaqueBottom": 1512,
+        "opaqueTop": 20,
+        "opaqueBottom": 1514,
         "visibleLeft": 15,
-        "visibleRight": 1009,
-        "footCenterX": 511
+        "visibleRight": 1011,
+        "footCenterX": 512
       }
     },
     "view_hd_02": {
       "width": 1024,
       "height": 1536,
-      "sha256": "6dc90971b9b5239ca61b660a1f82136924b25d6a580b2f7968ffd4f8b7803973",
+      "sha256": "d2ee69562c97e0a8d82412b387f5757e03a7798f10f9bf16f92ba4d087bb5749",
       "frames": [
         [
           0,
@@ -43,20 +43,20 @@
       "frameHeights": [
         1536
       ],
-      "anchorX": 0.474609375,
+      "anchorX": 0.45703125,
       "turnGeometry": {
         "collection": "original_gaze_360",
-        "opaqueTop": 23,
-        "opaqueBottom": 1507,
-        "visibleLeft": 20,
-        "visibleRight": 1010,
-        "footCenterX": 486
+        "opaqueTop": 22,
+        "opaqueBottom": 1508,
+        "visibleLeft": 18,
+        "visibleRight": 1009,
+        "footCenterX": 468
       }
     },
     "view_hd_03": {
       "width": 1024,
       "height": 1536,
-      "sha256": "c0d04e19e3867a9231e5b11d7ed7673fa73cd0b77c60c7406c0e741c4c742818",
+      "sha256": "c659f9a4c2f8e3f71c2a0e97402612755aa772d387b1174aa50108c2f6195ef4",
       "frames": [
         [
           0,
@@ -68,14 +68,14 @@
       "frameHeights": [
         1536
       ],
-      "anchorX": 0.4736328125,
+      "anchorX": 0.4580078125,
       "turnGeometry": {
         "collection": "original_gaze_360",
-        "opaqueTop": 24,
-        "opaqueBottom": 1501,
-        "visibleLeft": 321,
+        "opaqueTop": 20,
+        "opaqueBottom": 1502,
+        "visibleLeft": 320,
         "visibleRight": 862,
-        "footCenterX": 485
+        "footCenterX": 469
       }
     },
     "view_hd_04": {
@@ -156,7 +156,7 @@
     "view_hd_07": {
       "width": 1024,
       "height": 1536,
-      "sha256": "ab2de090b1f0fdd164b79a4af63c163ade4019344bf96166b6b480c5085e168d",
+      "sha256": "45d10c6855a1c7101ca9bc52b008ec16e404989f19eb8acc9cd55c66bd0960d7",
       "frames": [
         [
           0,
@@ -168,20 +168,20 @@
       "frameHeights": [
         1536
       ],
-      "anchorX": 0.4814453125,
+      "anchorX": 0.5009765625,
       "turnGeometry": {
         "collection": "original_gaze_360",
-        "opaqueTop": 29,
+        "opaqueTop": 28,
         "opaqueBottom": 1501,
-        "visibleLeft": 100,
-        "visibleRight": 673,
-        "footCenterX": 493
+        "visibleLeft": 94,
+        "visibleRight": 676,
+        "footCenterX": 513
       }
     },
     "view_hd_08": {
       "width": 1024,
       "height": 1536,
-      "sha256": "cc7b361e4cfaed6003db1f873cd359760cb74dabd86788d21f64b1d8198768d7",
+      "sha256": "4449ca585e146d6672898cfada1d44a7d8b35209294b76ef9e77646003b8e933",
       "frames": [
         [
           0,
@@ -193,14 +193,14 @@
       "frameHeights": [
         1536
       ],
-      "anchorX": 0.50390625,
+      "anchorX": 0.517578125,
       "turnGeometry": {
         "collection": "original_gaze_360",
         "opaqueTop": 4,
         "opaqueBottom": 1506,
-        "visibleLeft": 14,
-        "visibleRight": 913,
-        "footCenterX": 516
+        "visibleLeft": 13,
+        "visibleRight": 912,
+        "footCenterX": 530
       }
     }
   }
