@@ -1,0 +1,58 @@
+name: Salve WePM unified head benchmark
+on:
+  push:
+    branches: ['candidate/wepm-compare-20270102']
+permissions:
+  contents: read
+concurrency:
+  group: wepm-compare-20270102
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch exact official runtime and CPU dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p build/wepm-result
+          git init -q build/wepm
+          git -C build/wepm fetch --depth 1 https://github.com/Tencent/WePocketModel.git c0e7d0e72971b6b1f83c8b28a30269de6fc59a6f
+          git -C build/wepm checkout --detach FETCH_HEAD
+          git -C build/wepm rev-parse HEAD > build/wepm-result/runtime-commit.txt
+          git rev-parse HEAD > build/wepm-result/commit.txt
+          grep -F '37b0f9c36ae910c5a445b3934e840084ebc9b132' build/wepm/inference/checkpoint.py
+          python3 -m venv build/wepm-venv
+          source build/wepm-venv/bin/activate
+          python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r build/wepm/inference/requirements-gguf.txt
+          python -m pip freeze > build/wepm-result/dependencies.txt
+          (cd build/wepm && python inference/build_gguf.py --threads 2) 2>&1 | tee build/wepm-result/build.log
+      - name: Download official pinned weights and verify
+        run: |
+          set -euo pipefail
+          source build/wepm-venv/bin/activate
+          python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='tencent/WePocketModel1.0-2B-GGUF', revision='dd02becf4693e72155bcf1a7274c3f08b3feedbe', local_dir='build/wepm-model', allow_patterns=['language-Q4_K_M.gguf','multimodal-BF16.gguf','*.json','*.jinja','runtime_sources/*','SHA256SUMS.txt','LICENSE'])"
+          cd build/wepm-model
+          test "$(stat -c %s language-Q4_K_M.gguf)" = 1274395392
+          test "$(stat -c %s multimodal-BF16.gguf)" = 702270528
+          printf '%s\n' '3d6cdcdbc5141e70616867f62146203fb47dab6fe9394914aff9e1bc89094f1a  language-Q4_K_M.gguf' '85ef93b7f5205ec1d82c51d286d9effc4057119b98223e4111319c5e24374b1f  multimodal-BF16.gguf' | sha256sum --check
+          sha256sum language-Q4_K_M.gguf multimodal-BF16.gguf > ../wepm-result/model-sha.txt
+          cp bundle.json ../wepm-result/bundle.json
+      - name: Exercise all three capabilities without external actions
+        run: |
+          set -euo pipefail
+          source build/wepm-venv/bin/activate
+          export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+          python tools/wepm-compare-lab/compare.py | tee build/wepm-result/measurements.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: wepm-compare-${{ github.sha }}
+          path: build/wepm-result/
+          retention-days: 7
+          if-no-files-found: warn
