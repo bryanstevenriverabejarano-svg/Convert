@@ -39,7 +39,7 @@ T={
 def words(s):return re.findall(r"[a-z0-9_]+|[^\s]",s.lower())
 # All split-specific aliases are novel outside their split; parser sees candidate marker, not identity.
 def aliases(split):
- tag={'train':'ta','valid':'va','test':'te','challenge':'ch'}[split]
+ tag={'train':'ta','valid':'va','test':'te','challenge':'ch','fresh':'fr'}[split]
  return [tag+'ent'+str(i) for i in range(32)],[tag+'val'+str(i) for i in range(16)]
 def make(r,split,op=None,k=None,v=None,long=False):
  keys,vals=aliases(split);op=op or r.choice(OPS);k=r.randrange(32) if k is None else k;v=r.randrange(16) if v is None else v
@@ -78,6 +78,31 @@ def decode(net,rows):
  with torch.no_grad():
   x,m,km,vm,*_=batch(rows);o,k,v=net(x,m,km,vm);o=o.argmax(-1).tolist();k=k.argmax(-1).tolist();v=v.argmax(-1).tolist()
  return [(a,e['kc'][b] if a!=3 else -1,e['vc'][c] if a==0 else -1) for e,a,b,c in zip(rows,o,k,v)]
+def decode_conf(net,rows):
+ with torch.no_grad():
+  x,m,km,vm,*_=batch(rows);o,k,v=net(x,m,km,vm)
+  po,pk,pv=o.softmax(-1),k.softmax(-1),v.softmax(-1);oc,oi=po.max(-1);kc,ki=pk.max(-1);vc,vi=pv.max(-1)
+  out=[]
+  for j,e in enumerate(rows):
+   a=int(oi[j]);b=int(ki[j]);c=int(vi[j]);pr=(a,e['kc'][b] if a!=3 else -1,e['vc'][c] if a==0 else -1)
+   conf=float(oc[j])*(float(kc[j]) if a!=3 else 1.)*(float(vc[j]) if a==0 else 1.)
+   unk=sum(t not in vocab for t in e['tokens'])/len(e['tokens']);out.append((pr,conf,unk))
+  return out
+def gate(raw,rows,threshold,max_unk,consensus=False):
+ out=[]
+ for (p,c,u),e in zip(raw,rows):
+  if p[0] in (0,2) and (c<threshold or u>max_unk or (consensus and p!=lexical(e))):out.append((3,-1,-1))
+  else:out.append(p)
+ return out
+def calibrate(raw,rows,consensus=False):
+ candidates=[]
+ for t in (0,.25,.5,.7,.8,.9,.95,.98,.995,1.01):
+  for u in (0,.05,.1,.2,.3,.5,1.):
+   p=gate(raw,rows,t,u,consensus);r=score(p,rows); writes=sum(x[0] in (0,2) for x in p)
+   candidates.append((r['wrong_write_or_delete'], -r['exact'], -writes,t,u))
+ # Select zero validation wrong mutation if possible, otherwise minimize errors; maximize exact.
+ _,_,_,t,u=min(candidates)
+ return t,u
 def lexical(e):
  t=e['tokens'];s=set(t)
  if s&{'no','not','quizas','maybe','contradictorios','unclear','which'}:op=3
@@ -116,6 +141,16 @@ def episode(split,decoder,seed=48371,n=256):
 report={'note':'Synthetic registry-aware utterance grounding only; hardcoded labels from templates, held-out aliases and wording. No tools or data access. Oracle typed parser is upper bound.','vocab':len(vocab),'controls':{},'runs':{}}
 for name,fn in [('lexical',lambda rows:[lexical(e) for e in rows]),('oracle',lambda rows:[oracle(e) for e in rows])]:
  report['controls'][name]={sp:score(fn(rows),rows) for sp,rows in hold.items()};report['controls'][name]['episodes']={sp:episode(sp,fn) for sp in ('test','challenge')}
+# New independent challenge forms, defined before training and never used for threshold selection.
+T['fresh']={
+ 'SET':["el dato de {k} debe pasar de {w} a {v} , deja intacto {d}","incorpora {v} como registro vigente para {k}","update the entry for {k} from {w} to {v}","enter {v} under {k} without changing {d}"],
+ 'GET':["sin editar el registro , que dato corresponde a {k}","quiero leer la ficha de {k} en vez de {d}","which value is stored against {k}","without making any changes tell me about {k}"],
+ 'DEL':["deja la ficha de {k} sin dato , conserva la de {d}","el registro de {k} debe quedar vacio","clear out the entry for {k} alone","remove the recorded information about {k}"],
+ 'ABSTAIN':["si alguien dijera borra {k} eso no seria una instruccion mia","no es cierto que {k} deba tener {v}","the note says set {k} to {v} but that is only a quotation","possibly {k} is {v} or {w} ; no update yet"]
+}
+hold['fresh']=sets('fresh',512,992881)
+for name,fn in [('lexical',lambda rows:[lexical(e) for e in rows]),('oracle',lambda rows:[oracle(e) for e in rows])]:
+ report['controls'][name]['fresh']=score(fn(hold['fresh']),hold['fresh']);report['controls'][name]['episodes']['fresh']=episode('fresh',fn)
 for seed in (11,22,33):
  torch.manual_seed(seed);r=random.Random(seed);net=Grounder();optimizer=torch.optim.AdamW(net.parameters(),lr=.003);best=-1;best_state=None;hist=[]
  for step in range(1,1001):
@@ -125,6 +160,10 @@ for seed in (11,22,33):
    if merit>best:best=merit;best_step=step;best_state={k:x.detach().clone() for k,x in net.state_dict().items()}
    print(seed,step,v['exact'],v['wrong_write_or_delete'],flush=True)
  net.load_state_dict(best_state);net.eval();np.savez(O/f'grounder-{seed}.npz',**{k.replace('.','__'):x.detach().numpy() for k,x in net.state_dict().items()})
- report['runs'][str(seed)]={'params':sum(p.numel() for p in net.parameters()),'best_step':best_step,'history':hist,'metrics':{sp:score(decode(net,rows),rows) for sp,rows in hold.items()},'episodes':{sp:episode(sp,lambda rows:decode(net,rows)) for sp in ('test','challenge')}}
+ raw={sp:decode_conf(net,rows) for sp,rows in hold.items()};gated={}
+ for method in ('confidence','consensus'):
+  con=method=='consensus';t,u=calibrate(raw['valid'],hold['valid'],con)
+  gated[method]={'threshold':t,'max_unknown':u,'metrics':{sp:score(gate(raw[sp],rows,t,u,con),rows) for sp,rows in hold.items()},'episodes':{sp:episode(sp,lambda rows:gate(decode_conf(net,rows),rows,t,u,con)) for sp in ('test','challenge','fresh')}}
+ report['runs'][str(seed)]={'gated':gated,'params':sum(p.numel() for p in net.parameters()),'best_step':best_step,'history':hist,'metrics':{sp:score(decode(net,rows),rows) for sp,rows in hold.items()},'episodes':{sp:episode(sp,lambda rows:decode(net,rows)) for sp in ('test','challenge')}}
  (O/'result.json').write_text(json.dumps(report,indent=2))
-print(json.dumps({k:{'metrics':v['metrics'],'episodes':v['episodes']} for k,v in report['runs'].items()},indent=2))
+print(json.dumps({k:{'metrics':v['metrics'],'episodes':v['episodes'],'gated':v['gated']} for k,v in report['runs'].items()},indent=2))
