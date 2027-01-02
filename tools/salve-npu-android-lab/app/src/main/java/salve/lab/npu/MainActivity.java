@@ -16,7 +16,7 @@ public final class MainActivity extends Activity {
   stop=new Button(this);stop.setText("Detener");stop.setEnabled(false);layout.addView(stop);
   log=new TextView(this);log.setText("Solo operaciones sintéticas. Mantén el teléfono fresco.");layout.addView(log);setContentView(layout);
   cpu.setOnClickListener(v->run(false));npu.setOnClickListener(v->run(true));stop.setOnClickListener(v->{if(current!=null)current.cancel(true);});
-  if(!getPackageName().endsWith(".htp"))npu.setVisibility(View.GONE);
+  if(!getPackageName().endsWith(".htp") && !getPackageName().endsWith(".htp2"))npu.setVisibility(View.GONE);
  }
  private void run(boolean htp){
   cpu.setEnabled(false);npu.setEnabled(false);stop.setEnabled(true);log.setText("Ejecutando "+(htp?"HTP estricto":"CPU")+"…");
