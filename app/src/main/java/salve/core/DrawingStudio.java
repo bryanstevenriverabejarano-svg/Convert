@@ -297,6 +297,19 @@ final class DrawingStudio {
     private boolean noSearchRequested() { return Boolean.TRUE.equals(drawingNoSearch.get()); }
 
     String prepararDibujo(String entrada) {
+        // A complete, literal new geometry/canvas request should not be reduced to the closest icon.
+        salve.sketch.PrimitiveCanvasRequest primitive = salve.sketch.PrimitiveCanvasRequest.parse(entrada);
+        if (primitive != null) {
+            drawingNoSearch.set(true);
+            if (!primitive.contrasting())
+                return originalSketchReply("La figura y el fondo tienen el mismo color. Elige colores distintos para que se vea.");
+            salve.sketch.SketchScene scene = primitive.preview();
+            if (scene == null) return originalSketchReply("No pude construir la figura con esos colores.");
+            registrarPeticionDibujo(entrada, "Geometría literal del lienzo; una figura, colores comprobados; sin referencias.");
+            clearDrawingReference();
+            empezarDibujo(scene);
+            return originalSketchReply("He dibujado un " + primitive.label() + " con geometría local, sin copiar un icono ni buscar referencias.");
+        }
         salve.sketch.OutlineColorRequest outline = salve.sketch.OutlineColorRequest.parse(entrada);
         if (outline != null) {
             drawingNoSearch.set(true);
