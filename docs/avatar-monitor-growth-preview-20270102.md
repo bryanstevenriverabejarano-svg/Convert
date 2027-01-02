@@ -1,0 +1,5 @@
+# Recorrer etapas desde el monitor de Salve
+
+Arrastre horizontal largo: cambiar a etapa adyacente; corto en etapa histórica: recorrer únicamente ilustraciones revisadas. En adulta activa se conserva el giro continuo previo. Etapas en tamaño relativo bebé/niña/adolescente/adulta/madura. Vista histórica temporal en el monitor, diferenciada visualmente y sin equipar permanentemente. Al volver a adulta o iniciar conversación, voz, acción, caminar, dormir/despertar, se retoma el render adulto y animaciones existentes; no escribir cronología, recuerdos, outfit, estado corporal ni permisos. Sin giro inventado en niña. No activar si el monitor no está inmersivo, overlay, ocupado o despertando.
+
+Prueba JVM aislada: 9 pruebas de estados de navegación, límites, ángulos, tamaño y gestos. Comparación física del padre #823: APK exacto instalado, gestos bebé→niña→45°→bebé confirmados. CI nueva, prueba real del monitor, regresiones voz/conversación/herramientas pendientes. No fusionar hasta comprobar.

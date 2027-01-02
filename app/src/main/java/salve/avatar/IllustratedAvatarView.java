@@ -38,6 +38,11 @@ class IllustratedAvatarView extends View {
     private boolean immersive;
     private boolean overlay, animationEnabled = true, attached;
     private boolean rotating;
+    private final AvatarMonitorPreview growthPreview=new AvatarMonitorPreview();
+    private android.graphics.Bitmap growthBitmap;
+    private final Paint growthPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private float growthDownX,growthDownY;
+    private boolean growthTracking;
     /** ¿Tiene esta vista encendido el sensor de giro para el relieve 3D? */
     private boolean tilting;
     private final int touchSlop;
@@ -80,6 +85,7 @@ class IllustratedAvatarView extends View {
             @Override public void onLongPress(MotionEvent event) { if (!rotating) performLongClick(); }
             @Override public boolean onScroll(MotionEvent down, MotionEvent now, float dx, float dy) {
                 // Agarrar y girar a Salve con el dedo (solo cuerpo realista, de pie, en la sala).
+                if (growthPreview.active()) return true; // preview uses the same discrete reviewed views as the gallery
                 if (down == null || now == null || !RealisticSpriteRenderer.supports(wardrobe.selected())) return false;
                 float moved = now.getX() - down.getX();
                 if (!rotating && (Math.abs(moved) < touchSlop || Math.abs(moved) <= Math.abs(now.getY() - down.getY())))
@@ -106,7 +112,7 @@ class IllustratedAvatarView extends View {
         if (manifestationSound != null) manifestationSound.stop();
     }
     public void setImmersiveMode(boolean value) {
-        if (immersive && !value) cancelManifestation();
+        if (immersive && !value) {cancelManifestation();clearGrowthPreview();}
         immersive = value;
         if (value && !overlay && animationEnabled && !manifestation.finished()) {
             AvatarManifestationRenderer.prepare(getContext());
@@ -114,7 +120,7 @@ class IllustratedAvatarView extends View {
         }
         updateDescription(); invalidate();
     }
-    public void setOverlayMode(boolean value) { if (value) cancelManifestation(); overlay = value; restartFrames(); invalidate(); }
+    public void setOverlayMode(boolean value) { if (value) {cancelManifestation();clearGrowthPreview();} overlay = value; restartFrames(); invalidate(); }
     public void setFrameListener(Runnable listener) { frameListener = listener; }
     public void setAnimationEnabled(boolean value) {
         if (!value) cancelManifestation();
@@ -139,7 +145,7 @@ class IllustratedAvatarView extends View {
         wardrobe.addListener(changed);portrait.addListener(changed);poses.attach();realistic.addListener(changed);restartFrames();
     }
     @Override protected void onDetachedFromWindow() {
-        cancelManifestation(); attached = false; removeCallbacks(frame); store.removeListener(changed);
+        cancelManifestation(); clearGrowthPreview(); attached = false; removeCallbacks(frame); store.removeListener(changed);
         salve.core.voice.VoiceCaptureIndicator.current().removeListener(captureChanged);
         if (tilting) { tilting = false; AvatarTiltSensor.release(); } motion.removeListener(changed);
         wardrobe.removeListener(changed);portrait.removeListener(changed);poses.detach();realistic.removeListener(changed);store.save();
@@ -157,6 +163,12 @@ class IllustratedAvatarView extends View {
     }
     private void updateDescription() {
         AvatarState s = store.state();
+        if(growthPreview.active()){
+            AvatarGrowthCatalog.Entry entry=AvatarGrowthCatalog.find(growthPreview.stage());
+            AvatarGrowthTurnaround.Frame f=AvatarGrowthTurnaround.frame(growthPreview.stage(),growthPreview.angleIndex());
+            setContentDescription(entry.label+" · "+(f==null?"Frontal":f.label)+" · comparación visual. Arrastre largo para otra etapa.");
+            return;
+        }
         setContentDescription("Salve, " + AvatarBodyCue.label(s.getPose())
                 + (immersive ? ". Doble toque para conversar; mantén pulsado para hablar por voz; opciones en el botón de arriba. " : ", avatar ilustrado. ")
                 + (motion.snapshot().speaking ? "Hablando." :
@@ -171,8 +183,26 @@ class IllustratedAvatarView extends View {
         if (overlay) return super.onTouchEvent(event);
         if (immersive) {
             cancelManifestation(); invalidate();
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                growthDownX=event.getX();growthDownY=event.getY();growthTracking=true;
+            }else if(action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_CANCEL){
+                growthTracking=false;
+            }
+            if(action==MotionEvent.ACTION_UP&&growthTracking){
+                GrowthGalleryGesture.Result g=GrowthGalleryGesture.classify(event.getX()-growthDownX,event.getY()-growthDownY,getWidth(),getResources().getDisplayMetrics().density);
+                growthTracking=false;
+                boolean stageChange=g==GrowthGalleryGesture.Result.STAGE_NEXT||g==GrowthGalleryGesture.Result.STAGE_PREVIOUS;
+                boolean previewTurn=growthPreview.active()&&(g==GrowthGalleryGesture.Result.TURN_NEXT||g==GrowthGalleryGesture.Result.TURN_PREVIOUS);
+                if((stageChange||previewTurn)&&growthEligible()){
+                    MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    stageGestures.onTouchEvent(cancel);cancel.recycle();
+                    if(rotating){realistic.releaseRotate();rotating=false;}
+                    if(growthPreview.handle(g,true))loadGrowthPreview();
+                    updateDescription();invalidate();return true;
+                }
+            }
             stageGestures.onTouchEvent(event);
-            int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 if (rotating) { realistic.releaseRotate(); rotating = false; invalidate(); }
             }
@@ -198,14 +228,65 @@ class IllustratedAvatarView extends View {
         }
         store.change(s -> s.walkTo(target));
     }
-    @Override public boolean performClick() { super.performClick(); return true; }
+    @Override public boolean performClick() { clearGrowthPreview();super.performClick(); return true; }
+    @Override public boolean performLongClick() { clearGrowthPreview();return super.performLongClick(); }
+
+    private boolean growthEligible(){
+        AvatarState state=store.state();AvatarMotion.Snapshot e=motion.snapshot();
+        boolean waking=state.hasBed()&&RealisticSpriteRenderer.supports(wardrobe.selected())&&state.getPose()==AvatarState.Pose.IDLE&&realistic.wakingInBed();
+        return AvatarMonitorPreview.eligible(immersive,overlay,state.getPose()==AvatarState.Pose.IDLE,
+            e.listening||e.thinking||e.speaking||e.gesture!=AvatarMotion.Gesture.NONE||salve.core.voice.VoiceCaptureIndicator.current().isActive(),waking);
+    }
+    private void clearGrowthPreview(){
+        boolean changed=growthPreview.reset();
+        if(growthBitmap!=null){growthBitmap.recycle();growthBitmap=null;}
+        if(changed){updateDescription();invalidate();}
+    }
+    private void loadGrowthPreview(){
+        if(growthBitmap!=null){growthBitmap.recycle();growthBitmap=null;}
+        if(!growthPreview.active())return;
+        AvatarGrowthTurnaround.Frame f=AvatarGrowthTurnaround.frame(growthPreview.stage(),growthPreview.angleIndex());
+        if(f==null){clearGrowthPreview();return;}
+        try(java.io.InputStream in=getContext().getAssets().open(f.asset)){
+            android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();
+            opt.inScaled=false;opt.inSampleSize=Math.max(f.width,f.height)>1536?2:1;
+            growthBitmap=android.graphics.BitmapFactory.decodeStream(in,null,opt);
+        }catch(Exception missing){clearGrowthPreview();}
+        if(growthBitmap==null)clearGrowthPreview();
+    }
+    private boolean drawGrowthPreview(Canvas canvas){
+        if(!growthPreview.active())return false;
+        if(!growthEligible()||growthBitmap==null||growthBitmap.isRecycled()){clearGrowthPreview();return false;}
+        AvatarGrowthTurnaround.Frame f=AvatarGrowthTurnaround.frame(growthPreview.stage(),growthPreview.angleIndex());
+        AvatarGrowthTurnaround.Placement p=AvatarGrowthTurnaround.place(growthPreview.stage(),growthPreview.angleIndex(),getWidth(),getHeight());
+        if(f==null||p==null)return false;
+        float ratio=AvatarMonitorPreview.heightRatio(growthPreview.stage());
+        AvatarStageLayout layout=AvatarStageLayout.fit(getWidth(),getHeight(),.5f);
+        float scale=p.scale*ratio;
+        float cx=getWidth()/2f, floor=layout.floor;
+        float h=(f.bottom-f.top)*scale;
+        float y=floor-h*.65f;
+        canvas.save();canvas.translate(cx,y);canvas.scale(h*.75f,h*.8f);canvas.drawCircle(0,0,1f,stageGlow);canvas.restore();
+        presenceRing.setStyle(Paint.Style.STROKE);presenceRing.setStrokeWidth(getResources().getDisplayMetrics().density);
+        presenceRing.setColor(0x704681D1);canvas.drawCircle(cx,y,h*.33f,presenceRing);
+        presenceRing.setColor(0x504681D1);canvas.drawCircle(cx,y,h*.33f*(112f/152f),presenceRing);
+        canvas.save();canvas.translate(cx-f.centerX*scale,floor-f.bottom*scale);
+        canvas.scale(scale*f.width/growthBitmap.getWidth(),scale*f.height/growthBitmap.getHeight());
+        canvas.drawBitmap(growthBitmap,0f,0f,growthPaint);canvas.restore();
+        AvatarGrowthCatalog.Entry entry=AvatarGrowthCatalog.find(growthPreview.stage());
+        float density=getResources().getDisplayMetrics().scaledDensity;
+        growthPaint.setColor(0xFFCEE7FF);growthPaint.setTextSize(13*density);growthPaint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(entry.label+" · "+f.angle+"° · "+AvatarGrowthTurnaround.frames(growthPreview.stage()).size()+"/8 vistas",cx,22*density,growthPaint);
+        growthPaint.setTextSize(11*density);canvas.drawText("Comparación visual · arrastre largo para cambiar",cx,39*density,growthPaint);
+        growthPaint.setColor(Color.WHITE);return true;
+    }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         AvatarState s = store.state();
         portrait.selectWardrobe(wardrobe.selected());
         AvatarMotion.Snapshot expression = motion.snapshot();
-        if (immersive && !overlay) { drawStage(canvas, s, expression); return; }
+        if (immersive && !overlay) { if(!drawGrowthPreview(canvas))drawStage(canvas,s,expression); return; }
         float worldWidth = overlay ? 220f : 320f;
         float scale = Math.min(getWidth() / worldWidth, getHeight() / 280f);
         canvas.save();
