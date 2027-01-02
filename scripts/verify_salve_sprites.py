@@ -165,3 +165,17 @@ for body in BODIES:
 assert not (ROOT / 'app/src/main/assets/avatar3d').exists(), 'Retired 3D viewer is still bundled'
 assert 'PrepareSalve3dAssets' not in (ROOT / 'app/build.gradle').read_text()
 print(f'PASS: transparent sprites, source rectangles and SHA-256; {total / 1048576:.2f} MiB total')
+
+# Owner-approved four frame replacements: exact three retained wake cells, new individual art shared by gallery/live.
+continuity=json.loads((ROOT/'docs/art/avatar/approved-continuity-20261231.json').read_text(encoding='utf-8'))
+repair=continuity['owner_authorized_replacement']
+with Image.open(ROOT/'app/src/main/assets/avatar/realistic/wake.png') as wake:
+    assert wake.size==(1344,672)
+    cells=[hashlib.sha256(wake.convert('RGBA').crop((i*448,0,(i+1)*448,672)).tobytes()).hexdigest() for i in range(3)]
+    assert cells==repair['retainedWakeCellsRGBA_SHA256'], 'preserved wake pixels changed'
+for i in range(3,7):
+    path=ROOT/f'app/src/main/assets/avatar/growth/sleep-preview/adult_0{i}.png'
+    with Image.open(path) as im:
+        assert im.size==(1024,1536) and im.mode=='RGBA',path
+        assert im.getpixel((0,0))[3]==0,path
+        assert im.getchannel('A').getextrema()==(0,255),path

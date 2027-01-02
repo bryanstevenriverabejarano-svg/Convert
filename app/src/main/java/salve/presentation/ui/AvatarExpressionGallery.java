@@ -35,6 +35,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
     private Runnable pendingFrame;
     private boolean sleepPreview;
     private float previewScale=1f;
+    private int previewWakeRepair=-1;
 
     public AvatarExpressionGallery(Context context){
         super(context);setOrientation(VERTICAL);
@@ -183,7 +184,7 @@ public final class AvatarExpressionGallery extends LinearLayout {
             displayed=BitmapFactory.decodeStream(input,null,options);
         }catch(Exception invalid){displayed=null;}
         if(displayed==null){label.setText("Fotograma no disponible; no se sustituye por otra etapa.");stopClip();return;}
-        previewScale=f.scale;illustration.setImageBitmap(displayed);positionSleepImage();
+        previewScale=f.scale;previewWakeRepair=salve.avatar.WakeRepairFrames.logicalIndexForAsset(f.asset);illustration.setImageBitmap(displayed);positionSleepImage();
         String action=waking?"Despertar":"Dormir";
         illustration.setContentDescription(action+", fotograma "+(index+1));
         label.setText(action+" · "+(index+1)+" / "+frames.size()+" · previsualización");
@@ -196,8 +197,9 @@ public final class AvatarExpressionGallery extends LinearLayout {
         if(stage!=Stage.ADULT){illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);return;}
         int w=illustration.getWidth(),h=illustration.getHeight();if(w<=0||h<=0)return;
         float scale=Math.min((float)w/displayed.getWidth(),(float)h/displayed.getHeight())*previewScale;
+        if(previewWakeRepair>=0) scale=Math.min((float)w/displayed.getWidth(),scale*1536f/salve.avatar.WakeRepairFrames.referenceHeight(previewWakeRepair));
         Matrix matrix=new Matrix();matrix.setScale(scale,scale);
-        matrix.postTranslate((w-displayed.getWidth()*scale)/2f,h-displayed.getHeight()*scale);
+        matrix.postTranslate((w-displayed.getWidth()*scale)/2f,h-displayed.getHeight()*scale+displayed.getHeight()*scale*salve.avatar.WakeRepairFrames.bottomOffsetFraction(previewWakeRepair));
         illustration.setScaleType(ImageView.ScaleType.MATRIX);illustration.setImageMatrix(matrix);
     }
     private void clearImage(){

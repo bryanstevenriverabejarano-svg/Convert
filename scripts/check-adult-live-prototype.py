@@ -21,3 +21,10 @@ for path,sha in protected.items():
     raw=(root/path.replace(chr(92),"/")).read_bytes()
     assert hashlib.sha256(raw).hexdigest()==sha,path
 print(f"Verified retained adult sets, no retired assets and {len(protected)} protected illustrations.")
+
+# New individually supplied corrected frames must be the exact full-size PNGs in the asset bundle.
+wake=json.loads((root/'realistic/manifest.json').read_text(encoding='utf-8'))['sheets']['wake']
+assert wake['width']==1344 and wake['height']==672 and len(wake['frames'])==3
+for i in range(3,7):
+    raw=(root/f'growth/sleep-preview/adult_0{i}.png').read_bytes()
+    assert raw[:8]==bytes.fromhex('89504e470d0a1a0a') and struct.unpack('>II',raw[16:24])==(1024,1536) and raw[25]==6
