@@ -35,7 +35,7 @@ public final class SleepWakeAnimation {
     }
 
     /** Al despertar: abre los ojos en la cama, se frota el ojo, se estira, bosteza, sonríe con un guiño y se levanta. */
-    static final String[] WAKE_SHEETS = {"sleep", "wake", "wake", "wake", "wake", "wake", "wake", "wake", "bend", "bend", "bend"};
+    static final String[] WAKE_SHEETS = {"sleep", "wake", "wake", "wake", "wake", "wake", "wake", "wake", "bend", "bend", "base"};
     static final int[] WAKE_FRAMES = {3, 0, 1, 2, 3, 4, 5, 6, 4, 3, 0};
     static final float[] WAKE_TIMES = {1.6f, 1f, .7f, 1f, 1f, .9f, .8f, 1.4f, .14f, .14f, .14f};
 

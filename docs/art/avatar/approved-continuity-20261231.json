@@ -34,13 +34,13 @@
     "growth\\sleep-preview\\adult_00.png": "9240bfce6abd15b51140ef15d14affae9e8efe660c75776cfae427c042a20853",
     "growth\\sleep-preview\\adult_01.png": "6cfc00266e82b1fb6bf33e72b38fd0769cfe33698729475043080d651d9ca386",
     "growth\\sleep-preview\\adult_02.png": "f52385013f98b8879292aa403a5873953dc9d80081025707c1e94a313a048ee7",
-    "growth\\sleep-preview\\adult_03.png": "906c73f98a8becc16a466ef5ba7638f1a59f1a9d461cebbae5074448c3696aff",
-    "growth\\sleep-preview\\adult_04.png": "77e3d9fd5a3839ddf78e935bc9e9dabe8565a3423c1af062ba859fa217baaff4",
-    "growth\\sleep-preview\\adult_05.png": "6b586a302f1926c55874c5c1a80da21f3371fa5229eeba93b1bb603ce8848076",
-    "growth\\sleep-preview\\adult_06.png": "f6c49f02bdf0fb48759c6d34a782f2379be8adf96c5d03de73da755655d24a15",
+    "growth\\sleep-preview\\adult_03.png": "291ca3cce818c3c40bd9ed292110985b2637c73694fc456d4f13be16b51aa090",
+    "growth\\sleep-preview\\adult_04.png": "5e0a7d5964fec698f224e04b55e3547aa722778c38fa3fe8972bda5373574a9a",
+    "growth\\sleep-preview\\adult_05.png": "2171295b0f4d7026c2129aed9f0e00fb1e268e60ed8a18aa96a3661e68326a22",
+    "growth\\sleep-preview\\adult_06.png": "792caedf3926b93e7bc50f298ff04187b19e14e4be182423ba6705218695830e",
     "growth\\sleep-preview\\adult_07.png": "f2e3296a51832b20b3ff67c606cb7e86917e56b18fead5c2662ee7c724e70011",
     "growth\\sleep-preview\\adult_asleep.png": "6bb1e9f5930f761fb7810b31668570177b44864d9e7eae55c0aa5c85d1369e82",
-    "realistic\\wake.png": "1e97220b82666045e1b264dda0ab77b4f5ff6eb42409917bed5ad262bce7419f",
+    "realistic\\wake.png": "e3a0bf4fc798e0d7ee5eaa7496e068dfad7656e502c4a8c9de8abc5c0c864f00",
     "realistic\\sleep.png": "ae354417fc7a026df3fcce7851c30d8986c8374afb441e3e3327622c6a818686",
     "growth\\expressions\\adult.webp": "151c493f4735b4494746470fc144907734bbfec1ea01efb5b7689259f6ed6b4b",
     "growth\\expressions\\adult_curiosity.webp": "e88da5b03e2d6ecf349796866a323ec13e4edbd3c8535c7316bf3ed896ea6ca7",
@@ -125,5 +125,20 @@
       "feetX": 491,
       "sha256": "81388979b2e27a7025b8aa4829e5bb6a9581a4902b62eee10b80623105996f97"
     }
-  ]
+  ],
+  "owner_authorized_replacement": {
+    "date": "2027-01-02",
+    "previousProtectedSHA256": {
+      "growth/sleep-preview/adult_04.png": "77e3d9fd5a3839ddf78e935bc9e9dabe8565a3423c1af062ba859fa217baaff4",
+      "growth/sleep-preview/adult_03.png": "906c73f98a8becc16a466ef5ba7638f1a59f1a9d461cebbae5074448c3696aff",
+      "growth/sleep-preview/adult_05.png": "6b586a302f1926c55874c5c1a80da21f3371fa5229eeba93b1bb603ce8848076",
+      "realistic/wake.png": "1e97220b82666045e1b264dda0ab77b4f5ff6eb42409917bed5ad262bce7419f",
+      "growth/sleep-preview/adult_06.png": "f6c49f02bdf0fb48759c6d34a782f2379be8adf96c5d03de73da755655d24a15"
+    },
+    "retainedWakeCellsRGBA_SHA256": [
+      "b117bcecc2c1a922452099996f764d546b342c7f468381e3508c4b5c9b9dedb7",
+      "199445b47e382c3cac865a38fcdfbece4334ef8bbfc088f7f71e69c238c8a4d2",
+      "1e8090df22d8ff95db624b40006d6f661ec4d68beeccc2f242bf039e1904f7b6"
+    ]
+  }
 }

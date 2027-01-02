@@ -59,7 +59,7 @@ class IllustratedAvatarView extends View {
             long now = SystemClock.uptimeMillis();
             store.advance(now);
             locomotion.advance(now,store.state().getX(),store.state().getPose()==AvatarState.Pose.WALKING,
-                    AvatarBodyVersions.PREVIEW.equals(AvatarBodyVersions.selected(getContext())));
+                    false);
             motion.advance(now);
             AstralBody.get().advance(now, motion.snapshot(), store.state().getX(), store.state().getPose());
             phase = (now % 60000L) / 1000f;

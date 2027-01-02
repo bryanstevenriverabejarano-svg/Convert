@@ -14,7 +14,7 @@ public class AvatarSleepPreviewSequenceTest {
             List<Frame> wake=AvatarSleepPreviewSequence.frames(stage,true);
             assertEquals(stage==Stage.ADULT?11:6,wake.size());
             String key=stage==Stage.MATURE_ADULT?"mature":stage.name().toLowerCase(java.util.Locale.ROOT);
-            for(Frame f:wake){assertTrue(f.asset.startsWith("avatar/growth/sleep-preview/"+key+"_"));assertTrue(assets.add(f.asset));assertTrue(f.millis>=100);assertTrue(f.scale>0&&f.scale<=1);}
+            for(Frame f:wake){assertTrue(stage==Stage.ADULT&&f.asset.equals(AvatarAdultTurnaround.FRONT)||f.asset.startsWith("avatar/growth/sleep-preview/"+key+"_"));assertTrue(assets.add(f.asset));assertTrue(f.millis>=100);assertTrue(f.scale>0&&f.scale<=1);}
         }
         assertEquals(35,assets.size());
     }
@@ -36,7 +36,7 @@ public class AvatarSleepPreviewSequenceTest {
         assertEquals(800,sleep.get(sleep.size()-1).millis);
         assertEquals(AvatarSleepPreviewSequence.ADULT_REFERENCE,wake.get(10).asset);
         assertEquals(AvatarAdultTurnaround.FRONT,AvatarGrowthCatalog.find(Stage.ADULT).asset);
-        assertNotEquals(AvatarSleepPreviewSequence.ADULT_REFERENCE,AvatarGrowthCatalog.find(Stage.ADULT).asset);
+        assertEquals(AvatarSleepPreviewSequence.ADULT_REFERENCE,AvatarGrowthCatalog.find(Stage.ADULT).asset);
     }
     @Test public void distinctMatureMechaRetainsItsOwnSleepEndpoint(){
         List<Frame> sleep=AvatarSleepPreviewSequence.frames(Stage.MATURE_ADULT,false);

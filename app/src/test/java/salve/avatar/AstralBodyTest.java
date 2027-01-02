@@ -210,23 +210,16 @@ public class AstralBodyTest {
         assertNotNull(v1);
         assertEquals("12 oct 2026", v1.approved);
         assertNull(AvatarBodyVersions.find("../core"));
-        // Escote abierto y la base del 26 de octubre: opciones del Vestuario con su propia cara y bocas.
-        // The approved reversible adult preview is intentionally after CURRENT; the historical
-        // wardrobe entries must remain available, in their original relative order.
-        assertEquals(AvatarBodyVersions.PREVIEW, AvatarBodyVersions.all().get(1).id);
-        assertEquals(AvatarBodyVersions.TILTED, AvatarBodyVersions.all().get(2).id);
-        assertEquals(AvatarBodyVersions.OPEN, AvatarBodyVersions.all().get(3).id);
-        assertEquals(AvatarBodyVersions.OCT26, AvatarBodyVersions.all().get(4).id);
-        assertEquals(3, rig(AvatarBodyVersions.TILTED).mouthFrames);
-        assertNotNull(AvatarBodyVersions.find(AvatarBodyVersions.OCT26));
-        assertEquals(3, rig(AvatarBodyVersions.OPEN).mouthFrames);
-        assertEquals(3, rig(AvatarBodyVersions.OCT26).mouthFrames);
-        assertEquals(rig(AvatarBodyVersions.TILTED).eyeTop, rig(AvatarBodyVersions.OPEN).eyeTop);
+        assertEquals(4, AvatarBodyVersions.all().size());
+        assertEquals(AvatarBodyVersions.V1, AvatarBodyVersions.all().get(1).id);
+        assertEquals(AvatarBodyVersions.BABEL, AvatarBodyVersions.all().get(2).id);
+        assertEquals(AvatarBodyVersions.BABEL_LOOK, AvatarBodyVersions.all().get(3).id);
+        for (String id : new String[]{AvatarBodyVersions.PREVIEW, AvatarBodyVersions.TILTED,
+                AvatarBodyVersions.OPEN, AvatarBodyVersions.OCT26}) assertNull(AvatarBodyVersions.find(id));
     }
 
     @Test public void reliefPutsTheBodyInFrontOfTheHairInEveryVersion() throws Exception {
-        for (String folder : new String[]{AvatarBodyVersions.CURRENT, AvatarBodyVersions.V1,
-                "realistic_inclinada", "realistic_abierto", "realistic_2610"}) {
+        for (String folder : new String[]{AvatarBodyVersions.CURRENT, AvatarBodyVersions.V1}) {
             AstralBodyRig rig = rig(folder);
             assertTrue(folder, rig.hasDepth());
             // El corazón está en el torso: delante. La melena exterior, a la altura del pecho, detrás.

@@ -73,6 +73,7 @@ final class RealisticSpriteRenderer {
                     if (REGEX_1.matcher(parent).matches() && !parent.equals(folder))
                         loadSheets(context, parent, readJson(context, "avatar/" + parent + "/manifest.json")
                                 .getJSONObject("sheets"), ready, false);
+                    if (ready.containsKey("wake")) loadWakeRepairs(context,ready);
                     // The corrected authored front is retained at its native resolution in assets.
                     // Its decoded 1024x1536 texture replaces the old logical base only when the
                     // existing rig coordinate system matches exactly. No inherited variant sees it.
@@ -114,6 +115,23 @@ final class RealisticSpriteRenderer {
         }
     }
 
+    /** Four individually authored repairs shared with the gallery. Decode at half resolution on mobile. */
+    private static void loadWakeRepairs(Context context, Map<String, Sheet> ready) {
+        for(int i=2;i<=5;i++){
+            Bitmap bitmap=null;
+            try(InputStream input=context.getAssets().open(WakeRepairFrames.asset(i))){
+                BitmapFactory.Options options=new BitmapFactory.Options(); options.inScaled=false; options.inSampleSize=2;
+                bitmap=BitmapFactory.decodeStream(input,null,options);
+                if(bitmap==null||bitmap.getWidth()!=512||bitmap.getHeight()!=768||!bitmap.hasAlpha())
+                    throw new java.io.IOException("Invalid repaired wake frame "+i);
+                ready.put(WakeRepairFrames.sheet(i),new Sheet(bitmap,new Rect[]{new Rect(0,0,512,768)},
+                        new float[]{WakeRepairFrames.referenceHeight(i)/2f},.5f));
+                bitmap=null;
+            }catch(Exception|OutOfMemoryError failure){
+                Log.w("SalveSprites","Wake repair unavailable; using retained adjacent frame",failure);
+            }finally{if(bitmap!=null)bitmap.recycle();}
+        }
+    }
     /** Carga las hojas del manifiesto de {@code folder} que aún no estén en {@code ready}. */
     private static void loadSheets(Context context, String folder, JSONObject manifest, Map<String, Sheet> ready, boolean includeHd) throws Exception {
         for (java.util.Iterator<String> names = manifest.keys(); names.hasNext(); ) {
@@ -121,7 +139,7 @@ final class RealisticSpriteRenderer {
             if (!REGEX_2.matcher(name).matches()) continue;
             if (ready.containsKey(name)) continue;
             boolean hd=AvatarTurn.isAuthoredHd(name);
-            boolean preview=AvatarBodyVersions.PREVIEW.equals(folder) || AvatarBodyVersions.BABEL.equals(folder) || AvatarBodyVersions.BABEL_LOOK.equals(folder);
+            boolean preview=AvatarBodyVersions.BABEL.equals(folder) || AvatarBodyVersions.BABEL_LOOK.equals(folder);
             if(hd&&!includeHd)continue; // do not apply a new body's art to another variant
             JSONObject spec = manifest.getJSONObject(name);
             // Cada giro original es 1024x1536; decodificar a la mitad conserva detalle
@@ -515,6 +533,7 @@ final class RealisticSpriteRenderer {
                     selected = new RealisticSpriteAnimation.Frame("views", base, false, 1);
             }
         }
+        selected=WakeRepairFrames.resolve(selected,sheets.keySet());
         Sheet sheet = sheets.get(selected.sheet);
         // Older body versions have only eight walking frames: reuse the preceding original.
         if (sheet == null && "wave".equals(selected.sheet)) {
@@ -569,6 +588,8 @@ final class RealisticSpriteRenderer {
             destination.set(p.left,p.top,p.right,p.bottom);
             drawnHeight=p.bottom-p.top;
         } else destination.set(-width*sheet.anchorX, -drawnHeight - breath, width*(1-sheet.anchorX), -breath);
+        int repairedWake=WakeRepairFrames.logicalIndex(selected.sheet);
+        if(repairedWake>=0) destination.offset(0,drawnHeight*WakeRepairFrames.bottomOffsetFraction(repairedWake));
         Astral living = assets.astral;
         if (body != null && living != null && "base".equals(selected.sheet) && !selected.mirror)
             drawLiving(canvas, sheet.bitmap, living, body, drawnHeight / source.height(), false);

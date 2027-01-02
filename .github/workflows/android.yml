@@ -155,7 +155,7 @@ jobs:
           with zipfile.ZipFile("app/build/outputs/apk/${{ matrix.variant }}/app-${{ matrix.variant }}.apk") as apk:
               names = set(apk.namelist())
               import json
-              for body in ("realistic", "realistic_inclinada", "realistic_abierto", "realistic_2610", "realistic_v1"):  # Salve actual y las del Vestuario
+              for body in ("realistic", "realistic_v1"):  # Salve actual y las del Vestuario
                   manifest_path = "avatar/" + body + "/manifest.json"
                   sheets = json.loads(Path("app/src/main/assets/" + manifest_path).read_text())["sheets"]
                   extras = ["astral", "astral_eyes", "astral_glow"]
@@ -166,6 +166,12 @@ jobs:
                       asset = "avatar/" + body + "/" + name + (".json" if name == "astral" else ".png")
                       assert apk.read("assets/" + asset) == Path("app/src/main/assets/" + asset).read_bytes(), asset
                   assert apk.read("assets/" + manifest_path) == Path("app/src/main/assets/" + manifest_path).read_bytes()
+              for retired in ("realistic_adult_preview", "realistic_inclinada", "realistic_abierto", "realistic_2610"):
+                  assert not any(n.startswith("assets/avatar/"+retired+"/") for n in names), retired
+              assert "assets/avatar/growth/sleep-preview/adult_10.png" not in names
+              for body in ("realistic_babel_20270101", "realistic_babel_look01_20270101"):
+                  for p in (Path("app/src/main/assets/avatar")/body).iterdir():
+                      assert apk.read("assets/avatar/"+body+"/"+p.name) == p.read_bytes(),p
               for constraint in ("cognitive_reply.schema.json", "cognitive_reply.gbnf"):
                   resource = "salve/" + constraint
                   assert apk.read(resource) == Path("app/src/main/resources/" + resource).read_bytes(), resource
