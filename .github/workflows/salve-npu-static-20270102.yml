@@ -1,0 +1,35 @@
+name: Salve NPU-oriented static recurrent step
+on:
+  push:
+    branches: ['candidate/salve-npu-static-20270102']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned public CPU compiler and runtime
+        run: |
+          python3 -m venv build/ort
+          source build/ort/bin/activate
+          python -m pip install numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.1
+          mkdir -p build/salve-npu-result
+          python -m pip freeze > build/salve-npu-result/dependencies.txt
+      - name: Export fixed graph and verify long CPU trajectories
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+          git rev-parse HEAD > build/salve-npu-result/commit.txt
+          python tools/salve-npu-static-lab/export.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: salve-npu-static-${{ github.sha }}
+          path: build/salve-npu-result/
+          retention-days: 7
+
