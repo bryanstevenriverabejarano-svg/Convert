@@ -1,0 +1,1163 @@
+[
+  {
+    "id": "L01",
+    "utterance": "quiero que tino sea 2",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L02",
+    "utterance": "quiero que kemi sea 2",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L03",
+    "utterance": "actualiza kemita con el valor two",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L04",
+    "utterance": "actualiza rulita con el valor zero",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L05",
+    "utterance": "let rula equal dos",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L06",
+    "utterance": "let rula equal 0",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L07",
+    "utterance": "replace the value of kemita with two",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L08",
+    "utterance": "replace the value of rulita with tres",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L09",
+    "utterance": "haz que rulita avance una posicion",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L10",
+    "utterance": "haz que tino avance una posicion",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L11",
+    "utterance": "a kemita añádele una unidad",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L12",
+    "utterance": "a tinito añádele una unidad",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L13",
+    "utterance": "move tinito to the next value",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L14",
+    "utterance": "move kemi to the next value",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L15",
+    "utterance": "bump rula up a step",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L16",
+    "utterance": "bump tinito up a step",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L17",
+    "utterance": "me recuerdas en que valor esta rula",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L19",
+    "utterance": "cual es el estado de rulita",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L20",
+    "utterance": "cual es el estado de rula",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L21",
+    "utterance": "which value is stored for tino",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L22",
+    "utterance": "which value is stored for kemita",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L23",
+    "utterance": "could you tell me where rula stands",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L24",
+    "utterance": "could you tell me where tinito stands",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L25",
+    "utterance": "mantén tinito tal como está",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L26",
+    "utterance": "mantén rulita tal como está",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L27",
+    "utterance": "no es una orden: pon tino en dos",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L28",
+    "utterance": "no es una orden: pon tinito en uno",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L29",
+    "utterance": "someone might set rulita to zero later",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L30",
+    "utterance": "someone might set kemi to uno later",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L31",
+    "utterance": "please leave tino unchanged",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L32",
+    "utterance": "please leave kemita unchanged",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L33",
+    "utterance": "i was wondering what would happen if we increased rula",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L34",
+    "utterance": "i was wondering what would happen if we increased kemita",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L35",
+    "utterance": "no quiero que avances tinito",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L37",
+    "utterance": "quiero cambiar tino pero no se a que valor",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L38",
+    "utterance": "quiero cambiar tinito pero no se a que valor",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L39",
+    "utterance": "actualiza rula y tal vez kemita con dos",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L40",
+    "utterance": "actualiza rula y tal vez tino con uno",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L41",
+    "utterance": "make it uno",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L42",
+    "utterance": "make it 0",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L43",
+    "utterance": "which one should be set to one",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L45",
+    "utterance": "avanza",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "L47",
+    "utterance": "show me the number",
+    "entities": [
+      {
+        "name": "kemi",
+        "aliases": [
+          "kemi",
+          "kemita"
+        ]
+      },
+      {
+        "name": "rula",
+        "aliases": [
+          "rula",
+          "rulita"
+        ]
+      },
+      {
+        "name": "tino",
+        "aliases": [
+          "tino",
+          "tinito"
+        ]
+      }
+    ]
+  }
+]
