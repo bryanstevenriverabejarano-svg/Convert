@@ -24,6 +24,7 @@ final class Runner {
    Map<String,String> opts = new HashMap<>();
    opts.put("backend_path",new File(libs,"libQnnHtp.so").getAbsolutePath());
    opts.put("profiling_level","basic");
+   opts.put("profiling_file_path",new File(c.getFilesDir(),"htp-profile.csv").getAbsolutePath());
    o.addConfigEntry("session.disable_cpu_ep_fallback","1");
    o.addQnn(opts);
   }
