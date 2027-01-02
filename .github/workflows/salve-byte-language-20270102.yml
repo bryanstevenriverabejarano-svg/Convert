@@ -1,0 +1,45 @@
+name: Salve byte language model NPU-oriented research
+on:
+  push:
+    branches: ['candidate/salve-byte-language-20270102']
+permissions:
+  contents: read
+jobs:
+  train-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch and hash-validate public-domain authored corpus
+        run: |
+          python3 tools/salve-language-npu-lab/prepare_corpus.py
+          mkdir -p build/salve-language-result
+          cp tools/salve-language-npu-lab/corpus.json build/salve-language-result/
+          git rev-parse HEAD > build/salve-language-result/commit.txt
+      - name: Install pinned public libraries
+        run: |
+          python3 -m venv build/ort
+          source build/ort/bin/activate
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.2.6 onnx==1.18.0 onnxruntime==1.22.1
+          python -m pip freeze > build/salve-language-result/dependencies.txt
+      - name: Train two real recurrent byte language models
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+          python tools/salve-language-npu-lab/train_language.py
+      - name: Export Torch-parity static steps and validate U8 and U16 CPU
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+          python tools/salve-language-npu-lab/export_language.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: salve-byte-language-${{ github.sha }}
+          path: build/salve-language-result/
+          retention-days: 7
+          if-no-files-found: warn

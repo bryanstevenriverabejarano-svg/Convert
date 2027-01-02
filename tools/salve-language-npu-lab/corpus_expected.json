@@ -1,0 +1,82 @@
+[
+  {
+    "id": 2000,
+    "lang": "es",
+    "split": "train",
+    "author": "Cervantes",
+    "url": "https://www.gutenberg.org/cache/epub/2000/pg2000.txt",
+    "raw_sha256": "a7bb3937d61476f29a3b5db9c2b7193b015654884cc77db0bf78a10f5f3bd8c9",
+    "sha256": "70bec2fa8ed326e2e1896ede915836306302e8e606f25f783504bfea5606c8aa",
+    "bytes": 2168287
+  },
+  {
+    "id": 17340,
+    "lang": "es",
+    "split": "train",
+    "author": "Galdos",
+    "url": "https://www.gutenberg.org/cache/epub/17340/pg17340.txt",
+    "raw_sha256": "ec6e5dbd4260583360ab7bd29738505ad5f0dfdf58db3dcbbc401c5ce4fea03f",
+    "sha256": "543187b1fd767703e90611e416571b2b3cb14414da16e1ff13fdd49fe9df3d10",
+    "bytes": 301544
+  },
+  {
+    "id": 11,
+    "lang": "en",
+    "split": "train",
+    "author": "Carroll",
+    "url": "https://www.gutenberg.org/cache/epub/11/pg11.txt",
+    "raw_sha256": "000e2fb0cf1059f6ae6fd45269c4ea1c878f98ba5f4360f7d21abff2dd172b09",
+    "sha256": "4e04ea77acf3b0215cae2089c977bc07526fc834597a1d463598d895354ba41d",
+    "bytes": 151094
+  },
+  {
+    "id": 289,
+    "lang": "en",
+    "split": "train",
+    "author": "Grahame",
+    "url": "https://www.gutenberg.org/cache/epub/289/pg289.txt",
+    "raw_sha256": "9d0adfd0259f19b1fc2f37dbf6ba8aba51f1b2bc98d9c17cd33449a744105a84",
+    "sha256": "23998583bdb82d3e0b5a2ca19e5e230fb356ccf095866a077d13fe3def6a41be",
+    "bytes": 332401
+  },
+  {
+    "id": 62361,
+    "lang": "es",
+    "split": "val",
+    "author": "Alas",
+    "url": "https://www.gutenberg.org/cache/epub/62361/pg62361.txt",
+    "raw_sha256": "1d26f726ecd4f0af3406dace26ea38b6a272e431844899e7e05d6136f26714e6",
+    "sha256": "533f77c1ad62b85d125413787af7c7223c3011462f6527c1415c5428f159b6bf",
+    "bytes": 305666
+  },
+  {
+    "id": 1342,
+    "lang": "en",
+    "split": "val",
+    "author": "Austen",
+    "url": "https://www.gutenberg.org/cache/epub/1342/pg1342.txt",
+    "raw_sha256": "db9ada266958b1876bb95abedc2e9531813daafcb2ff9c6cf1218d1bfe856883",
+    "sha256": "cb7c0d9af2041d31e655fafe79becb0877c3fc775690c7a558eb8707035e5138",
+    "bytes": 737913
+  },
+  {
+    "id": 75814,
+    "lang": "es",
+    "split": "test",
+    "author": "Pardo Bazan",
+    "url": "https://www.gutenberg.org/cache/epub/75814/pg75814.txt",
+    "raw_sha256": "c71dd2b616e7ce58094705976affddf58a1eb9aac4f77bfe3fe45ca0471c3863",
+    "sha256": "c35598400ea1a9ca67ee282072d037c2b3f2ddc872bf5444f5f8788de75b4b01",
+    "bytes": 358129
+  },
+  {
+    "id": 84,
+    "lang": "en",
+    "split": "test",
+    "author": "Shelley",
+    "url": "https://www.gutenberg.org/cache/epub/84/pg84.txt",
+    "raw_sha256": "616eb0085540ca46d2a11f7e2428a94abe4f6dfd2ad8eceddca3ec19ede02e7b",
+    "sha256": "3839fa35c116713f811903545470041a86079268307ae9fd3ed4d04c88788bc0",
+    "bytes": 421535
+  }
+]
