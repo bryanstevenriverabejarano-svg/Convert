@@ -235,7 +235,15 @@ public final class AgentEngine {
             throw new CancellationException(); // Pause/cancel cannot become a false failed-tool receipt.
         } catch (Exception failed) {
             // Only controlled categories reach the model: exception messages may contain credentials or prompts.
-            observation = new AgentRun.Observation(call.id, call.tool, "ERROR", toolFailure(failed));
+            if ("code.python".equals(call.tool) && failed instanceof AgentReceiptRecovery.Unconfirmed) {
+                // The bridge may already have executed this code. Do not have the
+                // model retry the same input with a fresh UUID or claim completion.
+                observation = new AgentRun.Observation(call.id, call.tool, "BLOCKED",
+                        "No hay recibo válido de la ejecución: el resultado es desconocido. "
+                        + "No repitas esta operación; conserva el plan y solicita revisión si es necesaria.");
+            } else {
+                observation = new AgentRun.Observation(call.id, call.tool, "ERROR", toolFailure(failed));
+            }
         }
         observation.id = call.id; observation.tool = call.tool;
         // The host binds the receipt to the request. Tool text cannot forge this association.

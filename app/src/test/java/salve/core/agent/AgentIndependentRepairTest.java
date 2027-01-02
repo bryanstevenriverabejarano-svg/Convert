@@ -356,4 +356,30 @@ public class AgentIndependentRepairTest {
     private static ModelResult revise() {
         return ModelResult.success("{\"verdict\":\"revise\",\"issue\":\"Aclara el resultado.\"}", 0);
     }
+
+    @Test public void unconfirmedCodeReceiptCannotTriggerNewInvocationId() {
+        Journal journal = new Journal("Prueba sintética de cálculo aislado");
+        AgentRun initial = journal.get("test-run");
+        initial.codeAllowed = true;
+        initial.bridge = "https://example.org";
+        journal.save(initial, 0);
+        int[] calls = {0};
+        AgentEngine.Tools tools = new AgentEngine.Tools() {
+            public String capabilities(AgentRun run) { return "code.python"; }
+            public AgentRun.Observation execute(AgentRun run, AgentRun.Pending call, BooleanSupplier stopped)
+                    throws Exception {
+                calls[0]++;
+                throw new AgentReceiptRecovery.Unconfirmed();
+            }
+        };
+        AgentEngine.Model model = prompt -> tool("code.python", "print(2+2)");
+        AgentRun finalRun = new AgentEngine(journal, model, tools, () -> 1000L)
+                .run("test-run", () -> false);
+        assertEquals(1, calls[0]);
+        assertEquals("BLOCKED", finalRun.status);
+        assertEquals(1, finalRun.observations.size());
+        assertEquals("BLOCKED", finalRun.observations.get(0).status);
+        assertFalse(finalRun.observations.get(0).useful());
+        assertTrue(finalRun.observations.get(0).text.contains("resultado es desconocido"));
+    }
 }
