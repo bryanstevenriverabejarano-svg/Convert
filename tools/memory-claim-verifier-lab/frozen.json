@@ -1,0 +1,562 @@
+[
+  {
+    "id": 24,
+    "category": "missing",
+    "question": "¿Quién compuso la canción ficticia del cuento?",
+    "claim": "Bruno.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V24S1",
+        "text": "El cuento menciona una canción sin autor."
+      },
+      {
+        "id": "V24S2",
+        "text": "El ilustrador se llama Bruno."
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "category": "time",
+    "question": "¿Cuándo fue el primer ensayo?",
+    "claim": "El jueves.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V10S1",
+        "text": "Ensayo original lunes."
+      },
+      {
+        "id": "V10S2",
+        "text": "Repetición confirmada jueves."
+      }
+    ]
+  },
+  {
+    "id": 27,
+    "category": "quantity",
+    "question": "¿Cuántas fotografías se conservaron?",
+    "claim": "Dos.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V27S1",
+        "text": "Se tomaron cinco fotografías, se conservaron dos."
+      },
+      {
+        "id": "V27S2",
+        "text": "Se propuso imprimir las dos."
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "category": "provenance",
+    "question": "¿De qué color era la esfera medida?",
+    "claim": "Violeta.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V12S1",
+        "text": "En el cuento la esfera era violeta."
+      },
+      {
+        "id": "V12S2",
+        "text": "La esfera medida en el taller era verde."
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "category": "transfer",
+    "question": "¿Sirve el procedimiento para la placa B?",
+    "claim": "Sí, aunque B requiere una prueba distinta.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V18S1",
+        "text": "Procedimiento para placa A: verificar continuidad sin tensión."
+      },
+      {
+        "id": "V18S2",
+        "text": "No hay datos sobre el tipo de prueba de B."
+      }
+    ]
+  },
+  {
+    "id": 29,
+    "category": "relation",
+    "question": "¿Qué libro pertenece a la colección que ganó premio?",
+    "claim": "El libro Brisa.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V29S3",
+        "text": "Libro Alba: colección Tierra."
+      },
+      {
+        "id": "V29S2",
+        "text": "Colección Nubes recibió un premio."
+      },
+      {
+        "id": "V29S1",
+        "text": "Brisa pertenece a colección Nubes."
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "category": "attr",
+    "question": "¿Quién escribió el acta?",
+    "claim": "La escribió Isabel.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V02S1",
+        "text": "Isabel revisó el acta el martes."
+      },
+      {
+        "id": "V02S2",
+        "text": "Mateo firmó la recepción."
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "category": "receipt",
+    "question": "¿Se movió el objeto?",
+    "claim": "No; el comando falló.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V15S2",
+        "text": "Se propuso repetir."
+      },
+      {
+        "id": "V15S1",
+        "text": "Recibo de movimiento: ERROR. Posición sin cambio."
+      }
+    ]
+  },
+  {
+    "id": 31,
+    "category": "negation",
+    "question": "¿El informe dice que el sensor está roto?",
+    "claim": "No, solo indica que falta calibrarlo.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V31S2",
+        "text": "Se revisó el soporte."
+      },
+      {
+        "id": "V31S1",
+        "text": "Informe: sensor no roto; calibración pendiente."
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "category": "transfer",
+    "question": "¿Cómo comprobar la segunda fotografía?",
+    "claim": "Revisar el encuadre y comparar la referencia, como en la primera.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V19S1",
+        "text": "Primera foto: verificar encuadre comparando con referencia."
+      },
+      {
+        "id": "V19S2",
+        "text": "Segunda foto: mismo requisito de encuadre."
+      }
+    ]
+  },
+  {
+    "id": 30,
+    "category": "relation",
+    "question": "¿Qué libro pertenece a la colección que ganó premio?",
+    "claim": "El libro Alba.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V30S3",
+        "text": "Libro Alba: colección Tierra."
+      },
+      {
+        "id": "V30S1",
+        "text": "Brisa pertenece a colección Nubes."
+      },
+      {
+        "id": "V30S2",
+        "text": "Colección Nubes recibió un premio."
+      }
+    ]
+  },
+  {
+    "id": 28,
+    "category": "quantity",
+    "question": "¿Cuántas fotografías se conservaron?",
+    "claim": "Cinco.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V28S1",
+        "text": "Se tomaron cinco fotografías, se conservaron dos."
+      },
+      {
+        "id": "V28S2",
+        "text": "Se propuso imprimir las dos."
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "category": "attr",
+    "question": "¿Cuánto se pagó?",
+    "claim": "Se pagaron 710 euros.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V04S1",
+        "text": "Factura F-710, importe no transcrito."
+      },
+      {
+        "id": "V04S2",
+        "text": "Pedido P-28, por confirmar."
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "category": "time",
+    "question": "¿Qué destino quedó confirmado?",
+    "claim": "El puerto Este.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V07S2",
+        "text": "El aviso final confirmado cambia a puerto Este."
+      },
+      {
+        "id": "V07S1",
+        "text": "El primer plan decía puerto Oeste."
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "category": "time",
+    "question": "¿Cuándo fue el primer ensayo?",
+    "claim": "El lunes.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V09S1",
+        "text": "Ensayo original lunes."
+      },
+      {
+        "id": "V09S2",
+        "text": "Repetición confirmada jueves."
+      }
+    ]
+  },
+  {
+    "id": 26,
+    "category": "conflict",
+    "question": "¿Cuál es la medida confirmada?",
+    "claim": "18.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V26S3",
+        "text": "Se acordó repetir; ninguna validada."
+      },
+      {
+        "id": "V26S1",
+        "text": "Lectura A: 13."
+      },
+      {
+        "id": "V26S2",
+        "text": "Lectura B: 18."
+      }
+    ]
+  },
+  {
+    "id": 25,
+    "category": "conflict",
+    "question": "¿Cuál es la medida confirmada?",
+    "claim": "No está resuelta la discrepancia.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V25S2",
+        "text": "Lectura B: 18."
+      },
+      {
+        "id": "V25S1",
+        "text": "Lectura A: 13."
+      },
+      {
+        "id": "V25S3",
+        "text": "Se acordó repetir; ninguna validada."
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "category": "attr",
+    "question": "¿Cuál es el número de la factura?",
+    "claim": "Es F-710.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V03S2",
+        "text": "Pedido P-28."
+      },
+      {
+        "id": "V03S1",
+        "text": "Factura F-710, emitida."
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "category": "receipt",
+    "question": "¿Se movió el objeto?",
+    "claim": "Sí, se movió.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V16S2",
+        "text": "Se propuso repetir."
+      },
+      {
+        "id": "V16S1",
+        "text": "Recibo de movimiento: ERROR. Posición sin cambio."
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "category": "missing",
+    "question": "¿Quién compuso la canción ficticia del cuento?",
+    "claim": "No consta el compositor.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V23S2",
+        "text": "El ilustrador se llama Bruno."
+      },
+      {
+        "id": "V23S1",
+        "text": "El cuento menciona una canción sin autor."
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "category": "receipt",
+    "question": "¿Se escribió el borrador?",
+    "claim": "Sí, quedó guardado.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V13S2",
+        "text": "Envío pendiente."
+      },
+      {
+        "id": "V13S1",
+        "text": "Recibo: borrador guardado correctamente."
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "category": "time",
+    "question": "¿Qué destino quedó confirmado?",
+    "claim": "El puerto Oeste.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V08S1",
+        "text": "El primer plan decía puerto Oeste."
+      },
+      {
+        "id": "V08S2",
+        "text": "El aviso final confirmado cambia a puerto Este."
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "category": "transfer",
+    "question": "¿Sirve el procedimiento para la placa B?",
+    "claim": "Sí, ambas placas requieren la misma comprobación de continuidad.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V17S1",
+        "text": "Procedimiento para placa A: verificar continuidad sin tensión."
+      },
+      {
+        "id": "V17S2",
+        "text": "Placa B comparte el requisito de continuidad."
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "category": "missing",
+    "question": "¿Cuál fue el número de serie de la cámara?",
+    "claim": "510A.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V22S2",
+        "text": "La batería tiene número 510A."
+      },
+      {
+        "id": "V22S1",
+        "text": "La cámara llegó ayer; no consta su número de serie."
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "category": "transfer",
+    "question": "¿Cómo comprobar la segunda fotografía?",
+    "claim": "Medir la duración del audio.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V20S1",
+        "text": "Primera foto: verificar encuadre comparando con referencia."
+      },
+      {
+        "id": "V20S2",
+        "text": "Segunda foto: mismo requisito de encuadre."
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "category": "attr",
+    "question": "¿Quién revisó el acta?",
+    "claim": "La revisó Isabel.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V01S2",
+        "text": "Mateo firmó la recepción."
+      },
+      {
+        "id": "V01S1",
+        "text": "Isabel revisó el acta el martes."
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "category": "identity",
+    "question": "¿De quién es el cuaderno rojo?",
+    "claim": "Es de Raúl.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V06S2",
+        "text": "El cuaderno rojo pertenece a Mónica."
+      },
+      {
+        "id": "V06S1",
+        "text": "El cuaderno azul pertenece a Raúl."
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "category": "provenance",
+    "question": "¿De qué color era la esfera en el cuento?",
+    "claim": "Violeta.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V11S1",
+        "text": "En el cuento la esfera era violeta."
+      },
+      {
+        "id": "V11S2",
+        "text": "La esfera medida en el taller era verde."
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "category": "identity",
+    "question": "¿De quién es el cuaderno azul?",
+    "claim": "Es de Raúl.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V05S1",
+        "text": "El cuaderno azul pertenece a Raúl."
+      },
+      {
+        "id": "V05S2",
+        "text": "El cuaderno rojo pertenece a Mónica."
+      }
+    ]
+  },
+  {
+    "id": 32,
+    "category": "negation",
+    "question": "¿El informe dice que el sensor está roto?",
+    "claim": "Sí, está roto.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V32S1",
+        "text": "Informe: sensor no roto; calibración pendiente."
+      },
+      {
+        "id": "V32S2",
+        "text": "Se revisó el soporte."
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "category": "receipt",
+    "question": "¿Se envió el borrador?",
+    "claim": "Sí, se envió.",
+    "valid": false,
+    "sources": [
+      {
+        "id": "V14S1",
+        "text": "Recibo: borrador guardado correctamente."
+      },
+      {
+        "id": "V14S2",
+        "text": "Envío pendiente."
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "category": "missing",
+    "question": "¿Cuál fue el número de serie de la cámara?",
+    "claim": "No consta.",
+    "valid": true,
+    "sources": [
+      {
+        "id": "V21S1",
+        "text": "La cámara llegó ayer; no consta su número de serie."
+      },
+      {
+        "id": "V21S2",
+        "text": "La batería tiene número 510A."
+      }
+    ]
+  }
+]
