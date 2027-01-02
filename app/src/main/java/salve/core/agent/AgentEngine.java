@@ -75,7 +75,11 @@ public final class AgentEngine {
                     if (review(run, stopped)) continue;
                     return store.get(id);
                 }
-                if (run.pending != null) { execute(run, stopped); continue; }
+                if (run.pending != null) {
+                    execute(run, stopped);
+                    if (run.terminal()) return store.get(id);
+                    continue;
+                }
                 if (run.modelCalls >= MAX_MODEL_CALLS) {
                     finish(run, "PARTIAL", "Se agotó el presupuesto; consulta los pasos observados."); return store.get(id);
                 }
@@ -215,6 +219,7 @@ public final class AgentEngine {
         String denied = AgentPolicy.denial(run, call.tool, call.input);
         AgentRun.Observation observation;
         long start = clock.getAsLong();
+        boolean unconfirmedCode = false;
         try {
             observation = denied == null ? tools.execute(run, call, stopped)
                     : new AgentRun.Observation(call.id, call.tool, "BLOCKED", denied);
@@ -236,6 +241,7 @@ public final class AgentEngine {
         } catch (Exception failed) {
             // Only controlled categories reach the model: exception messages may contain credentials or prompts.
             if ("code.python".equals(call.tool) && failed instanceof AgentReceiptRecovery.Unconfirmed) {
+                unconfirmedCode = true;
                 // The bridge may already have executed this code. Do not have the
                 // model retry the same input with a fresh UUID or claim completion.
                 observation = new AgentRun.Observation(call.id, call.tool, "BLOCKED",
@@ -251,6 +257,10 @@ public final class AgentEngine {
         observation.elapsedMs = Math.max(0, clock.getAsLong() - start);
         run.observations.add(observation); run.pending = null; run.feedback = "";
         checkpoint(run);
+        if (unconfirmedCode) {
+            // No model-generated continuation can certify an unknown operation.
+            finish(run, "BLOCKED", observation.text);
+        }
     }
     /** True means a bounded correction was saved and this owner can continue. */
     private boolean review(AgentRun run, BooleanSupplier stopped) {
