@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           source build/wepm-venv/bin/activate
-          hf download tencent/WePocketModel1.0-2B-GGUF --revision dd02becf4693e72155bcf1a7274c3f08b3feedbe --exclude language-BF16.gguf "assets/*" --local-dir build/wepm-model
+          python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='tencent/WePocketModel1.0-2B-GGUF', revision='dd02becf4693e72155bcf1a7274c3f08b3feedbe', local_dir='build/wepm-model', allow_patterns=['language-Q4_K_M.gguf','multimodal-BF16.gguf','*.json','*.jinja','runtime_sources/*','SHA256SUMS.txt','LICENSE'])"
           cd build/wepm-model
           test "$(stat -c %s language-Q4_K_M.gguf)" = 1274395392
           test "$(stat -c %s multimodal-BF16.gguf)" = 702270528
