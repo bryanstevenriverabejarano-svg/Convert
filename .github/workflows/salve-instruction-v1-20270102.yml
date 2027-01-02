@@ -1,0 +1,49 @@
+name: Salve synthetic instruction adaptation
+on:
+  push:
+    branches: ['candidate/salve-instruction-v1-20270102']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fine-tune:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch and verify exact trained v2 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/pretrained build/salve-instruction-result
+          curl --fail --location --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/bryanstevenriverabejarano-svg/Convert/actions/artifacts/18479493108/zip -o build/pretrained.zip
+          echo '01e32567f203adf69b8360d9d8e5e0279a915d9e026b9a1df47218e46f1bb31c  build/pretrained.zip' | sha256sum --check
+          unzip -q build/pretrained.zip -d build/pretrained
+          git rev-parse HEAD > build/salve-instruction-result/commit.txt
+      - name: Verify authored corpus and generate held-out synthetic task fixture
+        run: |
+          python3 tools/salve-language-npu-lab/prepare_corpus.py
+          python3 tools/salve-language-npu-lab/synthetic_instruction_v01.py
+          cp tools/salve-language-npu-lab/instruction_fixture/manifest.json build/salve-instruction-result/
+      - name: Install pinned public libraries
+        run: |
+          python3 -m venv build/ort
+          source build/ort/bin/activate
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==2.2.6 tokenizers==0.21.4
+          python -m pip freeze > build/salve-instruction-result/dependencies.txt
+      - name: Compare baseline and instruction adaptation with and without literature replay
+        run: |
+          source build/ort/bin/activate
+          export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+          python tools/salve-language-npu-lab/finetune_instruction_v01.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: salve-instruction-v1-${{ github.sha }}
+          path: build/salve-instruction-result/
+          retention-days: 7
+          if-no-files-found: warn
